@@ -177,6 +177,7 @@ test('Esc on a new folder asked from a note gives the focus back to its "…"', 
   await page.goto(`/notes/${note.id}`)
   const more = page.getByRole('main').getByRole('button', { name: 'More', exact: true })
   await more.click()
+  await page.getByRole('menuitem', { name: 'Move to…' }).press('ArrowRight')
   await page.getByRole('menuitem', { name: 'New folder…' }).click()
   await expect(page.getByRole('textbox', { name: 'New folder' })).toBeFocused()
   await page.keyboard.press('Escape')

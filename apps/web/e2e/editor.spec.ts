@@ -159,7 +159,7 @@ for (const [what, body, keys, kept] of [
   ['its words written again', '- one', [...Array(3).fill('Backspace'), 'two'], '- two'],
   // Backspace takes a mark whole, and leaves its room.
   ['its mark taken back', '- one', [...Array(4).fill('Backspace'), ' two'], ' two'],
-  ['its mark written again', '- one', [...Array(5).fill('Backspace'), '- two'], '- two'],
+  ['its mark written again', '- one', [...Array(4).fill('Backspace'), '- two'], '- two'],
   ['a space in and out', '- one', ['  ', 'Backspace', 'two'], '- one two'],
   ['a line under its words', '- one\n', ['  two three'], '- one\n  two three'],
   ['spaces after the mark', '', ['-   one'], '-   one'],

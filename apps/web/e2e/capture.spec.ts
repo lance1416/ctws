@@ -341,3 +341,30 @@ test('two links pasted are one line in the inbox, whole', async ({ page }) => {
   const task = (await (await made).json()) as { title: string }
   expect(task.title).toBe('https://a.com/2026-12-30/one https://b.com/two')
 })
+
+test('opened by a key, capture says which and leads to where such keys are turned off', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const window = page.getByRole('dialog', { name: 'Capture' })
+  const by = window.locator('[data-opened-by]')
+  await openCapture(page)
+  await expect(by).toHaveCount(0)
+  await captureBox(page).press('Escape')
+  await expect(window).toHaveCount(0)
+
+  await page.locator('body').press('c')
+  await expect(by).toContainText('Opened with C')
+  await by.getByRole('link', { name: 'Shortcut settings' }).click()
+  await expect(page).toHaveURL(/\/settings\/shortcuts$/)
+  await expect(window).toHaveCount(0)
+  await page
+    .getByRole('radiogroup', { name: 'Single-key shortcuts' })
+    .getByRole('radio', { name: 'Off' })
+    .click()
+  await expect(
+    page.getByRole('region', { name: 'Single-key shortcuts' }).getByRole('status'),
+  ).toHaveText('Saved')
+  await page.locator('body').press('c')
+  await expect(window).toHaveCount(0)
+})

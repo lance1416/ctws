@@ -3,10 +3,20 @@ import { sourceWords } from '../../../platform/editor/SourceButton'
 import { SOURCE_KEYS } from '../../../platform/editor/noteKeys'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
-import { MoreIcon, PinIcon } from '../../../platform/ui/icons'
+import {
+  CollapseIcon,
+  CopyLinkIcon,
+  DeleteIcon,
+  FileCodeIcon,
+  FileIcon,
+  MoreIcon,
+  MoveToIcon,
+  PinIcon,
+} from '../../../platform/ui/icons'
 import { MenuContent } from '../../../platform/ui/MenuContent'
-import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
+import { MENU_ITEM, MENU_SURFACE, MENU_SURFACE_HELD } from '../../../platform/ui/menuSurface'
 import { foldersQuery } from '../api'
 import { fileNameOf } from '../logic/download'
 import { foldersInTree } from '../logic/shelves'
@@ -37,8 +47,8 @@ export function NoteMenu({
   source,
   onSource,
   onDelete,
-  open,
-  onOpenChange,
+  moving,
+  onClosed,
 }: {
   note: NoteResponse | null
   title: string
@@ -48,67 +58,94 @@ export function NoteMenu({
   onSource: () => void
   /** Asks first; none for a note not yet made. */
   onDelete: (() => void) | undefined
-  /** Search's Move to… opens it too. */
-  open: boolean
-  onOpenChange: (open: boolean) => void
+  /** Asked for by search's Move to…: it opens as the folders alone. */
+  moving: boolean
+  onClosed: () => void
 }) {
   const titleOf = useNoteTitle()
   const copyLink = useCopyLink()
+  const [open, setOpen] = useState(false)
   const filing = note !== null && note.anchor === null
   return (
-    <DropdownMenu.Root modal={false} open={open} onOpenChange={onOpenChange}>
+    <DropdownMenu.Root
+      modal={false}
+      open={open || moving}
+      onOpenChange={(next) => {
+        setOpen(next)
+        if (!next) onClosed()
+      }}
+    >
       <DropdownMenu.Trigger aria-label="More" title="More" className={`${ICON_BUTTON} shrink-0`}>
         <MoreIcon size={16} aria-hidden="true" />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <MenuContent align="end" sideOffset={4} className={MENU_SURFACE}>
-          {filing && (
-            <>
-              <DropdownMenu.Label className="px-2 pt-1 pb-0.5 text-meta text-muted">
-                Move to…
-              </DropdownMenu.Label>
-              <MoveToFolder note={note} />
-              <DropdownMenu.Separator className="my-1 h-px bg-line" />
-            </>
-          )}
-          {note && (
-            <RemindItem thing={{ type: 'note', id: note.id, title: title || titleOf(note) }} />
-          )}
-          {note && (
-            <DropdownMenu.Item
-              onSelect={() => void copyLink({ type: 'note', id: note.id })}
-              className={MENU_ITEM}
-            >
-              Copy link
-            </DropdownMenu.Item>
-          )}
-          <DropdownMenu.Item onSelect={onSource} className={MENU_ITEM}>
-            {sourceWords(source)}
-            <span className="ml-auto pl-4 text-meta text-muted">{SOURCE_KEYS}</span>
-          </DropdownMenu.Item>
-          <DropdownMenu.Item onSelect={() => downloadNote(title, body)} className={MENU_ITEM}>
-            Download .md
-          </DropdownMenu.Item>
-          {onDelete && (
-            <>
-              <DropdownMenu.Separator className="my-1 h-px bg-line" />
-              <DropdownMenu.Item onSelect={onDelete} className={`${MENU_ITEM} text-stop-t`}>
-                <span className="truncate">Delete {title}…</span>
+        {moving && filing ? (
+          <MenuContent align="end" sideOffset={4} className={`${MENU_SURFACE} flex flex-col`}>
+            <MoveToFolder note={note} />
+          </MenuContent>
+        ) : (
+          <MenuContent align="end" sideOffset={4} className={MENU_SURFACE}>
+            {note && (
+              <RemindItem thing={{ type: 'note', id: note.id, title: title || titleOf(note) }} />
+            )}
+            {filing && <MoveToItem note={note} />}
+            {note && (
+              <DropdownMenu.Item
+                onSelect={() => void copyLink({ type: 'note', id: note.id })}
+                className={MENU_ITEM}
+              >
+                <CopyLinkIcon size={14} aria-hidden="true" className="text-muted" />
+                Copy link
               </DropdownMenu.Item>
-            </>
-          )}
-        </MenuContent>
+            )}
+            <DropdownMenu.Item onSelect={onSource} className={MENU_ITEM}>
+              <FileCodeIcon size={14} aria-hidden="true" className="text-muted" />
+              {sourceWords(source)}
+              <span className="ml-auto pl-4 text-meta text-muted">{SOURCE_KEYS}</span>
+            </DropdownMenu.Item>
+            <DropdownMenu.Item onSelect={() => downloadNote(title, body)} className={MENU_ITEM}>
+              <FileIcon size={14} aria-hidden="true" className="text-muted" />
+              Download .md
+            </DropdownMenu.Item>
+            {onDelete && (
+              <>
+                <DropdownMenu.Separator className="my-1 h-px bg-line" />
+                <DropdownMenu.Item onSelect={onDelete} className={`${MENU_ITEM} text-stop-t`}>
+                  <DeleteIcon size={14} aria-hidden="true" className="shrink-0" />
+                  <span className="truncate">Delete {title}…</span>
+                </DropdownMenu.Item>
+              </>
+            )}
+          </MenuContent>
+        )}
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
   )
 }
 
+/** "Move to…" in a note's menu, the folders behind it. */
+export function MoveToItem({ note }: { note: NoteResponse }) {
+  return (
+    <DropdownMenu.Sub>
+      <DropdownMenu.SubTrigger className={`${MENU_ITEM} data-[state=open]:bg-hover`}>
+        <MoveToIcon size={14} aria-hidden="true" className="text-muted" />
+        Move to…
+        <CollapseIcon size={12} aria-hidden="true" className="ml-auto text-muted" />
+      </DropdownMenu.SubTrigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.SubContent sideOffset={4} className={MENU_SURFACE_HELD}>
+          <MoveToFolder note={note} />
+        </DropdownMenu.SubContent>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Sub>
+  )
+}
+
 /**
  * The folders a note on its own can go in, then a new one made in the sidebar's own row with this
- * note put in it: the note page's "…" lists them under its label, the sidebar's under "Move to a
- * folder…".
+ * note put in it.
  */
-export function MoveToFolder({ note }: { note: NoteResponse }) {
+function MoveToFolder({ note }: { note: NoteResponse }) {
   const shelve = useShelveNote()
   return (
     <>

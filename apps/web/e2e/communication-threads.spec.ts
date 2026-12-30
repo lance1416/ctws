@@ -884,8 +884,7 @@ test('a follow-up of a year gone by is whole in every list, and the name keeps i
         while (!text.data.includes('Dec 30')) text = texts.nextNode() as Text
         const words = document.createRange()
         words.selectNodeContents(text)
-        const at = text.data.indexOf('Dec 30')
-        words.setStart(text, at)
+        words.setStart(text, text.data.indexOf('Dec 30'))
         return words.getClientRects().length
       }),
       `the day at ${width}`,

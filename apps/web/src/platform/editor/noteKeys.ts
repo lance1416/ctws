@@ -57,3 +57,11 @@ export function useNoteKeys(
     return () => document.removeEventListener('keydown', onKey)
   }, [])
 }
+
+/**
+ * At the very start of a text, what goes to what is above it: ↑, or Backspace pressed anew. Held,
+ * it only empties the text, and does not go on to the words above.
+ */
+export const isBeforeKey = (e: KeyboardEvent) =>
+  !(e.isComposing || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) &&
+  (e.key === 'ArrowUp' || (e.key === 'Backspace' && !e.repeat))

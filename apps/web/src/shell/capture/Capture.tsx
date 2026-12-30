@@ -6,7 +6,7 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useComposing } from '../../platform/keyboard/composition'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { useDocumentKeys } from '../../platform/keyboard/keyTable'
+import { keyRunning, useDocumentKeys } from '../../platform/keyboard/keyTable'
 import { BUTTON, KEY, KEY_ON_INK, LINK } from '../../platform/ui/buttonStyles'
 import { useFormSave, useOpenedForm } from '../../platform/forms/useKeptForm'
 import { useOnline } from '../../platform/http/online'
@@ -31,6 +31,7 @@ import { ProjectSquare } from '../projects/ProjectSquare'
 import { useRegistry } from '../registry'
 import { useAccountToday, useTimeZone } from '../auth/useMe'
 import { dayEndIso, fromDayTimeInput } from '../../platform/time/dates'
+import { OpenedBy } from '../shortcuts/OpenedBy'
 import { CaptureLine } from './CaptureLine'
 import { datesOf, ofKind, readLine, titleOf, type Part } from './readLine'
 import type { DayAndTime } from '../dates'
@@ -121,6 +122,8 @@ export function openCaptureIn(projectId: ProjectId, kind: Kind): void {
 export function Capture() {
   const composing = useComposing()
   const [open, setOpen] = useState(false)
+  /** The single key it was opened with, if one was. */
+  const [press, setPress] = useState<string | null>(null)
   const form = useOpenedForm<Held>('capture', EMPTY)
   const [held, setHeld] = useState(form.values)
   const set = (part: Partial<Held>) => setHeld((was) => ({ ...was, ...part }))
@@ -136,6 +139,7 @@ export function Capture() {
   const from = useRef<Opener>(() => null)
   const show = () => {
     if (!box.current) from.current = openerNow()
+    setPress(keyRunning())
     setOpen(true)
     box.current?.focus()
   }
@@ -388,7 +392,7 @@ export function Capture() {
       </Link>
     </span>
   )
-  const statusLines = (trouble || (landed && !phone) || add.error || !online) && (
+  const statuses = (trouble || (landed && !phone) || add.error || !online) && (
     <div className="flex flex-col gap-1 border-t border-line px-3 py-2 text-meta">
       {!online && (
         <p role="status" className="text-muted">
@@ -419,6 +423,19 @@ export function Capture() {
       )}
       {!phone && landedLine && <p className="truncate text-muted">{landedLine}</p>}
     </div>
+  )
+
+  const statusLines = (
+    <>
+      {statuses}
+      {press && (
+        <OpenedBy
+          press={press}
+          onLeave={() => setOpen(false)}
+          className="border-t border-line px-3 py-2"
+        />
+      )}
+    </>
   )
 
   if (phone)

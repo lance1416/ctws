@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { createMeeting } from '../../helpers/builders'
+import { createMeeting, createProject, createTask } from '../../helpers/builders'
 import { setupWith, type Harness } from '../../helpers/harness'
 
 /**
@@ -125,6 +125,36 @@ describe('From earlier', () => {
     expect((await earlier(ctx, meetingId, '2026-10-12T10:00')).groups[0].items).toEqual([
       { line: 0, text: 'Ask Sam about the API' },
     ])
+  })
+
+  it('opens a ticked item again, and it is listed as before', async () => {
+    const { ctx, meetingId } = await setup()
+    const oct5 = await noteOn(ctx, meetingId, '2026-10-05T10:00', '- [x] Book the room')
+    const opened = await ctx.app.inject({
+      method: 'POST',
+      url: `/api/v1/notes/${oct5}/tick`,
+      headers: ctx.authed,
+      payload: { line: 0, text: 'Book the room', done: false },
+    })
+    expect(opened.statusCode, opened.body).toBe(200)
+    expect(opened.json().body).toBe('- [ ] Book the room')
+    expect((await earlier(ctx, meetingId, '2026-10-12T10:00')).groups).toHaveLength(1)
+  })
+
+  it('puts the mention of the task made of an item after its words, once', async () => {
+    const { ctx, meetingId } = await setup()
+    const oct5 = await noteOn(ctx, meetingId, '2026-10-05T10:00', '- [ ] Book the room')
+    const task = await createTask(ctx, await createProject(ctx, 'Atlas'), 'Book the room')
+    const put = () =>
+      ctx.app.inject({
+        method: 'POST',
+        url: `/api/v1/notes/${oct5}/item-task`,
+        headers: ctx.authed,
+        payload: { line: 0, text: 'Book the room', taskId: task, title: 'Book the room' },
+      })
+    const body = `- [ ] Book the room [@Book the room](ctws://task/${task})`
+    expect((await put()).json().body).toBe(body)
+    expect((await put()).json().body).toBe(body)
   })
 
   it('refuses to tick an item that is gone since it was read', async () => {

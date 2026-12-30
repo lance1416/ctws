@@ -25,9 +25,12 @@ import { headingsOf, type NoteHeading } from '../logic/headings'
 export function MeetingNotes({
   meeting: m,
   writing,
+  line,
 }: {
   meeting: MeetingOccurrence
   writing: boolean
+  /** Opened for one line of them, from 0. */
+  line: number | undefined
 }) {
   const panel = useIsInPanel()
   const notes = useQuery(seriesNotesQuery(m.meetingId))
@@ -43,6 +46,7 @@ export function MeetingNotes({
           meeting={m}
           note={notes.data.find((n) => n.anchor?.occurrenceId === m.recurrenceId) ?? null}
           writing={writing}
+          line={line}
         />
       ) : // Without them it is not known whether there is one, and a second must not be written.
       notes.isError ? (
@@ -58,10 +62,13 @@ function Held({
   meeting: m,
   note,
   writing,
+  line,
 }: {
   meeting: MeetingOccurrence
   note: NoteResponse | null
   writing: boolean
+  /** Opened for one line of them, from 0. */
+  line: number | undefined
 }) {
   const qc = useQueryClient()
   const today = useAccountToday()
@@ -95,7 +102,9 @@ function Held({
       lineTasks={{ projectId: m.projectId, from: { type: 'meeting', id: m.meetingId } }}
       about={phone ? shortDay(on, today) : day}
       placeholder="Write what was said"
-      autoFocus={writing}
+      // On a phone they are only shown: the keyboard would cover them.
+      autoFocus={writing || (line !== undefined && !phone)}
+      startLine={line}
       actions={(goTo) => (
         <>
           {note && note.words > 0 && (

@@ -123,6 +123,9 @@ test('a task moves and is selected from its grip’s menu; V selects from the ke
   await item(page, /^Move one level in/).click()
   const row = page.getByRole('listitem').filter({ has: grip('Book the van') })
   await expect(row).toHaveAttribute('aria-level', '2')
+  // A press in the menu is not one on the row under it, which would open the task.
+  await expect(page).toHaveURL(new RegExp(`/projects/${pid}$`))
+  await expect(page.getByRole('dialog', { name: 'Task details' })).toHaveCount(0)
 
   await grip('Return the keys').click()
   await item(page, /^Select/).click()

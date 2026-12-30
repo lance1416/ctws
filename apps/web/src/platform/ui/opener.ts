@@ -39,10 +39,16 @@ export function openerNow(): Opener {
       ? pressed && performance.now() - pressed.at < 1000
         ? pressed.el
         : null
-      : (buttonOf(active.closest('[role="menu"]')) ?? active)
+      : outOfMenus(active)
   const sheet = el?.closest('[data-bottom-sheet]')
   const before = sheet && openedBy.get(sheet)
   return () => (el?.isConnected ? el : (before?.() ?? null))
+}
+
+/** `el`, or for a menu's item the button of the outermost menu it is in. */
+function outOfMenus(el: Element): Element {
+  const button = buttonOf(el.closest('[role="menu"]'))
+  return button ? outOfMenus(button) : el
 }
 
 /** The button a menu is named after. */

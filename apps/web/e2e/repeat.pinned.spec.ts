@@ -164,10 +164,11 @@ test('deleting one keeps the series; Delete and stop ends it', async ({ page }) 
   await ask.getByRole('button', { name: 'Delete this one' }).click()
   // The next one is made as if this one were cancelled, and goes on repeating.
   await expect
-    .poll(async () => (await named(page, pid, '交房租')).map((t) => t.id === id))
-    .toEqual([false])
-  const [next] = await named(page, pid, '交房租')
-  expect(next!.status).toBe('todo')
+    .poll(async () => (await named(page, pid, '交房租')).map((t) => t.id))
+    .not.toContain(id)
+  const left = await named(page, pid, '交房租')
+  expect(left.map((t) => t.status)).toEqual(['todo'])
+  const [next] = left
   const copied = await page.request.get(`/api/v1/resources?type=task&id=${next!.id}`, {
     headers: WEB,
   })

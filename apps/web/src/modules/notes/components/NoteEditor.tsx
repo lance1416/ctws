@@ -1,12 +1,21 @@
 import type { NoteFolderId, NoteId, NoteResponse } from '@ctws/contracts'
 import { useQueryClient } from '@tanstack/react-query'
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import type { EditorHandle } from '../../../platform/editor/MarkdownEditor'
 import { NEW_NOTE, savingWords } from '../../../platform/notes/noteDrafts'
 import { useFitText } from '../../../platform/forms/useFitText'
 import { useComposing } from '../../../platform/keyboard/composition'
 import { SaveFailed } from '../../../platform/notes/SaveFailed'
 import { area } from '../../../platform/ui/formStyles'
+import { caretPoint } from '../../../platform/ui/caretPoint'
 import { usePhone } from '../../../platform/ui/phone'
 import { MarkdownField } from '../../../shell/links'
 import { useNoteDraft, useNoteDrafts } from '../../../shell/notes'
@@ -45,6 +54,15 @@ import { FolderSheet } from './FolderSheet'
 import { PhoneNoteBar } from './PhoneNoteBar'
 import { ReminderChip } from '../../../shell/reminders'
 import { useCopyLink } from '../../../shell/thing'
+
+/** The name of the box its text is written in. */
+const TEXT = 'Note'
+
+const isPlain = (e: KeyboardEvent) => !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey
+
+/** The cursor is on the last line of the box, as it wraps. */
+const isOnLastLine = (box: HTMLTextAreaElement) =>
+  caretPoint(box, box.selectionEnd).top === caretPoint(box, box.value.length).top
 
 /**
  * A note, written: its title and its Markdown, saved as they rest, in the one editor, which draws
@@ -117,6 +135,19 @@ export function NoteEditor({
   // word it was in.
   const titleBox = useRef<HTMLTextAreaElement>(null)
   const composing = useComposing()
+  const column = useRef<HTMLDivElement>(null)
+  /** From the title on to the text, in the box that stands in until the editor is there. */
+  const toText = () => {
+    if (editor.current) return editor.current.enter()
+    const box = column.current?.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${TEXT}"]`)
+    box?.focus()
+    box?.setSelectionRange(0, 0)
+  }
+  const toTitle = () => {
+    const box = titleBox.current
+    box?.focus()
+    box?.setSelectionRange(box.value.length, box.value.length)
+  }
   const typed = useRef({ title, from: 0, to: 0 })
   useLayoutEffect(() => {
     const { title: was, from, to } = typed.current
@@ -230,7 +261,10 @@ export function NoteEditor({
     <div ref={outline.frame} className="relative flex flex-1 lg:-m-5">
       {/* At its end, room for the line at the foot of the window. */}
       <div className="flex min-w-0 flex-1 flex-col gap-4 lg:px-10 lg:pt-5 lg:pb-16">
-        <div className={`flex w-full flex-col gap-3 ${readable ? readableWidth(source) : ''}`}>
+        <div
+          ref={column}
+          className={`flex w-full flex-col gap-3 ${readable ? readableWidth(source) : ''}`}
+        >
           {!phone && <div className="flex min-w-0 items-center gap-4">{where}</div>}
           <PhoneNoteBar
             note={note}
@@ -263,9 +297,12 @@ export function NoteEditor({
               }}
               {...composing.bind}
               onKeyDown={(e) => {
-                if (e.key !== 'Enter' || composing.composingNow(e)) return
+                if (composing.composingNow(e)) return
+                const isDown = e.key === 'ArrowDown' && isPlain(e) && isOnLastLine(e.currentTarget)
+                if (e.key !== 'Enter' && !isDown) return
                 e.preventDefault()
                 drafts.flush(draft)
+                toText()
               }}
               onSelect={({ currentTarget: { selectionStart, selectionEnd } }) => {
                 typed.current.from = selectionStart ?? 0
@@ -286,8 +323,8 @@ export function NoteEditor({
                   source={source}
                   onSource={flipSource}
                   onDelete={askDelete}
-                  open={moving && !phone}
-                  onOpenChange={setMoving}
+                  moving={moving && !phone}
+                  onClosed={() => setMoving(false)}
                 />
               )}
               <SourceButton source={source} onSource={flipSource} />
@@ -308,7 +345,8 @@ export function NoteEditor({
           <MarkdownField
             value={body}
             onChange={setBody}
-            label="Note"
+            label={TEXT}
+            onBefore={toTitle}
             placeholder="Start writing. # makes a heading, - [ ] a check box, @ names a person."
             // A note opened to read on a phone waits for a tap: no keyboard, no row over it.
             autoFocus={note !== null && !phone}

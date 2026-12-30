@@ -1,11 +1,13 @@
 import {
   api,
   type EarlierResponse,
+  idFrom,
   type MeetingId,
   type MeetingOccurrence,
   type NoteId,
+  taskId,
 } from '@ctws/contracts'
-import { lineWords } from '@ctws/core'
+import { lineTask, lineWords } from '@ctws/core'
 import {
   queryOptions,
   useMutation,
@@ -14,22 +16,26 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import { type ReactNode, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { isFirstRead, isUnread } from '../../../platform/http/gone'
 import { call } from '../../../platform/http/api'
+import { newUuid } from '../../../platform/http/saveEditor'
 import { isOffline, OFFLINE_WHY } from '../../../platform/http/online'
 import { refusalText } from '../../../platform/http/retry'
 import { shortDay, ymd } from '../../../platform/time/dates'
+import { ActionMenu } from '../../../platform/ui/ActionMenu'
 import { AllHere } from '../../../platform/ui/AllHere'
 import { BlockFailed } from '../../../platform/ui/Block'
 import { useHoldsBelow } from '../../../platform/ui/InOrder'
+import { KIND_ICON } from '../../../platform/ui/icons'
 import { usePhone } from '../../../platform/ui/phone'
 import { useUndo } from '../../../platform/ui/undo'
 import { Waiting } from '../../../platform/ui/Waiting'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
-import { useIsInPanel } from '../../../shell/inspector'
+import { useIsInPanel, useShowInInspector } from '../../../shell/inspector'
+import { useLineTask } from '../../../shell/links'
 import { meetingKeys, seriesNotesQuery } from '../api'
-import { occurrencePath } from '../logic/id'
+import { type AtLine, occurrencePath } from '../logic/id'
 import { PageCard } from './PageCard'
 
 type Group = EarlierResponse['groups'][number]
@@ -56,8 +62,8 @@ const leftOpenQuery = (meetingId: MeetingId, recurrenceId: string) =>
 const keyOf = (noteId: NoteId, item: Item) => `${noteId}:${item.line}`
 
 /**
- * What the notes of a repeating meeting's earlier dates left unticked, the latest first. A tick
- * here is a tick in that date's notes; nothing is copied into this one's. Not there with nothing
+ * What the notes of a repeating meeting's earlier dates left unticked, the latest first. The box
+ * ticks it in that date's notes, and its words open them there; nothing is copied into this one's. Not there with nothing
  * left. Its own notes, `children`, are under it, and wait for it: come later, it would push them
  * from under the finger.
  */
@@ -84,14 +90,14 @@ export function FromEarlier({
           <BlockFailed what="earlier items" onRetry={() => void open.refetch()} />
         </PageCard>
       ) : (
-        <Open groups={open.data ?? []} />
+        <Open meeting={m} groups={open.data ?? []} />
       )}
       {children}
     </>
   )
 }
 
-function Open({ groups }: { groups: readonly Group[] }) {
+function Open({ meeting: m, groups }: { meeting: MeetingOccurrence; groups: readonly Group[] }) {
   const qc = useQueryClient()
   const say = useUndo()
   const phone = usePhone()
@@ -111,6 +117,14 @@ function Open({ groups }: { groups: readonly Group[] }) {
   const tick = useMutation({
     mutationFn: async ({ noteId, item }: { noteId: NoteId; item: Item }) => {
       await call(api.notes.tickItem, { params: { id: noteId }, body: item })
+      say.offer({
+        said: `Marked “${lineWords(item.text)}” done`,
+        undo: async () => {
+          await call(api.notes.tickItem, { params: { id: noteId }, body: { ...item, done: false } })
+          mark(keyOf(noteId, item), false)
+          await reread()
+        },
+      })
       await new Promise((done) => setTimeout(done, STAYS_MS))
     },
     // Read again once it has been seen ticked.
@@ -125,6 +139,25 @@ function Open({ groups }: { groups: readonly Group[] }) {
     if (isOffline()) return say.failed(() => {}, OFFLINE_WHY)
     mark(keyOf(asked.noteId, asked.item), true)
     tick.mutate(asked)
+  }
+
+  const show = useShowInInspector()
+  const navigate = useNavigate()
+  const make = useLineTask(
+    { projectId: m.projectId, from: { type: 'meeting', id: m.meetingId } },
+    (id) => show({ type: 'task', id }),
+  )
+  /** The task made of an item, and its mention after the item's words in that date's notes. */
+  const makeTask = (noteId: NoteId, item: Item, title: string) => {
+    const id = newUuid()
+    const body = { ...item, taskId: idFrom(taskId, id), title }
+    const mention = (): void =>
+      void call(api.notes.itemTask, { params: { id: noteId }, body })
+        .then(reread)
+        .catch((error: unknown) => say.failed(mention, refusalText(error)))
+    make?.({ id, title }, (isMade) => {
+      if (isMade) mention()
+    })
   }
 
   const total = groups.reduce((n, g) => n + g.items.length, 0)
@@ -151,23 +184,53 @@ function Open({ groups }: { groups: readonly Group[] }) {
               <ul>
                 {g.items.map((item) => {
                   const isTicked = ticked.has(keyOf(g.noteId, item))
+                  const words = lineWords(item.text)
+                  const task = lineTask(item.text)
+                  const to = occurrencePath(g.meetingId, g.recurrenceId)
+                  const at: AtLine = { line: item.line }
                   return (
-                    <li key={item.line}>
-                      <label className="flex min-h-9 cursor-pointer items-start gap-2.5 px-4 py-2 text-ui max-lg:text-row text-ink hover:bg-hover max-lg:min-h-11 max-lg:py-3">
+                    <li key={item.line} className="flex items-start pr-2 pl-4">
+                      <label className="mt-2.5 grid shrink-0 cursor-pointer max-lg:mt-3.5 max-lg:tap">
                         <input
                           type="checkbox"
+                          aria-label={words}
                           checked={isTicked}
                           onChange={() => {
                             if (!isTicked) press({ noteId: g.noteId, item })
                           }}
-                          className="mt-0.5 size-4 shrink-0 cursor-pointer accent-ink"
+                          className="relative size-4 cursor-pointer accent-ink"
                         />
-                        <span
-                          className={`min-w-0 [overflow-wrap:anywhere] ${isTicked ? 'text-muted line-through' : ''}`}
-                        >
-                          {lineWords(item.text)}
-                        </span>
                       </label>
+                      <Link
+                        to={to}
+                        state={at}
+                        className={`min-w-0 flex-1 py-2 pl-2.5 text-ui [overflow-wrap:anywhere] hover:underline focus-visible:underline max-lg:py-3 max-lg:text-row ${isTicked ? 'text-muted line-through' : 'text-ink'}`}
+                      >
+                        {words}
+                      </Link>
+                      <ActionMenu
+                        label={`More for ${words}`}
+                        about={{ title: words, says: day }}
+                        className="mt-0.5 shrink-0"
+                        groups={[
+                          [
+                            ...(make && task
+                              ? [
+                                  {
+                                    label: 'Make a task',
+                                    icon: KIND_ICON.task,
+                                    run: () => makeTask(g.noteId, item, task),
+                                  },
+                                ]
+                              : []),
+                            {
+                              label: `Open the notes of ${day}`,
+                              icon: KIND_ICON.note,
+                              run: () => void navigate(to, { state: at }),
+                            },
+                          ],
+                        ]}
+                      />
                     </li>
                   )
                 })}

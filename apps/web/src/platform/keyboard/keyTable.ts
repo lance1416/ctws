@@ -78,15 +78,27 @@ export function singleKeysOf(tables: readonly KeyTable[]): string[] {
 /** What runs an action. Returning false declines the press, which then keeps its default. */
 export type Handlers<A extends string, E> = Partial<Record<A, (e: E) => void | false>>
 
+let running: string | null = null
+
+/** The single key whose action is running now, for what it opens; null for a click or a command. */
+export const keyRunning = (): string | null => running
+
 /** Runs the press's action if this table has one and a handler is bound; true when it ran. */
 function run<A extends string, E extends KeyLike & { preventDefault: () => void }>(
   table: KeyTable<A>,
   handlers: Handlers<A, E>,
   e: E,
 ): boolean {
-  const action = actionOf(table, pressOf(e))
+  const press = pressOf(e)
+  const action = actionOf(table, press)
   const handler = action ? handlers[action] : undefined
-  if (!handler || handler(e) === false) return false
+  if (!handler) return false
+  running = isSingleKey(press) ? press : null
+  try {
+    if (handler(e) === false) return false
+  } finally {
+    running = null
+  }
   e.preventDefault()
   return true
 }

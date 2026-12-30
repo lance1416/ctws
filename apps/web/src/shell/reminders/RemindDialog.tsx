@@ -12,6 +12,7 @@ import { RemindIcon } from '../../platform/ui/icons'
 import { Modal } from '../../platform/ui/Modal'
 import { useAccountToday } from '../auth'
 import { DayGrid, monthOf } from '../dates/grids'
+import { OpenedBy } from '../shortcuts/OpenedBy'
 import { reminderOfQuery, type Reminded, type Set } from './api'
 import { useReminderWrites } from './writes'
 
@@ -30,11 +31,14 @@ const QUICK: { label: string; day: (today: string) => string }[] = [
 export function RemindDialog({
   thing,
   title,
+  press,
   onClose,
 }: {
   thing: Reminded
   /** What the thing is called. */
   title: string
+  /** The single key it was opened with, if one was. */
+  press: string | null
   onClose: () => void
 }) {
   const had = useQuery(reminderOfQuery(thing))
@@ -51,6 +55,7 @@ export function RemindDialog({
           thing={had.data?.on ?? thing}
           heading={heading}
           had={had.data}
+          press={press}
           onClose={onClose}
         />
       )}
@@ -62,11 +67,13 @@ function RemindForm({
   thing,
   heading,
   had,
+  press,
   onClose,
 }: {
   thing: Reminded
   heading: string
   had: Set | null
+  press: string | null
   onClose: () => void
 }) {
   const today = useAccountToday()
@@ -135,6 +142,7 @@ function RemindForm({
           </span>
         }
       />
+      {press && <OpenedBy press={press} onLeave={onClose} className="border-t border-line pt-3" />}
     </form>
   )
 }

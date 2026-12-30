@@ -22,6 +22,7 @@ export function NotesInPlace({
   onLeave,
   lineTasks,
   autoFocus = false,
+  startLine,
   about,
   placeholder = PLACEHOLDER,
   actions,
@@ -36,6 +37,8 @@ export function NotesInPlace({
   onLeave?: () => void
   /** Just asked for: the cursor goes in them. */
   autoFocus?: boolean
+  /** The line they open on, from 0. */
+  startLine?: number | undefined
   /** After "Notes", muted: which day's they are. */
   about?: ReactNode
   placeholder?: string
@@ -105,6 +108,7 @@ export function NotesInPlace({
           {...(lineTasks ? { lineTasks } : {})}
           onFind={find}
           autoFocus={autoFocus}
+          startLine={startLine}
           {...(onLeave ? { onEscape: onLeave } : {})}
           className="min-h-12 pt-1"
           fallback={{ rows: 2, className: `${standIn} min-h-12 pt-1` }}

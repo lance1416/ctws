@@ -48,6 +48,11 @@ test('R on an inspected task opens the dialog; the task is reminded of and keeps
   await page.keyboard.press('r')
   const dialog = page.getByRole('dialog', { name: 'Remind me about Send the contract' })
   await expect(dialog).toBeVisible()
+  await expect(dialog.locator('[data-opened-by]')).toContainText('Opened with R')
+  await expect(dialog.getByRole('link', { name: 'Shortcut settings' })).toHaveAttribute(
+    'href',
+    '/settings/shortcuts',
+  )
   await expect(dialog.getByRole('button', { name: 'Remind me' })).toBeDisabled()
   await dialog.getByRole('button', { name: 'Tomorrow' }).click()
   await expect(dialog.getByRole('button', { name: 'Tomorrow' })).toHaveAttribute(

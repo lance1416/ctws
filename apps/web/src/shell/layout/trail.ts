@@ -16,8 +16,8 @@ export type Visit = {
   to: string
   /** What the page is called, once it has said so. */
   label: string | null
-  /** The phone's tab it is under: the one it was opened from. */
-  tab: Tab
+  /** The phone's tab it is under: the one it was opened from. None for the page the app starts on. */
+  tab: Tab | null
 }
 
 export type Trail = Readonly<Record<string, Visit>>
@@ -71,7 +71,10 @@ export function arrived(
     pathname,
     to: pathname + search,
     label: same?.label ?? null,
-    tab: ownTab(pathname, areas) ?? same?.tab ?? before?.tab ?? areaTab(pathname),
+    tab:
+      pathname === '/'
+        ? null
+        : (ownTab(pathname, areas) ?? same?.tab ?? before?.tab ?? areaTab(pathname)),
   }
   const kept = Object.entries(trail).filter(([key]) => key !== id)
   return Object.fromEntries([...kept.slice(1 - MOST), [id, visit]])

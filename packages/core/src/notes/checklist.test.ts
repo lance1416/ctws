@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { openItems, tickItem } from './checklist'
+import { mentionAfterItem, openItems, tickItem } from './checklist'
 
 const NOTES = [
   '# Atlas weekly',
@@ -45,5 +45,23 @@ describe('tickItem', () => {
     const twice = '- [ ] Call\n- [ ] Call'
     expect(tickItem(`x\n${twice}`, { line: 0, text: 'Call' })).toBeNull()
     expect(tickItem(twice, { line: 1, text: 'Call' })).toBe('- [ ] Call\n- [x] Call')
+  })
+  it('takes a tick away again', () => {
+    const ticked = tickItem(NOTES, { line: 3, text: 'Book the room' })!
+    expect(tickItem(ticked, { line: 3, text: 'Book the room' }, false)).toBe(NOTES)
+    expect(tickItem(NOTES, { line: 3, text: 'Book the room' }, false)).toBeNull()
+  })
+})
+
+describe('mentionAfterItem', () => {
+  const item = { line: 3, text: 'Book the room' }
+  it('puts the mention after the words, once', () => {
+    const made = mentionAfterItem(NOTES, item, '[@Book](x)')!
+    expect(made.split('\n')[3]).toBe('  * [ ] Book the room [@Book](x)')
+    expect(mentionAfterItem(made, item, '[@Book](x)')).toBe(made)
+  })
+
+  it('is nothing for an item that is gone', () => {
+    expect(mentionAfterItem(NOTES, { line: 1, text: 'Gone' }, '[@Gone](x)')).toBeNull()
   })
 })

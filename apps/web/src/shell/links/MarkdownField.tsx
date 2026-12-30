@@ -1,3 +1,4 @@
+import { isBeforeKey } from '../../platform/editor/noteKeys'
 import type { LinkCandidate, ObjectType } from '@ctws/contracts'
 import { useQueryClient } from '@tanstack/react-query'
 import {
@@ -67,6 +68,10 @@ type Field = {
   onFind?: () => void
   /** Esc, where it puts the editor away. */
   onEscape?: () => void
+  /** Backspace or ↑ with the cursor at the very start: to what is above the text. */
+  onBefore?: () => void
+  /** The line it opens on, from 0. */
+  startLine?: number | undefined
   /** The note as it is kept, nothing drawn: a whole page's choice. */
   source?: boolean
   /** Where a line made a task goes; the Inbox unless said. */
@@ -126,6 +131,7 @@ function StandIn({
   label,
   placeholder,
   autoFocus,
+  onBefore,
   box,
   handover,
   cursor,
@@ -167,6 +173,13 @@ function StandIn({
       {...mentioned}
       ref={area}
       aria-label={label}
+      onKeyDown={(e) => {
+        const { selectionStart, selectionEnd } = e.currentTarget
+        if (onBefore && isBeforeKey(e.nativeEvent) && selectionStart + selectionEnd === 0) {
+          e.preventDefault()
+          onBefore()
+        } else box.onKeyDown?.(e)
+      }}
       {...(placeholder ? { placeholder } : {})}
     />
   )

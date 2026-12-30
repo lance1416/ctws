@@ -123,6 +123,10 @@ test('a message’s Edit takes it to its page with the editor open', async ({ pa
   await page.goto(`/?inspect=communication:${message.id}`)
   const inspector = page.getByRole('complementary', { name: 'Inspector' })
   await expect(inspector.getByRole('heading', { name: 'Enquiry' })).toBeVisible()
+  // It reads as a link, not as a quiet line of text.
+  const thread = inspector.getByRole('link', { name: 'Open the thread' })
+  await expect(thread).toHaveAttribute('href', `/communication/threads/${message.threadId}`)
+  await expect(thread).toHaveCSS('text-decoration-line', 'underline')
   await inspector.getByRole('button', { name: 'Edit' }).click()
   // On its thread's page, at the message, with its text open where it is.
   const at = new RegExp(
