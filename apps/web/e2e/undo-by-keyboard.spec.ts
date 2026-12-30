@@ -76,7 +76,10 @@ test('a finished task that leaves Today takes no focus from what is being typed'
     await makeTask(page, pid, title, { status: 'in_progress' })
   await page.goto('/today')
   const main = page.getByRole('main')
-  await main.getByRole('button', { name: 'Mark “Book the van” done' }).click()
+  await main
+    .getByRole('button', { name: 'Mark “Book the van” done' })
+    .and(page.locator('[data-status-button]'))
+    .click()
   await page.keyboard.press('c')
   const box = captureBox(page)
   await box.fill('Ask about the lift')

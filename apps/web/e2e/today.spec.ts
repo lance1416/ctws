@@ -365,10 +365,16 @@ test('In progress finishes with its check; the status mark finishes too, and say
   await makeTask(page, pid, '做完它', { status: 'in_progress' })
   await makeTask(page, pid, '也做完', { scheduledOn: dayOffset(0) })
   await page.reload()
-  await page.getByRole('button', { name: 'Mark “做完它” done' }).click()
+  await page
+    .getByRole('button', { name: 'Mark “做完它” done' })
+    .and(page.locator('[data-done-button]'))
+    .click()
   await expect(block(page, 'In progress')).toHaveCount(0)
   expect((await serverTask(page, pid, '做完它')).status).toBe('done')
-  await page.getByRole('button', { name: 'Mark “也做完” done' }).click()
+  await page
+    .getByRole('button', { name: 'Mark “也做完” done' })
+    .and(page.locator('[data-status-button]'))
+    .click()
   await expect(rowOf(block(page, 'Planned for today'), '也做完')).toHaveCount(0)
 })
 
@@ -418,7 +424,10 @@ test('a task finished and reopened is offered in Ready to start again, To do', a
   await makeTask(page, pid, '可以开始的')
   await page.goto(`/projects/${pid}`)
   let saved = taskPatched(page)
-  await page.getByRole('button', { name: 'Complete “可以开始的”' }).click()
+  await page
+    .getByRole('button', { name: 'Mark “可以开始的” done' })
+    .and(page.locator('[data-status-button]'))
+    .click()
   await saved
   saved = taskPatched(page)
   await page.getByRole('button', { name: 'Reopen “可以开始的”' }).click()

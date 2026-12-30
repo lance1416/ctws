@@ -27,7 +27,10 @@ test('a task finished on Today can be undone from the line at the foot', async (
   await makeTask(page, pid, '先做完', { status: 'in_progress' })
   await page.reload()
   const saved = taskPatched(page)
-  await page.getByRole('button', { name: 'Mark “先做完” done' }).click()
+  await page
+    .getByRole('button', { name: 'Mark “先做完” done' })
+    .and(page.locator('[data-done-button]'))
+    .click()
   await saved
   await expect(foot(page)).toContainText('Done')
   expect((await serverTask(page, pid, '先做完')).status).toBe('done')
@@ -114,7 +117,10 @@ test('a save that fails puts the row back and offers to try again, then Undo', a
       ? route.fulfill({ status: 503, body: '' })
       : route.fallback(),
   )
-  await page.getByRole('button', { name: 'Mark “存不上” done' }).click()
+  await page
+    .getByRole('button', { name: 'Mark “存不上” done' })
+    .and(page.locator('[data-done-button]'))
+    .click()
   await expect(foot(page)).toContainText('Couldn’t save')
   const inProgress = page.getByRole('region', { name: 'In progress', exact: true })
   await expect(inProgress).toContainText('存不上')
@@ -172,7 +178,10 @@ test('Try again while offline says so and leaves the page as it is', async ({ pa
       ? route.fulfill({ status: 503, body: '' })
       : route.fallback(),
   )
-  await page.getByRole('button', { name: 'Mark “再试” done' }).click()
+  await page
+    .getByRole('button', { name: 'Mark “再试” done' })
+    .and(page.locator('[data-done-button]'))
+    .click()
   await expect(foot(page)).toContainText('Couldn’t save')
 
   await page.context().setOffline(true)

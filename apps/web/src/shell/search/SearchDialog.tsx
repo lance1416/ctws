@@ -905,7 +905,7 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
                 onClick={() => pick.onPick(chosen, why.trim() || null)}
                 className={BUTTON.primary}
               >
-                Link
+                Connect
                 <kbd aria-hidden="true" className={`${KEY_ON_INK} max-lg:hidden`}>
                   Enter
                 </kbd>

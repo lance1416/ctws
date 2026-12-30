@@ -90,7 +90,10 @@ test('a row’s Done and its Undo: the row is back, with nothing to try again', 
   for (const title of [WORDS, 'Second'])
     await makeTask(page, project, title, { status: 'in_progress' })
   await page.goto('/today')
-  const done = (title: string) => page.getByRole('button', { name: `Mark “${title}” done` })
+  const done = (title: string) =>
+    page
+      .getByRole('button', { name: `Mark “${title}” done` })
+      .and(page.locator('[data-done-button]'))
   await done('Second').click()
   await expect(foot(page)).toContainText('Done')
   const answers = await signInElsewhere(page)

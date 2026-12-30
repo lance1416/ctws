@@ -107,7 +107,7 @@ test('an edge is taken off from either end, whichever way it was written', async
 
   // And they are gone on the server, not just out of this render.
   await page.reload()
-  await expect(list.getByRole('button', { name: 'Connect' })).toBeVisible()
+  await expect(list.getByRole('button', { name: 'Connect', exact: true })).toBeVisible()
   await expect(list).not.toContainText('Second interview')
   await expect(list).not.toContainText('The Design of Everyday Things')
 })
@@ -181,13 +181,13 @@ test('a task can be connected to a person, and both ends show it', async ({ page
   await expect(pane).toBeVisible()
   await expect(pane.getByRole('region', { name: 'Connections' })).toContainText('None yet')
 
-  await pane.getByRole('button', { name: 'Connect' }).click()
+  await pane.getByRole('button', { name: 'Connect', exact: true }).click()
   await picker(page).getByRole('combobox', { name: 'Search' }).fill('Ying')
   await picker(page)
     .getByRole('option', { name: /Ying Chen/ })
     .click()
   // No line of why: Enter skips it.
-  await page.getByRole('textbox', { name: 'Why' }).press('Enter')
+  await page.getByRole('textbox', { name: 'Reason' }).press('Enter')
 
   // A chip of the person's kind, by name.
   await expect(pane.getByRole('region', { name: 'Connections' }).getByRole('link')).toHaveText(
@@ -226,7 +226,7 @@ test('L with a task open beside the project links the task, not the project', as
   expect(JSON.stringify(await links.json())).not.toContain(person.id as string)
 
   // The pane's own `+` names the task too.
-  await pane.getByRole('button', { name: 'Connect' }).click()
+  await pane.getByRole('button', { name: 'Connect', exact: true }).click()
   await expect(picker(page).getByRole('heading', { name: 'Connect to 准备一面' })).toBeVisible()
 })
 
@@ -392,15 +392,17 @@ for (const width of [1440, 390]) {
       parties: [{ type: 'address', address: 'desk@acme.example', role: 'from' }],
     })
     await page.goto(`/projects/${project}?task=${task}`)
-    const linked = page.getByRole('region', { name: 'Connections' })
+    const linked = page
+      .getByRole('dialog', { name: 'Task details' })
+      .getByRole('region', { name: 'Connections' })
     for (const title of ['Interview prep', 'Onsite schedule', 'Find a lawyer']) {
-      await linked.getByRole('button', { name: 'Connect' }).click()
+      await linked.getByRole('button', { name: 'Connect', exact: true }).click()
       await picker(page).getByRole('combobox', { name: 'Search' }).fill(title)
       await picker(page)
         .getByRole('option', { name: new RegExp(title) })
         .click()
       // By mouse and by finger, not by Enter alone.
-      await picker(page).getByRole('button', { name: 'Link', exact: true }).click()
+      await picker(page).getByRole('button', { name: 'Connect', exact: true }).click()
       await expect(picker(page)).toHaveCount(0)
       await expect(page.locator('[data-toast]')).toHaveText(`Connected to “${title}”`)
       await expect(linked.locator('[data-connected]').filter({ hasText: title })).toBeVisible()
