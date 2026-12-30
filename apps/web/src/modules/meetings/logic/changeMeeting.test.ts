@@ -1,11 +1,13 @@
-import { idFrom, meetingId, type MeetingOccurrence } from '@ctws/contracts'
+import { idFrom, meetingId, type MeetingOccurrence, type PersonId, personId } from '@ctws/contracts'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../api'
+import { meetingValues } from '../hooks/useMeetingForm'
 import {
   changeAtOnce,
   changeInTurn,
   changeMeeting,
   type FieldsChange,
+  peopleChange,
   takeBackInTurn,
 } from './changeMeeting'
 
@@ -209,5 +211,20 @@ describe('two changes of one meeting', () => {
     )
     go()
     await day
+  })
+})
+
+describe('a change of who comes', () => {
+  const [ana, ben, cy] = [1, 2, 3].map((n) =>
+    idFrom(personId, `${n}0000000-0000-4000-8000-000000000000`),
+  ) as [PersonId, PersonId, PersonId]
+  const after = (now: PersonId[], change: FieldsChange) =>
+    change({ ...meetingValues(third), attendeeIds: now }).attendeeIds
+
+  it('leaves those another change added or removed', () => {
+    expect(after([ana, cy], peopleChange([ana, ben], [ana]))).toEqual([ana, cy, ben])
+    // Taken back.
+    expect(after([ana, ben, cy], peopleChange([ana], [ana, ben]))).toEqual([ana, cy])
+    expect(after([], peopleChange([ana, ben], [ana]))).toEqual([ben])
   })
 })

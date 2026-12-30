@@ -1,4 +1,4 @@
-import type { MeetingOccurrence, UpdateSeriesBody } from '@ctws/contracts'
+import type { MeetingOccurrence, PersonId, UpdateSeriesBody } from '@ctws/contracts'
 import type { CallOptions } from '../../../platform/http/api'
 import { inTurn } from '../../../platform/http/inTurn'
 import {
@@ -96,6 +96,16 @@ const waiting = new Map<string, Map<string, FieldsChange>>()
  * could not be read again.
  */
 const became = new Map<string, MeetingOccurrence | null>()
+
+/** Those who come and those who go between two lists of who is there: anyone else stays as they are. */
+export const peopleChange =
+  (next: readonly PersonId[], was: readonly PersonId[]): FieldsChange =>
+  ({ attendeeIds: now }) => ({
+    attendeeIds: [
+      ...now.filter((id) => next.includes(id) || !was.includes(id)),
+      ...next.filter((id) => !was.includes(id) && !now.includes(id)),
+    ],
+  })
 
 /** Runs once the changes before are answered, on what they made of the meeting. */
 async function inMeetingsTurn<T extends { now: MeetingOccurrence | null }>(

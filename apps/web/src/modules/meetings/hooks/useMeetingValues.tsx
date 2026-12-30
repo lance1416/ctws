@@ -38,6 +38,7 @@ import {
   changeAtOnce,
   changeInTurn,
   type FieldsChange,
+  peopleChange,
   takeBackInTurn,
 } from '../logic/changeMeeting'
 import { dayOf } from '../logic/dayOf'
@@ -133,7 +134,7 @@ export function useMeetingValues(m: MeetingOccurrence): {
   const attending = useOne<PersonId[]>(m, ask, {
     id: 'attending',
     is: is.attendeeIds,
-    change: (attendeeIds) => () => ({ attendeeIds }),
+    change: peopleChange,
     says: () => 'People changed',
   })
   const description = useOne(m, ask, {
