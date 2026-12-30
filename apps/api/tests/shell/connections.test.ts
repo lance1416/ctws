@@ -503,6 +503,25 @@ describe('mentions in the notes of a person and an organisation', () => {
   })
 })
 
+it('a thread is one thing: a task connected to an earlier message shows on the latest', async () => {
+  const ctx = await setup()
+  const home = await createProject(ctx, 'Home')
+  const first = await message(ctx, { subject: 'Lease' })
+  const { threadId } = (
+    await ctx.app.inject({
+      method: 'GET',
+      url: `/api/v1/communication/${first}`,
+      headers: ctx.authed,
+    })
+  ).json() as { threadId: string }
+  const later = await message(ctx, { threadId, occurredAt: '2026-06-10T09:00:00Z' })
+  const task: End = { type: 'task', id: await createTask(ctx, home as never, 'Sign') }
+  await connect(ctx, { from: { type: 'communication', id: first }, to: task })
+  expect(how((await rowOf(ctx, { type: 'communication', id: later }, task))?.reasons)).toEqual([
+    'linked',
+  ])
+})
+
 it('is not found for another account, and never holds what another has', async () => {
   const ctx = await setup()
   const other = await secondUser(ctx)

@@ -2,7 +2,7 @@
 export { ThingHead } from './ThingHead'
 export { ThingMenu } from './ThingMenu'
 export { useCopyLink } from './useCopyLink'
-export { Saving, Values } from './Values'
+export { Saving, Values, type ValueField } from './Values'
 export { NotesInPlace } from './NotesInPlace'
 export { type HeldNotes, useHeldNotes } from './useHeldNotes'
 export { useThingValue, textOrNone, inWords, saidOf } from './useThingValue'

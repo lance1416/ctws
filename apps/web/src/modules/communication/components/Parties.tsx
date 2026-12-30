@@ -16,7 +16,7 @@ import { ROLE_NAME } from '../logic/filters'
 import type { RowState } from '../logic/threads'
 
 /** Where a party's own page is; an address has none. */
-export const partyPage = (p: NamedParty) =>
+const partyPage = (p: NamedParty) =>
   p.type === 'person'
     ? `/people/${p.id}`
     : p.type === 'organisation'

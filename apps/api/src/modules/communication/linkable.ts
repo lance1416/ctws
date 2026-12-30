@@ -9,6 +9,7 @@ import { lastMessageWith, nextFollowUpAbout, turnsIn } from './next'
 import { partyNamer } from './names'
 import { communicationsOf } from './queries'
 import { communications } from './tables'
+import { threadMates } from './thread'
 
 /** What a text is looked for in. */
 const TEXT = ['communications.subject', 'communications.body']
@@ -18,6 +19,7 @@ const NAMED = 500
 
 export const communicationLinkable: Linkable = {
   type: 'communication',
+  same: threadMates,
   // Found by who it was with too: an address, or a person's or organisation's name.
   alsoFound: async (q, workspaceId, text, registry) => {
     const named: string[] = []

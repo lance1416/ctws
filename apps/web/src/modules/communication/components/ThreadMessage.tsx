@@ -15,7 +15,6 @@ import {
   FoldedIcon,
   MoreIcon,
   MoveOutIcon,
-  PLACE_ICON,
   RemoveIcon,
 } from '../../../platform/ui/icons'
 import { MenuContent } from '../../../platform/ui/MenuContent'
@@ -85,7 +84,7 @@ export type MessageActions = {
 }
 
 /** A message's "…": Reply or Log a call, and Edit; Add to another thread and Move out; Delete. */
-export function MessageMenu({
+function MessageMenu({
   m,
   actions,
   trigger,
@@ -326,23 +325,19 @@ export function MoreMessages({
   )
 }
 
-/** A phone's menu for one message: from the thread's "…" or a long press on the message. */
+/** A phone's menu for one message: from a long press on it. */
 export function MessageSheet({
   m,
   actions,
-  onDay,
   onClose,
 }: {
   m: CommunicationResponse
   actions: MessageActions
-  /** Its thread waits for a day: opens the days to move it to. */
-  onDay: (() => void) | undefined
   onClose: () => void
 }) {
   const rows = [
     { ...replyAs(m.id === actions.latest ? m : undefined), run: actions.reply },
     { label: 'Edit', Icon: EditIcon, run: actions.edit },
-    ...(onDay ? [{ label: 'Change the day…', Icon: PLACE_ICON.calendar, run: onDay }] : []),
     { label: 'Add to another thread…', Icon: AddToThreadIcon, run: actions.addTo },
     ...(actions.moveOut
       ? [{ label: 'Move out of this thread', Icon: MoveOutIcon, run: actions.moveOut }]
