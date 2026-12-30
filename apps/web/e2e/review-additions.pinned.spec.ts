@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import {
   asksBeforeGoing,
   comeBackAndRead,
+  cutLine,
   gate,
   goesUnasked,
   LEAVINGS,
@@ -30,8 +31,8 @@ const patch = async (page: Page, path: string, data: object) => {
   const res = await page.request.patch(`/api/v1${path}`, { headers: WEB, data })
   expect(res.ok(), `${path}: ${res.status()}`).toBe(true)
 }
-const lineOf = async (page: Page, week: string) => {
-  const res = await page.request.get(`/api/v1/projects/lines?week=${week}`, { headers: WEB })
+const lineOf = async ({ request }: Pick<Page, 'request'>, week: string) => {
+  const res = await request.get(`/api/v1/projects/lines?week=${week}`, { headers: WEB })
   return ((await res.json()) as { lines: { line: string }[] }).lines.map((l) => l.line)
 }
 const statusOf = async (page: Page, id: string) => {
@@ -199,10 +200,10 @@ const WEEK = '2026-10-12'
 const fieldOf = (page: Page, name = 'Atlas') =>
   lane(page, name).getByRole('textbox', { name: `A line on ${name}` })
 /** The review of the week, a project's field open with `words` in it. */
-async function writing(page: Page, words: string) {
+async function writing(page: Page, words: string, to = '') {
   await registerFreshUser(page, '/')
   const pid = await atlas(page)
-  await page.goto(`/review?week=${WEEK}`)
+  await page.goto(`${to}/review?week=${WEEK}`)
   await lane(page, 'Atlas').getByRole('button', { name: 'Add a line on Atlas' }).click()
   await fieldOf(page).fill(words)
   return pid
@@ -306,61 +307,62 @@ test('a line still being typed is saved as the browser goes back', async ({ page
   await expect.poll(() => lineOf(page, '2026-10-19')).toEqual([LINE])
 })
 
-for (const [how, go] of Object.entries(LEAVINGS))
+const lines: Awaited<ReturnType<typeof cutLine>>[] = []
+test.afterEach(() => lines.splice(0).forEach((line) => line.close()))
+
+/** `writing`, over a line of its own that can hold a save. */
+async function writingOver(page: Page, to: string) {
+  const line = await cutLine(to)
+  lines.push(line)
+  await writing(page, 'One', line.url)
+  return line
+}
+
+for (const [how, go] of Object.entries(LEAVINGS)) {
   test(`the last words are kept when the page is ${how} with a save on its way`, async ({
     page,
     context,
+    baseURL,
   }) => {
-    await writing(page, 'One')
     // The first has landed, but its answer never comes.
-    const landed = gate()
-    let first = true
-    await context.route('**/api/v1/projects/*/weeks/*', async (r) => {
-      if (!first) return r.continue()
-      first = false
-      await r.fetch()
-      landed.open()
-    })
+    const { landed } = (await writingOver(page, baseURL!)).holdWrite()
     await fieldOf(page).press('Enter')
-    await landed.wait
+    await landed
     await page.keyboard.type(' two')
     await go(page)
-    await expect
-      .poll(async () => {
-        const res = await context.request.get(`/api/v1/projects/lines?week=${WEEK}`, {
-          headers: WEB,
-        })
-        return ((await res.json()) as { lines: { line: string }[] }).lines.map((l) => l.line)
-      })
-      .toEqual(['One two'])
+    await expect.poll(() => lineOf(context, WEEK)).toEqual(['One two'])
   })
 
-for (const [how, go] of Object.entries(LEAVINGS))
+  test(`words waiting for a save on its way are kept when another page is ${how}`, async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    const { landed } = (await writingOver(page, baseURL!)).holdWrite()
+    await fieldOf(page).press('Enter')
+    await landed
+    await page.keyboard.type(' two')
+    await navLink(page, 'Today').click()
+    await expect(fieldOf(page)).toHaveCount(0)
+    await go(page)
+    await expect.poll(() => lineOf(context, WEEK)).toEqual(['One two'])
+  })
+
   test(`a first save that arrives after the page is ${how} does not replace the last words`, async ({
     page,
     context,
+    baseURL,
   }) => {
-    await writing(page, 'One')
-    // The first is held on the way, and delivered when the last words are stored.
-    let held: { url: string; headers: Record<string, string>; data: string } | undefined
-    await context.route('**/api/v1/projects/*/weeks/*', async (r) => {
-      if (held) return r.continue()
-      const asked = r.request()
-      held = { url: asked.url(), headers: asked.headers(), data: asked.postData()! }
-    })
+    const first = (await writingOver(page, baseURL!)).delayWrite()
     await fieldOf(page).press('Enter')
-    await expect.poll(() => held?.data).toBe('{"line":"One"}')
+    await first.sent
     await page.keyboard.type(' two')
     await go(page)
-    const stored = async () => {
-      const res = await context.request.get(`/api/v1/projects/lines?week=${WEEK}`, { headers: WEB })
-      return ((await res.json()) as { lines: { line: string }[] }).lines.map((l) => l.line)
-    }
-    await expect.poll(stored).toEqual(['One two'])
-    const late = await context.request.put(held!.url, { headers: held!.headers, data: held!.data })
-    expect(late.status()).toBe(200)
-    expect(await stored()).toEqual(['One two'])
+    await expect.poll(() => lineOf(context, WEEK)).toEqual(['One two'])
+    expect(await first.deliver()).toBe(200)
+    expect(await lineOf(context, WEEK)).toEqual(['One two'])
   })
+}
 
 test('a line saved while another is on its way shows at once', async ({ page }) => {
   await registerFreshUser(page, '/')

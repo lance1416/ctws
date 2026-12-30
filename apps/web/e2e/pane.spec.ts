@@ -7,6 +7,7 @@ import {
   openTaskPane,
   serverTask,
   editorText,
+  cutLine,
   LEAVINGS,
   WEB,
   openRow,
@@ -125,6 +126,47 @@ for (const [how, leave] of Object.entries(LEAVINGS)) {
       .toEqual(['Pick two movers'])
   })
 }
+
+const lines: Awaited<ReturnType<typeof cutLine>>[] = []
+test.afterEach(() => lines.splice(0).forEach((line) => line.close()))
+
+/** What is done with a title written while the one before it is on its way, before the page goes. */
+const WRITTEN_ON = {
+  'still being typed': async () => {},
+  'waiting its turn, its pane closed': async (page: Page) => {
+    await paneOf(page).getByRole('textbox', { name: 'Title' }).press('Enter')
+    await paneOf(page).getByRole('button', { name: 'Close' }).click()
+    await expect(paneOf(page)).toHaveCount(0)
+  },
+}
+for (const [how, leave] of Object.entries(LEAVINGS))
+  for (const [state, act] of Object.entries(WRITTEN_ON))
+    test(`a page ${how} with a save on its way keeps the title ${state}`, async ({
+      page,
+      context,
+      baseURL,
+    }) => {
+      await registerFreshUser(page)
+      const pid = await makeProject(page, 'P')
+      const id = await makeTask(page, pid, 'Pick a mover')
+      const line = await cutLine(baseURL!)
+      lines.push(line)
+      await page.goto(`${line.url}/projects/${pid}?task=${id}`)
+      const title = paneOf(page).getByRole('textbox', { name: 'Title' })
+      const { landed } = line.holdWrite()
+      await title.fill('Pick two movers')
+      await title.press('Enter')
+      await landed
+      await title.fill('Pick three movers')
+      await act(page)
+      await leave(page)
+      await expect
+        .poll(async () => {
+          const res = await context.request.get(`/api/v1/tasks/${id}`, { headers: WEB })
+          return ((await res.json()) as { title: string }).title
+        })
+        .toBe('Pick three movers')
+    })
 
 test('a title written offline goes back, and what was written waits for Retry', async ({
   page,

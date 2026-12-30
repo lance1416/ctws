@@ -49,6 +49,8 @@ type Held = {
   values: unknown
   /** Written while a save was on its way: sent after it. */
   next: (() => Promise<void>) | null
+  /** Sends what was last written, on its way or waiting its turn, so that it outlives the page. */
+  leave: (() => Promise<unknown>) | null
   /** The server has it: nothing of it is kept while the page's lists catch up. */
   landed: boolean
   /** What was shown of the fields changed elsewhere. */
@@ -97,6 +99,7 @@ const of = (key: string): Held => {
     state: IDLE,
     values: kept?.values ?? null,
     next: null,
+    leave: null,
     landed: false,
     ids: kept?.ids ?? {},
     seen: null,
@@ -239,6 +242,8 @@ export type FormSave<V, S> = {
    * is, and one written while another is on its way is sent after it.
    */
   stays?: boolean
+  /** Such a value written in a request that outlives the page; null when `write` does. */
+  leave?: (() => Promise<unknown>) | null
   meta: NonNullable<Register['mutationMeta']>
 }
 
@@ -254,12 +259,14 @@ export async function saveForm<V extends object, S>(
   const h = of(key)
   if (h.state.busy) {
     if (!stays) return
+    h.leave = form.leave ?? null
     keepForm(key, { values, opened })
     h.values = values
     h.next = () => saveForm(qc, form)
     return changed()
   }
   h.landed = false
+  h.leave = form.leave ?? null
   keepForm(key, { values, opened })
   h.asked = { name, back, stays }
   h.values = values
@@ -326,6 +333,14 @@ export async function saveForm<V extends object, S>(
     h.seen = Object.assign({ ...(h.seen ?? opened) }, ...fields.map((f) => partOf(now, f)))
     failed({ elsewhere: { labels: fields.map((f) => f.label), now } })
   }
+}
+
+/**
+ * The page is going: a value written in place that is not known to be saved goes now, whether its
+ * save is on its way or waits its turn. If the page stays after all, its save goes on as before.
+ */
+export function leaveForms(): void {
+  for (const { state, leave } of held.values()) if (state.busy) leave?.().catch(() => {})
 }
 
 /** A thing as it is now, null once it is not there. */
