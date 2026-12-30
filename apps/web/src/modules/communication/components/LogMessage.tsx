@@ -42,7 +42,7 @@ import {
   CloseIcon,
   DoneIcon,
   KIND_ICON,
-  LinkIcon,
+  WebAddressIcon,
   NewIcon,
   ReplyIcon,
   SentIcon,
@@ -490,7 +490,7 @@ export function LogMessage({
           key={url}
           className="inline-flex h-7 max-w-full min-w-0 items-center gap-1.5 rounded-control border border-line pr-1 pl-2 text-meta text-ink"
         >
-          <LinkIcon size={12} aria-hidden="true" />
+          <WebAddressIcon size={12} aria-hidden="true" />
           <span className="truncate">{url.replace(/^https?:\/\//i, '')}</span>
           <button
             type="button"

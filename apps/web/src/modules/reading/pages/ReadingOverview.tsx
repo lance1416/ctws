@@ -2,7 +2,7 @@ import { idFrom, personId } from '@ctws/contracts'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { isUnread } from '../../../platform/http/gone'
 import { BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
-import { ByStatusIcon, KIND_ICON, LinkIcon } from '../../../platform/ui/icons'
+import { ByStatusIcon, KIND_ICON, WebAddressIcon } from '../../../platform/ui/icons'
 import { openCapture } from '../../../shell/capture'
 import { MORE_PATH, ModuleEmpty } from '../../../shell/layout'
 import {
@@ -98,7 +98,7 @@ export function ReadingOverview() {
                 choices={(['book', 'link'] as const).map((k) => ({
                   value: k,
                   label: READING_KIND_NAME[k],
-                  icon: k === 'book' ? KIND_ICON.reading : LinkIcon,
+                  icon: k === 'book' ? KIND_ICON.reading : WebAddressIcon,
                   ...(counts && { count: counts[k] }),
                 }))}
                 onPick={(kind) => {

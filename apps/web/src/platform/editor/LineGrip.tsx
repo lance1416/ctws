@@ -1,6 +1,6 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useEffect, useState } from 'react'
-import { FORMAT_ICON, KIND_ICON, RemoveIcon } from '../ui/icons'
+import { FORMAT_ICON, KIND_ICON, DeleteIcon } from '../ui/icons'
 import { keyLabel } from '../keyboard/keys'
 import { Grip } from '../ui/Grip'
 import { KEY } from '../ui/buttonStyles'
@@ -40,7 +40,7 @@ export function LineGrip({
   const place = at ?? (open ? last : null)
   if (!place) return null
   const makes = open && canMake()
-  const row = (label: string, Icon: typeof RemoveIcon, run: () => void, keys?: string) => (
+  const row = (label: string, Icon: typeof DeleteIcon, run: () => void, keys?: string) => (
     <DropdownMenu.Item onSelect={run} className={MENU_ITEM}>
       <Icon size={14} aria-hidden="true" className="shrink-0 text-muted" />
       <span className="flex-1">{label}</span>
@@ -74,7 +74,7 @@ export function LineGrip({
           {makes && row('Make a task', KIND_ICON.task, onMake, TASK_KEYS)}
           {row('Turn into heading', FORMAT_ICON.heading, onHeading)}
           {row('Turn into list', FORMAT_ICON.list, onList)}
-          {row('Delete line', RemoveIcon, onDelete)}
+          {row('Delete line', DeleteIcon, onDelete)}
         </MenuContent>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>

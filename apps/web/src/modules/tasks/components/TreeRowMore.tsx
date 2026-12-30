@@ -3,14 +3,14 @@ import { useRef, useState } from 'react'
 import { type Action, ActionMenu, type HeldMenu } from '../../../platform/ui/ActionMenu'
 import {
   CopyLinkIcon,
-  KIND_ICON,
   MoveDownIcon,
   MoveUpIcon,
   NewIcon,
   OpenFullIcon,
   PLACE_ICON,
   RemindIcon,
-  RemoveIcon,
+  DeleteIcon,
+  MoveToIcon,
 } from '../../../platform/ui/icons'
 import { giveBack } from '../../../platform/ui/opener'
 import { StatusMark } from '../../../platform/ui/StatusMark'
@@ -77,7 +77,7 @@ export function TreeRowMore({
               icon: MoveDownIcon,
               run: () => moves?.down?.(),
             }),
-            { label: 'Move to…', icon: KIND_ICON.project, run: onMove },
+            { label: 'Move to…', icon: MoveToIcon, run: onMove },
             // A parent's plan is its subtasks', and a finished task has nothing planned.
             ...when(!isParent && !isFinished(t.status), {
               label: 'Plan for a day…',
@@ -95,7 +95,7 @@ export function TreeRowMore({
               run: () => void copyLink({ type: 'task', id: t.id }),
             },
           ],
-          [{ label: 'Delete…', icon: RemoveIcon, danger: true, run: onDelete }],
+          [{ label: 'Delete…', icon: DeleteIcon, danger: true, run: onDelete }],
         ]}
       />
       {planning && (

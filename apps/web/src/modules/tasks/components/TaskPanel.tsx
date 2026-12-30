@@ -9,7 +9,7 @@ import {
   FlagIcon,
   LockIcon,
   PLACE_ICON,
-  RemoveIcon,
+  DeleteIcon,
   RepeatIcon,
   StopRepeatIcon,
   TreeIcon,
@@ -122,7 +122,7 @@ export function TaskPanel({
         : []),
       { id: 'task.waitOn', label: 'Waiting on…', icon: LockIcon, run: () => setWaiting(true) },
       moveOf(() => setMoving(true)),
-      { id: 'task.delete', label: 'Delete…', icon: RemoveIcon, stop: true, run: onDelete },
+      { id: 'task.delete', label: 'Delete…', icon: DeleteIcon, stop: true, run: onDelete },
     ],
   }))
 

@@ -7,6 +7,7 @@ import type { ComponentProps, ComponentType } from 'react'
 import {
   Archive,
   ArrowDown,
+  ArrowLeft,
   ArrowLeftRight,
   ArrowRight,
   ArrowUp,
@@ -38,6 +39,7 @@ import {
   Clock,
   CloudCheck,
   CloudOff,
+  Contact,
   Coffee,
   Copy,
   CornerDownRight,
@@ -52,6 +54,7 @@ import {
   FileText,
   Flag,
   Folder,
+  FolderInput,
   FolderOpen,
   GitPullRequest,
   Globe,
@@ -77,6 +80,7 @@ import {
   MapPin,
   MessageSquare,
   MessagesSquare,
+  Milestone,
   Moon,
   MoonStar,
   PanelLeftOpen,
@@ -99,13 +103,16 @@ import {
   SquareKanban,
   StickyNote,
   Sun,
+  SunMoon,
   Tag,
   Target,
-  Trash,
+  Timer,
+  Trash2,
   Undo2,
   Unlink,
   Upload,
   UserRound,
+  UserRoundX,
   UsersRound,
   Video,
   X,
@@ -127,8 +134,10 @@ export const KIND_ICON = {
 } as const satisfies Record<string, IconComponent>
 export type Kind = keyof typeof KIND_ICON
 
-/** Linking one thing to another; also a reading that is a link. */
+/** Connecting one thing to another. */
 export const LinkIcon = Link
+/** An address on the web, and a reading that is one. */
+export const WebAddressIcon = Globe
 /** The project that is the inbox wears this instead of initials. */
 export const InboxIcon = Inbox
 /** The projects set aside: their count under the overview, their list in the sidebar. */
@@ -150,13 +159,13 @@ export const TreeIcon = ListTree
 export const BoardIcon = SquareKanban
 /** The board's two ways to make its columns: by status, by stage. */
 export const ByStatusIcon = CircleDashed
-export const ByStageIcon = Flag
-/** How long a node has been at its stage, on the board by stage: "5d". */
-export const InStageIcon = Hourglass
+export const ByStageIcon = Milestone
+/** Nothing done to it for days. */
+export const UntouchedIcon = Timer
 /** A stage folded to a strip at the board's right edge, or shown as a column. */
 export const FoldStageIcon = PanelLeftOpen
 /** A sent message awaiting a reply by a day, on a card on the board by stage. */
-export const FollowUpIcon = Send
+export const FollowUpIcon = Hourglass
 export const MoreIcon = Ellipsis
 /**
  * A web link by the service its address names: the shape says what kind of place it is, and it
@@ -206,13 +215,15 @@ export const NoteFolderIcon = FolderOpen
 export const OpenPageIcon = ArrowUpRight
 /** Its address, to the clipboard. */
 export const CopyLinkIcon = Copy
+/** To another project, parent or folder. */
+export const MoveToIcon = FolderInput
 /** A connection taken away; both things stay. */
 export const DisconnectIcon = Unlink
 /** Following an outside address, in a new tab. */
 export const OpenLinkIcon = ExternalLink
 /** Find's places: the one before, the next. */
-export const FindPreviousIcon = ChevronUp
-export const FindNextIcon = ChevronDown
+export const FindPreviousIcon = ArrowUp
+export const FindNextIcon = ArrowDown
 /** The icon bar growing to show its names, and shrinking back. */
 export const BarExpandIcon = ChevronsRight
 export const BarCollapseIcon = ChevronsLeft
@@ -222,9 +233,9 @@ export const RetryIcon = RotateCw
 export const OfflineIcon = CloudOff
 export const OnlineIcon = CloudCheck
 /** Destroying something: red, and only where it destroys. */
-export const RemoveIcon = Trash
+export const DeleteIcon = Trash2
 /** The theme switch shows the scheme it would switch TO. */
-export const LightIcon = Sun
+export const LightIcon = SunMoon
 export const DarkIcon = Moon
 /** The account page's rows. */
 export const SignOutIcon = LogOut
@@ -239,18 +250,22 @@ export const MovedIcon = History
 export const FlagIcon = Flag
 export const CakeIcon = Cake
 /** The people overview's blocks: in touch lately, not for a while, the circles. */
-export const InTouchIcon = History
-export const OutOfTouchIcon = Clock
+export const InTouchIcon = MessagesSquare
+/** What else a day or a week held, in review. */
+export const ReviewIcon = History
+export const OutOfTouchIcon = UserRoundX
 /** How often to be in touch with someone, and who is due. */
 export const KeepInTouchIcon = Handshake
 /** How long something lasts: a meeting's "45m". */
-export const DurationIcon = Clock
+export const DurationIcon = Timer
+/** The time of day something is at. */
+export const TimeIcon = Clock
 export const CirclesIcon = UsersRound
 /** How the last exchange with someone went: a message sent, one received. */
 export const SentIcon = Send
 export const ReceivedIcon = Mailbox
 /** A person's profile, section by section: how to reach them, where they are. */
-export const ContactIcon = Mail
+export const ContactIcon = Contact
 export const PlacesIcon = MapPin
 /** An organisation's kind, beside its name: "Law firm". */
 export const TypeIcon = Tag
@@ -263,12 +278,11 @@ export const PurposeIcon = Target
  * The workbench: going on to a page, coming back from a web link and
  * finishing what it was for, and the two widgets not built yet.
  */
-export const LauncherIcon = ArrowUpRight
 export const GoOnIcon = ArrowRight
 /** A row a place up or down in its list. */
 export const MoveUpIcon = ArrowUp
 export const MoveDownIcon = ArrowDown
-export const ReturnedIcon = CornerUpLeft
+export const ReturnedIcon = ArrowLeft
 export const MarkDoneIcon = CircleCheck
 
 /** A meeting or task that repeats: its rule's tag, and its earlier occurrences. */
@@ -281,7 +295,7 @@ export const DescriptionIcon = FileText
 export const StopRepeatIcon = CircleX
 
 /** A way to reach someone: the icon its row's kind button wears. */
-export const REACH_ICON = { email: Mail, phone: Phone, url: Link } as const satisfies Record<
+export const REACH_ICON = { email: Mail, phone: Phone, url: Globe } as const satisfies Record<
   string,
   IconComponent
 >
@@ -307,7 +321,7 @@ export const messageIcon = (channel: keyof typeof CHANNEL_ICON, way: 'sent' | 'r
 /** Wrapping up a day, and that day's note. */
 export const WrapUpIcon = MoonStar
 /** Tasks a day moved on, and one it dropped. */
-export const MovedOnIcon = ArrowLeftRight
+export const MovedOnIcon = ArrowRight
 export const DroppedIcon = CircleMinus
 /** Communication's filters and threads. */
 export const FilterIcon = ListFilter

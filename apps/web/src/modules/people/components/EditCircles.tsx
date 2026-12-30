@@ -9,7 +9,7 @@ import { moveBy, moveTo } from '../../../platform/ui/moved'
 import { boxed } from '../../../platform/ui/formStyles'
 import { GripMenu, upAndDown } from '../../../platform/ui/GripMenu'
 import { dragAnnouncements, movedWords, STEP_INSTRUCTIONS } from '../../../platform/ui/dragWords'
-import { CirclesIcon, KIND_ICON, NewIcon, RemoveIcon } from '../../../platform/ui/icons'
+import { CirclesIcon, KIND_ICON, NewIcon, DeleteIcon } from '../../../platform/ui/icons'
 import { KIND_TEXT } from '../../../platform/ui/kinds'
 import { circlesQuery, peopleKeys, putCircles, setCircleTouch } from '../api'
 import { useTouchEvery } from '../hooks/useTouchEvery'
@@ -264,7 +264,7 @@ function CircleRow({
             deleting ? 'text-stop' : 'text-muted hover:text-ink'
           }`}
         >
-          <RemoveIcon size={14} aria-hidden="true" />
+          <DeleteIcon size={14} aria-hidden="true" />
         </button>
       </div>
       <CircleRhythm circle={circle} />
@@ -289,7 +289,7 @@ function CircleRow({
               Cancel
             </Button>
             <Button look="destructive" onClick={onDelete}>
-              <RemoveIcon size={14} aria-hidden="true" />
+              <DeleteIcon size={14} aria-hidden="true" />
               Delete {circle.name}
             </Button>
           </div>

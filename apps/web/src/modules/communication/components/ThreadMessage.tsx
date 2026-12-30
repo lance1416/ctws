@@ -16,7 +16,7 @@ import {
   MoreIcon,
   MoveOutIcon,
   PLACE_ICON,
-  RemoveIcon,
+  DeleteIcon,
 } from '../../../platform/ui/icons'
 import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
@@ -134,7 +134,7 @@ export function MessageMenu({
             onSelect={() => actions.remove(m)}
             className={`${MENU_ITEM} text-stop-t`}
           >
-            <RemoveIcon size={14} aria-hidden="true" />
+            <DeleteIcon size={14} aria-hidden="true" />
             Delete
           </DropdownMenu.Item>
         </MenuContent>
@@ -347,7 +347,7 @@ export function MessageSheet({
     ...(actions.moveOut
       ? [{ label: 'Move out of this thread', Icon: MoveOutIcon, run: actions.moveOut }]
       : []),
-    { label: 'Delete', Icon: RemoveIcon, run: actions.remove },
+    { label: 'Delete', Icon: DeleteIcon, run: actions.remove },
   ]
   return (
     <BottomSheet title="Message" about={messageName(m)} onClose={onClose}>

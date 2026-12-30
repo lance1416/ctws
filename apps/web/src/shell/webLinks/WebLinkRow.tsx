@@ -8,13 +8,13 @@ import { ICON_BUTTON, KEY } from '../../platform/ui/buttonStyles'
 import { Grip } from '../../platform/ui/Grip'
 import {
   EditIcon,
-  LinkIcon,
+  WebAddressIcon,
   MoreIcon,
   MoveDownIcon,
   MoveUpIcon,
   OpenLinkIcon,
   PinIcon,
-  RemoveIcon,
+  DeleteIcon,
   RetryIcon,
   UnpinIcon,
 } from '../../platform/ui/icons'
@@ -200,7 +200,7 @@ export function WebLinkRow({
             <MenuContent align="end" sideOffset={4} className={`${MENU_SURFACE} min-w-56`}>
               <DropdownMenu.Item onSelect={onOpen} className={MENU_ITEM}>
                 <OpenLinkIcon size={14} aria-hidden="true" className="text-muted" />
-                <span className="flex-1">Open</span>
+                <span className="flex-1">Open website</span>
                 <kbd className={`${KEY} max-lg:hidden`}>Enter</kbd>
               </DropdownMenu.Item>
               {pins && (
@@ -260,7 +260,7 @@ export function WebLinkRow({
                 onSelect={onDelete}
                 className={`${MENU_ITEM.replace('text-ink', 'text-stop-t')} ${GREYED}`}
               >
-                <RemoveIcon size={14} aria-hidden="true" />
+                <DeleteIcon size={14} aria-hidden="true" />
                 Delete…
               </DropdownMenu.Item>
             </MenuContent>
@@ -307,7 +307,7 @@ function CardFace({ card }: { card: Card }) {
             className="size-4 shrink-0 rounded-small object-contain outline-1 -outline-offset-1 outline-[light-dark(transparent,#ffffff33)]"
             otherwise={
               <span className="grid size-4 shrink-0 place-items-center">
-                <LinkIcon size={12} aria-hidden="true" />
+                <WebAddressIcon size={12} aria-hidden="true" />
               </span>
             }
           />

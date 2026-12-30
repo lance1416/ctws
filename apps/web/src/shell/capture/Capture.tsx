@@ -14,7 +14,7 @@ import {
   ExpandIcon,
   InboxIcon,
   KIND_ICON,
-  LinkIcon,
+  WebAddressIcon,
   NewIcon,
   RepeatIcon,
 } from '../../platform/ui/icons'
@@ -368,7 +368,7 @@ export function Capture() {
 
   const KindIcon = KIND_ICON[kind]
   // A link guessed into reading says so with the link's own icon.
-  const WhyIcon = kind === 'reading' && !switched ? LinkIcon : KindIcon
+  const WhyIcon = kind === 'reading' && !switched ? WebAddressIcon : KindIcon
   const why =
     kind === 'reading'
       ? switched

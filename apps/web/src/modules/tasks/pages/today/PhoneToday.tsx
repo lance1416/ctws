@@ -12,7 +12,7 @@ import { BlockFailed, SkeletonRows } from '../../../../platform/ui/Block'
 import { ICON_BUTTON, SWIPE } from '../../../../platform/ui/buttonStyles'
 import {
   CarriedIcon,
-  DoneIcon,
+  MarkDoneIcon,
   FlagIcon,
   InProgressIcon,
   PLACE_ICON,
@@ -280,8 +280,8 @@ function PhoneTaskRow({
       {leaf && (
         // What a right swipe uncovers: it is done (the circle says the same to a screen reader).
         <div aria-hidden="true" className={`absolute inset-y-0 left-0 w-full ${SWIPE.done}`}>
-          <DoneIcon size={16} />
-          Done
+          <MarkDoneIcon size={16} />
+          Mark done
         </div>
       )}
       <div

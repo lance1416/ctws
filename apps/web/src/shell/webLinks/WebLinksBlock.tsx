@@ -24,7 +24,7 @@ import { DeleteConfirm } from '../../platform/ui/DeleteConfirm'
 import { isFocusFree } from '../../platform/ui/focusFree'
 import { useUndo } from '../../platform/ui/undo'
 import { DRAG_INSTRUCTIONS, dragAnnouncements, movedWords } from '../../platform/ui/dragWords'
-import { LinkIcon, NewIcon } from '../../platform/ui/icons'
+import { WebAddressIcon, NewIcon } from '../../platform/ui/icons'
 import { connect, JOINED } from '../connections/api'
 import { useTakeBack } from '../connections/useDisconnect'
 import { wordOf } from '../connections/words'
@@ -54,7 +54,7 @@ type Pasted = { url: string; name: string | null }
 type Thing = NonNullable<ReturnType<typeof thingHere>>
 type MoveTo = Parameters<typeof moveWebLink>[1]
 const NONE: WebLink[] = []
-const BADGE = { icon: LinkIcon, tint: 'bg-project-bg text-project-t' }
+const BADGE = { icon: WebAddressIcon, tint: 'bg-project-bg text-project-t' }
 
 /**
  * A thing's Web links: the outside pages it carries, each opened in a new tab. Added at the top,

@@ -10,7 +10,7 @@ import {
   DescriptionIcon,
   JoinIcon,
   KIND_ICON,
-  LinkIcon,
+  WebAddressIcon,
   NewIcon,
   PLACE_ICON,
   RepeatIcon,
@@ -70,7 +70,12 @@ export function MeetingPage({
     of: name.shown,
     adds: [
       { id: 'person', label: 'Person', icon: KIND_ICON.person, opens: 'attending' },
-      { id: 'webLink', label: 'Web link', icon: LinkIcon, run: () => setAdding((n) => n + 1) },
+      {
+        id: 'webLink',
+        label: 'Web link',
+        icon: WebAddressIcon,
+        run: () => setAdding((n) => n + 1),
+      },
     ],
     section: {
       id: 'description',

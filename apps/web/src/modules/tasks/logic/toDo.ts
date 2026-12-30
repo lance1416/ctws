@@ -1,5 +1,5 @@
 import type { TaskStatus } from '@ctws/contracts'
-import { DoneIcon, GoOnIcon, KIND_ICON, RemindIcon } from '../../../platform/ui/icons'
+import { GoOnIcon, MarkDoneIcon, MoveToIcon, RemindIcon } from '../../../platform/ui/icons'
 import type { Action } from '../../../shell/actions'
 import { statusActions } from './keys'
 import { isFinished, type StatusMove } from './status'
@@ -11,7 +11,7 @@ export function statusToDo(status: TaskStatus, set: (next: StatusMove) => void):
     {
       id: 'task.complete',
       label: isFinished(status) ? 'Reopen' : 'Mark done',
-      icon: DoneIcon,
+      icon: MarkDoneIcon,
       keys: 'X',
       run: complete,
     },
@@ -36,7 +36,7 @@ export const remindOf = (run: () => void): Action => ({
 export const moveOf = (run: () => void, keys?: string): Action => ({
   id: 'task.move',
   label: 'Move to…',
-  icon: KIND_ICON.project,
+  icon: MoveToIcon,
   ...(keys && { keys }),
   run,
 })

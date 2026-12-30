@@ -113,10 +113,9 @@ for (const width of [1440, 1100, 390]) {
         url: 'https://example.com/a',
       })
       await page.goto(`/reading/${id}`)
-      await expect(main(page).getByRole('link', { name: 'Open', exact: true })).toHaveAttribute(
-        'href',
-        'https://example.com/a',
-      )
+      await expect(
+        main(page).getByRole('link', { name: 'Open website', exact: true }),
+      ).toHaveAttribute('href', 'https://example.com/a')
       const link = row(page, 'Link')
       await expect(link.getByRole('link', { name: 'example.com/a' })).toHaveAttribute(
         'target',

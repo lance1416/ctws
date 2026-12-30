@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Block, BlockFailed, SkeletonRows } from '../../../../platform/ui/Block'
-import { CollapseIcon, ExpandIcon, InTouchIcon } from '../../../../platform/ui/icons'
+import { CollapseIcon, ExpandIcon, ReviewIcon } from '../../../../platform/ui/icons'
 import type { WeekCount } from '../../../../shell/contract'
 import { useAlsoThisWeek } from '../../../../shell/review'
 
@@ -11,7 +11,7 @@ export function AlsoThatDay({ day, isToday }: { day: string; isToday: boolean })
   if (rows?.length === 0) return null
   return (
     <Block
-      badge={{ icon: InTouchIcon, tint: 'bg-hover text-muted' }}
+      badge={{ icon: ReviewIcon, tint: 'bg-hover text-muted' }}
       title={isToday ? 'Also today' : 'Also that day'}
       className="max-lg:rounded-phone"
     >

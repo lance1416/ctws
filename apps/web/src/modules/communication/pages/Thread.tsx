@@ -34,7 +34,7 @@ import {
   EditIcon,
   MoreIcon,
   MoveOutIcon,
-  RemoveIcon,
+  DeleteIcon,
   ReplyIcon,
 } from '../../../platform/ui/icons'
 import { usePhone } from '../../../platform/ui/phone'
@@ -208,7 +208,7 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
       {
         id: 'message.delete',
         label: 'Delete message…',
-        icon: RemoveIcon,
+        icon: DeleteIcon,
         stop: true,
         run: () => actions.remove(latest),
       },

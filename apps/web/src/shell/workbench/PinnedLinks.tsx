@@ -8,7 +8,7 @@ import { useDocumentKeys } from '../../platform/keyboard/keyTable'
 import { Block, BlockFailed } from '../../platform/ui/Block'
 import { Waiting } from '../../platform/ui/Waiting'
 import { BUTTON, KEY } from '../../platform/ui/buttonStyles'
-import { ExpandIcon, LauncherIcon, NewIcon } from '../../platform/ui/icons'
+import { ExpandIcon, OpenLinkIcon, NewIcon } from '../../platform/ui/icons'
 import { ProjectSquare, useEveryProject } from '../projects'
 import { digitHandlers, PINNED_LINKS_SHOWN, WORKBENCH_KEYS } from '../projects/keys'
 import { followable, pinnedEverywhereQuery, webLinkName } from '../webLinks/api'
@@ -59,7 +59,7 @@ export function PinnedLinks({ tall }: { tall: boolean }) {
       window.open(url, '_blank', 'noopener,noreferrer')
     }),
   })
-  const badge = { icon: LauncherIcon, tint: 'bg-hover text-muted' }
+  const badge = { icon: OpenLinkIcon, tint: 'bg-hover text-muted' }
   return (
     <div ref={place} className="flex flex-col *:min-h-0 *:flex-1">
       <Block

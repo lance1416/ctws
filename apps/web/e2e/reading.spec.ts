@@ -101,7 +101,7 @@ test('an untitled link is named by its path beside its site, and by host and pat
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
     'linear.invalid/now/how-we-redesigned-issues',
   )
-  const open = page.getByRole('main').getByRole('link', { name: 'Open', exact: true })
+  const open = page.getByRole('main').getByRole('link', { name: 'Open website', exact: true })
   await expect(open).toHaveAttribute(
     'href',
     'https://www.linear.invalid/now/how-we-redesigned-issues',
@@ -354,7 +354,7 @@ test('a reading item’s page says its status, who recommended it and its projec
   await expect(main.getByRole('heading', { level: 1 })).toHaveText('Refactoring notes')
   await expect(main).toContainText('martinfowler.invalid')
   await expect(main.getByRole('button', { name: 'Status: Reading' })).toBeVisible()
-  await expect(main.getByRole('link', { name: 'Open', exact: true })).toHaveAttribute(
+  await expect(main.getByRole('link', { name: 'Open website', exact: true })).toHaveAttribute(
     'href',
     'https://martinfowler.invalid/articles/refactoring',
   )
@@ -379,7 +379,7 @@ test('a reading item’s page says its status, who recommended it and its projec
   await page.goto(`/reading/${book}`)
   await expect(main.getByRole('heading', { level: 1 })).toHaveText('Thinking in Systems')
   await expect(main.getByRole('button', { name: 'Status: To read' })).toBeVisible()
-  await expect(main.getByRole('link', { name: 'Open', exact: true })).toHaveCount(0)
+  await expect(main.getByRole('link', { name: 'Open website', exact: true })).toHaveCount(0)
   await expect(value('Author')).toContainText('Donella Meadows')
   await expect(value('Recommended by')).toHaveCount(0)
   await expect(value('Project')).toHaveCount(0)

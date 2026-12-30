@@ -1,6 +1,6 @@
 import { BlockFailed } from '../../platform/ui/Block'
 import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
-import { CloseIcon, KIND_ICON, NewIcon } from '../../platform/ui/icons'
+import { DisconnectIcon, KIND_ICON, NewIcon } from '../../platform/ui/icons'
 import { KIND_ON_TINT, KIND_TINT } from '../../platform/ui/kinds'
 import { OpensBeside } from '../inspector/narrow'
 import { useRegistry } from '../registry'
@@ -86,7 +86,7 @@ function ConnectedChip({
           aria-label={`Disconnect ${item.title}`}
           className="mr-0.5 grid size-4.5 shrink-0 place-items-center rounded-small opacity-60 hover:opacity-100 focus-visible:opacity-100"
         >
-          <CloseIcon size={12} aria-hidden="true" />
+          <DisconnectIcon size={12} aria-hidden="true" />
         </button>
       )}
     </span>

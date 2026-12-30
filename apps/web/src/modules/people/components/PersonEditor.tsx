@@ -36,7 +36,6 @@ import {
   CakeIcon,
   CirclesIcon,
   ContactIcon,
-  DoneIcon,
   KIND_ICON,
   NewIcon,
   PlacesIcon,
@@ -602,7 +601,6 @@ export function PersonEditor({
           Cancel
         </Link>
         <button type="submit" disabled={busy} className={BUTTON.primary}>
-          <DoneIcon size={16} aria-hidden="true" />
           {person ? 'Save' : 'Create person'}
           <kbd className={KEY_ON_INK}>{keyLabel('Ctrl Enter')}</kbd>
         </button>
