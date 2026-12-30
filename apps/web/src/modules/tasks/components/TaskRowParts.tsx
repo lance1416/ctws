@@ -11,17 +11,18 @@ export const opensOnClick = (e: MouseEvent) => !(e.target as HTMLElement).closes
 /**
  * The tree's columns: name, status, stage, progress, planned, due, the due day flush with the tree's
  * right edge. The row's hover controls and its "…" have the right end to themselves. The columns go by the tree's own width, not the window's: 1060 and over, all of them; under
- * that, narrower ones, the progress as its count; under 900, no stage (the detail and the board have
- * it); under 800, the planned day goes under the name; under 700, no status either (the mark says
- * it); under 520 the name alone, the due day under it too. Fixed widths and top-aligned, so a
- * two-line title moves no column.
+ * that a parent's count stands in the status column, which it leaves empty, so the title is not
+ * squeezed to the left of the row's middle; under 900, no stage (the detail and the board have it)
+ * and the planned day goes under the name; under 700, no status either (the mark says it); under
+ * 520 the name alone, the due day under it too. Fixed widths and top-aligned, so a two-line title
+ * moves no column.
  */
 export const TREE_ROW =
-  'grid min-h-9 grid-cols-[minmax(0,1fr)] items-start gap-x-3 px-3 @[520px]/tree:grid-cols-[minmax(0,1fr)_68px_112px] @[700px]/tree:grid-cols-[minmax(0,1fr)_112px_68px_112px] @[800px]/tree:grid-cols-[minmax(0,1fr)_112px_68px_96px_112px] @[900px]/tree:grid-cols-[minmax(0,1fr)_112px_108px_68px_96px_112px] @[1060px]/tree:grid-cols-[minmax(0,1fr)_112px_108px_132px_104px_112px]'
+  'grid min-h-9 grid-cols-[minmax(0,1fr)] items-start gap-x-3 px-3 @[520px]/tree:grid-cols-[minmax(0,1fr)_68px_112px] @[700px]/tree:grid-cols-[minmax(0,1fr)_112px_112px] @[900px]/tree:grid-cols-[minmax(0,1fr)_112px_108px_96px_112px] @[1060px]/tree:grid-cols-[minmax(0,1fr)_112px_108px_132px_104px_112px]'
 
 /** The same, on the list of what has a reminder: its day before the due one, where all fit. */
 export const REMIND_ROW =
-  'grid min-h-9 grid-cols-[minmax(0,1fr)] items-start gap-x-3 px-3 @[520px]/tree:grid-cols-[minmax(0,1fr)_68px_112px] @[700px]/tree:grid-cols-[minmax(0,1fr)_112px_68px_112px] @[800px]/tree:grid-cols-[minmax(0,1fr)_112px_68px_96px_112px] @[900px]/tree:grid-cols-[minmax(0,1fr)_112px_108px_68px_96px_112px] @[1060px]/tree:grid-cols-[minmax(0,1fr)_112px_108px_68px_104px_104px_112px]'
+  'grid min-h-9 grid-cols-[minmax(0,1fr)] items-start gap-x-3 px-3 @[520px]/tree:grid-cols-[minmax(0,1fr)_68px_112px] @[700px]/tree:grid-cols-[minmax(0,1fr)_112px_112px] @[900px]/tree:grid-cols-[minmax(0,1fr)_112px_108px_96px_112px] @[1060px]/tree:grid-cols-[minmax(0,1fr)_112px_108px_68px_104px_104px_112px]'
 
 /** Room at a row's right end for its hover controls and its "…", which its column heads leave too. */
 export const MORE_ROOM = 'pr-25'
@@ -32,16 +33,20 @@ export const TREE_BOX = '@container/tree'
 /** Which column shows at which width of the tree. */
 export const TREE_COL = {
   status: 'hidden @[700px]/tree:flex',
+  /** A parent's, empty: its count has the place while there is no column for it. */
+  noStatus: 'hidden @[1060px]/tree:flex',
   stage: 'hidden @[900px]/tree:flex',
   progress: 'hidden @[520px]/tree:flex',
+  /** A leaf's, empty, and the column's head. */
+  noProgress: 'hidden @[520px]/tree:flex @[700px]/tree:hidden @[1060px]/tree:flex',
   bar: 'hidden @[1060px]/tree:block',
-  planned: 'hidden @[800px]/tree:flex',
+  planned: 'hidden @[900px]/tree:flex',
   due: 'hidden @[520px]/tree:flex',
   remind: 'hidden @[1060px]/tree:flex',
   remindUnder: '@[1060px]/tree:hidden',
   /** The days under the title, where the tree is too narrow for their columns. */
-  under: 'flex flex-wrap items-center gap-x-3 gap-y-0.5 @[800px]/tree:hidden',
-  plannedUnder: 'flex @[800px]/tree:hidden',
+  under: 'flex flex-wrap items-center gap-x-3 gap-y-0.5 @[900px]/tree:hidden',
+  plannedUnder: 'flex @[900px]/tree:hidden',
   dueUnder: 'flex @[520px]/tree:hidden',
 } as const
 

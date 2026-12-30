@@ -351,7 +351,10 @@ export function TaskRow({
         />
       ) : (
         <>
-          <span data-row-status className={`min-w-0 ${TREE_COL.status}`}>
+          <span
+            data-row-status
+            className={`min-w-0 ${counts ? TREE_COL.noStatus : TREE_COL.status}`}
+          >
             {/* A parent's state is its square; a leaf says its own, To do as well. */}
             {!counts && (
               <StatusPicker
@@ -372,7 +375,10 @@ export function TaskRow({
             )}
           </span>
 
-          <span data-row-progress className={`h-5 min-w-0 items-center gap-2 ${TREE_COL.progress}`}>
+          <span
+            data-row-progress
+            className={`h-5 min-w-0 items-center gap-2 ${counts ? TREE_COL.progress : TREE_COL.noProgress}`}
+          >
             {counts && (
               <>
                 <span

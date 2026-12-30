@@ -521,7 +521,9 @@ function TreeLoading() {
             </span>
             <span className={TREE_COL.status} />
             <span className={TREE_COL.stage} />
-            <span className={`h-2.5 w-12 rounded-small bg-line opacity-60 ${TREE_COL.progress}`} />
+            <span
+              className={`h-2.5 w-12 rounded-small bg-line opacity-60 ${TREE_COL.noProgress}`}
+            />
             <span className={`h-2.5 w-12 rounded-small bg-line opacity-60 ${TREE_COL.planned}`} />
             <span className={`h-2.5 w-10 rounded-small bg-line opacity-60 ${TREE_COL.due}`} />
           </div>
@@ -557,7 +559,7 @@ export function TreeHead({
       <span className={`flex ${cell}`}>{name}</span>
       <span className={`${cell} ${TREE_COL.status}`}>Status</span>
       <span className={`${cell} ${TREE_COL.stage}`}>Stage</span>
-      <span className={`${cell} ${TREE_COL.progress}`}>Progress</span>
+      <span className={`${cell} ${TREE_COL.noProgress}`}>Progress</span>
       <span className={`${cell} ${TREE_COL.planned}`}>Planned</span>
       {reminded && <span className={`${cell} ${TREE_COL.remind}`}>Reminder</span>}
       <span className={`${cell} ${TREE_COL.due}`}>Due</span>
