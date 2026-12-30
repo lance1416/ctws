@@ -73,3 +73,29 @@ test('a reading item to finish by a day says it in the same colours', async ({ p
     ).toHaveCSS('color', colour)
   }
 })
+
+test('Awaiting reply on the workbench has the colour of the follow-up day', async ({ page }) => {
+  const { late, soon, quiet } = COLOURS.light
+  await registerFreshUser(page)
+  const ada = await apiPost(page, '/people', { name: 'Ada Price' })
+  const waits = [
+    ['The lease', '2026-10-20', late],
+    ['The keys', '2026-10-23', soon],
+    ['The van', '2026-10-30', quiet],
+  ] as const
+  for (const [subject, followUpOn] of waits)
+    await apiPost(page, '/communication', {
+      direction: 'sent',
+      channel: 'email',
+      subject,
+      parties: [{ type: 'person', id: ada.id, role: 'to' }],
+      occurredAt: '2026-10-15T10:00:00Z',
+      awaitingReply: true,
+      followUpOn,
+    })
+  await page.goto('/')
+  for (const [subject, , colour] of waits)
+    await expect(
+      page.locator('[data-awaiting]').filter({ hasText: subject }).getByText('7 days'),
+    ).toHaveCSS('color', colour)
+})
