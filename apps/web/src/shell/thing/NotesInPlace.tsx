@@ -62,27 +62,29 @@ export function NotesInPlace({
         <span aria-live="polite" className="flex-1 text-meta whitespace-nowrap text-muted italic">
           {notes.says}
         </span>
-        {actions?.((offset) => editor.current?.goTo(offset))}
-        {notes.text.trim() !== '' && (
+        <div className="flex items-center gap-2 max-lg:gap-0">
+          {actions?.((offset) => editor.current?.goTo(offset))}
+          {notes.text.trim() !== '' && (
+            <button
+              type="button"
+              onClick={find}
+              aria-label="Find in the notes"
+              title="Find"
+              className={ICON_BUTTON}
+            >
+              <PLACE_ICON.search size={16} aria-hidden="true" />
+            </button>
+          )}
           <button
             type="button"
-            onClick={find}
-            aria-label="Find in the notes"
-            title="Find"
-            className={ICON_BUTTON}
+            onClick={() => fill(true)}
+            aria-label="Full screen"
+            title="Full screen"
+            className={`${ICON_BUTTON} -mr-1.5`}
           >
-            <PLACE_ICON.search size={16} aria-hidden="true" />
+            <FullScreenIcon size={16} aria-hidden="true" />
           </button>
-        )}
-        <button
-          type="button"
-          onClick={() => fill(true)}
-          aria-label="Full screen"
-          title="Full screen"
-          className={`${ICON_BUTTON} -mr-1.5`}
-        >
-          <FullScreenIcon size={16} aria-hidden="true" />
-        </button>
+        </div>
       </div>
       <SaveFailed state={notes.state} onRetry={notes.retry} />
       {finding !== null && (
