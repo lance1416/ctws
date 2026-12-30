@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changeFor, changeSaid, reversed, withWritten } from './listChange'
+import { changeFor, changeSaid, reversed, withDifference, withWritten } from './listChange'
 
 const a = { id: 'a', name: 'A' }
 const b = { id: 'b', name: 'B' }
@@ -30,5 +30,18 @@ describe('one change to a list', () => {
   it('is said by what became of it', () => {
     expect(changeSaid({ do: 'add', item: b }, 'B')).toBe('B added')
     expect(changeSaid({ do: 'remove', item: a, at: 0 }, 'A')).toBe('A removed')
+  })
+})
+
+describe('what differs between two lists, done to the list as it is by now', () => {
+  it('leaves what another change put in or took out', () => {
+    expect(withDifference(['a', 'c'], ['a'], ['a', 'b'])).toEqual(['a', 'c', 'b'])
+    expect(withDifference(['a', 'b', 'c'], ['a', 'b'], ['a'])).toEqual(['a', 'c'])
+    expect(withDifference([], ['a'], ['a', 'b'])).toEqual(['b'])
+  })
+
+  it('goes by what tells the items apart', () => {
+    const byName = (x: typeof a) => x.name
+    expect(withDifference([other, b], [other], [a], byName)).toEqual([b, a])
   })
 })
