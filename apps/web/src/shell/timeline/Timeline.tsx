@@ -98,7 +98,11 @@ export function Timeline({ of, filters = false }: { of: Thing; filters?: boolean
   const describeChange = useRegistry().relationFor(of.type).describeChange
   // The last three months first, by month; the rest a press away.
   const [months, setMonths] = useState(MONTHS_AT_ONCE)
-  const all = entries.data ?? []
+  // One with nothing to say takes no line, and no month's name over none.
+  const all = (entries.data ?? []).flatMap((entry) => {
+    const line = lineOf(entry, of, describeChange, timeZone, today)
+    return line ? [{ ...entry, line }] : []
+  })
   const monthOf = (entry: TimelineEntry) => ymd(new Date(entry.at), timeZone).slice(0, 7)
   // Under a month's name, which has the year, a day goes without it.
   const dayOf = (entry: TimelineEntry) => monthDay(ymd(new Date(entry.at), timeZone))
@@ -112,7 +116,7 @@ export function Timeline({ of, filters = false }: { of: Thing; filters?: boolean
   const hidden = all.length - sections.reduce((n, s) => n + s.entries.length, 0)
   // Nothing at all to show: no head over an empty list. A tab with nothing keeps its head,
   // so the other tabs stay in reach.
-  if (filter.id === 'all' && entries.data?.length === 0) return null
+  if (filter.id === 'all' && entries.data && all.length === 0) return null
   return (
     <section aria-labelledby="timeline-head" className="@container/timeline flex flex-col gap-2">
       <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1">
@@ -170,8 +174,7 @@ export function Timeline({ of, filters = false }: { of: Thing; filters?: boolean
                 <h4 className="text-overline text-muted uppercase">{section.title}</h4>
                 <ol className="flex flex-col gap-3">
                   {section.entries.map((entry, i) => {
-                    const line = lineOf(entry, of, describeChange, timeZone, today)
-                    if (!line) return null
+                    const { line } = entry
                     const kind = line.kind ?? of.type
                     return (
                       <li
