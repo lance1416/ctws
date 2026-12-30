@@ -130,6 +130,23 @@ test('a phone’s day with more kinds than it has room for says that there are m
   // Two kinds, then the plus in the third place.
   await expect(day.locator('svg')).toHaveCount(3)
   await expect(day.locator('svg').nth(2)).toHaveAttribute('data-more')
+
+  // The day's rows start with the signs themselves, the one the plus stands for as well.
+  await makeTask(page, pid, 'Print the plan', { scheduledOn: '2026-10-27' })
+  await page.reload()
+  await day.click()
+  const list = page.getByRole('main').getByRole('listitem')
+  const signOf = (title: string) =>
+    list
+      .filter({ hasText: title })
+      .locator('[data-sign]')
+      .evaluateAll((all) => all.map((s) => s.getAttribute('data-sign')))
+  await expect(list.filter({ hasText: 'Weekly' })).toBeVisible()
+  expect(await signOf('Weekly')).toEqual(['occurrence'])
+  expect(await signOf('Send the plan')).toEqual(['due'])
+  expect(await signOf('Mira Holt')).toEqual(['birthday'])
+  expect(await signOf('Lena Fischer')).toEqual(['reminder'])
+  expect(await signOf('Print the plan')).toEqual([])
 })
 
 for (const colorScheme of ['light', 'dark'] as const)
