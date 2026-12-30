@@ -6,6 +6,7 @@ import {
   changeWhich,
   meetingNotes,
   meetingValue,
+  pickOne,
   setMeetingTime,
 } from './helpers'
 import { PHONE } from './targets'
@@ -404,6 +405,48 @@ test('a meeting that has begun does not end its series there; one to come does',
     if (count === 0) await page.waitForLoadState('networkidle')
     await expect(end).toHaveCount(count)
   }
+})
+
+test('"Change which?" says what the change takes from the dates changed on their own', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const m = await meet(page, {
+    title: 'Weekly sync',
+    startsLocal: '2026-10-01T10:00',
+    rrule: 'FREQ=WEEKLY;BYDAY=TH',
+  })
+  const at = (day: string) => `/api/v1/meetings/${m.meetingId}/occurrences/${day}T10:00`
+  const moved = await page.request.patch(at('2026-10-29'), {
+    headers: WEB,
+    data: { startsLocal: '2026-10-29T15:00' },
+  })
+  expect(moved.ok(), await moved.text()).toBe(true)
+  expect((await page.request.delete(at('2026-11-05'), { headers: WEB })).ok()).toBe(true)
+
+  await page.goto(`/meetings/${m.meetingId}?at=2026-10-22T10:00`)
+  await meetingValue(page, 'Repeat').getByRole('button').click()
+  const window = page.getByRole('dialog', { name: 'Repeat', exact: true })
+  await pickOne(window, 'Repeats', 'Every other Thursday')
+  await window.getByRole('button', { name: 'Set', exact: true }).click()
+  const ask = page.getByRole('dialog', { name: 'This meeting repeats. Change which?' })
+  // From the 22nd on, the 29th is no longer one of them, and November 5 still is.
+  await expect(
+    ask.getByText('1 moved date goes back to the series.', { exact: true }),
+  ).toBeVisible()
+  // From the 1st, the other way round.
+  await ask.getByRole('radio', { name: 'The whole series' }).check()
+  await expect(
+    ask.getByText('1 cancelled date is not kept. Undo does not bring them back.'),
+  ).toBeVisible()
+  await ask.getByRole('button', { name: 'Cancel', exact: true }).click()
+
+  // A new time is the series' own: what was moved alone keeps its place.
+  await setMeetingTime(page, '11:00')
+  await expect(ask.getByRole('radio', { name: 'Only this one' })).toBeChecked()
+  await ask.getByRole('radio', { name: 'The whole series' }).check()
+  await expect(ask.getByRole('button', { name: 'Change', exact: true })).toBeEnabled()
+  await expect(ask.getByText(/goes back|not kept/)).toHaveCount(0)
 })
 
 test('one occurrence cancelled from More can be taken back', async ({ page }) => {

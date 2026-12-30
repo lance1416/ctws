@@ -7,8 +7,11 @@ import { Button } from '../../../platform/ui/Button'
 import { Modal } from '../../../platform/ui/Modal'
 import { usePhone } from '../../../platform/ui/phone'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
-import { earlierQuery, type EditScope } from '../api'
+import { earlierQuery, type EditScope, lostQuery } from '../api'
+import type { MeetingForm } from '../hooks/useMeetingForm'
+import { lostBodyOf } from '../logic/changeMeeting'
 import { dayOf } from '../logic/dayOf'
+import { lostWords } from '../logic/lostWords'
 
 const QUESTION = 'This meeting repeats. Change which?'
 
@@ -16,11 +19,13 @@ const QUESTION = 'This meeting repeats. Change which?'
 export function ScopeChoice({
   meeting: m,
   canBeOne,
+  change,
   onPick,
   onCancel,
 }: {
   meeting: MeetingOccurrence
   canBeOne: boolean
+  change: Partial<MeetingForm>
   onPick: (scope: EditScope) => void
   onCancel: () => void
 }) {
@@ -50,6 +55,8 @@ export function ScopeChoice({
   ]
   const [scope, setScope] = useState<EditScope>(canBeOne ? 'one' : 'following')
   const chosen = useRef<HTMLInputElement>(null)
+  const lost = useQuery(lostQuery(m.meetingId, lostBodyOf(m, change, scope)))
+  const words = lost.data && lostWords(lost.data)
   const form = (
     <form
       onSubmit={(e) => {
@@ -80,12 +87,15 @@ export function ScopeChoice({
           </label>
         ))}
       </div>
+      <p role="status" className="px-3 text-ui text-ink empty:hidden">
+        {words}
+      </p>
       {/* On a phone one over the other, the change first. */}
       <div className="flex justify-end gap-2 max-lg:flex-col-reverse">
         <Button look={phone ? 'secondary' : 'quiet'} onClick={onCancel} className="justify-center">
           Cancel
         </Button>
-        <Button look="primary" type="submit" className="justify-center">
+        <Button look="primary" type="submit" disabled={lost.isLoading} className="justify-center">
           Change
         </Button>
       </div>
