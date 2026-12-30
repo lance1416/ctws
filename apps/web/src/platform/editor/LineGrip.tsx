@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { FORMAT_ICON, KIND_ICON, RemoveIcon } from '../ui/icons'
 import { keyLabel } from '../keyboard/keys'
 import { Grip } from '../ui/Grip'
+import { KEY } from '../ui/buttonStyles'
 import { MenuContent } from '../ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../ui/menuSurface'
 import { TASK_KEYS } from './noteKeys'
@@ -43,7 +44,7 @@ export function LineGrip({
     <DropdownMenu.Item onSelect={run} className={MENU_ITEM}>
       <Icon size={14} aria-hidden="true" className="shrink-0 text-muted" />
       <span className="flex-1">{label}</span>
-      {keys && <kbd className="ml-4 text-meta text-muted">{keyLabel(keys)}</kbd>}
+      {keys && <kbd className={`${KEY} ml-4`}>{keyLabel(keys)}</kbd>}
     </DropdownMenu.Item>
   )
   return (

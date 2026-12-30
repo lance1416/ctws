@@ -32,8 +32,8 @@ import { occurrencePath } from '../logic/id'
 type Group = EarlierResponse['groups'][number]
 type Item = Group['items'][number]
 
-/** A phone shows this many before "All 7", so that the notes start on the first screen. */
-const ON_PHONE = 3
+/** A phone and the panel show this many before "All 7", so that the notes start near the top. */
+const SHOWN = 3
 /** How long one just ticked stays, struck through, before it leaves the list. */
 const STAYS_MS = 1000
 
@@ -90,6 +90,7 @@ function Open({ groups }: { groups: readonly Group[] }) {
   const qc = useQueryClient()
   const say = useUndo()
   const phone = usePhone()
+  const panel = useIsInPanel()
   const today = useAccountToday()
   const zone = useTimeZone()
   const [all, setAll] = useState(false)
@@ -123,11 +124,11 @@ function Open({ groups }: { groups: readonly Group[] }) {
 
   const total = groups.reduce((n, g) => n + g.items.length, 0)
   if (total === 0) return null
-  const short = phone && !all && total > ON_PHONE
+  const short = (phone || panel) && !all && total > SHOWN
   return (
     <Card count={total}>
       <div className="flex flex-col py-1.5">
-        {(short ? firstOf(groups, ON_PHONE) : groups).map((g) => {
+        {(short ? firstOf(groups, SHOWN) : groups).map((g) => {
           const day = shortDay(
             g.heldAt ? ymd(new Date(g.heldAt), zone) : g.recurrenceId.slice(0, 10),
             today,
