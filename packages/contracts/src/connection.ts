@@ -139,6 +139,8 @@ const connection = z.discriminatedUnion('type', [
     threadId: communicationThreadId,
     /** From, or the first To; `more` are the others on it. Null when none is left. */
     party: z.object({ name: z.string(), more: z.number().int().nonnegative() }).nullable(),
+    /** Everyone it is from when received, or went to when sent; one with only an address has no id. */
+    parties: z.array(z.object({ id: objectId.nullable(), name: z.string() })),
     /** The thread ends with this message, and it is my turn: said so, or it came in lately. */
     yourTurn: z.boolean(),
     /** The thread ends with this message, which says whose turn it is. */

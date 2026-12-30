@@ -50,7 +50,7 @@ export function ProjectPurpose({ value }: { value: ValueInPlace<string | null> }
         <PurposeBox
           label="Purpose"
           describedBy={describedBy}
-          start={value.shown}
+          start={value.start}
           onSave={value.save}
           done={(refocus) => {
             back.current = refocus

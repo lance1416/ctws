@@ -13,7 +13,7 @@ import type { ComponentProps } from 'react'
 import { ChoiceBox } from '../../../platform/forms/ChoiceBox'
 import type { ValueInPlace } from '../../../platform/forms/useValueInPlace'
 import type { CallOptions } from '../../../platform/http/api'
-import { dueLine, shortDay, weekdayDay, weekdayOf } from '../../../platform/time/dates'
+import { dueLine, weekdayDay } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { BlockFailed } from '../../../platform/ui/Block'
 import { LINK } from '../../../platform/ui/buttonStyles'
@@ -34,6 +34,8 @@ import {
   type InCity,
   inWords,
   saidOf,
+  changeInWords,
+  useThingList,
   useThingValue,
   type Values,
 } from '../../../shell/thing'
@@ -59,7 +61,6 @@ import {
 } from '../components/PersonWindows'
 import { byKind, channelHref, channelLabel, channelName } from '../logic/channels'
 import { heldWords, type Job, jobsOf } from '../logic/jobs'
-import { added, changed, type Listed, listSaid, reversed, saidAt } from '../logic/lists'
 import { GENDER_CHOICES, LEAD_LABELS } from '../logic/labels'
 import { theirTime } from '../logic/localTime'
 import { birthdayText, draftOf } from '../logic/personForm'
@@ -88,10 +89,11 @@ export function usePersonName(p: PersonResponse): {
     parts,
     name: {
       shown: inOne(parts.shown),
+      start: inOne(parts.start),
       saving: parts.saving,
       save: (typed, going) => {
         // As it was, its parts stay as they were given.
-        if (typed.trim() === inOne(parts.shown)) return
+        if (typed.trim() === inOne(parts.shown)) return parts.notSaved?.onClose()
         const { givenName, middleName, familyName } = splitName(typed)
         parts.save({ givenName, middleName, familyName }, going)
       },
@@ -111,42 +113,30 @@ export function usePersonValues(p: PersonResponse): Field[] {
   const allCircles = useQuery(circlesQuery()).data ?? []
   const touch = useQuery(personTouchQuery(p.id))
 
-  const ways = useOne<Listed<Way>>(
-    p,
-    'channels',
-    {
-      items: p.channels.map(({ id, kind, value, label }) => ({
-        id,
-        kind,
-        value,
-        label: label ?? null,
-      })),
-      change: null,
-    },
-    (next, how, undone) =>
-      changeChannel(p.id, undone ? reversed(undone.change!) : next.change!, how),
-    listSaid((c) => channelName(c.kind, c.label)),
-  )
-  const jobs = useOne<Listed<Job>>(
-    p,
-    'jobs',
-    { items: jobsOf(p), change: null },
-    async (next, how, undone) => {
-      const change = undone ? reversed(undone.change!) : next.change!
+  const ways = useThingList<Way>({
+    ...ofPerson(p),
+    id: 'channels',
+    is: p.channels.map(({ id, kind, value, label }) => ({ id, kind, value, label: label ?? null })),
+    nameOf: (c) => channelName(c.kind, c.label),
+    send: async (change, how) => listed(qc, await changeChannel(p.id, change, how)),
+  })
+  const jobs = useThingList<Job>({
+    ...ofPerson(p),
+    id: 'jobs',
+    is: jobsOf(p),
+    nameOf: () => 'Job',
+    send: async (change, how) => {
       const { id, organisationId, organisationName, title, from, to, isNew } = change.item
       const at =
         isNew && change.do !== 'remove'
           ? await named(qc, organisationId, organisationName)
           : organisationId
       const item = { id, organisationId: at, title, from, to }
-      return changeRole(
-        p.id,
-        change.do === 'set' ? { do: 'set', item, was: item } : { ...change, item },
-        how,
-      )
+      const sent =
+        change.do === 'set' ? { do: 'set' as const, item, was: item } : { ...change, item }
+      listed(qc, await changeRole(p.id, sent, how))
     },
-    listSaid(() => 'Job'),
-  )
+  })
   const circles = useOne<CircleId[]>(
     p,
     'circles',
@@ -208,9 +198,9 @@ export function usePersonValues(p: PersonResponse): Field[] {
     channelLabel(c.kind, c.value, phone ? (v) => phone.formatPhone(v, region) : undefined)
   const jobWords = (j: Job) => [j.title, j.organisationName].filter(Boolean).join(', ')
 
-  // By kind, email first, as written within a kind.
-  const wayFields = byKind(ways.shown.items).map((c): Field => {
+  const wayField = (c: Way): Field => {
     const says = wayWords(c)
+    const its = ways.of(c.id)
     return {
       id: `way-${c.id}`,
       label: channelName(c.kind, c.label),
@@ -227,20 +217,20 @@ export function usePersonValues(p: PersonResponse): Field[] {
           {says}
         </a>
       ),
-      ...saidAt(ways, c.id, wayWords),
+      ...changeInWords(its, wayWords),
       box: (box) => (
         <WayWindow
           box={box}
-          says={says}
-          way={c}
+          way={its.start}
           person={p.id}
-          onSave={(next) => ways.save(changed(ways.shown.items, c, next))}
+          onSave={(next) => (next ? ways.put(next) : ways.remove(c))}
         />
       ),
     }
-  })
+  }
   const jobField = (j: Job): Field => {
     const held = heldWords(j)
+    const its = jobs.of(j.id)
     return {
       id: `job-${j.id}`,
       label: j.to === null ? 'Works at' : 'Worked at',
@@ -257,20 +247,19 @@ export function usePersonValues(p: PersonResponse): Field[] {
           {held && <span className="text-meta text-muted">{held}</span>}
         </span>
       ),
-      ...saidAt(jobs, j.id, jobWords),
+      ...changeInWords(its, jobWords),
       box: (box) => (
         <JobWindow
           box={box}
-          says={jobWords(j)}
-          job={j}
-          onSave={(next) => jobs.save(changed(jobs.shown.items, j, next))}
+          job={its.start}
+          onSave={(next) => (next ? jobs.put(next) : jobs.remove(j))}
         />
       ),
     }
   }
   const isNow = (j: Job) => j.to === null
   // Written on them before there were jobs: a name, with no page of its own.
-  const typed = jobs.shown.items.length === 0 ? workplaceOf(p) : null
+  const typed = jobs.items.length === 0 ? workplaceOf(p) : null
 
   const inCircles = allCircles.filter((c) => circles.shown.includes(c.id))
   const { fromCircles = null, dueOn = null } = touch.data ?? {}
@@ -291,18 +280,22 @@ export function usePersonValues(p: PersonResponse): Field[] {
     says: cityWords(value.shown),
     saving: value.saving,
     notSaved: inWords(value, (v) => cityWords(v) ?? none),
-    box: (box) => <CityBox {...box} start={value.shown} onSave={value.save} />,
+    box: (box) => <CityBox {...box} start={value.start} onSave={value.save} />,
   })
 
   return [
-    ...wayFields,
-    ...jobs.shown.items.filter(isNow).map(jobField),
-    ...jobs.shown.items.filter((j) => !isNow(j)).map(jobField),
+    // By kind, email first, as written within a kind.
+    ...byKind(ways.items).map(wayField),
+    ...ways.unsaved.map((c) => notThere(wayField(c))),
+    ...jobs.items.filter(isNow).map(jobField),
+    ...jobs.items.filter((j) => !isNow(j)).map(jobField),
+    ...jobs.unsaved.map((j) => notThere(jobField(j))),
     {
       id: 'circles',
       label: 'Circles',
       icon: CirclesIcon,
       says: circles.shown.length > 0 ? inCircles.map((c) => c.name).join(', ') : null,
+      chips: inCircles.map((c) => c.name),
       saving: circles.saving,
       notSaved: inWords(
         circles,
@@ -312,14 +305,7 @@ export function usePersonValues(p: PersonResponse): Field[] {
             .map((c) => c.name)
             .join(', ') || 'no circles',
       ),
-      box: (box) => (
-        <CirclesWindow
-          box={box}
-          says={inCircles.map((c) => c.name).join(', ') || null}
-          start={circles.shown}
-          onSave={circles.save}
-        />
-      ),
+      box: (box) => <CirclesWindow box={box} start={circles.start} onSave={circles.save} />,
     },
     {
       id: 'touch-every',
@@ -355,19 +341,12 @@ export function usePersonValues(p: PersonResponse): Field[] {
         ? [
             whenWords(b.next, today),
             b.next.turns === null ? 'Year not known' : `Turns ${b.next.turns}`,
-            LEAD_LABELS[b.remindLead],
+            `Reminder ${LEAD_LABELS[b.remindLead].toLocaleLowerCase()}`,
           ]
         : [],
       saving: birthday.saving,
       notSaved: inWords(birthday, (v) => (v ? birthdayText(v) : 'no birthday')),
-      box: (box) => (
-        <BirthdayWindow
-          box={box}
-          says={birthday.shown && birthdayText(birthday.shown)}
-          start={birthday.shown}
-          onSave={birthday.save}
-        />
-      ),
+      box: (box) => <BirthdayWindow box={box} start={birthday.start} onSave={birthday.save} />,
     },
     cityField('city', 'Lives in', city, 'no city'),
     cityField('hometown', 'Hometown', hometown, 'no hometown'),
@@ -376,30 +355,25 @@ export function usePersonValues(p: PersonResponse): Field[] {
       label: 'Phone, email or link',
       icon: ContactIcon,
       says: null,
-      ...saidAt(ways, null, wayWords),
+      saving: false,
+      notSaved: null,
       box: (box) => (
-        <WayWindow
-          box={box}
-          says={null}
-          way={null}
-          person={p.id}
-          onSave={(next) => next && ways.save(added(ways.shown.items, next))}
-        />
+        <WayWindow box={box} way={null} person={p.id} onSave={(next) => next && ways.put(next)} />
       ),
     },
     {
       id: 'job-new',
-      label: jobs.shown.items.length > 0 ? 'Another job' : 'Works at',
+      label: jobs.items.length > 0 ? 'Another job' : 'Works at',
       icon: KIND_ICON.organisation,
       says: typed,
-      ...saidAt(jobs, null, jobWords),
+      saving: false,
+      notSaved: null,
       box: (box) => (
         <JobWindow
           box={box}
-          says={typed}
           job={null}
           named={typed ?? ''}
-          onSave={(next) => next && jobs.save(added(jobs.shown.items, next))}
+          onSave={(next) => next && jobs.put(next)}
         />
       ),
     },
@@ -420,14 +394,7 @@ export function usePersonValues(p: PersonResponse): Field[] {
       says: aliasWords(others.shown),
       saving: others.saving,
       notSaved: inWords(others, (v) => aliasWords(v) ?? 'no other names'),
-      box: (box) => (
-        <OtherNamesWindow
-          box={box}
-          says={aliasWords(others.shown)}
-          start={others.shown}
-          onSave={others.save}
-        />
-      ),
+      box: (box) => <OtherNamesWindow box={box} start={others.start} onSave={others.save} />,
     },
     {
       id: 'gender',
@@ -443,6 +410,21 @@ export function usePersonValues(p: PersonResponse): Field[] {
   ]
 }
 
+/** One that was added and not saved: its row says so, and that there is none yet. */
+const notThere = (field: Field): Field => ({ ...field, says: null, shows: undefined })
+
+const ofPerson = (p: PersonResponse) => ({
+  thing: { type: 'person' as const, id: p.id, title: p.name },
+  changes: ['organisation' as const],
+  awaits: [peopleKeys.list, peopleKeys.touch],
+})
+
+/** Shows them as they were saved, where they are read already. */
+const listed = (qc: QueryClient, saved: PersonResponse) =>
+  qc.setQueryData<PersonResponse[]>(peopleKeys.list, (all) =>
+    all?.map((x) => (x.id === saved.id ? saved : x)),
+  )
+
 /** The organisation of that name, or a new one with this id. */
 async function named(qc: QueryClient, id: OrganisationId, name: string): Promise<OrganisationId> {
   const found = await qc.fetchQuery(organisationSearchQuery(name))
@@ -454,7 +436,7 @@ async function named(qc: QueryClient, id: OrganisationId, name: string): Promise
 function whenWords({ day, inDays }: { day: string; inDays: number }, today: string): string {
   if (inDays === 0) return 'Today'
   if (inDays === 1) return 'Tomorrow'
-  return `${weekdayOf(day)}, ${shortDay(day, today)}, in ${inDays} days`
+  return `${weekdayDay(day, today)}, in ${inDays} days`
 }
 
 const genderWords = (g: Gender) => GENDER_CHOICES.find((c) => c.value === g)!.label
@@ -467,22 +449,15 @@ function useOne<V>(
   p: PersonResponse,
   id: string,
   is: V,
-  send: (value: V, how: CallOptions, undone?: V) => Promise<PersonResponse>,
+  send: (value: V, how: CallOptions) => Promise<PersonResponse>,
   says: (was: V, next: V) => string,
 ): ValueInPlace<V> {
   const qc = useQueryClient()
   return useThingValue<V>({
-    thing: { type: 'person', id: p.id, title: p.name },
+    ...ofPerson(p),
     id,
     is,
     says,
-    send: async (next, init, undone) => {
-      const saved = await send(next, init, undone)
-      qc.setQueryData<PersonResponse[]>(peopleKeys.list, (all) =>
-        all?.map((x) => (x.id === saved.id ? saved : x)),
-      )
-    },
-    changes: ['organisation'],
-    awaits: [peopleKeys.list, peopleKeys.touch],
+    send: async (next, how) => listed(qc, await send(next, how)),
   })
 }

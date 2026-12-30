@@ -10,7 +10,7 @@ import { DeleteConfirm } from '../../../platform/ui/DeleteConfirm'
 import { CancelIcon, RemoveIcon, StopRepeatIcon } from '../../../platform/ui/icons'
 import { useUndo } from '../../../platform/ui/undo'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
-import { useLinksLost } from '../../../shell/links'
+import { goesWords, useGoes } from '../../../shell/links'
 import { useForgetRecent } from '../../../shell/search'
 import { ThingMenu } from '../../../shell/thing'
 import { cancelMeeting, earlierQuery, type EditScope, meetingKeys, seriesNotesQuery } from '../api'
@@ -52,7 +52,7 @@ export function MeetingMore({
     ...seriesNotesQuery(m.meetingId),
     enabled: !repeats && asking === 'all',
   })
-  const links = useLinksLost('meeting')
+  const taken = useGoes('meeting')
   const say = useUndo()
   const end = useMutation({
     mutationFn: (scope: EditScope) => cancelMeeting(m.meetingId, scope, m.recurrenceId),
@@ -70,7 +70,11 @@ export function MeetingMore({
     },
     onError: (e, scope) => {
       setAsking(null)
-      say.failed(() => end.mutate(scope), refusalText(e))
+      say.failed(
+        () => end.mutate(scope),
+        refusalText(e),
+        `Couldn’t ${scope === 'all' ? 'delete' : 'cancel'} ${m.title}.`,
+      )
     },
   })
   const date = weekdayDay(day, today)
@@ -86,13 +90,13 @@ export function MeetingMore({
     all: {
       confirm: repeats ? 'Delete the series' : `Delete ${m.title}`,
       message: () =>
-        (repeats ? upToToday.data : notes.data) && links.lost !== null
+        (repeats ? upToToday.data : notes.data) && taken.goes !== null
           ? deleteQuestion({
               title: m.title,
               repeats,
               held: (upToToday.data ?? []).filter((o) => new Date(o.startsAt) <= now).length,
               hasNotes: (notes.data ?? []).length > 0,
-              links: links.lost,
+              also: goesWords(taken.goes),
             })
           : null,
     },
@@ -100,7 +104,7 @@ export function MeetingMore({
   const ask = asking && QUESTIONS[asking]
   const start = (scope: EditScope) => () => {
     setAsking(scope)
-    if (scope === 'all') links.ask(m.meetingId)
+    if (scope === 'all') taken.ask(m.meetingId)
   }
   return (
     <>

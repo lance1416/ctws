@@ -122,9 +122,8 @@ test('a repeating meeting is one row in the sidebar, and its page says how it re
   const coming = sidebar(page).getByRole('region', { name: 'Coming' })
   await expect(coming.locator('[data-meeting-row]')).toHaveCount(1)
   await coming.getByRole('link', { name: /Standup/ }).click()
-  // It says that it repeats, in the words the picker offers.
   await expect(title(page)).toHaveText('Standup')
-  await expect(page.getByRole('main')).toContainText('Daily')
+  await expect(page.getByRole('main')).toContainText('Every day')
 })
 
 test('a repeat can be given an end date, and the series really stops there', async ({ page }) => {
@@ -229,7 +228,7 @@ test('the overview lists what is coming on your clock, and a meeting names its p
   await expect(row).toContainText('14:00')
   await row.click()
   await expect(page).toHaveURL(new RegExp(`/meetings/${made.meetingId}\\?at=`))
-  await expect(page.getByRole('main').getByRole('link', { name: '找工作' })).toHaveAttribute(
+  await expect(meetingValue(page, 'Project').getByRole('link', { name: '找工作' })).toHaveAttribute(
     'href',
     `/projects/${project.id}`,
   )
@@ -286,6 +285,82 @@ test('a value the server refuses says so under it, and is there to try again', a
   await page.getByRole('button', { name: 'Retry saving Where' }).click()
   await expect(meetingValue(page, 'Where')).toContainText('Pier 4')
   await expect(line).toHaveCount(0)
+})
+
+test('a day and then a time, the day still on its way, are both kept', async ({ page }) => {
+  await registerFreshUser(page)
+  const made = await meeting(page, { title: 'Dentist', startsLocal: `${dayOffset(1)}T09:30` })
+  await page.goto(`/meetings/${made.meetingId}`)
+  const held = gate()
+  let sent = 0
+  await page.route(`**/api/v1/meetings/${made.meetingId}`, async (r) => {
+    if (r.request().method() === 'PATCH' && sent++ === 0) await held.wait
+    await r.fallback()
+  })
+  const day = dayOffset(3)
+  await setMeetingDay(page, day)
+  await setMeetingTime(page, '14:00')
+  held.open()
+  await expect.poll(() => heldOn(page, day)).toEqual([['Dentist', `${day}T14:00`]])
+  await expect(time(page)).toContainText('14:00 to 14:30')
+  await expect(page).toHaveURL(new RegExp(`at=${day}T14(%3A|:)00`))
+})
+
+test('a day taken back while a time is on its way leaves the time', async ({ page }) => {
+  await registerFreshUser(page)
+  const day = dayOffset(1)
+  const made = await meeting(page, { title: 'Dentist', startsLocal: `${day}T09:30` })
+  await page.goto(`/meetings/${made.meetingId}`)
+  await setMeetingDay(page, dayOffset(3))
+  await expect(page.locator('[data-toast]')).toContainText('Day changed')
+  const held = gate()
+  await page.route(`**/api/v1/meetings/${made.meetingId}`, async (r) => {
+    if (r.request().method() === 'PATCH') await held.wait
+    await r.fallback()
+  })
+  await setMeetingTime(page, '14:00')
+  await page.getByRole('button', { name: 'Undo' }).click()
+  held.open()
+  await expect.poll(() => heldOn(page, day)).toEqual([['Dentist', `${day}T14:00`]])
+  await expect(page).toHaveURL(new RegExp(`at=${day}T14(%3A|:)00`))
+})
+
+test('the people who were not saved are still picked when more are', async ({ page }) => {
+  await registerFreshUser(page)
+  const [ana, ben] = [
+    await apiPost<{ id: string }>(page, '/people', { givenName: 'Ana' }),
+    await apiPost<{ id: string }>(page, '/people', { givenName: 'Ben' }),
+  ]
+  const made = await meeting(page, { title: 'Review', startsLocal: `${dayOffset(1)}T09:00` })
+  await page.goto(`/meetings/${made.meetingId}`)
+  let isDown = true
+  await page.route(`**/api/v1/meetings/${made.meetingId}`, (r) =>
+    isDown && r.request().method() === 'PATCH'
+      ? r.fulfill({ status: 503, json: { title: 'Down' } })
+      : r.fallback(),
+  )
+  const attending = meetingValue(page, 'Attending')
+  const pick = async (name: string) => {
+    await attending.getByRole('button', { name: /^(Change|Attending)/ }).click()
+    const window = page.getByRole('dialog', { name: 'Attending' })
+    await window.getByRole('checkbox', { name }).check()
+    await window.getByRole('button', { name: 'Set' }).click()
+  }
+  await pick('Ana')
+  await expect(attending).toContainText('Not saved: Ana')
+  isDown = false
+  await pick('Ben')
+  await expect(attending.getByRole('alert')).toHaveCount(0)
+  await expect
+    .poll(async () => {
+      const res = await page.request.get(
+        `/api/v1/meetings?from=${dayOffset(1)}&to=${dayOffset(1)}`,
+        { headers: WEB },
+      )
+      const [m] = ((await res.json()) as { meetings: { attendees: { id: string }[] }[] }).meetings
+      return m!.attendees.map((a) => a.id).sort()
+    })
+    .toEqual([ana.id, ben.id].sort())
 })
 
 test('a one-off meeting is moved on its page, asked nothing, and Undo takes it back', async ({
@@ -368,8 +443,10 @@ test('a held Enter on Delete the whole series does not also delete it', async ({
   await page.getByRole('menuitem', { name: 'Delete the whole series…' }).focus()
   // Key repeat: the second Enter lands on whatever took focus when the question opened.
   await page.keyboard.press('Enter')
+  await expect(page.getByRole('alertdialog').getByRole('button', { name: 'Keep it' })).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('alertdialog')).toBeVisible()
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
+  await expect(title(page)).toHaveText('Keep me')
   expect(await heldOn(page, day)).toEqual([['Keep me', `${day}T09:00`]])
 })
 
@@ -393,7 +470,7 @@ test('renaming a series keeps the week that was moved on its own', async ({ page
   await changeWhich(page, 'The whole series')
   await expect(title(page)).toHaveText('Sync, renamed')
 
-  expect(await heldOn(page, later)).toEqual([['Sync, renamed', `${later}T15:00`]])
+  await expect.poll(() => heldOn(page, later)).toEqual([['Sync, renamed', `${later}T15:00`]])
 })
 
 test('renaming the first half of a split series keeps its moved week and its end', async ({
@@ -424,7 +501,7 @@ test('renaming the first half of a split series keeps its moved week and its end
   await changeWhich(page, 'The whole series')
   await expect(title(page)).toHaveText('Sync, renamed')
 
-  expect(await heldOn(page, moved)).toEqual([['Sync, renamed', `${moved}T15:00`]])
+  await expect.poll(() => heldOn(page, moved)).toEqual([['Sync, renamed', `${moved}T15:00`]])
   expect(await heldOn(page, split)).toEqual([['Sync, later', `${split}T09:00`]])
 })
 

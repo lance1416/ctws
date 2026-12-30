@@ -124,7 +124,7 @@ test('an edge can be taken off again, and the one a module owns cannot', async (
 
   await page.goto(`/people/${person.id}`)
   const gone = page.waitForResponse(
-    (r) => r.request().method() === 'DELETE' && /\/api\/v1\/relations\/[^/]+$/.test(r.url()),
+    (r) => r.request().method() === 'POST' && r.url().endsWith('/connections/disconnect'),
   )
   const list = page.getByRole('main').getByRole('region', { name: 'Connections' })
   await list.getByRole('button', { name: 'More for The Design of Everyday Things' }).click()
@@ -135,8 +135,10 @@ test('an edge can be taken off again, and the one a module owns cannot', async (
   // A task's project is a NOT NULL column its own module keeps. Unlinking it would mean a task
   // belonging to nothing, so the row shows and the control does not.
   await page.goto(`/projects/${project.id}`)
-  await expect(page.getByRole('region', { name: 'Tasks' })).toContainText('Rewrite the CV')
-  await expect(page.getByRole('button', { name: /^Unlink/ })).toHaveCount(0)
+  await expect(page.getByRole('main')).toContainText('Rewrite the CV')
+  await expect(
+    page.getByRole('main').getByRole('region', { name: 'Connections' }),
+  ).not.toContainText('Rewrite the CV')
 })
 
 test('the picker offers every kind of thing, and never the object itself', async ({ page }) => {

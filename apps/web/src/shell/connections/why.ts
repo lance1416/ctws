@@ -51,7 +51,7 @@ function fieldWords(r: FieldReason, row: Named, of: Named): string | null {
     case 'thread':
       return 'In the same thread'
     case 'note-on':
-      return row.type === 'note' ? 'Written about it' : 'What the note is about'
+      return row.type === 'note' ? 'Written about it' : 'Written on it'
   }
 }
 
@@ -106,6 +106,33 @@ function throughWords(row: Pick<Connection, 'type' | 'reasons'>): string[] {
   if (met && people.length > 0) lines.push(people.join(', '))
   else lines.push(...people)
   return lines
+}
+
+/** Names shown of those who were at a meeting or on a message; the others are counted. */
+const NAMED = 2
+
+/**
+ * Who a meeting was with, or a message from or to, where why it is here does not name anyone: "From
+ * Chloe Byrne", "With Mira Chen, Tom Okafor and 3 others". Null for the rest.
+ */
+export function peopleLine(row: Connection): string | null {
+  if (row.type !== 'meeting' && row.type !== 'communication') return null
+  const isNamed = row.reasons.some(
+    (r) =>
+      (r.how === 'field' && (r.field === 'party' || r.field === 'attending')) ||
+      (r.how === 'through' && r.via.type === 'person'),
+  )
+  const all = row.type === 'meeting' ? row.attendees : row.parties
+  if (isNamed || all.length === 0) return null
+  const role =
+    row.type === 'meeting' || row.channel === 'call' || row.channel === 'in_person'
+      ? null
+      : row.direction === 'received'
+        ? 'from'
+        : 'to'
+  const more = all.length - NAMED
+  const names = all.slice(0, NAMED).map((p) => p.name)
+  return stood(role, names) + (more > 0 ? ` and ${more} ${more === 1 ? 'other' : 'others'}` : '')
 }
 
 /** The third things a row is there through, to open: it has no Disconnect of its own. */

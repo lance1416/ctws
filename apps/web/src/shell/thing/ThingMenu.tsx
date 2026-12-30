@@ -64,7 +64,7 @@ export function ThingMenu({
     },
     onError: (e) => {
       setAsking(null)
-      say.failed(() => drop.mutate(), refusalText(e))
+      say.failed(() => drop.mutate(), refusalText(e), `Couldn’t delete ${thing.title}.`)
     },
   })
   const ask = async (question: string | (() => Promise<string>)) => {

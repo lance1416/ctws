@@ -1,6 +1,6 @@
 import { readingId, type ReadingItemResponse } from '@ctws/contracts'
 import { useNavigate } from 'react-router-dom'
-import { KIND_ICON, LinkIcon, OpenFullIcon } from '../../../platform/ui/icons'
+import { KIND_ICON, LinkIcon, OpenLinkIcon } from '../../../platform/ui/icons'
 import { PickOne } from '../../../platform/ui/inline'
 import { NotSaved } from '../../../platform/ui/NotSaved'
 import { Connections, prefetchConnections } from '../../../shell/connections'
@@ -102,7 +102,7 @@ function ReadingHead({ item }: { item: ReadingItemResponse }) {
         </span>
       }
       name={name}
-      main={link ? { label: 'Open', short: 'Open', icon: OpenFullIcon, href: link } : undefined}
+      main={link ? { label: 'Open', short: 'Open', icon: OpenLinkIcon, href: link } : undefined}
       menu={<ReadingMore item={item} onDeleted={() => navigate('/reading')} />}
     >
       {byline(item) && (

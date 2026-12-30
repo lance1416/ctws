@@ -213,6 +213,18 @@ export function otherPartyOf<P extends Stood>(
   return { party, more, moreCc }
 }
 
+/**
+ * Everyone on the side a row names: who a received message is from, who a sent one went to. Those
+ * of a call have no role, and are all named; those in Cc only when there is no one else.
+ */
+export function partiesNamed<P extends Stood>(direction: Direction, all: readonly P[]): P[] {
+  const counted = all.filter((p) => p.role !== 'bcc' && !related(p, all))
+  const from = direction === 'received' ? counted.filter((p) => p.role === 'from') : []
+  if (from.length > 0) return from
+  const direct = counted.filter((p) => p.role !== 'cc')
+  return direct.length > 0 ? direct : counted
+}
+
 const attachment = z
   .url()
   .max(2000)

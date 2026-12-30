@@ -122,7 +122,8 @@ export function IconBar({
       <button
         type="button"
         onClick={() => setExpanded(!expanded)}
-        aria-label={expanded ? undefined : 'Show names'}
+        // "Collapse" alone is what a tree's row says.
+        aria-label={expanded ? 'Collapse the icon bar' : 'Show names'}
         aria-expanded={expanded}
         {...tip.cell('expand')}
         className="group relative mx-2 flex h-9 items-center gap-2.5 rounded-control px-2 text-ui text-muted hover:bg-hover hover:text-ink"
