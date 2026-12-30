@@ -114,7 +114,9 @@ function OrganisationHead({
   const log = useRegistry().creates.find((c) => c.kind === 'communication')
   const timeZone = useTimeZone()
   const today = useAccountToday()
-  const last = useQuery(lastContactsQuery()).data?.find((c) => c.organisationId === o.id)
+  const last = useQuery(lastContactsQuery()).data?.find(
+    (c) => c.organisationId === o.id,
+  )?.lastContact
   const thing = { type: 'organisation' as const, id: o.id, title: o.name }
   const type = o.type && (
     <span className={TAG}>
@@ -158,7 +160,7 @@ function OrganisationHead({
       {last && (
         <span className={TAG}>
           <InTouchIcon size={12} aria-hidden="true" className="shrink-0" />
-          Last in touch {shortDay(ymd(new Date(last.lastContact.occurredAt), timeZone), today)}
+          Last in touch {shortDay(ymd(new Date(last.occurredAt), timeZone), today)}
         </span>
       )}
       <ReminderChip thing={thing} />

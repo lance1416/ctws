@@ -74,7 +74,7 @@ describe('people', () => {
     })
     expect(res.statusCode).toBe(200)
     expect((res.json() as PersonResponse).channels).toEqual([
-      { kind: 'email', value: 'new@acme.test', label: null },
+      { id: expect.any(String), kind: 'email', value: 'new@acme.test', label: null },
     ])
 
     // And an empty set really empties it.

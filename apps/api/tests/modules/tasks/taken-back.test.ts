@@ -131,7 +131,7 @@ describe('a move to another project taken back', () => {
       [null, null],
     ])
     const back = () => t.patch(root, { projectId: t.projectId, parentId: null })
-    return { ...t, root, applied: applied!, onsite: onsite!, stands, back }
+    return { ...t, root, other, applied: applied!, onsite: onsite!, stands, back }
   }
 
   it('gives every task under it its stage, since when it had it', async () => {
@@ -143,9 +143,12 @@ describe('a move to another project taken back', () => {
       [null, null],
       [t.onsite.id, T0],
     ])
-    // Moving away once more still knows them.
-    const moves = (await eventsOf(t.ctx, t.root)).filter((e) => e.type === 'moved')
-    expect(moves).toHaveLength(2)
+    // Neither the move nor its Undo is in the history, and moving away once more still knows them.
+    expect((await eventsOf(t.ctx, t.root)).map((e) => e.type)).not.toContain('moved')
+    await t.patch(t.root, { projectId: t.other, parentId: null })
+    t.later(5)
+    await t.back()
+    expect((await t.stands()).map(([, since]) => since)).toEqual([T0, null, T0])
   })
 
   it('leaves them out when it is much later', async () => {

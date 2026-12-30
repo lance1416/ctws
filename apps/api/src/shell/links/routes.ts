@@ -1,8 +1,11 @@
 import { api } from '@ctws/contracts'
+import type { FastifyRequest } from 'fastify'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { NotFound } from '../../platform/errors'
 import { on, serve } from '../../platform/http/serve'
 import { currentUser } from '../auth/authenticated'
+import { connectedTo, type ConnectionSources } from '../connections/read'
+import { inboxId } from '../projects/queries'
 import { candidatesFor, exists } from './read'
 import { pageOf, spanOf } from '../../platform/db/page'
 import { SEARCH_GROUP, type ObjectType } from '@ctws/contracts'
@@ -24,26 +27,26 @@ const SEARCH_ORDER: readonly ObjectType[] = [
 ]
 
 /** The search across every module's things, for the picker and Ctrl K; each module names its own. */
-export const linkRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = async (
-  app,
-  { registry },
-) => {
+export const linkRoutes: FastifyPluginAsyncZod<{
+  registry: LinkRegistry
+  sources: ConnectionSources
+}> = async (app, { registry, sources }) => {
+  const atOf = (req: FastifyRequest) => ({ now: app.clock(), timezone: currentUser(req).timezone })
   serve(app, [
     on(api.links.candidates, async (req) => {
       const { workspaceId } = currentUser(req)
       const { type, id } = req.query
       const of = type && id ? { type, id } : null
       if (of && !(await exists(registry, app.db, workspaceId, of))) throw new NotFound('Object')
-      const candidates = await candidatesFor(
-        registry,
-        app.db,
-        workspaceId,
-        of,
-        req.query.q ?? '',
-        CANDIDATES_PER_TYPE,
-        req.query.kinds,
-      )
-      return { candidates }
+      const ask = { text: req.query.q ?? '', perType: CANDIDATES_PER_TYPE, kinds: req.query.kinds }
+      const but =
+        of && req.query.connected === 'without'
+          ? [
+              ...(await connectedTo({ registry, sources, workspaceId, at: atOf(req) }, app.db, of)),
+              { type: 'project' as const, id: await inboxId(app.db, workspaceId) },
+            ]
+          : []
+      return { candidates: await candidatesFor(registry, app.db, workspaceId, of, ask, but) }
     }),
 
     // One question for every kind: each kind's first few and its total, or one kind's
