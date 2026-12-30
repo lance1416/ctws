@@ -4,6 +4,7 @@ import { useLayoutEffect, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { WORKBENCH_PATH } from '../registry'
 import { ApiError, call, problemText } from '../../platform/http/api'
+import { Waiting } from '../../platform/ui/Waiting'
 import { browserZone } from '../../platform/time/dates'
 import { meKey, useMe, useRegistrationOpen } from './useMe'
 import { SignUpsClosed } from './SignUpsClosed'
@@ -109,7 +110,12 @@ export function Login({ how }: { how: 'login' | 'register' }) {
 
   useLayoutEffect(() => setPageTitle(how === 'register' ? 'Create an account' : 'Sign in'), [how])
 
-  if (me.isLoading) return null
+  if (me.isLoading)
+    return (
+      <main className="p-5">
+        <Waiting />
+      </main>
+    )
   if (me.data) return <Navigate to={from} replace />
 
   const making = how === 'register'

@@ -125,7 +125,7 @@ type CalendarProvider = {
   useEntries: (range: { from: string; to: string }) => {
     entries: ShownEntry[]
     isError: boolean
-    isPending?: boolean
+    isPending: boolean
     retry: () => void
   }
   prefetch?: CalendarContribution['prefetch']

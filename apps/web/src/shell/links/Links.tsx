@@ -2,6 +2,7 @@ import { isUnread } from '../../platform/http/gone'
 import { BlockFailed } from '../../platform/ui/Block'
 import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import { DisconnectIcon, KIND_ICON, NewIcon } from '../../platform/ui/icons'
+import { Waiting } from '../../platform/ui/Waiting'
 import { KIND_ON_TINT, KIND_TINT } from '../../platform/ui/kinds'
 import { OpensBeside } from '../inspector/narrow'
 import { useRegistry } from '../registry'
@@ -30,6 +31,8 @@ export function ConnectedChips({ of }: { of: Endpoint }) {
       </div>
       {isUnread(links) ? (
         <BlockFailed what="connections" onRetry={() => void links.refetch()} />
+      ) : links.isPending ? (
+        <Waiting />
       ) : (
         items.length > 0 && (
           <ul className="flex flex-wrap gap-1.5">

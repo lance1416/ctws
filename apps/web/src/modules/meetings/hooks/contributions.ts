@@ -8,7 +8,7 @@ export function useMeetingEntries(range: { from: string; to: string }) {
   return {
     entries: result.data ?? [],
     isError: isUnread(result),
-    isPending: result.isPending,
+    isPending: result.isPending || result.isPlaceholderData,
     retry: () => void result.refetch(),
   }
 }

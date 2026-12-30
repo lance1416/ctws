@@ -21,6 +21,7 @@ import { dragAnnouncements } from '../../../platform/ui/dragWords'
 import { CollapseIcon, KIND_ICON, NewIcon, PinIcon } from '../../../platform/ui/icons'
 import { KIND_TEXT } from '../../../platform/ui/kinds'
 import { giveBack } from '../../../platform/ui/opener'
+import { SidebarWaiting } from '../../../platform/ui/SidebarWaiting'
 import { useAccountToday } from '../../../shell/auth'
 import { FILTER_FROM, FilteredEmpty, SidebarFilter } from '../../../shell/layout'
 import { foldersQuery, notesQuery } from '../api'
@@ -324,6 +325,7 @@ export function NotesSidebar() {
           aria-label="Notes"
           className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-2 *:shrink-0"
         >
+          {notes.isPending && <SidebarWaiting />}
           {isUnread(notes) && <BlockFailed what="notes" onRetry={() => void notes.refetch()} />}
           {isUnread(folders) && (
             <BlockFailed what="folders" onRetry={() => void folders.refetch()} />

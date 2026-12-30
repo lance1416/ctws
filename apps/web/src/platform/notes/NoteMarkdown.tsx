@@ -1,4 +1,5 @@
 import { lazy, Suspense, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Waiting } from '../ui/Waiting'
 import Markdown, { defaultUrlTransform, type Components, type ExtraProps } from 'react-markdown'
 import rehypeSanitize from 'rehype-sanitize'
 import remarkBreaks from 'remark-breaks'
@@ -121,7 +122,7 @@ const components: Components = {
           .map((child) => (child.type === 'text' ? child.value : ''))
           .join('')
         return (
-          <Suspense fallback={<p className="my-3 text-ui text-muted">Drawing…</p>}>
+          <Suspense fallback={<Waiting />}>
             <MermaidDiagram source={source} />
           </Suspense>
         )

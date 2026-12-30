@@ -32,6 +32,7 @@ import { useRemembered } from './remembered'
 import { Shortcuts } from '../shortcuts/Shortcuts'
 import { MentionChip } from '../links/MentionChip'
 import { MentionContext, type Mention } from '../../platform/notes/mention'
+import { Waiting } from '../../platform/ui/Waiting'
 import { useRegistry } from '../registry'
 import { SignOutContext } from './signOut'
 import { Sidebar } from './Sidebar'
@@ -95,7 +96,12 @@ export function Layout() {
     else setAskSignOut(true)
   }
 
-  if (me.isLoading) return <div className="min-h-screen bg-ground" />
+  if (me.isLoading)
+    return (
+      <div className="min-h-screen bg-ground p-5">
+        <Waiting />
+      </div>
+    )
   // A server that is down is not a signed-out visitor, so this is not a redirect to /login. Only a
   // first load that failed means there is no app to show; a later failed check keeps the page.
   if (me.isLoadingError) {

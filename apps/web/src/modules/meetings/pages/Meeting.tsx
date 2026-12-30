@@ -115,7 +115,7 @@ function NotThere({
   reading,
   unread,
 }: ReturnType<typeof useAddressed>) {
-  if (!settled) return null
+  if (!settled) return <PageHeadWaiting />
   // Cancelled from its More menu, it can be taken back from here.
   if (cancelled && at) return <Cancelled id={id} at={at} />
   if (unread) return unread

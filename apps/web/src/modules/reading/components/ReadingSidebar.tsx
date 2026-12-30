@@ -5,6 +5,7 @@ import { isUnread } from '../../../platform/http/gone'
 import { BlockFailed } from '../../../platform/ui/Block'
 import { KIND_ICON, WebAddressIcon } from '../../../platform/ui/icons'
 import { OneLine } from '../../../platform/ui/OneLine'
+import { SidebarWaiting } from '../../../platform/ui/SidebarWaiting'
 import { FILTER_FROM, FilteredEmpty, matches, SidebarFilter } from '../../../shell/layout'
 import { readingQuery, readingTotalQuery } from '../api'
 import { nameBesideSite, READING_STATUS_LABEL, readingLabel } from '../logic/item'
@@ -34,6 +35,7 @@ export function ReadingSidebar() {
         aria-label="Reading"
         className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-2 *:shrink-0"
       >
+        {items.isPending && <SidebarWaiting />}
         {isUnread(items) && <BlockFailed what="reading" onRetry={() => void items.refetch()} />}
         {typed.trim() !== '' && rows.length === 0 && (
           <FilteredEmpty typed={typed} onClear={() => setTyped('')} />

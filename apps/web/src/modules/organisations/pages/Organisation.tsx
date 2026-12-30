@@ -1,5 +1,6 @@
 import { isUnread } from '../../../platform/http/gone'
 import { BlockFailed } from '../../../platform/ui/Block'
+import { PageHeadWaiting } from '../../../platform/ui/PageHeadWaiting'
 import type { ReactElement } from 'react'
 import { idFrom, organisationId, type OrganisationResponse } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
@@ -73,10 +74,10 @@ export function Organisation() {
   if (gone && id) return <Gone id={id} />
   if (!o)
     return (
-      <>
+      <div className="flex flex-col gap-4">
         <PhoneBar />
-        {unread}
-      </>
+        {unread ?? <PageHeadWaiting />}
+      </div>
     )
   return <OrganisationPage key={o.id} organisation={o} />
 }
