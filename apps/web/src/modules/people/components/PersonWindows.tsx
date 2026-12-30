@@ -5,6 +5,7 @@ import {
   type PersonAlias,
   type PersonChannel,
   type PersonId,
+  roleId,
 } from '@ctws/contracts'
 import { type ReactElement, useRef, useState } from 'react'
 import { newUuid } from '../../../platform/http/saveEditor'
@@ -85,6 +86,7 @@ export function JobWindow({
       first={job ? 'input' : '[role="combobox"]'}
       onSet={() =>
         onSave({
+          id: job?.id ?? idFrom(roleId, newUuid()),
           ...(role.organisationId
             ? { organisationId: role.organisationId }
             : { organisationId: idFrom(organisationId, newUuid()), isNew: true as const }),
@@ -119,6 +121,9 @@ export function JobWindow({
   )
 }
 
+/** A way to reach someone, as it is kept. */
+export type Way = PersonChannel & { id: string }
+
 /** One way to reach someone: what it is, the address or number, and a label. */
 export function WayWindow({
   box,
@@ -129,9 +134,9 @@ export function WayWindow({
 }: {
   box: InBox
   says: string | null
-  way: PersonChannel | null
+  way: Way | null
   person: PersonId
-  onSave: (next: PersonChannel | null) => void
+  onSave: (next: Way | null) => void
 }) {
   const [rows, setRows] = useState<ChannelRow[]>([way ?? { kind: 'email', value: '', label: null }])
   const channels = useChannelRows(rows, setRows, person)
@@ -146,7 +151,7 @@ export function WayWindow({
       trigger={under(box, says)}
       canSet={ready !== undefined && problem === null}
       first="input"
-      onSet={() => ready && onSave(ready)}
+      onSet={() => ready && onSave({ ...ready, id: way?.id ?? newUuid() })}
       onClose={close}
     >
       <div className="flex gap-2">
@@ -300,8 +305,9 @@ export function OtherNamesWindow({
   onSave: (next: PersonAlias[]) => void
 }) {
   const [rows, setRows] = useState(() =>
-    (start.length > 0 ? start : [{ name: '', label: null }]).map((a, i) => ({
+    (start.length > 0 ? start : [{ name: '', label: null }]).map((a: PersonAlias, i) => ({
       key: i,
+      id: a.id,
       name: a.name,
       label: a.label ?? '',
     })),
@@ -317,7 +323,9 @@ export function OtherNamesWindow({
       onSet={() =>
         onSave(
           rows.flatMap((r) =>
-            r.name.trim() ? [{ name: r.name.trim(), label: textOrNull(r.label) }] : [],
+            r.name.trim()
+              ? [{ ...(r.id && { id: r.id }), name: r.name.trim(), label: textOrNull(r.label) }]
+              : [],
           ),
         )
       }
@@ -355,7 +363,7 @@ export function OtherNamesWindow({
           onClick={() => {
             const key = nextKey(rows)
             setAdded(key)
-            setRows([...rows, { key, name: '', label: '' }])
+            setRows([...rows, { key, id: undefined, name: '', label: '' }])
           }}
           className={`${BUTTON.inline} -ml-2 inline-flex items-center gap-1.5 self-start`}
         >

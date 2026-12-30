@@ -133,7 +133,7 @@ for (const width of [1440, 1100, 390]) {
       const { id } = await priya(page)
       await add(page, 'Birthday')
       const day = box(page, 'Birthday')
-      await day.getByRole('gridcell').getByText('9', { exact: true }).first().click()
+      await day.locator('[data-cell]').getByText('9', { exact: true }).first().click()
       await day.getByRole('button', { name: 'Set' }).click()
       await expect(row(page, 'Birthday')).toContainText(/ 9$|9/)
 

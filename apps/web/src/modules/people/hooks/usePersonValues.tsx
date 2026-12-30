@@ -5,7 +5,6 @@ import type {
   PersonAlias,
   PersonChannel,
   PersonResponse,
-  PersonRoleInput,
   TouchEvery,
 } from '@ctws/contracts'
 import { displayName, splitName, workplaceOf } from '@ctws/core'
@@ -41,23 +40,26 @@ import {
 import {
   type BirthdayDraft,
   circlesQuery,
+  changeChannel,
+  changeRole,
   createOrganisation,
   organisationSearchQuery,
   patchPerson,
   peopleKeys,
   personTouchQuery,
-  putRoles,
 } from '../api'
 import {
   BirthdayWindow,
   CirclesWindow,
   JobWindow,
   OtherNamesWindow,
+  type Way,
   WayWindow,
   ZoneInPlace,
 } from '../components/PersonWindows'
 import { byKind, channelHref, channelLabel, channelName } from '../logic/channels'
-import { changedAt, heldWords, type Job, jobsOf, listSaid, withAt } from '../logic/jobs'
+import { heldWords, type Job, jobsOf } from '../logic/jobs'
+import { added, changed, type Listed, listSaid, reversed, saidAt } from '../logic/lists'
 import { GENDER_CHOICES, LEAD_LABELS } from '../logic/labels'
 import { theirTime } from '../logic/localTime'
 import { birthdayText, draftOf } from '../logic/personForm'
@@ -109,36 +111,41 @@ export function usePersonValues(p: PersonResponse): Field[] {
   const allCircles = useQuery(circlesQuery()).data ?? []
   const touch = useQuery(personTouchQuery(p.id))
 
-  const ways = useOne<PersonChannel[]>(
+  const ways = useOne<Listed<Way>>(
     p,
     'channels',
-    p.channels.map(({ kind, value, label }) => ({ kind, value, label: label ?? null })),
-    (channels, how) => patchPerson(p.id, { channels }, how),
-    (was, next) => {
-      const at = changedAt(was, next)
-      const one = next.length < was.length ? was[at]! : next[at]!
-      return listSaid(channelName(one.kind, one.label))(was, next)
+    {
+      items: p.channels.map(({ id, kind, value, label }) => ({
+        id,
+        kind,
+        value,
+        label: label ?? null,
+      })),
+      change: null,
     },
+    (next, how, undone) =>
+      changeChannel(p.id, undone ? reversed(undone.change!) : next.change!, how),
+    listSaid((c) => channelName(c.kind, c.label)),
   )
-  const jobs = useOne<Job[]>(
+  const jobs = useOne<Listed<Job>>(
     p,
     'jobs',
-    jobsOf(p),
-    async (next, how) => {
-      const roles: PersonRoleInput[] = []
-      for (const { organisationId, organisationName, title, from, to, isNew } of next) {
-        roles.push({
-          organisationId: isNew
-            ? await named(qc, organisationId, organisationName)
-            : organisationId,
-          title,
-          from,
-          to,
-        })
-      }
-      return putRoles(p.id, roles, how)
+    { items: jobsOf(p), change: null },
+    async (next, how, undone) => {
+      const change = undone ? reversed(undone.change!) : next.change!
+      const { id, organisationId, organisationName, title, from, to, isNew } = change.item
+      const at =
+        isNew && change.do !== 'remove'
+          ? await named(qc, organisationId, organisationName)
+          : organisationId
+      const item = { id, organisationId: at, title, from, to }
+      return changeRole(
+        p.id,
+        change.do === 'set' ? { do: 'set', item, was: item } : { ...change, item },
+        how,
+      )
     },
-    listSaid('Job'),
+    listSaid(() => 'Job'),
   )
   const circles = useOne<CircleId[]>(
     p,
@@ -200,14 +207,12 @@ export function usePersonValues(p: PersonResponse): Field[] {
   const wayWords = (c: PersonChannel) =>
     channelLabel(c.kind, c.value, phone ? (v) => phone.formatPhone(v, region) : undefined)
   const jobWords = (j: Job) => [j.title, j.organisationName].filter(Boolean).join(', ')
-  const wayIs = listed(ways, p.channels.length, wayWords)
-  const jobIs = listed(jobs, p.roles.length, jobWords)
 
   // By kind, email first, as written within a kind.
-  const wayFields = byKind(ways.shown.map((c, at) => ({ ...c, at }))).map(({ at, ...c }): Field => {
+  const wayFields = byKind(ways.shown.items).map((c): Field => {
     const says = wayWords(c)
     return {
-      id: `way-${at}`,
+      id: `way-${c.id}`,
       label: channelName(c.kind, c.label),
       icon: REACH_ICON[c.kind],
       says,
@@ -222,22 +227,22 @@ export function usePersonValues(p: PersonResponse): Field[] {
           {says}
         </a>
       ),
-      ...wayIs(at),
+      ...saidAt(ways, c.id, wayWords),
       box: (box) => (
         <WayWindow
           box={box}
           says={says}
           way={c}
           person={p.id}
-          onSave={(next) => ways.save(withAt(ways.shown, at, next))}
+          onSave={(next) => ways.save(changed(ways.shown.items, c, next))}
         />
       ),
     }
   })
-  const jobField = (j: Job, at: number): Field => {
+  const jobField = (j: Job): Field => {
     const held = heldWords(j)
     return {
-      id: `job-${at}`,
+      id: `job-${j.id}`,
       label: j.to === null ? 'Works at' : 'Worked at',
       icon: KIND_ICON.organisation,
       says: [jobWords(j), held].filter(Boolean).join(', '),
@@ -252,21 +257,20 @@ export function usePersonValues(p: PersonResponse): Field[] {
           {held && <span className="text-meta text-muted">{held}</span>}
         </span>
       ),
-      ...jobIs(at),
+      ...saidAt(jobs, j.id, jobWords),
       box: (box) => (
         <JobWindow
           box={box}
           says={jobWords(j)}
           job={j}
-          onSave={(next) => jobs.save(withAt(jobs.shown, at, next))}
+          onSave={(next) => jobs.save(changed(jobs.shown.items, j, next))}
         />
       ),
     }
   }
-  const jobFields = jobs.shown.map(jobField)
-  const isNow = (_: Field, at: number) => jobs.shown[at]!.to === null
+  const isNow = (j: Job) => j.to === null
   // Written on them before there were jobs: a name, with no page of its own.
-  const typed = jobs.shown.length === 0 ? workplaceOf(p) : null
+  const typed = jobs.shown.items.length === 0 ? workplaceOf(p) : null
 
   const inCircles = allCircles.filter((c) => circles.shown.includes(c.id))
   const { fromCircles = null, dueOn = null } = touch.data ?? {}
@@ -292,8 +296,8 @@ export function usePersonValues(p: PersonResponse): Field[] {
 
   return [
     ...wayFields,
-    ...jobFields.filter(isNow),
-    ...jobFields.filter((f, at) => !isNow(f, at)),
+    ...jobs.shown.items.filter(isNow).map(jobField),
+    ...jobs.shown.items.filter((j) => !isNow(j)).map(jobField),
     {
       id: 'circles',
       label: 'Circles',
@@ -372,30 +376,30 @@ export function usePersonValues(p: PersonResponse): Field[] {
       label: 'Phone, email or link',
       icon: ContactIcon,
       says: null,
-      ...wayIs(p.channels.length),
+      ...saidAt(ways, null, wayWords),
       box: (box) => (
         <WayWindow
           box={box}
           says={null}
           way={null}
           person={p.id}
-          onSave={(next) => next && ways.save([...ways.shown, next])}
+          onSave={(next) => next && ways.save(added(ways.shown.items, next))}
         />
       ),
     },
     {
       id: 'job-new',
-      label: jobs.shown.length > 0 ? 'Another job' : 'Works at',
+      label: jobs.shown.items.length > 0 ? 'Another job' : 'Works at',
       icon: KIND_ICON.organisation,
       says: typed,
-      ...jobIs(p.roles.length),
+      ...saidAt(jobs, null, jobWords),
       box: (box) => (
         <JobWindow
           box={box}
           says={typed}
           job={null}
           named={typed ?? ''}
-          onSave={(next) => next && jobs.save([...jobs.shown, next])}
+          onSave={(next) => next && jobs.save(added(jobs.shown.items, next))}
         />
       ),
     },
@@ -459,28 +463,11 @@ const genderWords = (g: Gender) => GENDER_CHOICES.find((c) => c.value === g)!.la
 const aliasWords = (all: readonly PersonAlias[]) =>
   all.map((a) => (a.label ? `${a.name} (${a.label})` : a.name)).join(', ') || null
 
-/** Of a list saved whole, what is said at the one that is on its way or was not saved. */
-function listed<T>(value: ValueInPlace<T[]>, had: number, words: (one: T) => string) {
-  const { notSaved, saving, shown } = value
-  return (at: number): Pick<Field, 'saving' | 'notSaved'> => {
-    const failed = notSaved ? changedAt(shown, notSaved.words) : -1
-    const one = notSaved?.words[at]
-    const isRemoved = notSaved !== null && notSaved.words.length < shown.length
-    return {
-      saving: saving && shown.length > had && at === shown.length - 1,
-      notSaved:
-        notSaved && failed === at
-          ? { ...notSaved, words: isRemoved ? `${words(shown[at]!)} removed` : words(one!) }
-          : null,
-    }
-  }
-}
-
 function useOne<V>(
   p: PersonResponse,
   id: string,
   is: V,
-  send: (value: V, how: CallOptions) => Promise<PersonResponse>,
+  send: (value: V, how: CallOptions, undone?: V) => Promise<PersonResponse>,
   says: (was: V, next: V) => string,
 ): ValueInPlace<V> {
   const qc = useQueryClient()
@@ -489,8 +476,8 @@ function useOne<V>(
     id,
     is,
     says,
-    send: async (next, init) => {
-      const saved = await send(next, init)
+    send: async (next, init, undone) => {
+      const saved = await send(next, init, undone)
       qc.setQueryData<PersonResponse[]>(peopleKeys.list, (all) =>
         all?.map((x) => (x.id === saved.id ? saved : x)),
       )
