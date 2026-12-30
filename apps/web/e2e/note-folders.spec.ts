@@ -52,6 +52,7 @@ test('a folder made in the sidebar takes a note by its "…", and its tag shows 
   await page.keyboard.press('Escape')
 
   await page.getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Move to…' }).press('ArrowRight')
   await page.getByRole('menuitemradio', { name: 'Reading notes' }).click()
   await expect.poll(async () => (await serverNote(page, note.id)).folderId).not.toBeNull()
   const folder = sidebar(page).locator('[data-folder-row]').filter({ hasText: 'Reading notes' })
@@ -65,11 +66,31 @@ test('a folder made in the sidebar takes a note by its "…", and its tag shows 
   await expect(folder.locator(`[data-note-row="${note.id}"]`)).toBeVisible()
 })
 
+test('a note’s "…" is what can be done with it, the folders behind Move to…', async ({ page }) => {
+  await registerFreshUser(page)
+  for (let i = 1; i <= 14; i++) await apiPost(page, '/notes/folders', { name: `Folder ${i}` })
+  const note = await apiPost<{ id: string }>(page, '/notes', { title: 'Tyres', body: 'x' })
+  await page.goto(`/notes/${note.id}`)
+  await page.getByRole('button', { name: 'More', exact: true }).click()
+  const items = page.getByRole('menuitem')
+  await expect(items).toHaveText([
+    /^Remind me…/,
+    'Move to…',
+    'Copy link',
+    /^Show source/,
+    'Download .md',
+    'Delete Tyres…',
+  ])
+  await expect(items.last()).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole('menuitemradio')).toHaveCount(0)
+})
+
 test('New folder… in a note’s "…" makes the folder and puts the note in it', async ({ page }) => {
   await registerFreshUser(page)
   const note = await apiPost<{ id: string }>(page, '/notes', { title: 'Salary bands', body: 'x' })
   await page.goto(`/notes/${note.id}`)
   await page.getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Move to…' }).press('ArrowRight')
   await page.getByRole('menuitem', { name: 'New folder…' }).click()
   await page.getByRole('textbox', { name: 'New folder' }).fill('Job hunt prep')
   await page.keyboard.press('Enter')
@@ -171,7 +192,8 @@ test('a pinned note is listed first, under Pinned, and a note on a thing has no 
   await expect(page.locator('[data-markdown-editor]')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Pin', exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: 'More', exact: true }).click()
-  await expect(page.getByRole('menuitem', { name: 'New folder…' })).toHaveCount(0)
+  await expect(page.getByRole('menuitem', { name: 'Copy link' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Move to…' })).toHaveCount(0)
 })
 
 // ------------------------------------------------------------------- folders in folders
@@ -552,6 +574,7 @@ test('a folder made for a note that did not get into it is not made a second tim
     r.request().method() === 'PATCH' ? r.fulfill({ status: 500, body: '' }) : r.continue(),
   )
   await page.getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Move to…' }).press('ArrowRight')
   await page.getByRole('menuitem', { name: 'New folder…' }).click()
   const box = page.getByRole('textbox', { name: 'New folder' })
   await box.fill('Prep')

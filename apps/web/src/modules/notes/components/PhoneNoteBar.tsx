@@ -4,7 +4,18 @@ import type { EditorHandle } from '../../../platform/editor/MarkdownEditor'
 import type { Heading } from '../../../platform/editor/outline'
 import { BottomSheet } from '../../../platform/ui/BottomSheet'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
-import { MoreIcon, TreeIcon } from '../../../platform/ui/icons'
+import {
+  type IconComponent,
+  CopyLinkIcon,
+  DeleteIcon,
+  FileCodeIcon,
+  FileIcon,
+  MoreIcon,
+  MoveToIcon,
+  PinIcon,
+  RemindIcon,
+  TreeIcon,
+} from '../../../platform/ui/icons'
 import { useShelveNote } from '../hooks/useShelveNote'
 import { FolderSheet } from './FolderSheet'
 import { downloadNote } from './NoteMenu'
@@ -99,92 +110,63 @@ export function PhoneNoteBar({
             </ul>
           )}
           <ul className="py-1 pb-2">
-            <li>
-              <button
-                type="button"
-                onClick={() => {
-                  onSource()
+            {own && (
+              <Action
+                icon={PinIcon}
+                words={note.pinnedAt === null ? 'Pin' : 'Unpin'}
+                run={() => {
+                  shelve.mutate({ id: note.id, pinned: note.pinnedAt === null })
                   setSheet(null)
                 }}
-                className={ROW}
-              >
-                {sourceWords(source)}
-              </button>
-            </li>
-            {own && (
-              <li>
-                <button
-                  type="button"
-                  onClick={() => {
-                    shelve.mutate({ id: note.id, pinned: note.pinnedAt === null })
-                    setSheet(null)
-                  }}
-                  className={ROW}
-                >
-                  {note.pinnedAt === null ? 'Pin' : 'Unpin'}
-                </button>
-              </li>
-            )}
-            {own && (
-              <li>
-                <button type="button" onClick={() => setSheet('folders')} className={ROW}>
-                  Move to…
-                </button>
-              </li>
+              />
             )}
             {note && (
-              <li>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSheet(null)
-                    remind({ type: 'note', id: note.id, title: title || titleOf(note) })
-                  }}
-                  className={ROW}
-                >
-                  Remind me…
-                </button>
-              </li>
-            )}
-            {note && (
-              <li>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSheet(null)
-                    void copyLink({ type: 'note', id: note.id })
-                  }}
-                  className={ROW}
-                >
-                  Copy link
-                </button>
-              </li>
-            )}
-            <li>
-              <button
-                type="button"
-                onClick={() => {
-                  downloadNote(title, body)
+              <Action
+                icon={RemindIcon}
+                words="Remind me…"
+                run={() => {
                   setSheet(null)
+                  remind({ type: 'note', id: note.id, title: title || titleOf(note) })
                 }}
-                className={ROW}
-              >
-                Download as .md
-              </button>
-            </li>
+              />
+            )}
+            {own && <Action icon={MoveToIcon} words="Move to…" run={() => setSheet('folders')} />}
+            {note && (
+              <Action
+                icon={CopyLinkIcon}
+                words="Copy link"
+                run={() => {
+                  setSheet(null)
+                  void copyLink({ type: 'note', id: note.id })
+                }}
+              />
+            )}
+            <Action
+              icon={FileCodeIcon}
+              words={sourceWords(source)}
+              run={() => {
+                onSource()
+                setSheet(null)
+              }}
+            />
+            <Action
+              icon={FileIcon}
+              words="Download .md"
+              run={() => {
+                downloadNote(title, body)
+                setSheet(null)
+              }}
+            />
             {onDelete && (
-              <li className="mt-1 border-t border-line pt-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSheet(null)
-                    onDelete()
-                  }}
-                  className={`${ROW} text-stop-t`}
-                >
-                  <span className="truncate">Delete {title}…</span>
-                </button>
-              </li>
+              <Action
+                icon={DeleteIcon}
+                words={`Delete ${title}…`}
+                stop
+                run={() => {
+                  setSheet(null)
+                  onDelete()
+                }}
+              />
             )}
           </ul>
         </BottomSheet>
@@ -198,5 +180,27 @@ export function PhoneNoteBar({
         />
       )}
     </div>
+  )
+}
+
+function Action({
+  icon: Icon,
+  words,
+  stop = false,
+  run,
+}: {
+  icon: IconComponent
+  words: string
+  /** Red, under a line. */
+  stop?: boolean
+  run: () => void
+}) {
+  return (
+    <li className={stop ? 'mt-1 border-t border-line pt-1' : ''}>
+      <button type="button" onClick={run} className={`${ROW} ${stop ? 'text-stop-t' : ''}`}>
+        <Icon size={18} aria-hidden="true" className={`shrink-0 ${stop ? '' : 'text-muted'}`} />
+        <span className="truncate">{words}</span>
+      </button>
+    </li>
   )
 }

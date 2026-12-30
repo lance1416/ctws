@@ -8,10 +8,18 @@ import { NavLink } from 'react-router-dom'
 import { inTurn } from '../../../platform/http/inTurn'
 import { shortDay } from '../../../platform/time/dates'
 import { problemText } from '../../../platform/http/api'
-import { KIND_ICON, MoreIcon, WrapUpIcon } from '../../../platform/ui/icons'
+import {
+  DeleteIcon,
+  EditIcon,
+  FileIcon,
+  KIND_ICON,
+  MoreIcon,
+  PinIcon,
+  WrapUpIcon,
+} from '../../../platform/ui/icons'
 import { KIND_TEXT } from '../../../platform/ui/kinds'
 import { MenuContent } from '../../../platform/ui/MenuContent'
-import { MENU_ITEM, MENU_SURFACE, MENU_SURFACE_HELD } from '../../../platform/ui/menuSurface'
+import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
 import { isOwnPress } from '../../../platform/ui/ownPress'
 import { useAccountToday } from '../../../shell/auth'
 import { notesQuery, patchNote } from '../api'
@@ -20,7 +28,7 @@ import { useShelveNote } from '../hooks/useShelveNote'
 import { NOTES_ID } from '../logic/id'
 import type { DayNote } from '../logic/shelves'
 import { useNoteTitle } from '../hooks/useNoteTitle'
-import { downloadNote, MoveToFolder } from './NoteMenu'
+import { downloadNote, MoveToItem } from './NoteMenu'
 import { RowNameField } from './RowNameField'
 
 export const NOTE_ROW = ({ isActive }: { isActive: boolean }) =>
@@ -126,6 +134,7 @@ export function NoteRow({
           <DropdownMenu.Portal>
             <MenuContent align="end" sideOffset={4} className={MENU_SURFACE}>
               <DropdownMenu.Item onSelect={() => setRenaming(true)} className={MENU_ITEM}>
+                <EditIcon size={14} aria-hidden="true" className="text-muted" />
                 Rename
               </DropdownMenu.Item>
               {own && (
@@ -133,25 +142,16 @@ export function NoteRow({
                   onSelect={() => shelve.mutate({ id: note.id, pinned: note.pinnedAt === null })}
                   className={MENU_ITEM}
                 >
+                  <PinIcon size={14} aria-hidden="true" className="text-muted" />
                   {note.pinnedAt === null ? 'Pin' : 'Unpin'}
                 </DropdownMenu.Item>
               )}
-              {own && (
-                <DropdownMenu.Sub>
-                  <DropdownMenu.SubTrigger className={`${MENU_ITEM} data-[state=open]:bg-hover`}>
-                    Move to…
-                  </DropdownMenu.SubTrigger>
-                  <DropdownMenu.Portal>
-                    <DropdownMenu.SubContent sideOffset={4} className={MENU_SURFACE_HELD}>
-                      <MoveToFolder note={note} />
-                    </DropdownMenu.SubContent>
-                  </DropdownMenu.Portal>
-                </DropdownMenu.Sub>
-              )}
+              {own && <MoveToItem note={note} />}
               <DropdownMenu.Item
                 onSelect={() => downloadNote(title, note.body)}
                 className={MENU_ITEM}
               >
+                <FileIcon size={14} aria-hidden="true" className="text-muted" />
                 Download as .md
               </DropdownMenu.Item>
               <DropdownMenu.Separator className="my-1 h-px bg-line" />
@@ -159,6 +159,7 @@ export function NoteRow({
                 onSelect={() => deletion.ask(title)}
                 className={`${MENU_ITEM} text-stop-t`}
               >
+                <DeleteIcon size={14} aria-hidden="true" />
                 Delete…
               </DropdownMenu.Item>
             </MenuContent>
