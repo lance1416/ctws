@@ -127,7 +127,9 @@ export function peopleLine(row: Connection): string | null {
       ? null
       : row.direction === 'sent'
         ? 'to'
-        : row.type === 'communication' && row.parties.some((p) => p.from)
+        : row.type === 'communication' &&
+            // Only an email has places: off one, what came in is from who is on it.
+            (row.channel !== 'email' || row.parties.some((p) => p.from))
           ? 'from'
           : null
   const more = all.length - NAMED
