@@ -8,7 +8,7 @@ import {
 import { firstLine, fromLinkWords, linkWords, messageName } from '@ctws/core'
 import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query'
 import { Fragment, useId, useState, type ReactNode } from 'react'
-import { isUnread } from '../../platform/http/gone'
+import { isFirstRead, isUnread } from '../../platform/http/gone'
 import { call } from '../../platform/http/api'
 import { monthDay, monthTitle, shortDay, ymd } from '../../platform/time/dates'
 import { lasted } from '../../platform/time/lengths'
@@ -23,7 +23,7 @@ import {
   LinkIcon,
   messageIcon,
 } from '../../platform/ui/icons'
-import { isFirstRead, useHoldsBelow } from '../../platform/ui/InOrder'
+import { useHoldsBelow } from '../../platform/ui/InOrder'
 import { KIND_TEXT, KIND_TINT } from '../../platform/ui/kinds'
 import { useAccountToday, useTimeZone } from '../auth'
 import type { ChangeLine, RelationContribution } from '../contract'

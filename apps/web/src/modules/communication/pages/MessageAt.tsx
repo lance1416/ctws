@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { isGone } from '../../../platform/http/gone'
 import { BlockFailed } from '../../../platform/ui/Block'
+import { Waiting } from '../../../platform/ui/Waiting'
 import { DeletedNotice } from '../../../shell/detail'
 import { messageQuery } from '../api'
 
@@ -22,7 +23,7 @@ export function MessageAt() {
     return <DeletedNotice type="communication" id={id} />
   if (!message.data && message.isError)
     return <BlockFailed what="message" onRetry={() => void message.refetch()} />
-  if (!message.data) return null
+  if (!message.data) return <Waiting />
   const m = message.data
   const edit = params.get('edit') === '1' ? `?edit=${m.id}` : ''
   return (

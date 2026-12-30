@@ -1,7 +1,8 @@
 import type { ProjectId } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { KEY } from '../../platform/ui/buttonStyles'
-import { isFirstRead, useHoldsBelow } from '../../platform/ui/InOrder'
+import { isFirstRead } from '../../platform/http/gone'
+import { useHoldsBelow } from '../../platform/ui/InOrder'
 import {
   followable,
   freeDigit,

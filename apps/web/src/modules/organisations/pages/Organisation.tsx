@@ -1,5 +1,6 @@
 import { isUnread } from '../../../platform/http/gone'
 import { BlockFailed } from '../../../platform/ui/Block'
+import { PageHeadWaiting } from '../../../platform/ui/PageHeadWaiting'
 import type { ReactElement } from 'react'
 import { idFrom, organisationId, type OrganisationResponse } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
@@ -75,7 +76,7 @@ export function Organisation() {
     return (
       <>
         <PhoneBar />
-        {unread}
+        {unread ?? <PageHeadWaiting />}
       </>
     )
   return <OrganisationPage key={o.id} organisation={o} />

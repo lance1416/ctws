@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { isUnread } from '../../platform/http/gone'
 import { ArchiveIcon } from '../../platform/ui/icons'
+import { Waiting } from '../../platform/ui/Waiting'
 import { MORE_PATH } from '../layout/BottomBar'
 import { matches } from '../layout/SidebarFilter'
 import {
@@ -119,6 +120,7 @@ export function Projects() {
           Couldn’t load projects
         </p>
       )}
+      {!of.data && !isUnread(of) && <Waiting />}
       {of.data && shown.length === 0 && !inbox && (archived || text.text !== '') ? (
         <NoneFound onClear={clear}>
           {text.text === ''

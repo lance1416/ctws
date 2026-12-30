@@ -15,7 +15,6 @@ import { useSaveGate } from '../../../platform/http/online'
 import { useDocumentKeys } from '../../../platform/keyboard/keyTable'
 import { keyLabel } from '../../../platform/keyboard/keys'
 import { weekdayDay } from '../../../platform/time/dates'
-import { useDelayed } from '../../../platform/time/useDelayed'
 import { isGone } from '../../../platform/http/gone'
 import { BlockFailed } from '../../../platform/ui/Block'
 import { BottomSheet } from '../../../platform/ui/BottomSheet'
@@ -38,6 +37,7 @@ import {
   ReplyIcon,
 } from '../../../platform/ui/icons'
 import { usePhone } from '../../../platform/ui/phone'
+import { Waiting } from '../../../platform/ui/Waiting'
 import { useActions } from '../../../shell/actions'
 import { useAccountToday } from '../../../shell/auth'
 import { DayGrid, DayPickButton, monthOf } from '../../../shell/dates'
@@ -89,28 +89,10 @@ export function Thread() {
     return (
       <div className="flex max-w-3xl flex-col gap-3">
         {title && <h1 className="text-title">{title}</h1>}
-        <LoadingMessage />
+        <Waiting />
       </div>
     )
   return <ThreadPage key={t.thread.id} data={t} title={title!} />
-}
-
-function LoadingMessage() {
-  const shown = useDelayed()
-  if (!shown) return null
-  return (
-    <div
-      aria-busy="true"
-      className="flex flex-col gap-3 rounded-[10px] border border-line bg-panel px-4 py-4"
-    >
-      <div className="flex items-center gap-2.5">
-        <span className="size-7 rounded-full bg-line" />
-        <span className="h-2.5 w-36 rounded-small bg-line" />
-      </div>
-      <span className="ml-9.5 h-2.5 w-4/5 rounded-small bg-line" />
-      <span className="ml-9.5 h-2.5 w-3/5 rounded-small bg-line" />
-    </div>
-  )
 }
 
 function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {

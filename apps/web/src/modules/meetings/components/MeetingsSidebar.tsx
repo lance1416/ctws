@@ -12,6 +12,7 @@ import { BackIcon } from '../../../platform/ui/icons'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
 import { dayColumn } from '../../../platform/ui/columns'
 import { OneLine } from '../../../platform/ui/OneLine'
+import { SidebarWaiting } from '../../../platform/ui/SidebarWaiting'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { FILTER_FROM, FilteredEmpty, SidebarFilter } from '../../../shell/layout'
 import { earlierQuery, meetingPagesQuery, seriesQuery, wholeNotesQuery } from '../api'
@@ -71,6 +72,7 @@ function Everything() {
         aria-label="Meetings"
         className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-2 *:shrink-0"
       >
+        {meetings.isPending && <SidebarWaiting />}
         {isUnread(meetings) && (
           <BlockFailed what="meetings" onRetry={() => void meetings.refetch()} />
         )}

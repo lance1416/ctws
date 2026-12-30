@@ -31,6 +31,7 @@ import { useAlsoThisWeek } from '../../../shell/review'
 import { reviewQuery } from '../api'
 import { StatusMark } from '../../../platform/ui/StatusMark'
 import { TABLE_HEAD } from '../../../platform/ui/tableHead'
+import { Waiting } from '../../../platform/ui/Waiting'
 import { useReviewWeek } from '../hooks/useReviewWeek'
 import { cellLines, type CellLine } from '../logic/review'
 import { BriefSection, BriefTask } from './review/BriefSection'
@@ -142,6 +143,7 @@ function Week() {
       </div>
 
       {isUnread(review) && <BlockFailed what="review" onRetry={() => void review.refetch()} />}
+      {review.isPending && <Waiting />}
       {/* Not offered to be written then: what is there would be written over unseen. */}
       {data && isUnread(lines) && (
         <BlockFailed phrase="the lines on your projects" onRetry={() => void lines.refetch()} />

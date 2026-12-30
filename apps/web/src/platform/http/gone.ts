@@ -9,3 +9,7 @@ export const isGone = (error: unknown) => error instanceof ApiError && error.sta
  */
 export const isUnread = (read: { data: unknown; error: unknown }) =>
   read.error !== null && (read.data === undefined || isGone(read.error))
+
+/** Not read yet, and not failed once: how high it will be is not known. */
+export const isFirstRead = (q: { isLoading: boolean; failureCount: number }) =>
+  q.isLoading && q.failureCount === 0

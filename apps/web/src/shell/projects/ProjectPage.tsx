@@ -8,6 +8,7 @@ import { type IconComponent, OpenLinkIcon, TreeIcon } from '../../platform/ui/ic
 import { InOrder } from '../../platform/ui/InOrder'
 import { usePhone } from '../../platform/ui/phone'
 import { useViewParam } from '../../platform/ui/ViewTabs'
+import { PageHeadWaiting } from '../../platform/ui/PageHeadWaiting'
 import { useActions } from '../actions'
 import { Connections } from '../connections'
 import { connectionsQuery } from '../connections/api'
@@ -104,7 +105,7 @@ function OpenProject({ id }: { id: ProjectId }) {
     return projects.unread ? (
       <BlockFailed what="project" onRetry={projects.retry} />
     ) : (
-      <HeadWaiting />
+      <PageHeadWaiting />
     )
   return (
     <InOrder className="@container/project flex min-w-0 flex-1 flex-col gap-4">
@@ -181,16 +182,6 @@ function Under({
         {connections}
         {unlinked}
       </InOrder>
-    </div>
-  )
-}
-
-/** Still being read: the head's own room, so the page does not move when it arrives. */
-function HeadWaiting() {
-  return (
-    <div aria-busy="true" className="flex min-w-0 items-start gap-4">
-      <span className="size-14 shrink-0 rounded-container bg-hover" />
-      <span className="mt-2 h-5 w-48 rounded-small bg-hover" />
     </div>
   )
 }
