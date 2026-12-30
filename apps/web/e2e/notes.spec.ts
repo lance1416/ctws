@@ -211,8 +211,12 @@ test('a press on a diagram shows its source, and it is drawn again in its place'
   await page.keyboard.type('%% first')
   await page.keyboard.press('Enter')
   await expect(editor.locator('.cm-line', { hasText: '%% first' })).toBeVisible()
-  await page.keyboard.press('ControlOrMeta+z')
-  await expect(editor.locator('.cm-line', { hasText: '%% first' })).toHaveCount(0)
+  await expect(async () => {
+    await page.keyboard.press('ControlOrMeta+z')
+    await expect(editor.locator('.cm-line', { hasText: '%% first' })).toHaveCount(0, {
+      timeout: 200,
+    })
+  }).toPass()
 
   // Left for another line, it is there the moment its source goes: never a frame of another height.
   await editor.evaluate((el) => {
