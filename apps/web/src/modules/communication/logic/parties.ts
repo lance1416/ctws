@@ -135,8 +135,6 @@ export const fitsWords = (words: string, name: string, emails: readonly string[]
 type Known = {
   people: readonly PersonResponse[]
   organisations: readonly { id: OrganisationId; name: string }[]
-  /** Not read yet: nobody is new before it is known who there is. */
-  isPartial?: boolean
 }
 
 /** One more on the message, once, with where they work now; an email has one From. */
@@ -204,22 +202,22 @@ export function reRow(
   )
 }
 
-/** Words that are nobody's yet, and whether the list has anyone to pick for them. */
-type Unread = { row: PartyRow; words: string; hasMatch: boolean }
+/** Words that are nobody's yet, and whether the list has a row to pick for them. */
+type Unread = { row: PartyRow; words: string; canPick: boolean }
 
 /** What to do about them, as a sentence. */
-export const unreadWords = ({ row, words, hasMatch }: Unread) => {
+export const unreadWords = ({ row, words, canPick }: Unread) => {
   const ways = [
-    ...(hasMatch ? [`pick “${words}” from the list`] : []),
-    ...(row !== 'with' ? ['type a whole address'] : hasMatch ? [] : ['type a name']),
+    ...(canPick ? [`pick “${words}” from the list`] : []),
+    ...(row !== 'with' ? ['type the whole address'] : canPick ? [] : ['type a name']),
   ]
   const said = `${ways.join(', ')}, or clear it.`
   return `${said[0]!.toUpperCase()}${said.slice(1)}`
 }
 
 /**
- * Every row's typed words taken as who they are: with nobody to pick for them, a new person. Or
- * the first row whose words could be more than one.
+ * Every row's typed words taken as who they are, or the first row whose words leave a doubt. A
+ * name nobody has is one: it may be a slip, so a new person is only ever picked.
  */
 export function settleTyped(
   typed: Partial<Record<PartyRow, string>>,
@@ -230,14 +228,12 @@ export function settleTyped(
   for (const [row, words] of Object.entries(typed) as [PartyRow, string][]) {
     if (words.trim() === '') continue
     const role = row === 'with' ? null : row
-    const hasMatch =
-      known.isPartial ||
+    const canPick =
+      canBeName(words) ||
       known.people.some((p) => fitsWords(words, p.name, emailsOf(p))) ||
       known.organisations.some((o) => fitsWords(words, o.name))
-    const p =
-      partyTyped(words, role, known) ??
-      (hasMatch || !canBeName(words) ? null : newPerson(words, role, next))
-    if (!p) return { parties: [...parties], unknown: { row, words: words.trim(), hasMatch } }
+    const p = partyTyped(words, role, known)
+    if (!p) return { parties: [...parties], unknown: { row, words: words.trim(), canPick } }
     next = withParty(next, p, known.people)
   }
   return { parties: next, unknown: null }

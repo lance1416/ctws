@@ -211,11 +211,7 @@ function PeopleWindow({
   const [typed, setTyped] = useState<Partial<Record<PartyRow, string>>>({})
   const people = usePeople().data
   const organisations = useOrganisations().data
-  const known = {
-    people: people ?? [],
-    organisations: organisations ?? [],
-    isPartial: !people || !organisations,
-  }
+  const known = { people: people ?? [], organisations: organisations ?? [] }
   const { direction, meAs } = who
   const { parties, unknown } = settleTyped(typed, who.parties, known)
   const problem = unknown

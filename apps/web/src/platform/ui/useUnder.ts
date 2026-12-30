@@ -23,6 +23,7 @@ export function useUnder<T extends HTMLElement>(
     side,
     match = false,
     moved,
+    past,
   }: {
     /** Which edges are in line. */
     side: 'left' | 'right'
@@ -30,6 +31,8 @@ export function useUnder<T extends HTMLElement>(
     match?: boolean
     /** Changes when what it opens from has moved in the page: the caret, along a line. */
     moved?: unknown
+    /** A line under what it opens from that is to stay in sight: below means below this too. */
+    past?: RefObject<HTMLElement | null>
   },
 ) {
   const panel = useRef<T>(null)
@@ -43,7 +46,7 @@ export function useUnder<T extends HTMLElement>(
       el.style.setProperty('--room', `${floor - 2 * EDGE}px`)
       if (match) el.style.width = `${from.width}px`
       const { width, height } = el.getBoundingClientRect()
-      const below = from.bottom + GAP
+      const below = Math.max(from.bottom, past?.current?.getBoundingClientRect().bottom ?? 0) + GAP
       const above = from.top - GAP - height
       const lowest = floor - EDGE - height
       const furthest = document.documentElement.clientWidth - EDGE - width
@@ -76,6 +79,6 @@ export function useUnder<T extends HTMLElement>(
       window.removeEventListener('resize', place)
       window.removeEventListener('scroll', place, true)
     }
-  }, [at, open, side, match, moved])
+  }, [at, open, side, match, moved, past])
   return panel
 }

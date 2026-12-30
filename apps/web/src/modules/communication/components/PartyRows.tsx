@@ -11,7 +11,7 @@ import {
 import { avatarInitials, splitName } from '@ctws/core'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Fragment, useEffect, useId, useRef, useState } from 'react'
+import { Fragment, useEffect, useId, useRef, useState, type RefObject } from 'react'
 import { makeOnce } from '../../../platform/forms/saves'
 import { OneLine } from '../../../platform/ui/OneLine'
 import { ApiError } from '../../../platform/http/api'
@@ -105,6 +105,7 @@ export function PartyRows({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const problemId = useId()
+  const said = useRef<HTMLParagraphElement>(null)
   const look = grouped ? GROUPED : SPACED
   const [asked, setAsked] = useState<ReadonlySet<PartyRole>>(() => new Set(also ? [also] : []))
   const email = channel === 'email'
@@ -167,6 +168,7 @@ export function PartyRows({
               onType={(words) => onType(role ?? 'with', words)}
               invalid={wrong(role, i)}
               why={problemId}
+              said={said}
               problem={problem}
               onAdd={add}
               onReplace={replace}
@@ -199,7 +201,7 @@ export function PartyRows({
               />
             ))}
           {wrong(role, i) && (
-            <p id={problemId} role="alert" className={look.alert}>
+            <p ref={said} id={problemId} role="alert" className={look.alert}>
               {problem}
             </p>
           )}
@@ -337,6 +339,7 @@ function PartyBox({
   onType,
   invalid,
   why,
+  said,
   problem,
   onAdd,
   onReplace,
@@ -356,6 +359,8 @@ function PartyBox({
   invalid: boolean
   /** The id of what says why it is invalid. */
   why: string
+  /** That line itself, under the row: the list opens below it. */
+  said: RefObject<HTMLElement | null>
   /** What is wrong with the rows: said, it moves them. */
   problem: string | null
   onAdd: (p: FormParty) => void
@@ -427,6 +432,7 @@ function PartyBox({
     side: 'left',
     match: true,
     moved: problem,
+    ...(invalid ? { past: said } : {}),
   })
   return (
     <div className="min-w-0 flex-1">

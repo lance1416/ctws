@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   fromNamed,
   isFullAddress,
+  newPerson,
   reRole,
   reRow,
   relatedOrgs,
@@ -102,32 +103,35 @@ describe('words left in a box', () => {
     expect(settleTyped({ with: 'a@b.co' }, [], known).unknown).toEqual({
       row: 'with',
       words: 'a@b.co',
-      hasMatch: false,
+      canPick: false,
     })
     const two = { ...known, organisations: [...known.organisations, ...known.organisations] }
     expect(settleTyped({ to: 'Acme' }, [], two).unknown?.row).toBe('to')
   })
 
-  it('are a new person when nobody has them, one for a name however often it is typed', () => {
-    const { parties, unknown } = settleTyped({ with: ' Priya ' }, [], known)
-    expect(unknown).toBeNull()
-    expect(parties).toMatchObject([{ type: 'person', name: 'Priya', role: null, isNew: true }])
-    expect(settleTyped({ with: 'priya' }, parties, known).parties).toEqual(parties)
-    expect(toBody(parties[0]!)).toEqual({ type: 'person', id: idOf(parties[0]!), role: null })
+  it('never make a new person: a name nobody has is there to pick', () => {
+    expect(settleTyped({ with: ' Priya ' }, [lena], known)).toEqual({
+      parties: [lena],
+      unknown: { row: 'with', words: 'Priya', canPick: true },
+    })
   })
 
-  it('are nobody new while someone fits them, or before it is known who there is', () => {
-    expect(settleTyped({ to: 'Acm' }, [], known).unknown).toMatchObject({ hasMatch: true })
-    const partial = { people: [], organisations: [], isPartial: true }
-    expect(settleTyped({ to: 'Priya' }, [], partial).unknown).toMatchObject({ hasMatch: true })
+  it('are one new person once picked, however often', () => {
+    const priya = newPerson(' Priya ', null, [])
+    expect(priya).toMatchObject({ type: 'person', name: 'Priya', role: null, isNew: true })
+    expect(newPerson('priya', null, [priya])).toEqual(priya)
+    expect(toBody(priya)).toEqual({ type: 'person', id: idOf(priya), role: null })
   })
 
-  it('say to pick someone only when there is someone', () => {
+  it('say to pick from the list only when it has a row', () => {
     const say = (typed: Parameters<typeof settleTyped>[0]) =>
       unreadWords(settleTyped(typed, [], known).unknown!)
+    expect(say({ with: 'Zoe Lind' })).toBe('Pick “Zoe Lind” from the list, or clear it.')
     expect(say({ with: 'Acm' })).toBe('Pick “Acm” from the list, or clear it.')
-    expect(say({ to: 'Acm' })).toBe('Pick “Acm” from the list, type a whole address, or clear it.')
-    expect(say({ to: 'boss@' })).toBe('Type a whole address, or clear it.')
+    expect(say({ to: 'Acm' })).toBe(
+      'Pick “Acm” from the list, type the whole address, or clear it.',
+    )
+    expect(say({ to: 'boss@' })).toBe('Type the whole address, or clear it.')
     expect(say({ with: 'boss@' })).toBe('Type a name, or clear it.')
   })
 

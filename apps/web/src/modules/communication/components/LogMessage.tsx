@@ -183,11 +183,7 @@ export function LogMessage({
   const set = (patch: Partial<Draft>) => setDraft((was) => ({ ...was, ...patch }))
   const people = usePeople().data
   const organisations = useOrganisations().data
-  const known = {
-    people: people ?? [],
-    organisations: organisations ?? [],
-    isPartial: !people || !organisations,
-  }
+  const known = { people: people ?? [], organisations: organisations ?? [] }
   const [badLink, setBadLink] = useState(false)
   // Asked to go as it was: what is wrong with who it was with is said from then on.
   const [nobody, setNobody] = useState(false)

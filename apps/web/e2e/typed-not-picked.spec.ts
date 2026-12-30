@@ -60,7 +60,7 @@ test('a full name typed is that person; a name no one has is kept and said', asy
   await bcc.fill('Priy')
   await bcc.press('Control+Enter')
   await expect(why(pane)).toHaveText(
-    'Pick “Priy” from the list, type a whole address, or clear it.',
+    'Pick “Priy” from the list, type the whole address, or clear it.',
   )
   await expect(bcc).toHaveValue('Priy')
   await expect(bcc).toHaveAttribute('aria-invalid', 'true')
@@ -135,22 +135,19 @@ test('words typed in a box come back with the message put away', async ({ page }
   await expect(pane.getByRole('combobox', { name: 'With' })).toHaveValue('boss@example.com')
 })
 
-test('refused, the list stays under its box and what is wrong is still offered to pick', async ({
-  page,
-}) => {
+test('refused, the list opens below what is wrong, and both are in sight', async ({ page }) => {
   const pane = await form(page)
   const to = pane.getByRole('combobox', { name: 'To' })
   await to.fill('Priy')
   await expect(pane.getByRole('option').first()).toBeVisible()
-  const under = async () => {
-    const box = (await pane.locator('[data-party-row="to"]').boundingBox())!
-    const list = (await pane.getByRole('listbox').boundingBox())!
-    return Math.round(list.y - (box.y + box.height))
-  }
-  const before = await under()
   await to.press('Control+Enter')
   await expect(pane.locator('[data-wrong-fields]')).toBeVisible()
-  await expect.poll(under).toBe(before)
+  const under = async () => {
+    const line = (await why(pane).boundingBox())!
+    const list = (await pane.getByRole('listbox').boundingBox())!
+    return Math.round(list.y - (line.y + line.height))
+  }
+  await expect.poll(under).toBe(6)
 })
 
 test.describe('someone not in People yet', () => {
@@ -191,22 +188,45 @@ test.describe('someone not in People yet', () => {
     expect(await names(page)).toEqual(['Zoe Lind'])
   })
 
-  test('typed and not picked is on the message too, but not half an address', async ({ page }) => {
+  for (const how of ['the button', 'Ctrl Enter'] as const)
+    test(`typed and not picked, nobody is made and the list opens: ${how}`, async ({ page }) => {
+      const pane = await form(page)
+      await pane.getByRole('radio', { name: 'Call' }).click()
+      const box = pane.getByRole('combobox', { name: 'With' })
+      await box.fill('Zoe Lind')
+      if (how === 'Ctrl Enter') await box.press('Control+Enter')
+      else {
+        await pane.getByRole('textbox', { name: 'Subject' }).click()
+        await expect(pane.getByRole('option')).toHaveCount(0)
+        await pane.getByRole('button', { name: /^Save/ }).click()
+      }
+      await expect(why(pane)).toHaveText('Pick “Zoe Lind” from the list, or clear it.')
+      await expect(pane.getByRole('option')).toHaveText(['New person “Zoe Lind”'])
+      await expect(box).toBeFocused()
+      expect(await names(page)).toEqual(['Lena Fischer', 'Priya Nair'])
+      // The box, what is wrong and the list, one under the other.
+      await expect
+        .poll(async () => {
+          const line = (await why(pane).boundingBox())!
+          const list = (await pane.getByRole('listbox').boundingBox())!
+          return list.y - (line.y + line.height)
+        })
+        .toBeGreaterThanOrEqual(0)
+      await box.press('Enter')
+      await expect(why(pane)).toHaveCount(0)
+      await box.press('Control+Enter')
+      await expect(pane).toHaveCount(0)
+      expect((await logged(page)).parties.map((p) => p.name)).toEqual(['Lena Fischer', 'Zoe Lind'])
+      expect(await names(page)).toEqual(['Lena Fischer', 'Priya Nair', 'Zoe Lind'])
+    })
+
+  test('half an address is nobody to pick', async ({ page }) => {
     const pane = await form(page)
     const to = pane.getByRole('combobox', { name: 'To' })
     await to.fill('boss@')
     await expect(pane.getByRole('option')).toHaveCount(0)
     await to.press('Control+Enter')
-    await expect(why(pane)).toHaveText('Type a whole address, or clear it.')
-    await to.fill('Zoe Lind')
-    await expect(why(pane)).toHaveCount(0)
-    await to.press('Control+Enter')
-    await expect(pane).toHaveCount(0)
-    expect((await logged(page)).parties.map((p) => [p.role, p.name])).toEqual([
-      ['to', 'Lena Fischer'],
-      ['to', 'Zoe Lind'],
-    ])
-    expect(await names(page)).toEqual(['Lena Fischer', 'Priya Nair', 'Zoe Lind'])
+    await expect(why(pane)).toHaveText('Type the whole address, or clear it.')
   })
 
   test('stands last where others fit the words, and is added on a message there is', async ({
