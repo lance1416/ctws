@@ -186,7 +186,7 @@ test('beside an open form the tables drop a column, and every name still reads',
     for (const row of [waiting]) {
       const seen = await row.evaluate((li) => {
         const cells = [...li.children].filter((c) => c.getClientRects().length > 0)
-        const name = li.querySelector('a:not(.hidden) .truncate')!
+        const name = li.querySelector('a.truncate')!
         return {
           nameCut: name.scrollWidth - name.clientWidth,
           // Cells that draw past where the next one starts.
