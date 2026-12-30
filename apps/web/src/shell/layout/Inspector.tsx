@@ -23,7 +23,6 @@ import { KIND_TEXT } from '../../platform/ui/kinds'
 import { InSheet, usePhone } from '../../platform/ui/phone'
 import { useCloseWhenCovered, useInertBehind } from '../../platform/ui/behindPanel'
 import { useEscFromPage } from '../../platform/ui/escFromPage'
-import { isFocusFree } from '../../platform/ui/focusFree'
 import { LAYER } from '../../platform/ui/layers'
 import { useIsOnTop } from '../../platform/ui/onTop'
 import { usePullToClose } from '../../platform/ui/BottomSheet'
@@ -81,8 +80,8 @@ export function Inspector() {
   const ours = useRef<string | null>(null)
   useEffect(() => {
     if (shown === ours.current) {
-      // Gone on from here: a list's head went with the list, and the focus it was given with it.
-      if (shown && isFocusFree(null)) head.current?.focus()
+      // A list and a thing each have a head of their own: the one with the focus may be gone.
+      if (shown && document.activeElement === document.body) head.current?.focus()
       return
     }
     ours.current = shown
@@ -444,7 +443,7 @@ function viewOf(
   // A list's head is its block's: icon, name, count, the block's action, and close.
   const none = { relation: null, Narrow: undefined, ownHead: true }
   if (name === LINKED_LIST)
-    return { ...none, label: 'Linked', Icon: undefined, list: <LinkedList arg={arg} /> }
+    return { ...none, label: 'Connections', Icon: undefined, list: <LinkedList arg={arg} /> }
   const list = registry.listFor(name)
   if (!list) return { ...none, label: 'Not here any more', Icon: undefined, list: null }
   return {

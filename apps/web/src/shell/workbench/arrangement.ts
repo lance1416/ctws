@@ -2,14 +2,14 @@ import type { CSSProperties } from 'react'
 import type { WorkbenchPlace } from '../contract'
 
 /** Every place on the workbench: the modules' and the shell's own. */
-export type Place = WorkbenchPlace | 'launcher' | 'week'
+export type Place = WorkbenchPlace | 'pinnedLinks' | 'week'
 
 /** The 1440 screen's order: two, three and four columns fill in it. */
 const ORDER: readonly Place[] = [
   'now',
   'meetings',
   'awaiting',
-  'launcher',
+  'pinnedLinks',
   'birthdays',
   'week',
   'reading',
@@ -18,7 +18,7 @@ const ORDER: readonly Place[] = [
 /** How many columns and rows each place takes where they fill in by themselves. */
 const SIZE: Record<Place, { across: 1 | 2; down: 1 | 2 }> = {
   now: { across: 2, down: 2 },
-  launcher: { across: 2, down: 1 },
+  pinnedLinks: { across: 2, down: 1 },
   week: { across: 2, down: 1 },
   meetings: { across: 1, down: 1 },
   awaiting: { across: 1, down: 1 },
@@ -33,13 +33,13 @@ const AT: Partial<Record<number, Record<Place, [string, string]>>> = {
     meetings: ['3', '1'],
     awaiting: ['4', '1'],
     birthdays: ['5', '1'],
-    launcher: ['3 / span 2', '2'],
+    pinnedLinks: ['3 / span 2', '2'],
     week: ['1 / span 4', '3'],
     reading: ['5', '2 / span 2'],
   },
   6: {
     now: ['1 / span 2', '1 / span 3'],
-    launcher: ['3 / span 2', '1'],
+    pinnedLinks: ['3 / span 2', '1'],
     week: ['3 / span 2', '2 / span 2'],
     meetings: ['5', '1 / span 2'],
     awaiting: ['6', '1 / span 2'],
@@ -50,11 +50,11 @@ const AT: Partial<Record<number, Record<Place, [string, string]>>> = {
 
 /** Below this a row would not hold a widget's head and its first rows. */
 const ROW_PX = 242
-/** The launcher's row: it has nothing more to put in a higher one. */
-const LAUNCHER_PX = 276
+/** The row of the pinned links: it has nothing more to put in a higher one. */
+const PINNED_LINKS_PX = 276
 const GAP_PX = 12
-/** The row the launcher is in. */
-const LAUNCHER_ROW: Record<number, number> = { 2: 4, 3: 3, 4: 2, 5: 2 }
+/** The row the pinned links are in. */
+const PINNED_LINKS_ROW: Record<number, number> = { 2: 4, 3: 3, 4: 2, 5: 2 }
 const ROWS: Record<number, number> = { 2: 6, 3: 4, 4: 3, 5: 3 }
 
 /**
@@ -85,12 +85,12 @@ export function arrangement(columns: number): {
     }
   })
   const row = `minmax(${ROW_PX}px, 1fr)`
-  // Six columns: the launcher at its height, and the two on the right half the page each.
+  // Six columns: the pinned links at their height, and the two on the right half the page each.
   const rows =
     across === 6
-      ? [`${LAUNCHER_PX}px`, `calc(50% - ${LAUNCHER_PX + GAP_PX / 2}px)`, 'minmax(0, 1fr)']
+      ? [`${PINNED_LINKS_PX}px`, `calc(50% - ${PINNED_LINKS_PX + GAP_PX / 2}px)`, 'minmax(0, 1fr)']
       : Array.from({ length: ROWS[across]! }, (_, i) =>
-          i + 1 === LAUNCHER_ROW[across] ? `${LAUNCHER_PX}px` : row,
+          i + 1 === PINNED_LINKS_ROW[across] ? `${PINNED_LINKS_PX}px` : row,
         )
   return {
     grid: {
@@ -99,9 +99,9 @@ export function arrangement(columns: number): {
       gridAutoFlow: 'row dense',
       minHeight:
         across === 6
-          ? // Room for two halves, and for the week under the launcher.
-            LAUNCHER_PX * 2 + GAP_PX
-          : (ROWS[across]! - 1) * (ROW_PX + GAP_PX) + LAUNCHER_PX,
+          ? // Room for two halves, and for the week under the pinned links.
+            PINNED_LINKS_PX * 2 + GAP_PX
+          : (ROWS[across]! - 1) * (ROW_PX + GAP_PX) + PINNED_LINKS_PX,
     },
     places,
   }

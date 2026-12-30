@@ -386,9 +386,7 @@ export function NotesSidebar() {
                 </Section>
               ))}
           {(s.loose.length > 0 || dragged || filesOver === 'top') && (
-            <Loose hasFolders={s.folders.length > 0} filesOver={filesOver === 'top'}>
-              {s.loose.map((n) => row(n))}
-            </Loose>
+            <Loose filesOver={filesOver === 'top'}>{s.loose.map((n) => row(n))}</Loose>
           )}
           {s.onThings.length > 0 && (
             <Section title="On other things">
@@ -473,22 +471,14 @@ const folderUnder = (target: EventTarget | null): NoteFolderId | null =>
     NoteFolderId | undefined) ?? null
 
 /** The notes in no folder; a note dropped here comes out of its folder. */
-function Loose({
-  hasFolders,
-  filesOver,
-  children,
-}: {
-  hasFolders: boolean
-  filesOver: boolean
-  children: ReactNode
-}) {
+function Loose({ filesOver, children }: { filesOver: boolean; children: ReactNode }) {
   const drop = useDroppable({ id: dropOn(null) })
   return (
     <div
       ref={drop.setNodeRef}
       className={drop.isOver || filesOver ? 'rounded-control bg-select' : ''}
     >
-      <Section title={hasFolders ? 'Not in a folder' : 'On their own'}>{children}</Section>
+      <Section title="Not in a folder">{children}</Section>
     </div>
   )
 }

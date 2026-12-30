@@ -2,18 +2,16 @@ import type { TaskResponse } from '@ctws/contracts'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
 import {
-  KIND_ICON,
   LockIcon,
   MoreIcon,
-  RemoveIcon,
+  DeleteIcon,
   RepeatIcon,
   StopRepeatIcon,
+  MoveToIcon,
 } from '../../../platform/ui/icons'
 import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
 import { RemindItem } from '../../../shell/reminders'
-
-const ProjectIcon = KIND_ICON.project
 
 /** The inspector's "…" on a task: a reminder, its repeat, what it waits
  * on, where it is, then deleting it. */
@@ -60,14 +58,14 @@ export function TaskMore({
             </DropdownMenu.Item>
           )}
           <DropdownMenu.Item onSelect={onMove} className={MENU_ITEM}>
-            <ProjectIcon size={14} aria-hidden="true" className="text-muted" />
+            <MoveToIcon size={14} aria-hidden="true" className="text-muted" />
             Move to…
           </DropdownMenu.Item>
           <DropdownMenu.Item
             onSelect={onDelete}
             className={MENU_ITEM.replace('text-ink', 'text-stop-t')}
           >
-            <RemoveIcon size={14} aria-hidden="true" />
+            <DeleteIcon size={14} aria-hidden="true" />
             Delete…
           </DropdownMenu.Item>
         </MenuContent>

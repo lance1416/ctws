@@ -18,7 +18,12 @@ export function Description({ value, opened }: { value: ValueInPlace<string>; op
         <Saving shown={value.saving} />
       </h3>
       {writing ? (
-        <Box start={value.start} onSave={value.save} done={() => setWriting(false)} />
+        <Box
+          start={value.start}
+          from={value.from}
+          onSave={value.save}
+          done={() => setWriting(false)}
+        />
       ) : (
         <button
           type="button"
@@ -43,19 +48,22 @@ export function Description({ value, opened }: { value: ValueInPlace<string>; op
 /** It while it is written: Enter begins a line; leaving it saves, Esc puts back what it was. */
 function Box({
   start,
+  from,
   onSave,
   done,
 }: {
   start: string
-  onSave: (next: string, going?: boolean) => void
+  from: string
+  onSave: ValueInPlace<string>['save']
   done: () => void
 }) {
   const composing = useComposing()
   const [text, setText] = useState(start)
   const finish = useSaveOnce({
     now: text,
+    from,
     isSame: (next, was) => next.trim() === was.trim(),
-    onSave: (next, going) => onSave(next.trim(), going),
+    onSave: (next, going, was) => onSave(next.trim(), going, was.trim()),
   })
   return (
     <textarea

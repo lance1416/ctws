@@ -110,7 +110,7 @@ function RemindForm({
         onPick={setDay}
       />
       <label className="flex flex-col gap-1">
-        <span className={LABEL}>Why, in a line (optional)</span>
+        <span className={LABEL}>Reason (optional)</span>
         <input
           value={why}
           onChange={(e) => setWhy(e.target.value)}

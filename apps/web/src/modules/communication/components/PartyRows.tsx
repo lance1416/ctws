@@ -74,6 +74,7 @@ export function PartyRows({
   problemAt = null,
   grouped = false,
   caret = false,
+  also,
 }: {
   direction: Direction
   channel: Channel
@@ -92,6 +93,8 @@ export function PartyRows({
   grouped?: boolean
   /** The first row takes the caret as the rows are first drawn: nobody is on the message yet. */
   caret?: boolean
+  /** A row asked for from outside: drawn though nobody is on it yet. */
+  also?: PartyRole
 }) {
   const box = useRef<HTMLDivElement>(null)
   // Once: turned round, the rows are drawn anew and the caret stays where it was put.
@@ -101,7 +104,7 @@ export function PartyRows({
   }, [])
   const problemId = useId()
   const look = grouped ? GROUPED : SPACED
-  const [asked, setAsked] = useState<ReadonlySet<PartyRole>>(() => new Set())
+  const [asked, setAsked] = useState<ReadonlySet<PartyRole>>(() => new Set(also ? [also] : []))
   const email = channel === 'email'
   const people = usePeople().data ?? []
   const has = (role: PartyRole) => parties.some((p) => p.role === role)
@@ -151,7 +154,7 @@ export function PartyRows({
     <div ref={box} className={look.box}>
       {rows.map(({ role, label }, i) => (
         <Fragment key={label}>
-          <div className={look.row}>
+          <div data-party-row={role ?? 'with'} className={look.row}>
             <span className={look.label}>{label}</span>
             <PartyBox
               bare={grouped}

@@ -4,13 +4,13 @@ import { serverNow } from '../../platform/time/serverClock'
 import { useMe } from '../auth/useMe'
 
 /**
- * Going out, and coming back: the last resource opened from CTWS, and the thing it was
+ * Going out, and coming back: the last web link opened from CTWS, and the thing it was
  * opened from. Only the last one is kept; it is offered back for a day, until it is settled (Mark
  * done, Still on it) or another is opened.
  */
 export type Away = {
   url: string
-  /** What the resource is called where it was clicked. */
+  /** What the web link is called where it was clicked. */
   name: string
   /** The project it sits in, for its square: the project itself, when that is what it is. */
   from: { type: ObjectType; id: string; title: string; projectId: string | null }
@@ -57,7 +57,7 @@ function isAway(v: unknown): v is Away {
 
 /**
  * The page's side of it, which is not kept: whether the tab has been come back to since the last
- * resource was opened, and whether its note at the foot was closed. Closing that note leaves the
+ * web link was opened, and whether its note at the foot was closed. Closing that note leaves the
  * workbench's card.
  */
 const tab = { returned: false, closed: false }
@@ -108,7 +108,7 @@ export function cameBack(): void {
   tell()
 }
 
-/** The last resource opened, while it is still offered; null once settled or a day old. */
+/** The last web link opened, while it is still offered; null once settled or a day old. */
 export function useAway(now: Date): Away | null {
   const userId = useMe().data?.id
   const away = useSyncExternalStore(subscribe, () => (userId ? read(userId) : null))
@@ -126,7 +126,7 @@ export function closeNote(): void {
   tell()
 }
 
-/** Records where a click on a resource goes, and from what. */
+/** Records where a click on a web link goes, and from what. */
 export function useGoOut(): (away: Omit<Away, 'at'>) => void {
   const userId = useMe().data?.id
   return useCallback(
@@ -140,7 +140,7 @@ export function useGoOut(): (away: Omit<Away, 'at'>) => void {
   )
 }
 
-/** Mark done or Still on it: not asked about again until a resource is opened again. */
+/** Mark done or Still on it: not asked about again until a web link is opened again. */
 export function useSettle(): () => void {
   const userId = useMe().data?.id
   return useCallback(() => {

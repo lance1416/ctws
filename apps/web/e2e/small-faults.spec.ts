@@ -156,11 +156,11 @@ test('Esc on a repeating meeting’s question gives the focus back to what was c
   }
 })
 
-test('Esc on a resource being edited gives the focus back to its "…"', async ({ page }) => {
+test('Esc on a web link being edited gives the focus back to its "…"', async ({ page }) => {
   await registerFreshUser(page)
   const org = await apiPost(page, '/organisations', { name: 'Acme' })
   await page.goto(`/organisations/${org.id}`)
-  await page.getByRole('button', { name: 'Add a resource' }).click()
+  await page.getByRole('button', { name: 'Add a web link' }).click()
   await page.getByRole('textbox', { name: 'Address' }).fill('example.com/one')
   await page.keyboard.press('Enter')
   const more = page.getByRole('button', { name: /^More for/ })

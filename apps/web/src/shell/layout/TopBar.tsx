@@ -53,8 +53,8 @@ export function TopBar({
         <button
           type="button"
           onClick={onHelp}
-          aria-label="Keys"
-          title="Keys  ?"
+          aria-label="Shortcuts"
+          title="Shortcuts  ?"
           className={ICON_BUTTON}
         >
           <PLACE_ICON.keys size={16} aria-hidden="true" />

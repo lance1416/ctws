@@ -73,7 +73,7 @@ test('a note’s row pins it and moves it to a folder; one on a thing has neithe
   await page.getByRole('menuitem', { name: 'Pin' }).click()
   await expect(sidebar(page).getByRole('region', { name: 'Pinned' })).toContainText('Shape Up')
   await menuOf(page, 'Shape Up')
-  await page.getByRole('menuitem', { name: 'Move to a folder…' }).click()
+  await page.getByRole('menuitem', { name: 'Move to…' }).click()
   await page.getByRole('menuitemradio', { name: 'Reading notes' }).click()
   await expect
     .poll(async () => (await kept(page)).find((n) => n.id === own.id)?.folderId)
@@ -82,7 +82,7 @@ test('a note’s row pins it and moves it to a folder; one on a thing has neithe
   await menuOf(page, 'Likes ledgers')
   await expect(page.getByRole('menuitem', { name: 'Download as .md' })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: 'Pin' })).toHaveCount(0)
-  await expect(page.getByRole('menuitem', { name: 'Move to a folder…' })).toHaveCount(0)
+  await expect(page.getByRole('menuitem', { name: 'Move to…' })).toHaveCount(0)
 })
 
 test('Delete… from a note’s row asks once, then shows the next note in the list', async ({

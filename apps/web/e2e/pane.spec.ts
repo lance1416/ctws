@@ -77,7 +77,7 @@ test('the title is written where it is: Enter saves, Esc puts it back, Undo take
   expect(writes).toEqual([])
 })
 
-test('a rename that fails goes back, and Retry sends it', async ({ page }) => {
+test('a rename that fails goes back, and Try again sends it', async ({ page }) => {
   await registerFreshUser(page)
   const pid = await makeProject(page, 'P')
   const id = await makeTask(page, pid, 'Pick a mover')
@@ -101,7 +101,7 @@ test('a rename that fails goes back, and Retry sends it', async ({ page }) => {
   await expect(pane.getByRole('alert')).toHaveText('Not saved: Pick two movers')
   await expect(title).toHaveValue('Pick a mover')
   refuse = false
-  await pane.getByRole('button', { name: 'Retry saving Title' }).click()
+  await pane.getByRole('button', { name: 'Try again to save Title' }).click()
   await expect(pane.getByRole('alert')).toHaveCount(0)
   await expect(title).toHaveValue('Pick two movers')
   await expect.poll(async () => (await serverTask(page, pid, id)).title).toBe('Pick two movers')
@@ -211,7 +211,7 @@ test('a pane opened while the inspector is open is over it', async ({ page }) =>
   await expect(beside).toHaveCount(0)
 })
 
-test('a title written offline goes back, and what was written waits for Retry', async ({
+test('a title written offline goes back, and what was written waits for Try again', async ({
   page,
 }) => {
   await registerFreshUser(page)
@@ -221,7 +221,7 @@ test('a title written offline goes back, and what was written waits for Retry', 
   const pane = paneOf(page)
   const title = pane.getByRole('textbox', { name: 'Title' })
   const line = pane.getByRole('alert')
-  const retry = pane.getByRole('button', { name: 'Retry saving Title' })
+  const retry = pane.getByRole('button', { name: 'Try again to save Title' })
   await page.context().setOffline(true)
   await title.fill('Pick two movers')
   await title.press('Enter')
@@ -266,7 +266,7 @@ test('a title not saved is said at the foot once its pane is closed, and Open go
   await expect(pane.getByRole('alert')).toHaveText('Not saved, you’re offline: Pick two movers')
   await expect(foot(page)).toHaveCount(0)
   // Let go: nothing is left of it, here or at the foot.
-  await pane.getByRole('button', { name: 'Discard the unsaved Title' }).click()
+  await pane.getByRole('button', { name: 'Discard the change to Title' }).click()
   await expect(pane.getByRole('alert')).toHaveCount(0)
   await expect(title).toHaveValue('Pick a mover')
   await pane.getByRole('button', { name: 'Close' }).click()
@@ -359,7 +359,7 @@ test('a status change shows at once; it is undone, or retried when it fails', as
   await expect(dialog.getByRole('button', { name: 'Status: To do' })).toBeVisible()
   await undone
 
-  // Failed: back to what the server holds, and Retry sends it again.
+  // Failed: back to what the server holds, and Try again sends it again.
   let refuse = true
   await page.route(`**/api/v1/tasks/${id}`, (r) =>
     refuse && r.request().method() === 'PATCH'
@@ -368,10 +368,10 @@ test('a status change shows at once; it is undone, or retried when it fails', as
   )
   await dialog.getByRole('button', { name: 'Status: To do' }).click()
   await page.getByRole('menuitem', { name: 'In progress' }).click()
-  await expect(foot(page)).toContainText('Couldn’t save. Try again')
+  await expect(foot(page)).toContainText('Couldn’t save')
   await expect(dialog.getByRole('button', { name: 'Status: To do' })).toBeVisible()
   refuse = false
-  await foot(page).getByRole('button', { name: 'Retry' }).click()
+  await foot(page).getByRole('button', { name: 'Try again' }).click()
   await expect(dialog.getByRole('button', { name: 'Status: In progress' })).toBeVisible()
 })
 
@@ -502,13 +502,13 @@ test('the last words are saved on the way out, and kept when they cannot be', as
   expect(writes).toHaveLength(1)
   // Closed, the foot of the window says it; opened again, the words are there.
   await paneOf(page).getByRole('button', { name: 'Close' }).click()
-  await expect(foot(page).getByRole('button', { name: 'Retry' })).toBeVisible()
+  await expect(foot(page).getByRole('button', { name: 'Try again' })).toBeVisible()
   await openRow(page, 'Pick a mover')
   await expect
     .poll(async () => editorText(await taskNotes(page)))
     .toBe('Ask about the piano, twice.')
   refuse = false
-  await paneOf(page).getByRole('button', { name: 'Retry' }).click()
+  await paneOf(page).getByRole('button', { name: 'Try again' }).click()
   await expect
     .poll(async () => (await serverTask(page, pid, id)).notes)
     .toBe('Ask about the piano, twice.')
@@ -739,7 +739,7 @@ test('Move to… takes it to another project, with the way back', async ({ page 
 
 // --------------------------------------------------------------------------- the inspector
 
-test('the task in the inspector: where it sits, its fields a line each, its resources', async ({
+test('the task in the inspector: where it sits, its fields a line each, its web links', async ({
   page,
 }) => {
   await registerFreshUser(page)
@@ -774,15 +774,15 @@ test('the task in the inspector: where it sits, its fields a line each, its reso
   ])
   await expect(dialog.getByRole('button', { name: 'Status: To do' })).toBeVisible()
 
-  // A resource, named, with where it points.
-  await dialog.getByRole('button', { name: 'Add a resource' }).click()
-  const form = page.getByRole('form', { name: 'Add a resource' })
+  // A web link, named, with where it points.
+  await dialog.getByRole('button', { name: 'Add a web link' }).click()
+  const form = page.getByRole('form', { name: 'Add a web link' })
   await form.getByLabel('Address').fill('https://docs.google.com/document/d/prep/edit')
   await form.getByLabel('Name (optional)').fill('System design prep')
   await form.getByRole('button', { name: 'Add' }).click()
-  const resource = dialog.locator('[data-resource-link]')
-  await expect(resource).toHaveText('System design prepdocs.google.com/document/d/prep/edit')
-  await expect(resource).toHaveAttribute('href', 'https://docs.google.com/document/d/prep/edit')
+  const webLink = dialog.locator('[data-web-link]')
+  await expect(webLink).toHaveText('System design prepdocs.google.com/document/d/prep/edit')
+  await expect(webLink).toHaveAttribute('href', 'https://docs.google.com/document/d/prep/edit')
 
   // Its timeline, newest first, in the module's words.
   await dialog.getByRole('button', { name: 'Status: To do' }).click()

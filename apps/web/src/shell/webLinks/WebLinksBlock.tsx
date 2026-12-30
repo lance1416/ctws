@@ -25,45 +25,45 @@ import { DeleteConfirm } from '../../platform/ui/DeleteConfirm'
 import { isFocusFree } from '../../platform/ui/focusFree'
 import { useUndo } from '../../platform/ui/undo'
 import { DRAG_INSTRUCTIONS, dragAnnouncements, movedWords } from '../../platform/ui/dragWords'
-import { LinkIcon, NewIcon } from '../../platform/ui/icons'
+import { WebAddressIcon, NewIcon } from '../../platform/ui/icons'
 import { isFirstRead, useHoldsBelow } from '../../platform/ui/InOrder'
 import { connect, JOINED } from '../connections/api'
 import { useTakeBack } from '../connections/useDisconnect'
 import { wordOf } from '../connections/words'
 import {
-  addResource,
+  addWebLink,
   followable,
   freeDigit,
   hostPath,
-  moveResource,
+  moveWebLink,
   refreshPreview,
-  removeResource,
-  resourceKeys,
-  resourcesQuery,
+  removeWebLink,
+  webLinkKeys,
+  webLinksQuery,
   rowName,
-  updateResource,
-  type ResourceOwner,
+  updateWebLink,
+  type WebLinkOwner,
 } from './api'
 import { useGoOut } from './away'
 import { useLinkCards, useWaitingCards } from './card'
 import { thingHere } from './here'
 import { moveRow } from './order'
-import { ResourceForm } from './ResourceForm'
-import { LiftedResource, ResourceRow } from './ResourceRow'
+import { WebLinkForm } from './WebLinkForm'
+import { LiftedWebLink, WebLinkRow } from './WebLinkRow'
 
-type Resource = ResourceResponse
+type WebLink = ResourceResponse
 type Pasted = { url: string; name: string | null }
 type Thing = NonNullable<ReturnType<typeof thingHere>>
-type MoveTo = Parameters<typeof moveResource>[1]
-const NONE: Resource[] = []
-const BADGE = { icon: LinkIcon, tint: 'bg-project-bg text-project-t' }
+type MoveTo = Parameters<typeof moveWebLink>[1]
+const NONE: WebLink[] = []
+const BADGE = { icon: WebAddressIcon, tint: 'bg-project-bg text-project-t' }
 
 /**
- * A thing's Resources: the outside pages it carries, each opened in a new tab. Added at the top,
+ * A thing's Web links: the outside pages it carries, each opened in a new tab. Added at the top,
  * changed in its row, put in order by drag or by Alt and an arrow; a project's can be pinned to
  * its head. `note` is said under the block.
  */
-export function ResourcesBlock({
+export function WebLinksBlock({
   owner,
   title,
   projectId,
@@ -72,7 +72,7 @@ export function ResourcesBlock({
   startAdding = false,
   onEmpty,
 }: {
-  owner: ResourceOwner
+  owner: WebLinkOwner
   /** What the owner is called, for "Back from" on a task's or a project's. */
   title: string
   projectId: string | null
@@ -85,8 +85,8 @@ export function ResourcesBlock({
   onEmpty?: () => void
 }) {
   const qc = useQueryClient()
-  const key = resourceKeys.of(owner)
-  const all = useQuery(resourcesQuery(owner))
+  const key = webLinkKeys.of(owner)
+  const all = useQuery(webLinksQuery(owner))
   useHoldsBelow(isFirstRead(all))
   const goOut = useGoOut()
   // A task's links stay plain rows, and so does every link where the server fetches no cards.
@@ -99,24 +99,24 @@ export function ResourcesBlock({
   const takeBack = useTakeBack()
   const [adding, setAdding] = useState(startAdding)
   // The row an address already sits in, tinted until the next thing typed.
-  const [hit, setHit] = useState<Resource | null>(null)
-  const [editing, setEditing] = useState<Resource['id'] | null>(null)
-  const [deleting, setDeleting] = useState<Resource | null>(null)
-  const [dragged, setDragged] = useState<Resource['id'] | null>(null)
+  const [hit, setHit] = useState<WebLink | null>(null)
+  const [editing, setEditing] = useState<WebLink['id'] | null>(null)
+  const [deleting, setDeleting] = useState<WebLink | null>(null)
+  const [dragged, setDragged] = useState<WebLink['id'] | null>(null)
   // A row's form gone, the focus goes back to the "…" it was opened from.
-  const edited = useRef<Resource['id'] | null>(null)
+  const edited = useRef<WebLink['id'] | null>(null)
   useEffect(() => {
     const was = edited.current
     edited.current = editing
     if (was && !editing && isFocusFree(null))
-      document.querySelector<HTMLElement>(`[data-resource="${was}"] [aria-haspopup]`)?.focus()
+      document.querySelector<HTMLElement>(`[data-web-link-row="${was}"] [aria-haspopup]`)?.focus()
   }, [editing])
   // Said to a reader after a move by key: a drag says its own.
   const [said, setSaid] = useState('')
 
   const add = useMutation({
-    mutationFn: (r: Pasted) => addResource(owner, r),
-    // A resource is its owner's: what reads the owner (its timeline) reads it too.
+    mutationFn: (r: Pasted) => addWebLink(owner, r),
+    // A web link is its owner's: what reads the owner (its timeline) reads it too.
     meta: { changes: [owner.type], awaits: [key], ownsError: true },
     onSuccess: ({ data, existing }) => {
       if (existing) return setHit(data)
@@ -141,50 +141,50 @@ export function ResourcesBlock({
   const isUnknown = connects.error instanceof ApiError && connects.error.status === 404
   const addError = add.error ?? (isUnknown ? null : connects.error)
   const edit = useMutation({
-    mutationFn: ({ id, ...body }: { id: Resource['id']; url: string; name: string | null }) =>
-      updateResource(id, body),
-    // A resource is its owner's: what reads the owner (its timeline) reads it too.
+    mutationFn: ({ id, ...body }: { id: WebLink['id']; url: string; name: string | null }) =>
+      updateWebLink(id, body),
+    // A web link is its owner's: what reads the owner (its timeline) reads it too.
     meta: { changes: [owner.type], awaits: [key], ownsError: true },
     onSuccess: () => setEditing(null),
   })
   // Each is placed among the owner's others, so the owner's go one at a time.
-  const order = { id: `resources:${owner.type}:${owner.id}` }
+  const order = { id: `webLinks:${owner.type}:${owner.id}` }
   const pin = useMutation({
-    mutationFn: async ({ id, on }: { id: Resource['id']; on: boolean }) => {
+    mutationFn: async ({ id, on }: { id: WebLink['id']; on: boolean }) => {
       // The digit is the free one as it is sent: a pin just before took the one the page showed.
-      const digit = on ? freeDigit(qc.getQueryData<Resource[]>(key) ?? []) : null
-      const saved = await updateResource(id, { pinnedRank: digit })
+      const digit = on ? freeDigit(qc.getQueryData<WebLink[]>(key) ?? []) : null
+      const saved = await updateWebLink(id, { pinnedRank: digit })
       await qc.cancelQueries({ queryKey: key })
-      qc.setQueryData<Resource[]>(key, (was) => was?.map((r) => (r.id === id ? saved : r)))
+      qc.setQueryData<WebLink[]>(key, (was) => was?.map((r) => (r.id === id ? saved : r)))
     },
     scope: order,
-    meta: { changes: [owner.type], awaits: [key, resourceKeys.pinned], ownsError: true },
+    meta: { changes: [owner.type], awaits: [key, webLinkKeys.pinned], ownsError: true },
   })
   const remove = useMutation({
-    mutationFn: (id: Resource['id']) => removeResource(id),
-    meta: { changes: [owner.type], awaits: [key, resourceKeys.pinned], ownsError: true },
+    mutationFn: (id: WebLink['id']) => removeWebLink(id),
+    meta: { changes: [owner.type], awaits: [key, webLinkKeys.pinned], ownsError: true },
     onSuccess: () => setDeleting(null),
   })
   // Only the card is read again: nothing of the owner's changed.
   const refresh = useMutation({
-    mutationFn: (id: Resource['id']) => refreshPreview(id),
+    mutationFn: (id: WebLink['id']) => refreshPreview(id),
     meta: { changes: [], awaits: [key], ownsError: true },
   })
-  const last = useRef<{ turn: number; id?: Resource['id'] }>({ turn: 0 })
+  const last = useRef<{ turn: number; id?: WebLink['id'] }>({ turn: 0 })
   const move = useMutation({
     mutationFn: ({
       id,
       body,
     }: {
-      id: Resource['id']
+      id: WebLink['id']
       body: MoveTo
-      next: Resource[]
+      next: WebLink[]
       turn: number
-    }) => moveResource(id, body),
+    }) => moveWebLink(id, body),
     scope: order,
     onMutate: async ({ next }) => {
       await qc.cancelQueries({ queryKey: key })
-      const previous = qc.getQueryData<Resource[]>(key)
+      const previous = qc.getQueryData<WebLink[]>(key)
       qc.setQueryData(key, next)
       return { previous }
     },
@@ -196,7 +196,7 @@ export function ResourcesBlock({
       if (!newer && context?.previous) qc.setQueryData(key, context.previous)
       if (!newer || vars.id !== last.current.id) say.failed(() => move.mutate(vars), refusalText(e))
     },
-    meta: { changes: [owner.type], awaits: [key, resourceKeys.pinned], ownsError: true },
+    meta: { changes: [owner.type], awaits: [key, webLinkKeys.pinned], ownsError: true },
   })
 
   /** Moves the row at `from` to `to`, the list first; true when it moved. */
@@ -228,19 +228,19 @@ export function ResourcesBlock({
     placeOf: (_, over) => placeAt(indexOf(over)),
   })
 
-  const open = (r: Resource) => {
+  const open = (r: WebLink) => {
     const url = followable(r.url)
     if (!url) return
     away(r)
     window.open(url, '_blank', 'noopener,noreferrer')
   }
-  // A task's resource is asked about when the tab is come back to; so is a project's, as its head
+  // A task's web link is asked about when the tab is come back to; so is a project's, as its head
   // pins are. Other things' are only opened.
-  const away = (r: Resource) => {
+  const away = (r: WebLink) => {
     if (owner.type !== 'task' && owner.type !== 'project') return
     goOut({ url: r.url, name: rowName(r), from: { ...owner, title, projectId } })
   }
-  const togglePin = (r: Resource) => {
+  const togglePin = (r: WebLink) => {
     if (!pins) return
     if (r.pinnedRank !== null) pin.mutate({ id: r.id, on: false })
     else if (freeDigit(rows) !== null) pin.mutate({ id: r.id, on: true })
@@ -253,12 +253,12 @@ export function ResourcesBlock({
     <>
       {adding && (
         <div className="border-b border-line">
-          <ResourceForm
-            label="Add a resource"
+          <WebLinkForm
+            label="Add a web link"
             verb="Add"
             busy={add.isPending || connects.isPending}
             failed={addError ? failure(addError, 'add') : null}
-            notice={hit ? `Already in Resources as "${hit.name ?? hostPath(hit.url)}".` : undefined}
+            notice={hit ? `Already in Web links as "${hit.name ?? hostPath(hit.url)}".` : undefined}
             onTyped={() => setHit(null)}
             onSave={(r) => {
               const thing = thingHere(r.url, window.location.origin)
@@ -278,13 +278,13 @@ export function ResourcesBlock({
       {all.isPending ? (
         <SkeletonRows rows={2} />
       ) : isUnread(all) ? (
-        <BlockFailed what="resources" onRetry={() => void all.refetch()} />
+        <BlockFailed what="web links" onRetry={() => void all.refetch()} />
       ) : (
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
           accessibility={{ announcements, screenReaderInstructions: DRAG_INSTRUCTIONS }}
-          onDragStart={({ active }) => setDragged(String(active.id) as Resource['id'])}
+          onDragStart={({ active }) => setDragged(String(active.id) as WebLink['id'])}
           onDragCancel={() => setDragged(null)}
           onDragEnd={({ active, over }) => {
             setDragged(null)
@@ -292,11 +292,11 @@ export function ResourcesBlock({
           }}
         >
           <SortableContext items={rows.map((r) => r.id)} strategy={verticalListSortingStrategy}>
-            <ul aria-label="Resources" className="@container flex flex-col">
+            <ul aria-label="Web links" className="@container flex flex-col">
               {rows.map((r, i) =>
                 editing === r.id ? (
                   <li key={r.id} className="border-b border-line last:border-b-0">
-                    <ResourceForm
+                    <WebLinkForm
                       label={`Edit ${rowName(r)}`}
                       verb="Save"
                       url={r.url}
@@ -311,9 +311,9 @@ export function ResourcesBlock({
                     />
                   </li>
                 ) : (
-                  <ResourceRow
+                  <WebLinkRow
                     key={r.id}
-                    resource={r}
+                    webLink={r}
                     hit={hit?.id === r.id}
                     lifted={dragged === r.id}
                     first={i === 0}
@@ -339,7 +339,7 @@ export function ResourcesBlock({
           </SortableContext>
           <DragOverlay>
             {dragged && rows.some((r) => r.id === dragged) ? (
-              <LiftedResource resource={rows.find((r) => r.id === dragged)!} />
+              <LiftedWebLink webLink={rows.find((r) => r.id === dragged)!} />
             ) : null}
           </DragOverlay>
         </DndContext>
@@ -363,8 +363,8 @@ export function ResourcesBlock({
         setAdding(true)
         setHit(null)
       }}
-      aria-label="Add a resource"
-      title="Add a resource"
+      aria-label="Add a web link"
+      title="Add a web link"
       className={ICON_BUTTON}
     >
       <NewIcon size={16} aria-hidden="true" />
@@ -374,10 +374,10 @@ export function ResourcesBlock({
   return (
     <div className="flex min-w-0 flex-col gap-2">
       {flat ? (
-        <section aria-label="Resources" className="flex min-w-0 flex-col">
+        <section aria-label="Web links" className="flex min-w-0 flex-col">
           <div className="flex min-h-11 items-center gap-2 pr-1.5 pl-4">
             <h2 tabIndex={-1} className="text-head text-ink focus:outline-none">
-              Resources
+              Web links
             </h2>
             {all.data && (
               <span data-count className="text-meta text-muted tabular-nums">
@@ -394,7 +394,7 @@ export function ResourcesBlock({
       ) : (
         <Block
           badge={BADGE}
-          title="Resources"
+          title="Web links"
           count={all.data?.length}
           empty={all.data && rows.length === 0 && !adding ? 'None yet' : null}
           actions={newButton}
@@ -405,8 +405,8 @@ export function ResourcesBlock({
       {note}
       {deleting && (
         <DeleteConfirm
-          label="Confirm deleting this resource"
-          message={`Delete ${rowName(deleting)}? Only the link goes; the document itself stays.`}
+          label="Confirm deleting this web link"
+          message={`Delete ${rowName(deleting)}? Only the link goes; the document itself stays. This cannot be undone.`}
           confirm={`Delete ${rowName(deleting)}`}
           busy={remove.isPending}
           onConfirm={() => remove.mutate(deleting.id)}

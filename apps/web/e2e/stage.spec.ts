@@ -39,7 +39,7 @@ const card = (page: Page, title: string) =>
     .locator('[data-stage-card]')
     .filter({ has: page.locator('[data-stage-title]').getByText(title, { exact: true }) })
 
-/** What dnd-kit tells a screen reader through a drag; the Resources block's region stays empty. */
+/** What dnd-kit tells a screen reader through a drag; the Web links block's region stays empty. */
 const heard = (page: Page) => page.locator('[id^="DndLiveRegion"]').filter({ hasText: /./ })
 
 async function openStageBoard(page: Page, projectId: string) {

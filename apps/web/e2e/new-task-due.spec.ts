@@ -31,7 +31,7 @@ for (const width of [1440, 390, 320])
     await expect(time).toHaveValue('')
     await time.fill('17:00')
     await expect(dialog.getByText('Wed, Jan 15, 2031 17:00')).toBeVisible()
-    // Another named day keeps the time; Clear takes both.
+    // Add a named day keeps the time; Clear takes both.
     await dialog.getByRole('button', { name: 'Due tomorrow' }).click()
     await expect(time).toHaveValue('17:00')
     await dialog.getByRole('button', { name: 'Clear the deadline' }).click()

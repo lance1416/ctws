@@ -108,12 +108,12 @@ test('the address of a person who is gone says so instead of showing nothing', a
   await expect(page).toHaveURL(/\/people$/)
 })
 
-test('under a project’s tasks, its resources are beside what is connected; on a phone after it', async ({
+test('under a project’s tasks, its web links are beside what is connected; on a phone after it', async ({
   page,
 }) => {
   const { project } = await world(page)
   const tree = page.locator('[data-panel="Tasks"]')
-  const resources = page.getByRole('region', { name: 'Resources' })
+  const webLinks = page.getByRole('region', { name: 'Web links' })
   const connections = page.getByRole('region', { name: 'Connections' })
   const box = (l: typeof tree) => l.evaluate((el) => el.getBoundingClientRect().toJSON())
 
@@ -121,7 +121,7 @@ test('under a project’s tasks, its resources are beside what is connected; on 
     await page.setViewportSize({ width, height: 900 })
     await page.goto(`/projects/${project.id}`)
     await expect(connections).toContainText('Ying Chen')
-    const [t, r, c] = await Promise.all([tree, resources, connections].map(box))
+    const [t, r, c] = await Promise.all([tree, webLinks, connections].map(box))
     expect(t.width, 'the tasks have the page').toBeCloseTo(c.right - r.left, 0)
     expect(r.top).toBeGreaterThanOrEqual(t.bottom)
     expect(Math.abs(r.top - c.top)).toBeLessThan(2)
@@ -132,7 +132,7 @@ test('under a project’s tasks, its resources are beside what is connected; on 
   await page.setViewportSize({ width: 390, height: 844 })
   await expect
     .poll(async () => {
-      const [t, r, c] = await Promise.all([tree, resources, connections].map(box))
+      const [t, r, c] = await Promise.all([tree, webLinks, connections].map(box))
       return c.top >= t.bottom && r.top >= c.bottom
     })
     .toBe(true)

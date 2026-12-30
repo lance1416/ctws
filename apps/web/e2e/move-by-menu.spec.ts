@@ -19,7 +19,7 @@ for (const [on, viewport] of [
   ['a desk', { width: 1440, height: 900 }],
   ['a phone', { width: 390, height: 844 }],
 ] as const)
-  test(`on ${on}, a resource moves up and down from its menu`, async ({ page }) => {
+  test(`on ${on}, a web link moves up and down from its menu`, async ({ page }) => {
     await page.setViewportSize(viewport)
     await registerFreshUser(page)
     const org = await apiPost(page, '/organisations', { name: 'Stripe' })
@@ -30,27 +30,19 @@ for (const [on, viewport] of [
         name,
       })
     await page.goto(`/organisations/${org.id}`)
-    const block = page.getByRole('region', { name: 'Resources', exact: true })
+    const block = page.getByRole('region', { name: 'Web links', exact: true })
     const open = async (name: string) => {
-      await block.locator('[data-resource]').filter({ hasText: name }).hover()
+      await block.locator('[data-web-link-row]').filter({ hasText: name }).hover()
       await block.getByRole('button', { name: `More for ${name}` }).click()
     }
     await open('Careers')
     await expect(item(page, /^Move up/)).toHaveAttribute('aria-disabled', 'true')
     await item(page, /^Move down/).click()
-    await expect(block.locator('[data-resource-link]')).toHaveText([
-      /^Contract/,
-      /^Careers/,
-      /^Pricing/,
-    ])
+    await expect(block.locator('[data-web-link]')).toHaveText([/^Contract/, /^Careers/, /^Pricing/])
     await open('Pricing')
     await expect(item(page, /^Move down/)).toHaveAttribute('aria-disabled', 'true')
     await item(page, /^Move up/).click()
-    await expect(block.locator('[data-resource-link]')).toHaveText([
-      /^Contract/,
-      /^Pricing/,
-      /^Careers/,
-    ])
+    await expect(block.locator('[data-web-link]')).toHaveText([/^Contract/, /^Pricing/, /^Careers/])
   })
 
 test('a circle moves from its grip’s menu or by Alt and an arrow, as the grip says', async ({

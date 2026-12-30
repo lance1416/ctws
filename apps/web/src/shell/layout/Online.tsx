@@ -49,7 +49,7 @@ export function OfflineLine() {
       className="flex min-h-7 shrink-0 items-center justify-center gap-1.5 bg-warn-bg px-4 py-1 text-meta font-medium text-warn-t lg:hidden"
     >
       <OfflineIcon size={14} aria-hidden="true" className="shrink-0" />
-      Offline. Showing what was loaded at {at}.
+      Offline. Loaded at {at}. Nothing can be saved.
     </p>
   )
 }

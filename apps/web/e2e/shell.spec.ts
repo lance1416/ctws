@@ -209,7 +209,13 @@ test('the header reads in order from the keyboard', async ({ page }) => {
       }),
     )
   }
-  expect(reached.slice(0, 5)).toEqual(['People', 'Search', 'Capture', 'Keys', 'Switch to dark'])
+  expect(reached.slice(0, 5)).toEqual([
+    'People',
+    'Search',
+    'Capture',
+    'Shortcuts',
+    'Switch to dark',
+  ])
   expect(reached[5]).toMatch(/^Account/)
 })
 
@@ -340,7 +346,7 @@ test('an overview’s head stays on the screen, its name whole and its button on
     ['/people', 'People', 'New person'],
     ['/organisations', 'Organisations', 'New organisation'],
     ['/meetings', 'Meetings', 'New meeting'],
-    ['/reading', 'Reading', 'Add reading'],
+    ['/reading', 'Reading', 'New reading'],
   ] as const) {
     await page.goto(path)
     const main = page.getByRole('main')

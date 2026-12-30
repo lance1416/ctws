@@ -6,20 +6,20 @@ import {
   followable,
   freeDigit,
   pinnedOf,
-  pinResource,
-  resourceName,
-  resourcesQuery,
-} from '../resources/api'
-import { ResourceAdd } from '../resources/ResourceAdd'
-import { useGoOut } from '../resources/away'
-import { ResourceIcon } from '../resources/ResourceIcon'
+  pinWebLink,
+  webLinkName,
+  webLinksQuery,
+} from '../webLinks/api'
+import { WebLinkAdd } from '../webLinks/WebLinkAdd'
+import { useGoOut } from '../webLinks/away'
+import { WebLinkIcon } from '../webLinks/WebLinkIcon'
 
 /**
- * The pinned resources under a project's head: each a chip with its service
+ * The pinned web links under a project's head: each a chip with its service
  * and the digit that opens it, then a "+" to pin another. With none pinned, an offer to pin one,
  * or nothing where `offer` is off.
  */
-export function PinnedResources({
+export function PinnedWebLinks({
   projectId,
   name,
   offer = true,
@@ -29,7 +29,7 @@ export function PinnedResources({
   offer?: boolean
 }) {
   const owner = { type: 'project', id: projectId } as const
-  const all = useQuery(resourcesQuery(owner))
+  const all = useQuery(webLinksQuery(owner))
   // How many lines they take is not known before.
   useHoldsBelow(isFirstRead(all))
   const goOut = useGoOut()
@@ -45,15 +45,15 @@ export function PinnedResources({
       onClick={() =>
         goOut({
           url: r.url,
-          name: resourceName(r),
+          name: webLinkName(r),
           from: { type: 'project', id: projectId, title: name, projectId },
         })
       }
-      title={resourceName(r)}
+      title={webLinkName(r)}
       className="inline-flex h-7 max-w-full min-w-0 items-center gap-1.5 rounded-control border border-line bg-panel px-2.5 text-meta font-medium text-ink hover:border-line-strong max-lg:tap max-lg:text-ui"
     >
-      <ResourceIcon url={r.url} />
-      <span className="truncate">{resourceName(r)}</span>
+      <WebLinkIcon url={r.url} />
+      <span className="truncate">{webLinkName(r)}</span>
       {/* A phone has no digit keys. */}
       <span aria-hidden="true" className={`${KEY} max-lg:hidden`}>
         {r.pinnedRank}
@@ -62,19 +62,19 @@ export function PinnedResources({
   )
   return (
     // A line's height while the pins are read, so nothing moves when they come.
-    <div data-pinned-resources className="relative flex min-h-7 flex-wrap items-center gap-2">
+    <div data-pinned-web-links className="relative flex min-h-7 flex-wrap items-center gap-2">
       {pinned.slice(0, -1).map(chip)}
       {/* The "+" goes with the last to the next line, never alone. */}
       <span className="flex max-w-full items-center gap-2">
         {pinned.slice(-1).map(chip)}
         {all.data && (
-          <ResourceAdd
+          <WebLinkAdd
             owner={owner}
             first={pinned.length === 0}
             unavailable={
               freeDigit(all.data) === null ? 'Nine are pinned, one for each digit' : null
             }
-            write={(resource) => pinResource(owner, resource, freeDigit(all.data) ?? 9)}
+            write={(webLink) => pinWebLink(owner, webLink, freeDigit(all.data) ?? 9)}
           />
         )}
       </span>
