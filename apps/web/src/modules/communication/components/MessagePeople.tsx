@@ -17,8 +17,8 @@ import { Segmented } from '../../../platform/ui/Segmented'
 import { SetWindow } from '../../../platform/ui/SetWindow'
 import { inWords, Saving, useThingValue } from '../../../shell/thing'
 import { useOrganisations } from '../../organisations'
-import { usePeople } from '../../people'
-import { communicationKeys, patchMessage, readMessage } from '../api'
+import { peopleKey, usePeople } from '../../people'
+import { communicationKeys, makeNew, patchMessage, readMessage } from '../api'
 import { asTheyStood } from '../logic/asTheyStood'
 import { sentMeAs } from '../logic/draft'
 import {
@@ -29,6 +29,7 @@ import {
   settleTyped,
   stillHere,
   toBody,
+  unreadWords,
   type FormParty,
   type PartyRow,
 } from '../logic/parties'
@@ -76,8 +77,9 @@ export function MessagePeople({
       followUpOn: m.followUpOn,
     },
     says: () => 'People changed',
-    send: ({ direction, parties, meAs }, how) =>
-      patchMessage(
+    send: async ({ direction, parties, meAs }, how) => {
+      await makeNew(parties)
+      return patchMessage(
         m.id,
         {
           direction,
@@ -85,7 +87,8 @@ export function MessagePeople({
           meAs: sentMeAs({ direction, channel: m.channel, meAs }),
         },
         how,
-      ),
+      )
+    },
     // Its own change alone, from who is on it by then: one added after it stays.
     undo: async (was, next) => {
       const now = await readMessage(m.id)
@@ -108,7 +111,7 @@ export function MessagePeople({
       })
     },
     changes: ['person', 'organisation'],
-    awaits: [communicationKeys.all],
+    awaits: [communicationKeys.all, peopleKey],
   })
   const email = m.channel === 'email'
   const rows = messageParties(m.channel, m.parties)
@@ -206,11 +209,17 @@ function PeopleWindow({
 }) {
   const [who, setWho] = useState(start)
   const [typed, setTyped] = useState<Partial<Record<PartyRow, string>>>({})
-  const known = { people: usePeople().data ?? [], organisations: useOrganisations().data ?? [] }
+  const people = usePeople().data
+  const organisations = useOrganisations().data
+  const known = {
+    people: people ?? [],
+    organisations: organisations ?? [],
+    isPartial: !people || !organisations,
+  }
   const { direction, meAs } = who
   const { parties, unknown } = settleTyped(typed, who.parties, known)
   const problem = unknown
-    ? `Pick “${unknown.words}” from the list, type a whole address, or clear it.`
+    ? unreadWords(unknown)
     : parties.length === 0
       ? 'Say who it was with.'
       : (partyProblem({

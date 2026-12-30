@@ -54,10 +54,17 @@ import { ProjectPicker, useEveryProject } from '../../../shell/projects'
 import { MarkdownField } from '../../../shell/links'
 import { NOT_AN_ADDRESS, typedUrl } from '../../../shell/webLinks'
 import { useOrganisations } from '../../organisations'
-import { touchKey, usePeople } from '../../people'
+import { peopleKey, touchKey, usePeople } from '../../people'
 import { LAYER } from '../../../platform/ui/layers'
 import { usePhone } from '../../../platform/ui/phone'
-import { communicationKeys, logMessage, logReply, patchMessage, suggestionQuery } from '../api'
+import {
+  communicationKeys,
+  logMessage,
+  logReply,
+  makeNew,
+  patchMessage,
+  suggestionQuery,
+} from '../api'
 import { sentMeAs, sentTurn, toFields, type Draft } from '../logic/draft'
 import { CHANNEL_NAME, ROLE_NAME } from '../logic/filters'
 import { COMMUNICATION_ID } from '../logic/id'
@@ -68,6 +75,7 @@ import {
   reRow,
   settleTyped,
   stillHere,
+  unreadWords,
   type FormParty,
   type PartyRow,
 } from '../logic/parties'
@@ -175,7 +183,11 @@ export function LogMessage({
   const set = (patch: Partial<Draft>) => setDraft((was) => ({ ...was, ...patch }))
   const people = usePeople().data
   const organisations = useOrganisations().data
-  const known = { people: people ?? [], organisations: organisations ?? [] }
+  const known = {
+    people: people ?? [],
+    organisations: organisations ?? [],
+    isPartial: !people || !organisations,
+  }
   const [badLink, setBadLink] = useState(false)
   // Asked to go as it was: what is wrong with who it was with is said from then on.
   const [nobody, setNobody] = useState(false)
@@ -219,6 +231,7 @@ export function LogMessage({
       const at = values.when === opened.when ? null : occurredAt(values.when)
       const body = { ...toFields(values), ...(at ? { occurredAt: at } : {}) }
       const into = values.thread ? { threadId: values.thread.id } : {}
+      await makeNew(values.parties)
       const logged = await make(
         'message',
         (made) => {
@@ -239,7 +252,7 @@ export function LogMessage({
     meta: {
       changes: ['communication', 'person', 'organisation', 'project'],
       // Who is due a word is read again with it: whoever it was with leaves Today's list as it closes.
-      awaits: [communicationKeys.all, touchKey],
+      awaits: [communicationKeys.all, touchKey, peopleKey],
     },
     saved: (saved) => {
       say.tell('Message logged', {
@@ -271,11 +284,7 @@ export function LogMessage({
           return p ? sentence(p.message) : null
         })()
   const { parties: settled, unknown } = settleTyped(d.typed, d.parties, known)
-  const problem = unknown
-    ? `Pick “${unknown.words}” from the list${
-        unknown.row === 'with' ? '' : ', type a whole address'
-      }, or clear it.`
-    : problemOf({ ...d, parties: settled })
+  const problem = unknown ? unreadWords(unknown) : problemOf({ ...d, parties: settled })
   // Words still in a box when it is sent are read as Enter there would: who and what was meant is
   // on the message, or the form says which words it could not read and sends nothing.
   // The row it is about; the first when it is about them all.
@@ -854,7 +863,9 @@ function useSuggestion(d: Draft | null) {
     const t = setTimeout(() => setSettled(subject), 400)
     return () => clearTimeout(t)
   }, [subject])
-  const keys = (d?.parties ?? []).filter((p) => p.role !== 'bcc').map((p) => partyKey(p))
+  const keys = (d?.parties ?? [])
+    .filter((p) => p.role !== 'bcc' && !(p.type === 'person' && p.isNew))
+    .map((p) => partyKey(p))
   const found = useQuery({
     ...suggestionQuery(settled, keys),
     enabled: d !== null && settled !== '' && settled === subject && keys.length > 0,

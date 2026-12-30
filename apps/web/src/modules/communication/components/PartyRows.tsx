@@ -8,7 +8,7 @@ import {
   type PartyRole,
   type PersonResponse,
 } from '@ctws/contracts'
-import { avatarInitials } from '@ctws/core'
+import { avatarInitials, splitName } from '@ctws/core'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
@@ -36,14 +36,19 @@ import { Modal } from '../../../platform/ui/Modal'
 import { MoreOffers } from '../../../platform/ui/MoreOffers'
 import { Segmented } from '../../../platform/ui/Segmented'
 import { initialsOf, useMe } from '../../../shell/auth'
+import { NewWords } from '../../../shell/connections'
 import { OrganisationMark, useOrganisations } from '../../organisations'
 import { createPerson, patchPerson, usePeople } from '../../people'
 import { addressPersonQuery, assignAddress, communicationKeys } from '../api'
 import { ROLE_NAME } from '../logic/filters'
 import {
+  canBeName,
+  emailsOf,
+  fitsWords,
   formPartyName,
   isFullAddress,
   isRelated,
+  newPerson,
   sameParty,
   withParty,
   type FormParty,
@@ -52,9 +57,6 @@ import {
 
 /** How many matches the list offers while a name is typed. */
 const OFFERED = 8
-
-const emailsOf = (p: PersonResponse) =>
-  p.channels.filter((c) => c.kind === 'email').map((c) => c.value)
 
 /**
  * Who a message was with, a row for each place they stood: To, with Cc and Bcc once used or asked
@@ -356,8 +358,10 @@ function PartyBox({
   onReplace: (was: FormParty, by: FormParty) => void
   onRemove: (p: FormParty) => void
 }) {
-  const people = usePeople().data ?? []
-  const organisations = useOrganisations().data ?? []
+  const peopleKnown = usePeople().data
+  const people = peopleKnown ?? []
+  const organisationsKnown = useOrganisations().data
+  const organisations = organisationsKnown ?? []
   const composing = useComposing()
   const [at, setAt] = useState(0)
   // The list is the box's while it is typed in: left open, it would cover the field under it.
@@ -365,7 +369,7 @@ function PartyBox({
   const box = useRef<HTMLInputElement>(null)
   const listId = useId()
   const here = all.filter((p) => p.role === role && !(role === null && isRelated(p, all)))
-  const words = typed.trim().toLocaleLowerCase()
+  const words = typed.trim()
   type Offer = { party: FormParty; email: string | null; avatar: PersonResponse | null }
   const fitting: Offer[] =
     words === ''
@@ -373,12 +377,8 @@ function PartyBox({
       : [
           ...people.flatMap((p): Offer[] => {
             const emails = emailsOf(p)
-            const hit =
-              p.name.toLocaleLowerCase().includes(words) ||
-              emails.some((e) => e.toLocaleLowerCase().includes(words))
-            if (!hit) return []
-            const email =
-              emails.find((e) => e.toLocaleLowerCase().includes(words)) ?? emails[0] ?? null
+            if (!fitsWords(words, p.name, emails)) return []
+            const email = emails.find((e) => fitsWords(words, e)) ?? emails[0] ?? null
             return [
               {
                 party: {
@@ -394,7 +394,7 @@ function PartyBox({
             ]
           }),
           ...organisations
-            .filter((o) => o.name.toLocaleLowerCase().includes(words))
+            .filter((o) => fitsWords(words, o.name))
             .map((o): Offer => ({
               party: { type: 'organisation', id: o.id, name: o.name, role },
               email: null,
@@ -403,7 +403,9 @@ function PartyBox({
         ].filter((o) => !here.some((h) => sameParty(h, o.party)))
   const offers = fitting.slice(0, OFFERED)
   const asAddress = role !== null && isFullAddress(typed)
-  const count = offers.length + (asAddress ? 1 : 0)
+  // Not before it is known who there is.
+  const asNew = peopleKnown !== undefined && organisationsKnown !== undefined && canBeName(typed)
+  const count = offers.length + (asAddress || asNew ? 1 : 0)
   const active = Math.min(at, Math.max(count - 1, 0))
   const choose = (p: FormParty) => {
     onAdd(p)
@@ -414,7 +416,7 @@ function PartyBox({
   const pick = (i: number) =>
     i < offers.length
       ? choose(offers[i]!.party)
-      : choose({ type: 'address', address: typed.trim(), role })
+      : choose(asAddress ? { type: 'address', address: words, role } : newPerson(words, role, all))
   const row = useRef<HTMLDivElement>(null)
   const listed = focused && count > 0
   const list = useUnder<HTMLUListElement>(row, listed, { side: 'left', match: true })
@@ -537,6 +539,21 @@ function PartyBox({
               </span>
             </li>
           )}
+          {asNew && (
+            <li
+              id={`${listId}-${offers.length}`}
+              role="option"
+              aria-selected={active === offers.length}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => pick(offers.length)}
+              onMouseMove={() => setAt(offers.length)}
+              className={`flex min-h-9 cursor-pointer items-center gap-2.5 px-3 text-ui text-ink max-lg:min-h-11 ${
+                offers.length > 0 ? 'border-t border-line' : ''
+              } ${active === offers.length ? 'bg-select' : ''}`}
+            >
+              <NewWords type="person" words={words} />
+            </li>
+          )}
         </ul>
       )}
     </div>
@@ -565,7 +582,12 @@ function ChipMark({ party }: { party: Exclude<FormParty, { type: 'address' }> })
   const person = usePeople().data?.find((p) => p.id === party.id)
   if (party.type === 'organisation') return <OrganisationMark name={party.name} />
   return (
-    <Avatar photo={person?.avatarId ?? null} initials={person ? avatarInitials(person) : null} />
+    <Avatar
+      photo={person?.avatarId ?? null}
+      initials={
+        person ? avatarInitials(person) : party.isNew ? avatarInitials(splitName(party.name)) : null
+      }
+    />
   )
 }
 

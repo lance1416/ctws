@@ -134,3 +134,90 @@ test('words typed in a box come back with the message put away', async ({ page }
   await pane.getByRole('radio', { name: 'Call' }).click()
   await expect(pane.getByRole('combobox', { name: 'With' })).toHaveValue('boss@example.com')
 })
+
+test.describe('someone not in People yet', () => {
+  const names = async (page: Page) => {
+    const got = await page.request.get('/api/v1/people', { headers: WEB })
+    return ((await got.json()) as { people: { name: string }[] }).people.map((p) => p.name).sort()
+  }
+
+  test('is offered as a new person, and made once as the call with them is saved', async ({
+    page,
+  }) => {
+    await registerFreshUser(page)
+    await page.goto('/communication')
+    await page.getByRole('main').getByRole('button', { name: 'Log a message' }).first().click()
+    const pane = page.getByRole('dialog', { name: 'Log a message' })
+    await pane.getByRole('radio', { name: 'Call' }).click()
+    const box = pane.getByRole('combobox', { name: 'With' })
+    await box.fill('Zoe Lind')
+    await expect(pane.getByRole('option')).toHaveText(['New person “Zoe Lind”'])
+    await box.press('Enter')
+    await expect(box).toHaveValue('')
+    await expect(pane.getByRole('button', { name: 'Remove Zoe Lind' })).toBeVisible()
+    expect(await names(page)).toEqual([])
+
+    // Refused once and sent again, there is still one of them.
+    let refused = 0
+    await page.route('**/api/v1/communication', (route) =>
+      route.request().method() === 'POST' && refused++ === 0
+        ? route.fulfill({ status: 500, json: { title: 'No' } })
+        : route.fallback(),
+    )
+    const save = pane.getByRole('button', { name: /^Save/ })
+    await save.click()
+    await expect(pane.getByRole('alert')).toBeVisible()
+    await save.click()
+    await expect(pane).toHaveCount(0)
+    expect((await logged(page)).parties.map((p) => p.name)).toEqual(['Zoe Lind'])
+    expect(await names(page)).toEqual(['Zoe Lind'])
+  })
+
+  test('typed and not picked is on the message too, but not half an address', async ({ page }) => {
+    const pane = await form(page)
+    const to = pane.getByRole('combobox', { name: 'To' })
+    await to.fill('boss@')
+    await expect(pane.getByRole('option')).toHaveCount(0)
+    await to.press('Control+Enter')
+    await expect(why(pane)).toHaveText('Type a whole address, or clear it.')
+    await to.fill('Zoe Lind')
+    await expect(why(pane)).toHaveCount(0)
+    await to.press('Control+Enter')
+    await expect(pane).toHaveCount(0)
+    expect((await logged(page)).parties.map((p) => [p.role, p.name])).toEqual([
+      ['to', 'Lena Fischer'],
+      ['to', 'Zoe Lind'],
+    ])
+    expect(await names(page)).toEqual(['Lena Fischer', 'Priya Nair', 'Zoe Lind'])
+  })
+
+  test('stands last where others fit the words, and is added on a message there is', async ({
+    page,
+  }) => {
+    await registerFreshUser(page)
+    const priya = await apiPost<{ id: string }>(page, '/people', { name: 'Priya Nair' })
+    const m = await apiPost<{ id: string }>(page, '/communication', {
+      direction: 'sent',
+      channel: 'call',
+      parties: [{ type: 'person', id: priya.id, role: null }],
+      body: 'The route.',
+    })
+    await page.goto(`/communication/${m.id}`)
+    await page.getByRole('button', { name: 'Change With' }).click()
+    const window = page.getByRole('dialog', { name: 'People' })
+    const box = window.getByRole('combobox', { name: 'With' })
+    await box.fill('Pri')
+    await expect(window.getByRole('option')).toHaveText(['New person “Pri”'])
+    await box.fill('')
+    await window.getByRole('button', { name: 'Remove Priya Nair' }).click()
+    await box.fill('Pri')
+    await expect(window.getByRole('option').last()).toHaveText('New person “Pri”')
+    await expect(window.getByRole('option')).toHaveCount(2)
+    await window.getByRole('option').last().click()
+    expect(await names(page)).toEqual(['Priya Nair'])
+    await window.getByRole('button', { name: 'Set' }).click()
+    await expect(window).toHaveCount(0)
+    await expect.poll(async () => (await logged(page)).parties.map((p) => p.name)).toEqual(['Pri'])
+    expect(await names(page)).toEqual(['Pri', 'Priya Nair'])
+  })
+})
