@@ -315,7 +315,9 @@ test('organisations merged in the report bring over what they say of themselves'
 
   await page.goto('/migration')
   const merges = page.getByRole('region', { name: 'Organisations to merge' })
-  await expect(merges).toContainText('a different website, city or reminder is added to its note')
+  await expect(merges).toContainText(
+    'a different type, website, city or reminder is added to its note',
+  )
   const merge = merges.getByRole('button', { name: 'Merge as Stripe' })
   await merge.click()
   await expect(merges.getByRole('alert')).toContainText('Merge again for the rest.')

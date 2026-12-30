@@ -17,7 +17,7 @@ describe('two organisations as one', () => {
     expect(asOne({ ...kept, note: null }, kept)).toEqual(kept)
   })
 
-  it('keep both notes, and in them a website and a city that differ', () => {
+  it('keep both notes, and in them a type, a website and a city that differ', () => {
     const gone = {
       type: 'Bank',
       website: 'https://old.example.com',
@@ -27,12 +27,18 @@ describe('two organisations as one', () => {
     }
     expect(asOne(kept, gone)).toEqual({
       ...kept,
-      note: 'Pays late.\n\nDoor code is with Ana.\n\nAlso: https://old.example.com\n\nAlso in York',
+      note: 'Pays late.\n\nDoor code is with Ana.\n\nAlso: Bank\n\nAlso: https://old.example.com\n\nAlso in York',
     })
   })
 
   it('say nothing twice', () => {
-    const same = { ...kept, website: 'http://www.Example.com/', city: 'leeds', cityKey: null }
+    const same = {
+      ...kept,
+      type: 'company',
+      website: 'http://www.Example.com/',
+      city: 'leeds',
+      cityKey: null,
+    }
     expect(asOne(kept, same)).toEqual(kept)
     expect(asOne({ ...kept, cityKey: null }, kept)).toEqual(kept)
   })
