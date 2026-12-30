@@ -14,12 +14,12 @@ import { MENU_ITEM, MENU_SURFACE } from '../../platform/ui/menuSurface'
 import { PhoneSection } from '../../platform/ui/PhoneSection'
 import { SwipeRow } from '../../platform/ui/SwipeRow'
 import { DayPickButton } from '../dates/DayPickButton'
-import { AllInInspector, ListHead, useShowInInspector } from '../inspector'
+import { AllInInspector, AmongContext, ListHead, useShowInInspector } from '../inspector'
 import { useAccountToday } from '../auth'
 import type { InspectorList } from '../contract'
 import { useRegistry } from '../registry'
 import { useSaysEmpty } from '../rows'
-import { dueRemindersQuery, type Reminder } from './api'
+import { remindersQuery, type Reminder } from './api'
 import { useRemind } from './remind'
 import { useReminderWrites } from './writes'
 
@@ -28,10 +28,13 @@ const BADGE = { icon: RemindIcon, tint: 'bg-warn-bg text-warn-t' }
 /** Today's Reminders names its full list by this. */
 const REMINDERS = 'today-reminders'
 
-/** A block's rows before its "All N". */
+/** Said for the count while every one is for a later day. */
+const NONE_TODAY = 'None for today'
+
+/** A block's rows before the way to all. */
 const SHOWN = 5
 
-/** A block's "All N", a row at its foot. */
+/** The way to all, a row at the block's foot. */
 const ALL_ROW =
   'flex h-9 max-lg:h-11 w-full items-center border-t border-line px-4 text-ui text-muted hover:bg-hover hover:text-ink'
 
@@ -40,51 +43,78 @@ const finished = (r: Reminder) =>
   r.object.type === 'task' &&
   (FINISHED_TASK_STATUSES as readonly string[]).includes(r.object.status)
 
+/** The reminders, and of them those whose day has come by `today`. */
+function useReminders(today: string) {
+  const all = useQuery(remindersQuery)
+  const due = (all.data ?? []).filter((r) => r.onDay <= today)
+  return { all, count: all.data?.length ?? 0, due, shown: due.slice(0, SHOWN) }
+}
+
+/** The way to every reminder, where the block does not show them all. */
+const allOf = ({ count, shown }: { count: number; shown: readonly Reminder[] }) =>
+  count > shown.length && (
+    <AllInInspector
+      list={REMINDERS}
+      of="reminders"
+      count={count}
+      className={`${ALL_ROW} ${shown.length === 0 ? 'border-t-0' : ''}`}
+    />
+  )
+
+/** What they are of, for previous and next along them. */
+const thingsOf = (reminders: readonly Reminder[]) =>
+  reminders.map(({ object }) => ({ type: object.type, id: object.id }))
+
+const keyOf = (r: Reminder) => `${r.object.type}:${r.object.id}`
+
 /**
- * Reminders on Today: every thing whose day has come and is not yet dismissed, after Follow up.
- * Each says what it is, the line it was set with and the day it was set for; Later picks another
- * day, Dismiss takes it away and the thing is not touched.
+ * Reminders on Today: every thing whose day has come and is not yet dismissed, after Follow up,
+ * and the way to those still to come. Each says what it is, the line it was set with and the day it
+ * was set for; Later picks another day, Dismiss takes it away and the thing is not touched.
  */
 export function RemindersToday({ today }: { today: string }) {
-  const due = useQuery(dueRemindersQuery(today))
-  const rows = due.data ?? []
-  const none = due.isSuccess && rows.length === 0
+  const reminders = useReminders(today)
+  const { all, count, due, shown } = reminders
+  const none = all.isSuccess && count === 0
   useSaysEmpty(none)
-  if (isUnread(due))
+  if (isUnread(all))
     return (
       <Block badge={BADGE} title="Reminders">
-        <BlockFailed what="reminders" onRetry={() => void due.refetch()} />
+        <BlockFailed what="reminders" onRetry={() => void all.refetch()} />
       </Block>
     )
   if (none) return null
   return (
-    <Block badge={BADGE} title="Reminders" count={rows.length}>
-      <ul aria-label="Reminders" className="flex flex-col">
-        {rows.slice(0, SHOWN).map((r) => (
-          <ReminderRow key={`${r.object.type}:${r.object.id}`} reminder={r} today={today} />
-        ))}
-      </ul>
-      {rows.length > SHOWN && (
-        <AllInInspector list={REMINDERS} count={rows.length} className={ALL_ROW} />
+    <Block badge={BADGE} title="Reminders" count={due.length || NONE_TODAY}>
+      {shown.length > 0 && (
+        <AmongContext.Provider value={thingsOf(shown)}>
+          <ul aria-label="Reminders" className="flex flex-col">
+            {shown.map((r) => (
+              <ReminderRow key={keyOf(r)} reminder={r} today={today} />
+            ))}
+          </ul>
+        </AmongContext.Provider>
       )}
+      {allOf(reminders)}
     </Block>
   )
 }
 
-/** The whole of Reminders, in the inspector beside Today. */
+/** Every reminder, those still to come too, in the inspector beside Today. */
 function RemindersList() {
   const today = useAccountToday()
-  const due = useQuery(dueRemindersQuery(today))
-  const rows = due.data ?? []
+  const { all } = useReminders(today)
   return (
     <>
-      <ListHead badge={BADGE} title="Reminders" count={due.data?.length} />
-      {isUnread(due) && <BlockFailed what="reminders" onRetry={() => void due.refetch()} />}
-      <ul aria-label="Reminders" className="flex flex-col">
-        {rows.map((r) => (
-          <ReminderRow key={`${r.object.type}:${r.object.id}`} reminder={r} today={today} />
-        ))}
-      </ul>
+      <ListHead badge={BADGE} title="All reminders" count={all.data?.length} />
+      {isUnread(all) && <BlockFailed what="reminders" onRetry={() => void all.refetch()} />}
+      <AmongContext.Provider value={thingsOf(all.data ?? [])}>
+        <ul aria-label="All reminders" className="flex flex-col">
+          {all.data?.map((r) => (
+            <ReminderRow key={keyOf(r)} reminder={r} today={today} stays />
+          ))}
+        </ul>
+      </AmongContext.Provider>
     </>
   )
 }
@@ -96,40 +126,45 @@ export const remindersList: InspectorList = {
   Body: RemindersList,
 }
 
-/** A phone's Today: the same rows, drawn only when something has come up, or that is not known. */
+/** A phone's Today: the same rows, drawn only when there is a reminder, or that is not known. */
 export function RemindersPhone({ today }: { today: string }) {
-  const due = useQuery(dueRemindersQuery(today))
-  const rows = due.data ?? []
-  useSaysEmpty(due.isSuccess && rows.length === 0)
+  const reminders = useReminders(today)
+  const { all, count, due, shown } = reminders
+  useSaysEmpty(all.isSuccess && count === 0)
   const icon = <RemindIcon size={14} className="text-warn-t" />
-  if (isUnread(due))
+  if (isUnread(all))
     return (
       <PhoneSection icon={icon} title="Reminders">
         <li>
-          <BlockFailed what="reminders" onRetry={() => void due.refetch()} />
+          <BlockFailed what="reminders" onRetry={() => void all.refetch()} />
         </li>
       </PhoneSection>
     )
-  if (rows.length === 0) return null
+  if (count === 0) return null
   return (
     <PhoneSection
       icon={icon}
       title="Reminders"
-      count={rows.length}
-      foot={
-        rows.length > SHOWN && (
-          <AllInInspector list={REMINDERS} count={rows.length} className={ALL_ROW} />
-        )
-      }
+      count={due.length || NONE_TODAY}
+      foot={allOf(reminders)}
     >
-      {rows.slice(0, SHOWN).map((r) => (
-        <ReminderRow key={`${r.object.type}:${r.object.id}`} reminder={r} today={today} />
+      {shown.map((r) => (
+        <ReminderRow key={keyOf(r)} reminder={r} today={today} />
       ))}
     </PhoneSection>
   )
 }
 
-function ReminderRow({ reminder: r, today }: { reminder: Reminder; today: string }) {
+function ReminderRow({
+  reminder: r,
+  today,
+  stays = false,
+}: {
+  reminder: Reminder
+  today: string
+  /** In the full list, which keeps it when it is set for a later day. */
+  stays?: boolean
+}) {
   const registry = useRegistry()
   const show = useShowInInspector()
   const writes = useReminderWrites()
@@ -137,13 +172,13 @@ function ReminderRow({ reminder: r, today }: { reminder: Reminder; today: string
   const thing = { type: r.object.type, id: r.object.id, title: r.object.title }
   const Mark = registry.relationFor(thing.type).Mark
   const Icon = KIND_ICON[thing.type]
-  const later = (onDay: string) => writes.set(thing, { onDay, why: r.why }, today)
+  const later = (onDay: string) => writes.set(thing, { onDay, why: r.why })
   const row = useRef<HTMLLIElement>(null)
   // Dismissed, the row goes and its buttons with it: the focus goes on to the next.
   const next = useRef<(() => void) | null>(null)
   const dismiss = () => {
     const go = focusAfter(row.current)
-    if (writes.dismiss(thing, today, r)) next.current = go
+    if (writes.dismiss(thing, r)) next.current = go
   }
   const goOn = () => {
     const go = next.current
@@ -256,7 +291,7 @@ function ReminderRow({ reminder: r, today }: { reminder: Reminder; today: string
               today={today}
               from={addDays(today, 1)}
               onPick={later}
-              leaves={row}
+              {...(!stays && { leaves: row })}
             />
             <button
               type="button"

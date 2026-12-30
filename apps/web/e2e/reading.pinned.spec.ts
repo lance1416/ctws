@@ -19,9 +19,7 @@ test('a row says when it was added, and its page the day it was started', async 
   await expect(page.locator(`[data-reading="${id}"]`)).toContainText('Oct 22')
 
   await page.locator(`[data-reading="${id}"]`).click()
-  const about = page.getByRole('complementary', { name: 'Profile' }).getByRole('region', {
-    name: 'About',
-  })
-  await expect(about).toContainText(/Added\s*Oct 22/)
-  await expect(about).toContainText(/Started\s*Oct 22/)
+  const value = (name: string) => page.getByRole('main').getByRole('group', { name, exact: true })
+  await expect(value('Added')).toContainText('Oct 22')
+  await expect(value('Reading since')).toContainText('Oct 22')
 })

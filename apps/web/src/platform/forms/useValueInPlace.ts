@@ -25,6 +25,11 @@ type Kept<V> = { value: V }
 export type ValueInPlace<V> = {
   /** What to show: the one on its way, or what the server has. */
   shown: V
+  /**
+   * What its box opens on: the one last written, though it was not saved. What is written of several
+   * things at once, or of a whole list, goes on from it and so keeps what was refused.
+   */
+  start: V
   /** On its way for long enough to say so: "Saving…" after the value. */
   saving: boolean
   /** `going`: the page is, so the write must outlive it. */
@@ -57,8 +62,8 @@ export function useValueInPlace<V>({
   name: string
   /** What the server has, as last read. */
   is: V
-  /** Sends it, and shows it wherever else it is read. */
-  write: (next: V, going: boolean) => Promise<unknown>
+  /** Sends it, and shows it wherever else it is read. `was` is what the server had before it. */
+  write: (next: V, going: boolean, was: V) => Promise<unknown>
   meta: NonNullable<Register['mutationMeta']>
 }): ValueInPlace<V> {
   const qc = useQueryClient()
@@ -78,21 +83,14 @@ export function useValueInPlace<V>({
   const isLeft = left !== null
   useEffect(() => (isLeft ? askBeforeGoing(() => true) : undefined), [isLeft])
 
-  const [saving, setSaving] = useState(false)
-  useEffect(() => {
-    if (!busy) return
-    const timer = setTimeout(() => setSaving(true), SLOW_MS)
-    return () => {
-      clearTimeout(timer)
-      setSaving(false)
-    }
-  }, [busy])
+  const saving = useSlow(busy)
 
   const save = (next: V, going = false) => {
     if (!busy && sameJson(next, is)) {
       if (written) forgetForm(key)
       return
     }
+    const waits = formState(key).busy
     void saveForm<Kept<V>, unknown>(qc, {
       key,
       name,
@@ -101,23 +99,49 @@ export function useValueInPlace<V>({
       values: { value: next },
       opened: { value: is },
       // Offline it is not shown anywhere first, to be taken back a moment later.
-      write: () => (isOffline() ? Promise.reject(offlineRefusal()) : write(next, going)),
+      write: ({ opened }) =>
+        isOffline() ? Promise.reject(offlineRefusal()) : write(next, going, opened.value),
       stays: true,
+      leave: going && !waits ? null : () => write(next, true, is),
       meta,
     })
   }
 
-  const refused = error === null ? null : refusalText(error)
+  const { why, canRetry } = whyNot(error, online)
+  const shown = busy && written ? written.value : is
   return {
-    shown: busy && written ? written.value : is,
+    shown,
+    start: left ? left.value : shown,
     saving,
     save,
     notSaved: left && {
       words: left.value,
-      why: !online ? null : isSignedOut(error) ? formError(error) : refused,
+      why,
       offline: !online,
-      onRetry: refused === null || isSignedOut(error) || !online ? () => save(left.value) : null,
+      onRetry: canRetry ? () => save(left.value) : null,
       onClose: () => forgetForm(key),
     },
   }
+}
+
+/** Whether it has been so for long enough to say it. */
+export function useSlow(busy: boolean): boolean {
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    if (!busy) return
+    const timer = setTimeout(() => setSlow(true), SLOW_MS)
+    return () => {
+      clearTimeout(timer)
+      setSlow(false)
+    }
+  }, [busy])
+  return slow
+}
+
+/** Why it is not saved, in words, and whether sending the same again could save it. */
+export function whyNot(error: unknown, online: boolean): { why: string | null; canRetry: boolean } {
+  const refused = error === null ? null : refusalText(error)
+  if (!online) return { why: null, canRetry: true }
+  if (isSignedOut(error)) return { why: formError(error), canRetry: true }
+  return { why: refused, canRetry: refused === null }
 }

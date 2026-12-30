@@ -8,27 +8,29 @@ import {
 } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { keyDone } from '../../platform/editor/focused'
-import { BUTTON, GATED, ICON_BUTTON } from '../../platform/ui/buttonStyles'
+import { BUTTON, ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import {
   BackIcon,
   CloseIcon,
   EditIcon,
   KIND_ICON,
   OpenFullIcon,
-  NextIcon,
-  PreviousIcon,
   type IconComponent,
 } from '../../platform/ui/icons'
 import { MenuEndContext } from '../../platform/ui/ActionMenu'
+import { HeadSlot, ownArrows, PanelHead, PanelKind } from '../../platform/ui/PanelHead'
 import { KIND_TEXT } from '../../platform/ui/kinds'
 import { InSheet, usePhone } from '../../platform/ui/phone'
 import { useCloseWhenCovered, useInertBehind } from '../../platform/ui/behindPanel'
 import { useEscFromPage } from '../../platform/ui/escFromPage'
+import { LAYER } from '../../platform/ui/layers'
+import { useIsOnTop } from '../../platform/ui/onTop'
 import { usePullToClose } from '../../platform/ui/BottomSheet'
 import { InspectorContext, type ListAct, OpenFullContext } from '../inspector/narrow'
 import { LINKED_LIST, LinkedList } from '../inspector/LinkedList'
 import { useRegistry, type RegisteredRelation, type Registry } from '../registry'
 import {
+  eachOnce,
   formatInspect,
   openedAct,
   openedAmong,
@@ -49,20 +51,6 @@ type Behind = {
   act?: ListAct
 }
 
-/** Choices drawn in the inspector itself, which the arrows step through. */
-const CHOICES =
-  '[role="menu"], [role="listbox"], [role="dialog"], [role="tablist"], [role="radiogroup"], [data-calendar-open]'
-
-/**
- * Whether the arrows are for what has the focus: a field's text, choices, or a menu or dialog
- * opened from the inspector, which is drawn outside it but whose keys come up through it.
- */
-const ownArrows = (at: HTMLElement, inspector: Element): boolean =>
-  !inspector.contains(at) ||
-  at.isContentEditable ||
-  /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName) ||
-  at.closest(CHOICES) !== null
-
 /**
  * A narrow look at something linked from the page you are on, over the page's right side: the page
  * under it does not move. It has its own address (`?inspect=`), so a reload brings it back. Not
@@ -81,6 +69,7 @@ export function Inspector() {
   const [behind, setBehind] = useState<Behind[]>([])
   const [title, setTitle] = useState('')
   const [main, setMain] = useState<HTMLElement | null>(null)
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
   // On a phone it is a sheet over the whole screen, its bar pulled down to close.
   const phone = usePhone()
   const sheet = useRef<HTMLElement>(null)
@@ -114,7 +103,7 @@ export function Inspector() {
           thing: open,
           title,
           scrollTop: body.current?.scrollTop ?? 0,
-          ...(among ? { among } : {}),
+          ...(among ? { among: eachOnce(among) } : {}),
           ...(act ? { act } : {}),
         },
       ])
@@ -139,11 +128,14 @@ export function Inspector() {
   }
 
   // On a phone too: Tab past the sheet's last control leaves the focus on <body>.
-  useEscFromPage(open ? close : null)
+  const isOnTop = useIsOnTop(shown)
+  useEscFromPage(open && isOnTop ? close : null)
   useCloseWhenCovered(beside, open && !phone ? close : null)
-  useInertBehind(sheet, open !== null && phone)
+  useInertBehind(sheet, open !== null && phone && isOnTop)
   useInspectedOf(
-    open && open.type !== 'list' && title ? { type: open.type, id: open.id, title } : null,
+    open && isOnTop && open.type !== 'list' && title
+      ? { type: open.type, id: open.id, title }
+      : null,
   )
 
   if (!open) return null
@@ -158,7 +150,8 @@ export function Inspector() {
     ours.current = formatInspect(next)
     swap(next)
     // What has the focus goes with the thing shown, and the next press has to be heard here.
-    if (body.current?.contains(document.activeElement)) head.current?.focus()
+    const at = document.activeElement
+    if (body.current?.contains(at) || slot?.contains(at)) head.current?.focus()
     body.current?.scrollTo({ top: 0 })
   }
   const where =
@@ -172,10 +165,10 @@ export function Inspector() {
     if (relation) navigate(relation.to(open.id, params))
   }
   const edit = relation?.edit
-  // A thing, once its page has named it, can be set to come back on a day; a head of its own
-  // offers that in its own menu.
+  // A thing, once its page has named it, can be set to come back on a day; one with its own
+  // buttons offers that in its own menu.
   const named =
-    relation && title && !view.ownHead && open.type !== 'list'
+    relation && title && !relation.ownButtons && open.type !== 'list'
       ? { type: open.type, id: open.id, title }
       : null
   // Before what has the focus hears them: ↓ on a menu's button would open the menu too.
@@ -199,7 +192,9 @@ export function Inspector() {
       {Narrow || view.list ? (
         <InspectorContext.Provider value={context}>
           {Narrow ? (
-            <Narrow key={shown} id={open.id} at={open.at} />
+            <HeadSlot.Provider value={slot}>
+              <Narrow key={shown} id={open.id} at={open.at} />
+            </HeadSlot.Provider>
           ) : (
             <div key={shown} className="contents">
               {view.list}
@@ -224,7 +219,7 @@ export function Inspector() {
         aria-label="Inspector"
         onKeyDownCapture={onArrows}
         onKeyDown={onKeyDown}
-        className="fixed inset-x-0 top-[env(safe-area-inset-top)] bottom-0 z-40 flex flex-col rounded-t-phone-sheet bg-float shadow-float"
+        className={`fixed inset-x-0 top-[env(safe-area-inset-top)] bottom-0 ${isOnTop ? LAYER.cover : 'z-15'} flex flex-col rounded-t-phone-sheet bg-float shadow-float`}
       >
         <div
           ref={head}
@@ -272,6 +267,7 @@ export function Inspector() {
             </>
           )}
           <span ref={setMain} className="contents" />
+          <span ref={setSlot} className="contents" />
           <OpenFullContext.Provider value={openFull}>
             <MenuEndContext.Provider
               value={last ? { label: 'Close', icon: CloseIcon, run: close } : null}
@@ -312,7 +308,7 @@ export function Inspector() {
       aria-label="Inspector"
       onKeyDownCapture={onArrows}
       onKeyDown={onKeyDown}
-      // Under a `DetailPane`: a form open over the page is above it.
+      // Under a `DetailPane` opened after it, and over one it was opened from.
       className="absolute inset-y-0 right-0 z-15 flex w-inspector flex-col bg-float shadow-float"
     >
       {view.ownHead ? (
@@ -320,7 +316,7 @@ export function Inspector() {
         <div
           ref={head}
           tabIndex={-1}
-          className="flex shrink-0 items-center px-3 pt-2 focus:outline-none"
+          className={`flex shrink-0 items-center px-3 focus:outline-none ${last ? 'pt-2' : ''}`}
         >
           {last && (
             <button
@@ -336,52 +332,37 @@ export function Inspector() {
           )}
         </div>
       ) : (
-        <div
+        <PanelHead
           ref={head}
-          tabIndex={-1}
-          className="flex h-11 shrink-0 items-center gap-1 border-b border-line pr-2 pl-3 *:named-on-focus focus:outline-none"
+          steps={
+            among && place >= 0
+              ? {
+                  previous: place > 0 ? () => along(-1) : null,
+                  next: place < among.length - 1 ? () => along(1) : null,
+                }
+              : null
+          }
+          onClose={close}
+          start={
+            last ? (
+              <button
+                type="button"
+                onClick={back}
+                title="Back  Alt ←"
+                className="flex min-w-0 flex-1 items-center gap-1.5 rounded-control px-1 py-1 text-meta text-muted hover:text-ink"
+              >
+                <BackIcon size={14} aria-hidden="true" className="shrink-0" />
+                <span className="truncate">{last.title || last.thing.type}</span>
+                {where}
+              </button>
+            ) : (
+              <PanelKind icon={Icon} tone={KIND_TEXT[open.type as keyof typeof KIND_TEXT]}>
+                {relation?.kind ?? view.label}
+              </PanelKind>
+            )
+          }
         >
-          {last ? (
-            <button
-              type="button"
-              onClick={back}
-              title="Back  Alt ←"
-              className="flex min-w-0 flex-1 items-center gap-1.5 rounded-control px-1 py-1 text-meta text-muted hover:text-ink"
-            >
-              <BackIcon size={14} aria-hidden="true" className="shrink-0" />
-              <span className="truncate">{last.title || last.thing.type}</span>
-              {where}
-            </button>
-          ) : (
-            <span className="flex min-w-0 flex-1 items-center gap-2 px-1 text-meta text-muted">
-              {Icon && (
-                <Icon
-                  size={14}
-                  aria-hidden="true"
-                  className={KIND_TEXT[open.type as keyof typeof KIND_TEXT] ?? ''}
-                />
-              )}
-              <span className="truncate">{relation?.kind ?? view.label}</span>
-            </span>
-          )}
-          {among && place >= 0 && (
-            <>
-              <Step
-                label="Previous"
-                keys="↑"
-                icon={PreviousIcon}
-                go={place > 0 ? () => along(-1) : null}
-              />
-              <Step
-                label="Next"
-                keys="↓"
-                icon={NextIcon}
-                go={place < among.length - 1 ? () => along(1) : null}
-              />
-            </>
-          )}
-          {/* A list is the rest of a block on the page under it: there is no page of its own. */}
-          {relation && (
+          {relation && !relation.ownButtons && (
             <button
               type="button"
               onClick={openFull}
@@ -406,6 +387,7 @@ export function Inspector() {
               <EditIcon size={16} aria-hidden="true" />
             </button>
           )}
+          <span ref={setSlot} className="contents" />
           <OpenFullContext.Provider value={openFull}>
             {named &&
               (relation?.More ? (
@@ -414,48 +396,12 @@ export function Inspector() {
                 <RemindMore thing={named} />
               ))}
           </OpenFullContext.Provider>
-          <button
-            type="button"
-            onClick={close}
-            aria-label="Close"
-            title="Close  Esc"
-            className={ICON_BUTTON}
-          >
-            <CloseIcon size={16} aria-hidden="true" />
-          </button>
-        </div>
+        </PanelHead>
       )}
       <div ref={body} className="relative flex min-h-0 flex-1 flex-col overflow-y-auto">
         {content}
       </div>
     </aside>
-  )
-}
-
-/** To the row before or after, in the list the thing was opened from. */
-function Step({
-  label,
-  keys,
-  icon: Icon,
-  go,
-}: {
-  label: string
-  keys: string
-  icon: IconComponent
-  /** Null at the list's end: it stays, so the ones beside it do not move. */
-  go: (() => void) | null
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={`${label}  ${keys}`}
-      aria-disabled={go === null || undefined}
-      onClick={() => go?.()}
-      className={`${ICON_BUTTON} ${GATED}`}
-    >
-      <Icon size={16} aria-hidden="true" />
-    </button>
   )
 }
 
@@ -472,7 +418,7 @@ function viewOf(
   Icon: IconComponent | undefined
   Narrow: ComponentType<{ id: string; at?: string | undefined }> | undefined
   list: ReactNode
-  /** Its page draws its own head; the inspector keeps only the way back. */
+  /** A list draws its own head; the inspector keeps only the way back. */
   ownHead: boolean
   isNamedInBar?: true | undefined
 } {
@@ -484,7 +430,7 @@ function viewOf(
       Icon: KIND_ICON[open.type as keyof typeof KIND_ICON],
       Narrow: relation.Narrow,
       list: null,
-      ownHead: relation.ownHead === true,
+      ownHead: false,
     }
   }
   const dot = open.id.indexOf('.')

@@ -94,6 +94,44 @@ test('a phone’s day says each kind it holds, and each kind has its own shape',
   await expect(page.locator('[data-day] [lang="zh-Hans"]')).not.toHaveCount(0)
 })
 
+test('a phone’s day with more kinds than it has room for says that there are more', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await registerFreshUser(page, '/')
+  const pid = await makeProject(page, 'Atlas')
+  await makeTask(page, pid, 'Send the plan', { dueAt: '2026-10-27T12:00:00Z' })
+  await apiPost(page, '/meetings', {
+    title: 'Weekly',
+    startsLocal: '2026-10-27T14:00',
+    durationMinutes: 30,
+    timeZone: 'Europe/London',
+  })
+  const { id } = await apiPost(page, '/people', { name: 'Lena Fischer' })
+  await page.goto('/calendar')
+  const day = page.locator('[data-day="2026-10-27"]')
+  await expect(day).toHaveAccessibleName('Tuesday, October 27, 1 meeting, 1 deadline')
+  await expect(day.locator('svg')).toHaveCount(2)
+  const more = day.locator('[data-more]')
+  await expect(more).toHaveCount(0)
+
+  await apiPost(page, '/people', {
+    name: 'Mira Holt',
+    birthday: { calendar: 'solar', month: 10, day: 27 },
+  })
+  await page.request.put(`/api/v1/reminders/person/${id}`, {
+    headers: WEB,
+    data: { onDay: '2026-10-27', why: null },
+  })
+  await page.reload()
+  await expect(day).toHaveAccessibleName(
+    'Tuesday, October 27, 1 meeting, 1 deadline, 1 birthday, 1 reminder',
+  )
+  // Two kinds, then the plus in the third place.
+  await expect(day.locator('svg')).toHaveCount(3)
+  await expect(day.locator('svg').nth(2)).toHaveAttribute('data-more')
+})
+
 for (const colorScheme of ['light', 'dark'] as const)
   test(`in ${colorScheme}, a blocked task and a day beside the month read clearly`, async ({
     page,

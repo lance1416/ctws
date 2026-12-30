@@ -42,9 +42,9 @@ test.describe('on a phone', () => {
     const title = head.getByText(LONG_TITLE, { exact: true })
     const company = head.getByRole('link', { name: LONG_NAME })
     await expect(company).toBeVisible()
-    const icon = title.locator('xpath=ancestor::*[*[local-name()="svg"]][1]/*[local-name()="svg"]')
-    expect((await icon.boundingBox())!.width).toBeCloseTo(16, 0)
+    expect((await company.locator('svg').boundingBox())!.width).toBeCloseTo(12, 0)
     expect((await company.boundingBox())!.x).toBeCloseTo((await title.boundingBox())!.x, 0)
+    expect((await company.boundingBox())!.y).toBeGreaterThan((await title.boundingBox())!.y)
   })
 
   test('an organisation’s "…" stays on the row of its buttons', async ({ page }) => {
@@ -211,7 +211,7 @@ test('a task made on a meeting’s page starts in the meeting’s project', asyn
     projectId: project.id,
   })
   await page.goto(`/meetings/${made.meetingId}`)
-  await page.getByRole('main').getByRole('button', { name: 'New task' }).click()
+  await page.getByRole('main').getByRole('button', { name: 'Task', exact: true }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByText('Job search')).toBeVisible()
   await dialog.getByRole('textbox', { name: 'Title' }).fill('Send the portfolio')
@@ -231,8 +231,8 @@ test('Shift+click picks rows and selects no text', async ({ page }) => {
     await apiPost(page, '/tasks', { title, projectId: project.id })
   await page.goto(`/projects/${project.id}`)
   const rows = page.getByRole('main').locator('li[data-depth]')
-  await rows.filter({ hasText: 'Buy seeds' }).click({ modifiers: ['Shift'] })
-  await rows.filter({ hasText: 'Mow the lawn' }).click({ modifiers: ['Shift'] })
+  await rows.getByText('Buy seeds').click({ modifiers: ['Shift'] })
+  await rows.getByText('Mow the lawn').click({ modifiers: ['Shift'] })
   await expect(page.getByText('2 selected')).toBeVisible()
   expect(await page.evaluate(() => getSelection()!.toString())).toBe('')
 })

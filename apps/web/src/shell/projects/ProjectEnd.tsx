@@ -11,7 +11,7 @@ import { endWords } from './endWords'
 
 /** A value of the head reads as text; a press changes it, as it does the name and the purpose. */
 const VALUE =
-  '-mx-1.5 flex min-h-8 max-w-full items-center gap-2 rounded-control px-1.5 text-left text-ui text-ink hover:bg-hover aria-expanded:bg-hover max-lg:tap'
+  '-mx-1.5 flex min-h-8 max-w-[calc(100%+0.75rem)] flex-wrap items-center gap-x-2 rounded-control px-1.5 text-left text-ui text-ink hover:bg-hover aria-expanded:bg-hover max-lg:tap'
 
 /** The day a project should end by, and how long that is; a press changes it. */
 export function ProjectEnd({
@@ -25,7 +25,7 @@ export function ProjectEnd({
   const today = useAccountToday()
   const end = value.shown && endWords(value.shown, today, archived)
   return (
-    <div data-project-end className="flex min-w-0 flex-wrap items-center gap-x-2">
+    <div data-project-end className="flex max-w-full shrink-0 flex-wrap items-center gap-x-2">
       <DayMenu
         name="End date"
         value={value.shown}
@@ -37,8 +37,8 @@ export function ProjectEnd({
           <>
             <span className="sr-only">End date: </span>
             <PLACE_ICON.calendar size={14} aria-hidden="true" className="shrink-0 text-muted" />
-            <span className={end.late ? 'text-stop-t' : ''}>{end.says}</span>
-            {end.left && <span className="text-muted">{end.left}</span>}
+            <span className={`whitespace-nowrap ${end.late ? 'text-stop-t' : ''}`}>{end.says}</span>
+            {end.left && <span className="whitespace-nowrap text-muted">{end.left}</span>}
           </>
         ) : (
           <>

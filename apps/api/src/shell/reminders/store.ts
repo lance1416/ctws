@@ -19,8 +19,9 @@ export async function setReminder(
   q: Queryable,
   ctx: Actor,
   thing: Thing,
-  set: { onDay: string; why: string | null },
+  set: { onDay: string; why: string | null; createdAt?: Date },
 ): Promise<ReminderRow> {
+  const createdAt = set.createdAt ?? ctx.now
   const [row] = await q
     .insert(reminders)
     .values({
@@ -29,11 +30,11 @@ export async function setReminder(
       objectId: thing.id,
       onDay: set.onDay,
       why: set.why,
-      createdAt: ctx.now,
+      createdAt,
     })
     .onConflictDoUpdate({
       target: [reminders.objectType, reminders.objectId],
-      set: { onDay: set.onDay, why: set.why, createdAt: ctx.now },
+      set: { onDay: set.onDay, why: set.why, createdAt },
     })
     .returning()
   return row!
@@ -75,6 +76,15 @@ export async function reminderDays(
       ),
     )
   return new Map(rows.map((r) => [r.id, r.onDay]))
+}
+
+/** Every reminder, oldest day first. */
+export async function allReminders(q: Queryable, workspaceId: WorkspaceId): Promise<ReminderRow[]> {
+  return q
+    .select()
+    .from(reminders)
+    .where(eq(reminders.workspaceId, workspaceId))
+    .orderBy(asc(reminders.onDay), asc(reminders.createdAt))
 }
 
 /** Every reminder whose day has come by `today`, oldest day first. */

@@ -149,16 +149,18 @@ test('a deadline in another year is whole in Now and on Today', async ({ page })
   }
 })
 
-test('a short timeline, with no months over it, says the year of its days', async ({ page }) => {
+test('a timeline’s day has its year in the month over it, in a panel too', async ({ page }) => {
   await registerFreshUser(page)
   const { id } = await apiPost(page, '/people', { name: 'Ying Chen' })
   await inJanuary(page)
-  await page.goto(`/people?inspect=person:${id as string}`)
-  const day = page.getByRole('complementary', { name: 'Inspector' }).locator('time')
-  await onOneLine(day.getByText('Oct 22, 2026').or(day.filter({ hasText: 'Oct 22, 2026' })), day)
-  // Under a month's name, which has it, the day alone.
-  await page.goto(`/people/${id as string}`)
-  await expect(page.getByRole('main').locator('time').first()).toHaveText('Oct 22')
+  for (const [at, where] of [
+    [`/people?inspect=person:${id as string}`, page.getByLabel('Inspector')],
+    [`/people/${id as string}`, page.getByRole('main')],
+  ] as const) {
+    await page.goto(at)
+    const month = where.getByRole('region', { name: 'October 2026' })
+    await expect(month.locator('time').first()).toHaveText('Oct 22')
+  }
 })
 
 test('the Meetings sidebar says the year of a day in another one', async ({ page }) => {
@@ -189,7 +191,7 @@ test('the Meetings sidebar says the year of a day in another one', async ({ page
       await row.getByText(day).boundingBox(),
       await row.getByText(title).boundingBox(),
     ]
-    expect(a!.x + a!.width).toBeLessThanOrEqual(b!.x)
+    expect(a!.y + a!.height).toBeLessThanOrEqual(b!.y + 1)
     // The titles stay in one line down the list.
     const starts = await page
       .getByRole('navigation', { name: 'Meetings' })
@@ -235,22 +237,25 @@ test('a follow-up on Today keeps when it was sent on one line', async ({ page })
     await page.setViewportSize({ width, height: 900 })
     const rows = page.locator('[data-follow-up]').filter({ visible: true })
     await expect(rows).toHaveCount(2)
-    for (const row of await rows.all()) {
-      const sent = row.getByText('Sent Dec 20, 2025')
-      const words = await sent.evaluate((el) => {
-        const all = document.createRange()
-        all.selectNodeContents(el)
-        const { right, height } = all.getBoundingClientRect()
-        return { right, height }
-      })
-      expect(words.height, `at ${width}`).toBeLessThan(26)
-      const due = (await row.getByText('Due Dec 30, 2025').boundingBox())!
-      // On a phone the label is under the words, from their left.
-      if (width < 1024) {
-        const at = (await sent.boundingBox())!
-        expect(due.y, `under its words at ${width}`).toBeGreaterThanOrEqual(at.y + at.height)
-      } else expect(words.right, `clear of its label at ${width}`).toBeLessThanOrEqual(due.x - 4)
-    }
+    // Read together, once the columns have settled at this width.
+    await expect(async () => {
+      for (const row of await rows.all()) {
+        const sent = row.getByText('Sent Dec 20, 2025')
+        const words = await sent.evaluate((el) => {
+          const all = document.createRange()
+          all.selectNodeContents(el)
+          const { right, height } = all.getBoundingClientRect()
+          return { right, height }
+        })
+        expect(words.height, `at ${width}`).toBeLessThan(26)
+        const due = (await row.getByText('Due Dec 30, 2025').boundingBox())!
+        // On a phone the label is under the words, from their left.
+        if (width < 1024) {
+          const at = (await sent.boundingBox())!
+          expect(due.y, `under its words at ${width}`).toBeGreaterThanOrEqual(at.y + at.height)
+        } else expect(words.right, `clear of its label at ${width}`).toBeLessThanOrEqual(due.x - 4)
+      }
+    }).toPass({ timeout: 5_000 })
   }
 })
 

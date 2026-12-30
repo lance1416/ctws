@@ -28,6 +28,11 @@ export function parseInspect(value: string | null): Inspected | null {
 export const formatInspect = ({ type, id, at }: Inspected): string =>
   `${type}:${id}${at ? `@${at}` : ''}`
 
+/** A list's things, each once: a task may be in it twice, due and planned on one day. */
+export const eachOnce = (things: readonly Inspected[]): readonly Inspected[] => [
+  ...new Map(things.map((t) => [formatInspect(t), t])).values(),
+]
+
 /** The element that opened the inspector, so closing can hand focus back to it. */
 let opener: HTMLElement | null = null
 /**
@@ -73,7 +78,9 @@ export function useInspector(): {
     show: (thing, from) => {
       const pressed = openerNow()()
       opener = pressed instanceof HTMLElement ? pressed : null
-      openedWith = from ? { key: formatInspect(thing), ...from } : null
+      openedWith = from
+        ? { key: formatInspect(thing), act: from.act, among: from.among && eachOnce(from.among) }
+        : null
       withParams((next) => next.set(INSPECT, formatInspect(thing)))
     },
     swap: (thing) => withParams((next) => next.set(INSPECT, formatInspect(thing)), true),

@@ -8,6 +8,7 @@ import { usePhone } from '../../../platform/ui/phone'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 import { dayOf } from '../logic/dayOf'
+import { placeText } from '../logic/meetingPlace'
 import { lasted } from '../../../platform/time/lengths'
 import { everyWords } from '../api'
 import { earlierPath } from '../logic/id'
@@ -33,6 +34,8 @@ export const MEETING_HEADS = [
   ['With', MIDDLE],
   ['Project', WIDE],
 ] as const
+/** The same, with a name for Write's column. */
+export const MEETING_HEADS_TO_WRITE = [...MEETING_HEADS, ['Notes', undefined, true]] as const
 
 const MONO = 'font-mono text-meta whitespace-nowrap tabular-nums'
 
@@ -49,11 +52,12 @@ export function MeetingRows({
   const today = useAccountToday()
   const zone = useTimeZone()
   const Row = phone ? MeetingCard : MeetingLine
+  const dayWords = (day: string) => (day === today ? 'Today' : weekdayDay(day, today))
   return rows.map((m) => (
     <Row
       key={`${m.meetingId}@${m.recurrenceId}`}
       meeting={m}
-      day={weekdayDay(dayOf(m, zone), today)}
+      day={dayWords(dayOf(m, zone))}
       time={clockTime(new Date(m.startsAt), zone)}
       toWrite={toWrite}
     />
@@ -64,10 +68,13 @@ type RowProps = { meeting: MeetingListRow; day: string; time: string; toWrite: b
 
 const withWords = (m: MeetingListRow) => m.attendees.map((a) => a.name).join(', ')
 
-/** That it repeats; one that is over no longer does. */
+/** One that is over no longer repeats. */
+const repeatWords = (m: MeetingListRow) =>
+  m.rrule === null ? null : m.part === 'coming' ? everyWords(m.rrule) : 'Repeated'
+
 function Repeats({ meeting: m }: { meeting: MeetingListRow }) {
-  if (m.rrule === null) return null
-  const words = m.part === 'coming' ? everyWords(m.rrule) : 'Repeated'
+  const words = repeatWords(m)
+  if (words === null) return null
   return (
     <span title={words} className="shrink-0 text-muted">
       <RepeatIcon size={12} aria-hidden="true" />
@@ -101,57 +108,68 @@ function Write({ meeting: m, day }: { meeting: MeetingListRow; day: string }) {
 }
 
 function MeetingLine({ meeting: m, day, time, toWrite }: RowProps) {
+  const repeats = repeatWords(m)
   const rest = leftOut(m, toWrite)
   const project = useEveryProject().data?.find((p) => p.id === m.projectId)
   return (
-    <li
+    <div
+      role="row"
       data-meeting={m.meetingId}
       className={`relative grid min-h-10 items-center gap-x-3 border-b border-line px-3 last:border-b-0 hover:bg-hover ${toWrite ? MEETING_COLS_TO_WRITE : MEETING_COLS}`}
     >
-      <span className={`${MONO} ${m.part === 'coming' ? 'text-meeting-t' : 'text-muted'}`}>
+      <span
+        role="cell"
+        className={`${MONO} ${m.part === 'coming' ? 'text-meeting-t' : 'text-muted'}`}
+      >
         {day}
       </span>
-      <span className="flex min-w-0 items-baseline gap-2 text-meta whitespace-nowrap text-muted">
+      <span
+        role="cell"
+        className="flex min-w-0 items-baseline gap-2 text-meta whitespace-nowrap text-muted"
+      >
         <span className={MONO}>{time}</span>
         {lasted(m.durationMinutes)}
       </span>
-      <span className="flex min-w-0 items-center gap-2">
+      <span role="rowheader" className="flex min-w-0 flex-col py-1.5">
         {/* The whole row opens the meeting; its project and Write, above it, themselves. */}
         <Link
           to={occurrenceTo(m)}
-          className="min-w-0 truncate text-ui font-medium text-ink after:absolute after:inset-0 after:content-['']"
+          title={m.title}
+          className="line-clamp-2 text-ui font-medium text-ink after:absolute after:inset-0 after:content-['']"
         >
           {m.title}
         </Link>
-        <Repeats meeting={m} />
-        {m.rrule !== null && m.part === 'coming' && (
-          // Said by the icon where there is less room.
-          <span
-            aria-hidden="true"
-            className="shrink-0 text-meta whitespace-nowrap text-muted max-xl:hidden @max-[840px]/table:hidden"
-          >
-            {everyWords(m.rrule)}
-          </span>
-        )}
-        {rest && (
-          <Link
-            to={earlierPath(m.meetingId, m.recurrenceId)}
-            aria-label={`${rest}, ${m.title}`}
-            className="relative inline-flex h-6 shrink-0 items-center rounded-control text-meta whitespace-nowrap text-task-t hover:underline focus-visible:underline"
-          >
-            {rest}
-          </Link>
-        )}
-        {/* Cut before the title is. */}
-        {m.location && (
-          <OneLine className={`min-w-0 shrink-[999] text-meta text-muted ${BY_TITLE}`}>
-            {m.location}
-          </OneLine>
-        )}
+        <span className="flex min-w-0 items-center gap-2 text-meta text-muted empty:hidden">
+          {repeats && (
+            <span className="flex min-w-0 items-center gap-1.5">
+              <RepeatIcon size={12} aria-hidden="true" className="shrink-0" />
+              <OneLine>{repeats}</OneLine>
+            </span>
+          )}
+          {rest && (
+            <Link
+              to={earlierPath(m.meetingId, m.recurrenceId)}
+              aria-label={`${rest}, ${m.title}`}
+              className="relative inline-flex h-6 shrink-0 items-center rounded-control text-meta whitespace-nowrap text-task-t hover:underline focus-visible:underline"
+            >
+              {rest}
+            </Link>
+          )}
+          {/* Cut before the title is. */}
+          {m.location && (
+            <OneLine className={`min-w-0 shrink-[999] ${BY_TITLE}`}>
+              {placeText(m.location)}
+            </OneLine>
+          )}
+        </span>
       </span>
-      <OneLine className={`text-ui text-muted ${WIDEST}`}>{m.location ?? ''}</OneLine>
-      <OneLine className={`text-ui text-ink ${MIDDLE}`}>{withWords(m)}</OneLine>
-      <span className={`flex min-w-0 items-center gap-2 text-ui ${WIDE}`}>
+      <span role="cell" className={`flex min-w-0 ${WIDEST}`}>
+        <OneLine className="text-ui text-muted">{m.location ? placeText(m.location) : ''}</OneLine>
+      </span>
+      <span role="cell" className={`flex min-w-0 ${MIDDLE}`}>
+        <OneLine className="text-ui text-ink">{withWords(m)}</OneLine>
+      </span>
+      <span role="cell" className={`flex min-w-0 items-center gap-2 text-ui ${WIDE}`}>
         {project && (
           <>
             <ProjectSquare project={project} />
@@ -165,11 +183,11 @@ function MeetingLine({ meeting: m, day, time, toWrite }: RowProps) {
         )}
       </span>
       {toWrite && (
-        <span className="flex justify-end">
+        <span role="cell" className="flex justify-end">
           <Write meeting={m} day={day} />
         </span>
       )}
-    </li>
+    </div>
   )
 }
 
@@ -191,15 +209,16 @@ function MeetingCard({ meeting: m, day, time, toWrite }: RowProps) {
     ),
     m.attendees.length > 0 && <OneLine className="min-w-0">{withWords(m)}</OneLine>,
     (m.location || project) && (
-      <>
-        {m.location && <OneLine className="min-w-0">{m.location}</OneLine>}
+      // The place on a line of its own where the two do not fit on one.
+      <span className="flex min-w-0 flex-1 flex-wrap gap-x-2 gap-y-0.5">
+        {m.location && <OneLine className="max-w-full">{placeText(m.location)}</OneLine>}
         {project && (
           <span className="flex max-w-full min-w-0 shrink-0 items-center gap-1.5">
             <ProjectSquare project={project} />
             <OneLine className="min-w-0">{project.name}</OneLine>
           </span>
         )}
-      </>
+      </span>
     ),
   ].filter(Boolean)
   return (

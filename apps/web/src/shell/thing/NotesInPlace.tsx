@@ -1,11 +1,10 @@
 import { type ReactNode, useId, useRef, useState } from 'react'
 import { FindBar } from '../../platform/editor/FindBar'
 import type { EditorHandle } from '../../platform/editor/MarkdownEditor'
-import { NoteBody } from '../../platform/notes/NoteBody'
 import { SaveFailed, saveFailedText } from '../../platform/notes/SaveFailed'
 import { WritingMode } from '../../platform/notes/WritingMode'
 import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
-import { area } from '../../platform/ui/formStyles'
+import { standIn } from '../../platform/ui/formStyles'
 import { FullScreenIcon, PLACE_ICON } from '../../platform/ui/icons'
 import { useNoteChoices } from '../auth'
 import { type LineTasks, MarkdownField } from '../links'
@@ -95,28 +94,22 @@ export function NotesInPlace({
           <FindBar editor={editor.current} nonce={finding} onClose={() => setFinding(null)} />
         </div>
       )}
-      <MarkdownField
-        value={notes.text}
-        onChange={notes.change}
-        label="Notes"
-        placeholder={placeholder}
-        handle={editor}
-        {...(lineTasks ? { lineTasks } : {})}
-        onFind={find}
-        autoFocus={autoFocus}
-        {...(onLeave ? { onEscape: onLeave } : {})}
-        className="max-w-reading min-h-12 pt-1"
-        reading={
-          <div className="min-h-12 max-w-reading pt-1 text-prose text-ink">
-            {notes.text.trim() === '' ? (
-              <p className="text-muted">{placeholder}</p>
-            ) : (
-              <NoteBody source={notes.text} />
-            )}
-          </div>
-        }
-        fallback={{ rows: 5, className: `${area} max-w-reading` }}
-      />
+      {/* One measure for the editor and its stand-in: a `ch` is each one's own. */}
+      <div className="max-w-reading">
+        <MarkdownField
+          value={notes.text}
+          onChange={notes.change}
+          label="Notes"
+          placeholder={placeholder}
+          handle={editor}
+          {...(lineTasks ? { lineTasks } : {})}
+          onFind={find}
+          autoFocus={autoFocus}
+          {...(onLeave ? { onEscape: onLeave } : {})}
+          className="min-h-12 pt-1"
+          fallback={{ rows: 2, className: `${standIn} min-h-12 pt-1` }}
+        />
+      </div>
       {writing && (
         <WritingMode
           heading={title}

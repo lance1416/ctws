@@ -14,12 +14,12 @@ async function refuse(page: Page, url: string, method: string) {
   await page.route(url, (r) =>
     r.request().method() === method
       ? r.fulfill({
-          status: 500,
+          status: 409,
           contentType: 'application/problem+json',
           body: JSON.stringify({
             type: 'about:blank',
-            title: 'Internal Server Error',
-            status: 500,
+            title: 'Conflict',
+            status: 409,
             detail: SAID,
           }),
         })
@@ -27,7 +27,9 @@ async function refuse(page: Page, url: string, method: string) {
   )
 }
 
-const said = (page: Page) => page.getByRole('alert').filter({ hasText: SAID })
+/** Under what was pressed, or at the foot of the window. */
+const said = (page: Page) =>
+  page.getByRole('alert').or(page.getByRole('status')).filter({ hasText: SAID })
 
 test('a project delete the server refuses says so, and the page stays', async ({ page }) => {
   await registerFreshUser(page)
@@ -41,6 +43,29 @@ test('a project delete the server refuses says so, and the page stays', async ({
     .click()
   await expect(said(page)).toBeVisible()
   await expect(page).toHaveURL(new RegExp(`/projects/${pid}$`))
+})
+
+test('a project delete that fails on the server says what failed, and can be tried again', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Moving flat')
+  await page.goto(`/projects/${pid}`)
+  let isDown = true
+  await page.route(`**/api/v1/projects/${pid}`, (r) =>
+    isDown && r.request().method() === 'DELETE'
+      ? r.fulfill({ status: 500, contentType: 'text/plain', body: 'no' })
+      : r.continue(),
+  )
+  await headMore(page, /^Delete /)
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: /^Delete/ })
+    .click()
+  await expect(page.getByText('Couldn’t delete Moving flat.')).toBeVisible()
+  isDown = false
+  await page.getByRole('button', { name: 'Retry' }).click()
+  await expect(page).toHaveURL(/\/projects$/)
 })
 
 test('a meeting cancel the server refuses says so, and the page stays', async ({ page }) => {
@@ -134,7 +159,7 @@ test('an unlink the server refuses says so, and the link stays', async ({ page }
     note: 'recommends',
   })
   await page.goto(`/people/${person.id}`)
-  await refuse(page, '**/api/v1/relations/*', 'DELETE')
+  await refuse(page, '**/api/v1/connections/disconnect', 'POST')
   const list = page.getByRole('main').getByRole('region', { name: 'Connections' })
   await list.getByRole('button', { name: 'More for The C book' }).click()
   await page.getByRole('menuitem', { name: 'Disconnect' }).click()

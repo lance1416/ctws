@@ -18,7 +18,12 @@ async function setup() {
   return { ctx, gone, kept }
 }
 
-async function send(ctx: Harness, method: 'GET' | 'POST' | 'PUT', url: string, payload?: object) {
+async function send(
+  ctx: Harness,
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH',
+  url: string,
+  payload?: object,
+) {
   const res = await ctx.app.inject({
     method,
     url: `/api/v1${url}`,
@@ -120,6 +125,53 @@ describe('merging organisations', () => {
       expect.arrayContaining([[person.id], [project]]),
     )
     expect(byHand.map((r) => r.note).sort()).toEqual(['met there', 'their pilot'])
+  })
+
+  it('brings over what the one that goes says of itself, and what its note mentions', async () => {
+    const { ctx, gone, kept } = await setup()
+    const mira = await createPerson(ctx, { name: 'Mira Chen' })
+    const say = (id: string, fields: object) => send(ctx, 'PATCH', `/organisations/${id}`, fields)
+    const words = `[@Mira](ctws://person/${mira.id}) has the code of ${mention(gone.id)}.`
+    await say(gone.id, {
+      type: 'Bank',
+      website: 'https://old.example.com',
+      city: 'York',
+      note: words,
+    })
+    await say(kept.id, { website: 'https://example.com', note: 'Pays late.' })
+    const remind = (id: string, day: string, why: string) =>
+      send(ctx, 'PUT', `/reminders/organisation/${id}`, { onDay: day, why })
+    await remind(kept.id, '2199-04-05', 'Ask for the invoice')
+    await remind(gone.id, '2199-03-02', 'Renew')
+
+    const after = await merge(ctx, gone.id, kept.id)
+
+    const note = `Pays late.\n\n${words.replace(gone.id, kept.id)}\n\nAlso: https://old.example.com\n\nAlso: a reminder on 5 Apr 2199, Ask for the invoice`
+    expect(after).toMatchObject({
+      type: 'Bank',
+      website: 'https://example.com',
+      city: 'York',
+      note,
+    })
+    expect(await relationsOf(ctx)).toMatchObject([
+      { from_id: kept.id, to_id: mira.id, origin: 'mention' },
+    ])
+  })
+
+  it('is refused whole when the two notes are longer than one can be', async () => {
+    const { ctx, gone, kept } = await setup()
+    for (const { id } of [gone, kept])
+      await send(ctx, 'PATCH', `/organisations/${id}`, { note: id.padEnd(6_000, 'a ') })
+    const res = await ctx.app.inject({
+      method: 'POST',
+      url: `/api/v1/organisations/${gone.id}/merge`,
+      headers: web(ctx),
+      payload: { into: kept.id },
+    })
+    expect(res.statusCode).toBe(422)
+    expect(res.json().detail).toContain('10,000')
+    for (const { id } of [gone, kept])
+      expect((await send(ctx, 'GET', `/organisations/${id}`))!.note).toHaveLength(6_000)
   })
 
   it('leads from the old address to the one that stays, after a second merge too', async () => {

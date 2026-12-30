@@ -269,3 +269,61 @@ test('a phone’s sheet has Log in its bar, and the full page first in its menu'
   await expect(page).toHaveURL(`/organisations/${id}`)
   await expect(panel).toHaveCount(0)
 })
+
+test('organisations merged in the report bring over what they say of themselves', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const made = async (name: string, more: object = {}) =>
+    (await apiPost<{ id: string }>(page, '/organisations', { name, ...more })).id
+  const kept = await made('Stripe', { website: 'https://stripe.example.com' })
+  const first = await made('Stripe Inc.', { note: 'Door code is with Ana.' })
+  const second = await made('Stripe UK', { website: 'https://uk.example.com' })
+  // The report is made once, by the move itself, so a new account has none.
+  const group = [kept, first, second].map((id, i) => ({ id, name: `Stripe ${i}`, people: 0 }))
+  const report = (checked: boolean) => ({
+    ranAt: '2026-10-29T05:11:27.215Z',
+    backupRef: { name: 'before.dump', bytes: 1 },
+    counts: { before: {}, after: {}, moved: {} },
+    items: [
+      {
+        key: 'merge',
+        section: 'organisationsToMerge',
+        type: 'organisation',
+        id: kept,
+        title: 'Stripe / Stripe Inc.',
+        was: null,
+        now: 'Stripe',
+        why: null,
+        attention: true,
+        checked,
+        group,
+      },
+    ],
+    pending: checked ? 0 : 1,
+    doneAt: null,
+  })
+  await page.route('**/api/v1/migration', (r) => r.fulfill({ json: report(false) }))
+  await page.route('**/api/v1/migration/items/*', (r) => r.fulfill({ json: report(true) }))
+  // The second is refused once: what was merged before it is not asked for again.
+  let isRefused = true
+  await page.route(`**/api/v1/organisations/${second}/merge`, (r) => {
+    if (!isRefused) return r.fallback()
+    isRefused = false
+    return r.fulfill({ status: 500, json: { title: 'no', status: 500 } })
+  })
+
+  await page.goto('/migration')
+  const merges = page.getByRole('region', { name: 'Organisations to merge' })
+  await expect(merges).toContainText('a different website, city or reminder is added to its note')
+  const merge = merges.getByRole('button', { name: 'Merge as Stripe' })
+  await merge.click()
+  await expect(merges.getByRole('alert')).toContainText('Merge again for the rest.')
+  await merge.click()
+  await expect(merges).toContainText('Checked')
+
+  await page.goto(`/organisations/${kept}`)
+  const main = page.getByRole('main')
+  await expect(main).toContainText('Door code is with Ana.')
+  await expect(main).toContainText('Also: https://uk.example.com')
+})

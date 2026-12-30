@@ -352,8 +352,15 @@ test.describe('on a phone', () => {
 test('read, a note has the same headings and links; its arrow is only a sign', async ({ page }) => {
   const words = `${HEADINGS}\n\n# **Bold**\n\nSee [the plan](https://example.com/p), https://example.com/q, [bad](javascript:alert(1)) and [notes](/notes).`
   await registerFreshUser(page)
-  const person = await apiPost<{ id: string }>(page, '/people', { name: 'Mira Chen', note: words })
-  await page.goto(`/people/${person.id}`)
+  const mira = await apiPost<{ id: string }>(page, '/people', { name: 'Mira Chen' })
+  // A message on its page is read at the size a note is written; the panel's words are smaller.
+  const { threadId } = await apiPost<{ threadId: string }>(page, '/communication', {
+    direction: 'received',
+    channel: 'email',
+    body: words,
+    parties: [{ type: 'person', id: mira.id, role: 'from' }],
+  })
+  await page.goto(`/communication/threads/${threadId}`)
   const read = page.locator('[data-note-md]')
   await expect(read.getByRole('heading')).toHaveCount(7)
   const seen = await read.locator('h1, h2, h3, h4, h5, h6').evaluateAll((all) =>
@@ -367,9 +374,10 @@ test('read, a note has the same headings and links; its arrow is only a sign', a
     '22 30 700 0 12',
     '19 28 700 24 8',
     '17 24 600 20 6',
-    '15 24 600 16 6',
-    '15 24 600 16 6',
-    '15 24 600 16 6',
+    // The rest are the size of the panel's text.
+    '13 20 600 16 6',
+    '13 20 600 16 6',
+    '13 20 600 16 6',
   ])
   await expect(read.locator('h1 strong')).toHaveCSS('font-weight', '700')
   await expect(read.getByRole('link')).toHaveText(['the plan', 'https://example.com/q', 'notes'])

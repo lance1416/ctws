@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { apiPost, editorText, registerFreshUser, WEB } from './helpers'
+import { apiPost, editorText, meetingNotes, registerFreshUser, WEB } from './helpers'
 import { dayOffset } from './days'
 
 /**
@@ -44,7 +44,9 @@ test('a note hung on a meeting says it is on the meeting, and is that meeting’
   await main.getByRole('link', { name: 'Weekly sync' }).click()
   await expect(page).toHaveURL(new RegExp(`/meetings/${m.meetingId}\\?`))
   await expect(main.getByRole('heading', { level: 1 })).toHaveText('Weekly sync')
-  await expect(main.locator('[data-note-body]')).toContainText('Ship the importer by Friday.')
+  await expect
+    .poll(async () => editorText(await meetingNotes(page)))
+    .toBe('Ship the importer by Friday.')
 })
 
 test('a note deleted from its page is gone from the list, and the rest stay', async ({ page }) => {
@@ -118,5 +120,31 @@ test('an untitled note’s Title box says what it is called, its first line', as
   const title = page.getByRole('textbox', { name: 'Title' })
   await expect(title).toHaveValue('')
   await expect(title).toHaveAttribute('placeholder', 'Updates')
-  await expect(page.getByRole('main').getByRole('button', { name: 'Delete Updates' })).toBeVisible()
+  await page.getByRole('main').getByRole('button', { name: 'More', exact: true }).click()
+  await expect(page.getByRole('menuitem', { name: 'Delete Updates…' })).toBeVisible()
 })
+
+for (const width of [1440, 390])
+  test(`a long title is read whole, and Enter adds no line to it, at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await registerFreshUser(page)
+    const long = 'Everything about the move to the new search, '.repeat(4).trim()
+    const note = await apiPost(page, '/notes', { title: 'Plan', body: 'One' })
+    await page.goto(`/notes/${note.id}`)
+    const title = page.getByRole('textbox', { name: 'Title' })
+    const one = (await title.boundingBox())!.height
+    await title.fill(long)
+    await title.press('Enter')
+    await expect(title).toHaveValue(long)
+    expect((await title.boundingBox())!.height).toBeGreaterThan(one)
+    expect(await title.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0)
+    expect(await title.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+    await expect
+      .poll(async () => {
+        const res = await page.request.get(`/api/v1/notes/${note.id}`, { headers: WEB })
+        return ((await res.json()) as { title: string }).title
+      })
+      .toBe(long)
+  })

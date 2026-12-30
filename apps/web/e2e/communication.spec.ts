@@ -103,12 +103,12 @@ test('a message needs someone it was with, and leaving a typed one asks first', 
   await expect(form).toHaveCount(0)
 })
 
-test('the + on a person’s timeline logs a message with them', async ({ page }) => {
+test('Log a message on a person’s page is with them', async ({ page }) => {
   const { sarah } = await harbour(page)
   await page.goto(`/people/${sarah.id as string}`)
   await page
-    .getByRole('region', { name: 'Timeline' })
-    .getByRole('button', { name: 'Log a message' })
+    .getByRole('main')
+    .getByRole('button', { name: /^Log a message/ })
     .click()
   const form = pane(page)
   // With her, and with where she works now.
@@ -128,7 +128,10 @@ test('a call logged without a subject has one name everywhere, and Open goes to 
   const { sarah } = await harbour(page)
   await page.goto(`/people/${sarah.id as string}`)
   const timeline = page.getByRole('region', { name: 'Timeline' })
-  await timeline.getByRole('button', { name: 'Log a message' }).click()
+  await page
+    .getByRole('main')
+    .getByRole('button', { name: /^Log a message/ })
+    .click()
   const form = pane(page)
   await form.getByRole('radio', { name: 'Call', exact: true }).click()
   await expect(form.getByRole('textbox', { name: 'Subject' })).toHaveAttribute(
@@ -186,7 +189,7 @@ test('beside an open form the tables drop a column, and every name still reads',
     for (const row of [waiting]) {
       const seen = await row.evaluate((li) => {
         const cells = [...li.children].filter((c) => c.getClientRects().length > 0)
-        const name = li.querySelector('a:not(.hidden) .truncate')!
+        const name = li.querySelector('a.truncate')!
         return {
           nameCut: name.scrollWidth - name.clientWidth,
           // Cells that draw past where the next one starts.

@@ -37,7 +37,7 @@ export function PhoneSection({
         {count !== undefined && <span className="font-normal tabular-nums">{count}</span>}
       </h2>
       <div className="overflow-hidden rounded-phone border border-line bg-panel">
-        <ul className="py-1">{children}</ul>
+        <ul className="py-1 empty:hidden">{children}</ul>
         {foot}
       </div>
     </section>

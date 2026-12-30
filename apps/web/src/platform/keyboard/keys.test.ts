@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isBareKey, isTypingTarget } from './keys'
+import { isBareKey, isTypingTarget, keyLabel } from './keys'
 
 const el = (tagName: string, contentEditable = false) =>
   ({ tagName, isContentEditable: contentEditable }) as unknown as EventTarget
@@ -31,5 +31,13 @@ describe('isBareKey', () => {
     expect(isBareKey({ ...base, ctrlKey: true })).toBe(false)
     expect(isBareKey({ ...base, metaKey: true })).toBe(false)
     expect(isBareKey({ ...base, altKey: true })).toBe(false)
+  })
+})
+
+describe('keyLabel', () => {
+  it('writes keys pressed together with a space, on any machine', () => {
+    expect(keyLabel('Ctrl+Shift+Enter')).toMatch(/^(Ctrl|⌘) Shift Enter$/)
+    expect(keyLabel('Alt+↑')).toMatch(/^(Alt|⌥) ↑$/)
+    expect(keyLabel('Ctrl K')).toMatch(/^(Ctrl|⌘) K$/)
   })
 })

@@ -34,7 +34,7 @@ export function useDeleteNote(note: Pick<NoteResponse, 'id'> | null, onDeleted: 
     drop.mutate(undefined, {
       onError: (e) => {
         setAsking(null)
-        say.failed(run, refusalText(e))
+        say.failed(run, refusalText(e), `Couldn’t delete ${asking}.`)
       },
     })
   return {

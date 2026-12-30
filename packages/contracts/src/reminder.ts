@@ -19,6 +19,9 @@ export const setReminderBody = z
   })
   .strict()
 
+/** A dismissed reminder as it was, its day gone by or not. */
+export const restoreReminderBody = setReminderBody.extend({ createdAt: instant })
+
 export const reminderResponse = z.object({
   /** The thing, named as a link to it would be. */
   object: linkCandidate,
@@ -32,4 +35,6 @@ export const reminderOfResponse = z.object({ reminder: reminderResponse.nullable
 
 /** Today's block: every reminder whose day has come, oldest day first. */
 export const remindersDueQuery = viewQuery('due')
+/** Every reminder there is, the days still to come too, in the order of their days. */
+export const remindersListQuery = viewQuery('list')
 export const remindersResponse = z.object({ reminders: z.array(reminderResponse) })

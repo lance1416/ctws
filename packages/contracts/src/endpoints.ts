@@ -104,6 +104,8 @@ import {
   successorBody,
   updateOccurrenceBody,
   updateSeriesBody,
+  lostBody,
+  lostResponse,
 } from './meeting'
 import {
   birthdaysResponse,
@@ -194,8 +196,10 @@ import {
   reminderOfResponse,
   reminderParams,
   remindersDueQuery,
+  remindersListQuery,
   remindersResponse,
   reminderResponse,
+  restoreReminderBody,
   setReminderBody,
 } from './reminder'
 import { checkMigrationItemBody, migrationItemParams, migrationReportResponse } from './migration'
@@ -623,6 +627,14 @@ export const api = {
     }),
   },
   reminders: {
+    list: endpoint({
+      method: 'GET',
+      path: '/reminders',
+      summary: 'Every reminder, whose day has come or not, oldest day first (view=list).',
+      query: remindersListQuery,
+      ok: 200,
+      response: remindersResponse,
+    }),
     due: endpoint({
       method: 'GET',
       path: '/reminders',
@@ -664,6 +676,16 @@ export const api = {
       summary: "Take a thing's reminder away; the thing itself is not touched.",
       params: reminderParams,
       ok: 204,
+    }),
+    restore: endpoint({
+      method: 'POST',
+      path: '/reminders/:type/:id/restore',
+      summary: 'Undo dismissing a reminder: it is back as it was, also when its day has gone by.',
+      params: reminderParams,
+      body: restoreReminderBody,
+      ok: 200,
+      response: reminderResponse,
+      refusals: [404],
     }),
   },
   files: {
@@ -1137,6 +1159,18 @@ export const api = {
       ok: 201,
       response: meetingOccurrence,
       location: occurrenceAt,
+      refusals: [404, 422],
+    }),
+    lost: endpoint({
+      method: 'POST',
+      path: '/meetings/:id/lost',
+      summary:
+        'How many dates moved or cancelled on their own a change to a series would lose. Nothing ' +
+        'is changed. The body is the one the change would be sent with.',
+      params: meetingParams,
+      body: lostBody,
+      ok: 200,
+      response: lostResponse,
       refusals: [404, 422],
     }),
     rejoin: endpoint({
@@ -1849,12 +1883,14 @@ export const api = {
     merge: endpoint({
       method: 'POST',
       path: '/organisations/:id/merge',
-      summary: 'Fold this organisation into another: its roles and relations move, and it goes.',
+      summary:
+        'Fold this organisation into another: its details, roles and relations move, and it goes. ' +
+        'Refused when the two notes are too long for one.',
       params: organisationParams,
       body: mergeOrganisationBody,
       ok: 200,
       response: organisationResponse,
-      refusals: [404],
+      refusals: [404, 422],
     }),
     remove: endpoint({
       method: 'DELETE',

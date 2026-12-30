@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { apiPost, makeProject, registerFreshUser, WEB } from './helpers'
+import { apiPost, gate, makeProject, registerFreshUser, WEB } from './helpers'
 
 const main = (page: Page) => page.getByRole('main')
 const details = (page: Page) => main(page).getByRole('region', { name: 'Details' })
@@ -67,10 +67,10 @@ for (const width of [1440, 1100, 390]) {
       await add(page, 'Phone, email or link')
       const more = box(page, 'Phone, email or link')
       await more.getByRole('textbox', { name: 'Email' }).fill('not an address')
-      await expect(more.getByRole('button', { name: 'Set' })).toBeDisabled()
+      await expect(more.getByRole('button', { name: 'Set', exact: true })).toBeDisabled()
       await more.getByRole('textbox', { name: 'Email' }).fill('home@example.com')
       await more.getByRole('textbox', { name: 'Label' }).fill('Home')
-      await more.getByRole('button', { name: 'Set' }).click()
+      await more.getByRole('button', { name: 'Set', exact: true }).click()
       await expect(row(page, 'Home email')).toBeVisible()
 
       await row(page, 'Home email').getByRole('button', { name: 'Change home email' }).click()
@@ -87,15 +87,17 @@ for (const width of [1440, 1100, 390]) {
       await expect(job).toContainText('Monzo')
       await expect(job).toContainText('Since Feb 2024')
       await job.getByRole('button', { name: 'Change works at' }).click()
-      await box(page, 'Job').getByRole('textbox', { name: 'Title' }).fill('Head of engineering')
-      await box(page, 'Job').getByRole('button', { name: 'Set' }).click()
+      await box(page, 'Job')
+        .getByRole('textbox', { name: 'Role 1', exact: true })
+        .fill('Head of engineering')
+      await box(page, 'Job').getByRole('button', { name: 'Set', exact: true }).click()
       await expect(job).toContainText('Head of engineering')
 
       await add(page, 'Another job')
       const more = box(page, 'Another job')
-      await more.getByRole('combobox', { name: 'Organisation' }).fill('Ozone')
-      await more.getByRole('textbox', { name: 'Title' }).fill('Adviser')
-      await more.getByRole('button', { name: 'Set' }).click()
+      await more.getByRole('combobox', { name: 'Organisation of role 1' }).fill('Ozone')
+      await more.getByRole('textbox', { name: 'Role 1', exact: true }).fill('Adviser')
+      await more.getByRole('button', { name: 'Set', exact: true }).click()
       await expect(row(page, 'Works at').filter({ hasText: 'Ozone' })).toContainText('Adviser')
       await expect
         .poll(async () =>
@@ -108,7 +110,7 @@ for (const width of [1440, 1100, 390]) {
       const { id } = await priya(page)
       await add(page, 'Circles')
       await box(page, 'Circles').getByRole('button', { name: 'Climbing' }).click()
-      await box(page, 'Circles').getByRole('button', { name: 'Set' }).click()
+      await box(page, 'Circles').getByRole('button', { name: 'Set', exact: true }).click()
       await expect(row(page, 'Circles')).toContainText('Climbing')
 
       await row(page, 'Keep in touch').getByRole('button').click()
@@ -124,7 +126,7 @@ for (const width of [1440, 1100, 390]) {
           const p = await read(page, id)
           return [p.circleIds.length, p.touchEvery, p.gender]
         })
-        .toEqual([1, 'month', 'female'])
+        .toEqual([1, '1m', 'female'])
     })
 
     test('a birthday, a city, a time zone and other names are written in place', async ({
@@ -134,7 +136,7 @@ for (const width of [1440, 1100, 390]) {
       await add(page, 'Birthday')
       const day = box(page, 'Birthday')
       await day.locator('[data-cell]').getByText('9', { exact: true }).first().click()
-      await day.getByRole('button', { name: 'Set' }).click()
+      await day.getByRole('button', { name: 'Set', exact: true }).click()
       await expect(row(page, 'Birthday')).toContainText(/ 9$|9/)
 
       await add(page, 'Time zone')
@@ -173,12 +175,15 @@ for (const width of [1440, 1100, 390]) {
         .toEqual(['Priya', null, 'Nair'])
 
       await page.getByRole('button', { name: 'More', exact: true }).last().click()
-      await page.getByRole('menuitem', { name: 'Name in parts…' }).click()
+      await page
+        .getByRole('menuitem', { name: 'Name in parts…' })
+        .or(page.getByRole('dialog').getByRole('button', { name: 'Name in parts…' }))
+        .click()
       const parts = page.getByRole('dialog', { name: 'Name in parts' })
       await parts.getByRole('textbox', { name: 'Given name' }).fill('Priya Anjali')
       await page.keyboard.press('Enter')
       await expect(main(page).getByRole('heading', { level: 1 })).toHaveText('Priya Anjali Nair')
-      expect((await read(page, id)).givenName).toBe('Priya Anjali')
+      await expect.poll(async () => (await read(page, id)).givenName).toBe('Priya Anjali')
     })
 
     test('notes are written on the page and kept', async ({ page }) => {
@@ -196,7 +201,11 @@ for (const width of [1440, 1100, 390]) {
         from: { type: 'project', id: project },
         to: { type: 'person', id },
       })
-      await apiPost(page, '/reading', { kind: 'book', title: 'Dune', recommendedById: id })
+      const book = await apiPost(page, '/reading', { kind: 'book', title: 'Dune' })
+      await page.request.patch(`/api/v1/reading/${book.id}`, {
+        headers: WEB,
+        data: { recommendedById: id },
+      })
       await apiPost(page, '/communication', {
         direction: 'received',
         channel: 'email',
@@ -205,9 +214,9 @@ for (const width of [1440, 1100, 390]) {
       })
       await page.reload()
       const list = main(page).getByRole('region', { name: 'Connections' })
-      for (const name of ['Job hunt', 'Monzo', 'A reference', 'Dune'])
+      for (const name of ['Job hunt', 'A reference', 'Dune'])
         await expect(list.getByText(name, { exact: true }).first()).toBeVisible()
-      const log = main(page).getByRole('button', { name: /^Log( a message)?$/ })
+      const log = main(page).getByRole('button', { name: /^Log( |$)/ })
       await log.first().click()
       await expect(page.getByRole('dialog', { name: 'Log a message' })).toContainText('Priya Nair')
     })
@@ -216,7 +225,8 @@ for (const width of [1440, 1100, 390]) {
 
 test('what the server does not take is said at the one that was changed', async ({ page }) => {
   await priya(page)
-  await page.route('**/api/v1/people/*', (r) =>
+  const channels = '**/api/v1/people/*/channels/*'
+  await page.route(channels, (r) =>
     r.request().method() === 'PATCH' ? r.fulfill({ status: 500, json: {} }) : r.fallback(),
   )
   await row(page, 'Work email').getByRole('button', { name: 'Change work email' }).click()
@@ -224,11 +234,65 @@ test('what the server does not take is said at the one that was changed', async 
   await page.keyboard.press('Enter')
   await expect(row(page, 'Work email')).toContainText('Not saved: nair@example.com')
   await expect(row(page, 'Work email').getByRole('link')).toHaveText('priya@example.com')
-  await page.unroute('**/api/v1/people/*')
+  await page.unroute(channels)
   await row(page, 'Work email')
     .getByRole('button', { name: /^Retry/ })
     .click()
   await expect(row(page, 'Work email').getByRole('link')).toHaveText('nair@example.com')
+})
+
+/** Adds an address to write to, of no label. */
+async function addEmail(page: Page, address: string) {
+  await add(page, 'Phone, email or link')
+  const more = box(page, 'Phone, email or link')
+  await more.getByRole('textbox', { name: 'Email' }).fill(address)
+  await more.getByRole('button', { name: 'Set' }).click()
+  await expect(more).toHaveCount(0)
+}
+const addresses = async (page: Page, id: string) =>
+  (await read(page, id)).channels.map((c: { value: string }) => c.value)
+
+test('addresses added while the first is on its way are all kept', async ({ page }) => {
+  const { id } = await priya(page)
+  const held = gate()
+  let sent = 0
+  await page.route('**/api/v1/people/*/channels', async (r) => {
+    if (sent++ === 0) await held.wait
+    await r.fallback()
+  })
+  const made = ['one@example.com', 'two@example.com', 'three@example.com']
+  for (const address of made) await addEmail(page, address)
+  for (const name of made) await expect(details(page).getByRole('link', { name })).toBeVisible()
+  held.open()
+  await expect.poll(() => addresses(page, id)).toEqual(['priya@example.com', ...made])
+  await expect(details(page).getByRole('alert')).toHaveCount(0)
+})
+
+test('an address that was not saved is said until it is, whatever else is added', async ({
+  page,
+}) => {
+  const { id } = await priya(page)
+  let isDown = true
+  await page.route('**/api/v1/people/*/channels', (r) =>
+    isDown && r.request().postData()?.includes('one@')
+      ? r.fulfill({ status: 500, json: {} })
+      : r.fallback(),
+  )
+  await addEmail(page, 'one@example.com')
+  const said = details(page).getByText('Not saved: one@example.com')
+  await expect(said).toBeVisible()
+  await addEmail(page, 'two@example.com')
+  await expect.poll(() => addresses(page, id)).toEqual(['priya@example.com', 'two@example.com'])
+  await expect(said).toBeVisible()
+  isDown = false
+  await row(page, 'Email')
+    .filter({ hasText: 'Not saved' })
+    .getByRole('button', { name: /^Retry/ })
+    .click()
+  await expect
+    .poll(() => addresses(page, id))
+    .toEqual(['priya@example.com', 'two@example.com', 'one@example.com'])
+  await expect(said).toHaveCount(0)
 })
 
 test('on a phone they are called, texted and written to from under the name', async ({ page }) => {
@@ -252,5 +316,6 @@ test('the panel has the whole of them, and changes it there', async ({ page }) =
   await page.getByRole('textbox', { name: 'Email' }).fill('nair@example.com')
   await page.keyboard.press('Enter')
   await expect(panel.getByRole('link', { name: 'nair@example.com' })).toBeVisible()
-  await expect(panel.getByRole('region', { name: 'Connections' })).toContainText('Monzo')
+  await expect(panel.getByRole('region', { name: 'Connections' })).toBeVisible()
+  await expect(panel.getByRole('group', { name: 'Works at' })).toContainText('Monzo')
 })

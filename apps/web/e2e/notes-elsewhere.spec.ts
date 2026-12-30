@@ -350,7 +350,7 @@ test('in full screen a task’s notes take what was changed elsewhere', async ({
   await expect.poll(taskNotes).toBe('First\nOne two!')
 })
 
-test('a meeting’s notes deleted elsewhere stay as they are, and say so when written in', async ({
+test('a meeting’s notes deleted elsewhere stay as they are, and say so at once', async ({
   page,
 }) => {
   await registerFreshUser(page)
@@ -358,9 +358,14 @@ test('a meeting’s notes deleted elsewhere stay as they are, and say so when wr
   expect((await page.request.delete(`/api/v1/notes/${id}`, { headers: WEB })).ok()).toBe(true)
   await comeBackAndRead(page, list)
   await drawn(page)
+  const said = page.getByRole('alert')
+  await expect(said).toHaveText('This note was deleted. Your words aren’t saved.')
+  await expect(page.getByText('Saved', { exact: true })).toHaveCount(0)
   expect(await editorText(field)).toBe('One')
+  const asked = page.waitForResponse((r) => r.request().method() === 'PATCH')
   await page.keyboard.type(' two')
-  await expect(page.getByRole('alert')).toContainText('Note not found')
+  expect((await asked).status()).toBe(404)
+  await expect(said).toHaveText('This note was deleted. Your words aren’t saved.')
   await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0)
   expect(await editorText(field)).toBe('One two')
 })
@@ -564,7 +569,9 @@ test('a note deleted elsewhere keeps the words not yet saved here in sight', asy
   const { id, field, list } = await openAt(page, 'a note’s page', 'One')
   expect((await page.request.delete(`/api/v1/notes/${id}`, { headers: WEB })).ok()).toBe(true)
   await page.keyboard.type(' two')
-  await expect(page.getByRole('alert')).toContainText('Note not found')
+  await expect(page.getByRole('alert')).toContainText(
+    'This note was deleted. Your words aren’t saved.',
+  )
   await comeBackAndRead(page, list)
   await drawn(page)
   expect(await editorText(field)).toBe('One two')

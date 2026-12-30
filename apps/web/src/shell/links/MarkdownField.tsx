@@ -69,8 +69,6 @@ type Field = {
   source?: boolean
   /** Where a line made a task goes; the Inbox unless said. */
   lineTasks?: LineTasks
-  /** Shown while the editor loads, in place of a box to type in: the note, drawn as it reads. */
-  reading?: ReactNode
   /** The stand-in text box's own look, while the editor loads or where it could not. */
   fallback?: Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange'>
 }
@@ -82,7 +80,7 @@ const TO_INBOX: LineTasks = { projectId: null }
  * it never does (offline, a deploy between), the text box
  * the app had stands in: the same text, saved the same way, so nothing written is lost.
  */
-export function MarkdownField({ fallback, reading, value, lineTasks = TO_INBOX, ...rest }: Field) {
+export function MarkdownField({ fallback, value, lineTasks = TO_INBOX, ...rest }: Field) {
   // A pasted or imported text may end its lines with CR LF. The text box and the editor count a
   // line end as one: given it as one, their places are places in the text.
   const field = { ...rest, value: useMemo(() => value.replace(/\r\n?/g, '\n'), [value]) }
@@ -95,7 +93,7 @@ export function MarkdownField({ fallback, reading, value, lineTasks = TO_INBOX, 
   return (
     <>
       <StandInOnFailure standIn={standIn}>
-        <Suspense fallback={reading ?? standIn}>
+        <Suspense fallback={standIn}>
           <MarkdownEditor
             {...field}
             mentions={mentions.editor}

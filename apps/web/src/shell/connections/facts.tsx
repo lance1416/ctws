@@ -55,7 +55,7 @@ function Bit({ icon: Icon, children, cut }: { icon: IconComponent; children: str
   )
 }
 
-/** The line under its name: where it is, how long, who wrote it. `inside` is the page's project. */
+/** The line under its name: where it is, how long, who wrote it, what they do. `inside` is the page's project. */
 export function underLine(thing: Connection, inside: string | null): ReactNode {
   switch (thing.type) {
     case 'task': {
@@ -87,6 +87,16 @@ export function underLine(thing: Connection, inside: string | null): ReactNode {
           {thing.author}
         </span>
       ) : null
+    case 'person': {
+      // Of an organisation's own people, the why has the job.
+      if (thing.reasons.some((r) => r.how === 'field' && r.field === 'works-at')) return null
+      const work = [thing.jobTitle, thing.org].filter(Boolean).join(' at ')
+      return work ? (
+        <span title={work} className="truncate">
+          {work}
+        </span>
+      ) : null
+    }
     default:
       return null
   }

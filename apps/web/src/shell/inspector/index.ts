@@ -1,8 +1,8 @@
 /** What modules use to draw their narrow pages in the inspector. */
 export {
   AllInInspector,
+  AmongContext,
   InspectLink,
-  NarrowBlocks,
   NarrowHead,
   OpensBeside,
   PropRow,
@@ -22,4 +22,3 @@ export { ThingName } from './ThingName'
 export { useCloseIfOpen, useCloseInspector } from './close'
 export { useInspectFromLink } from './fromLink'
 export { ListHead } from './ListHead'
-export { useNarrowKindBlocks } from './kindBlocks'

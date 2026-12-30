@@ -18,6 +18,14 @@ export type Action = {
   danger?: boolean
 } & ({ run: () => void } | { to: string })
 
+/** A row's "…" that its list opens too: by a key, or a right click. */
+export type HeldMenu = {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** Closed on a desk: prevented, the focus has gone back where the list wants it. */
+  onClosed?: (e: Event) => void
+}
+
 /** What a "…" inside this ends with, whatever else it has: a phone's sheet, its Close. */
 export const MenuEndContext = createContext<Action | null>(null)
 
@@ -30,6 +38,8 @@ export function ActionMenu({
   about,
   groups,
   className = '',
+  inTree = false,
+  held,
 }: {
   /** The button's name: "More for Priya Nair". */
   label: string
@@ -37,9 +47,14 @@ export function ActionMenu({
   about: { mark?: ReactNode; title: string; says?: string | null }
   groups: readonly (readonly Action[])[]
   className?: string
+  /** In a list whose rows are one tab stop: on a desk Tab passes it by. */
+  inTree?: boolean
+  /** Opened by a key on its row, or a right click, too. */
+  held?: HeldMenu | undefined
 }) {
   const phone = usePhone()
-  const [open, setOpen] = useState(false)
+  const [own, setOwn] = useState(false)
+  const [open, setOpen] = held ? [held.open, held.onOpenChange] : [own, setOwn]
   const end = useContext(MenuEndContext)
   const shown = [...groups, end ? [end] : []].filter((g) => g.length > 0)
   const button = `${ICON_BUTTON} ${className}`
@@ -81,12 +96,22 @@ export function ActionMenu({
       </>
     )
   return (
-    <DropdownMenu.Root modal={false}>
-      <DropdownMenu.Trigger aria-label={label} title="More" className={button}>
+    <DropdownMenu.Root modal={false} open={open} onOpenChange={setOpen}>
+      <DropdownMenu.Trigger
+        aria-label={label}
+        title="More"
+        className={button}
+        {...(inTree && { tabIndex: -1 })}
+      >
         <MoreIcon size={16} aria-hidden="true" />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <MenuContent align="end" sideOffset={4} className={`${MENU_SURFACE} max-w-80`}>
+        <MenuContent
+          align="end"
+          sideOffset={4}
+          className={`${MENU_SURFACE} max-w-80`}
+          {...(held?.onClosed && { onCloseAutoFocus: held.onClosed })}
+        >
           {shown.map((group, i) => (
             <Fragment key={i}>
               {i > 0 && <DropdownMenu.Separator className="my-1 h-px bg-line" />}

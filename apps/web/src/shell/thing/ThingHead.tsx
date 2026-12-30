@@ -36,6 +36,10 @@ type MainAction = {
 /** The head's one line once the page is scrolled past it, in pixels: `h-14`. */
 const LINE = 56
 
+/** Between the chips a finger is taken by the nearest one's area, which lies under the row. */
+const FACTS =
+  'pointer-events-none flex flex-wrap items-center gap-1.5 empty:hidden *:pointer-events-auto'
+
 /**
  * The head every thing's page has: its mark, its name, which a press renames, and its facts; at the
  * right one main button, then the "…". Scrolled past, one line of it stays, the two buttons where
@@ -93,12 +97,10 @@ export function ThingHead({
     return (
       <header className="flex items-start gap-3 px-4 pt-4 pb-3">
         <span className="shrink-0">{mark}</span>
-        <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
+        <div className="taps flex min-w-0 flex-1 flex-col items-start gap-1.5">
           <Name name={name} small />
           {under}
-          <div className="flex max-w-full flex-wrap items-center gap-1.5 empty:hidden">
-            {children}
-          </div>
+          <div className={`max-w-full ${FACTS}`}>{children}</div>
           {phone && panelMain && createPortal(mainMenu ?? short, panelMain)}
           {!phone && mainMenu && <div className="mt-1">{mainMenu}</div>}
           {!phone && !mainMenu && main && Icon && (
@@ -155,7 +157,7 @@ export function ThingHead({
         style={phone ? undefined : { paddingRight: room + 16 }}
       >
         <span className="shrink-0">{mark}</span>
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className="taps flex min-w-0 flex-1 flex-col gap-1">
           {beside ? (
             <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5">
               <Name name={name} />
@@ -165,7 +167,7 @@ export function ThingHead({
             <Name name={name} />
           )}
           {under}
-          <div className="flex flex-wrap items-center gap-1.5 empty:hidden">{children}</div>
+          <div className={FACTS}>{children}</div>
         </div>
       </header>
     </>
@@ -218,6 +220,8 @@ function useWidth(of: RefObject<HTMLElement | null>): number {
 
 function Name({ name, small = false }: { name: ValueInPlace<string>; small?: boolean }) {
   const why = useId()
+  // Over the room a chip under it takes for a finger.
+  const phone = usePhone()
   const [editing, setEditing] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
   const back = useRef(false)
@@ -237,7 +241,7 @@ function Name({ name, small = false }: { name: ValueInPlace<string>; small?: boo
           <ValueBox
             label="Name"
             describedBy={describedBy}
-            start={name.shown}
+            start={name.start}
             // It has a name: emptied, it keeps the one it had.
             onSave={(text, going) => {
               if (text.trim() !== '') name.save(text.trim(), going)
@@ -255,7 +259,7 @@ function Name({ name, small = false }: { name: ValueInPlace<string>; small?: boo
             onClick={() => setEditing(true)}
             title="Rename"
             aria-describedby={describedBy}
-            className={`${place} cursor-text border-transparent text-left wrap-anywhere text-ink max-lg:tap hover:not-focus-visible:border-line-strong`}
+            className={`${place} ${phone ? LAYER.raised : ''} cursor-text border-transparent text-left wrap-anywhere text-ink max-lg:tap hover:not-focus-visible:border-line-strong`}
           >
             {name.shown}
           </button>

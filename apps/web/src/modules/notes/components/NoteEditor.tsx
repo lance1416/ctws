@@ -3,6 +3,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { EditorHandle } from '../../../platform/editor/MarkdownEditor'
 import { NEW_NOTE, savingWords } from '../../../platform/notes/noteDrafts'
+import { useFitText } from '../../../platform/forms/useFitText'
+import { useComposing } from '../../../platform/keyboard/composition'
 import { SaveFailed } from '../../../platform/notes/SaveFailed'
 import { area } from '../../../platform/ui/formStyles'
 import { usePhone } from '../../../platform/ui/phone'
@@ -27,6 +29,7 @@ import { useNoteChoice } from '../../../shell/auth'
 import { useActions } from '../../../shell/actions'
 import { FileCodeIcon, FileIcon, PinIcon, TreeIcon } from '../../../platform/ui/icons'
 import { useDeleteNote } from '../hooks/useDeleteNote'
+import { LAYER } from '../../../platform/ui/layers'
 import { useShelveNote } from '../hooks/useShelveNote'
 import { useNoteTitle } from '../hooks/useNoteTitle'
 import { downloadNote, FolderTag, NoteMenu, PinButton } from './NoteMenu'
@@ -102,7 +105,8 @@ export function NoteEditor({
   }, [made])
   // A name given elsewhere is put in by the browser with the caret at its end: it goes back to the
   // word it was in.
-  const titleBox = useRef<HTMLInputElement>(null)
+  const titleBox = useRef<HTMLTextAreaElement>(null)
+  const composing = useComposing()
   const typed = useRef({ title, from: 0, to: 0 })
   useLayoutEffect(() => {
     const { title: was, from, to } = typed.current
@@ -110,6 +114,7 @@ export function NoteEditor({
     if (was === title || document.activeElement !== titleBox.current) return
     titleBox.current?.setSelectionRange(follow(was, title, from), follow(was, title, to))
   }, [title])
+  useFitText(titleBox, title || named || '')
   const phone = usePhone()
   const headings = useMemo(() => outlineOf(body), [body])
   const editor = useRef<EditorHandle | null>(null)
@@ -180,7 +185,8 @@ export function NoteEditor({
   return (
     // On a desk the page takes the main area's edges back: the outline runs down its right side.
     <div ref={outline.frame} className="relative flex flex-1 lg:-m-5">
-      <div className="flex min-w-0 flex-1 flex-col gap-4 lg:px-10 lg:py-5">
+      {/* At its end, room for the line at the foot of the window. */}
+      <div className="flex min-w-0 flex-1 flex-col gap-4 lg:px-10 lg:pt-5 lg:pb-16">
         <div className={`flex w-full flex-col gap-3 ${readable ? readableWidth(source) : ''}`}>
           {!phone && <div className="flex min-w-0 items-center gap-4">{where}</div>}
           <PhoneNoteBar
@@ -194,10 +200,12 @@ export function NoteEditor({
             onDelete={askDelete}
           />
           {/* The title's size on the row too: on a phone a field is sized against its parent
-              (styles.css, 16 at least), and this keeps it the title's 26. */}
-          <div className="flex items-start gap-2 text-title">
-            <input
+              (styles.css, 16 at least), and this keeps it the title's 26. It lies over the squares round
+              the links under it. */}
+          <div className={`relative ${LAYER.raised} flex items-start gap-2 text-title`}>
+            <textarea
               ref={titleBox}
+              rows={1}
               aria-label="Title"
               // Written where it reads, as the text is: the cursor shows where, no ring round it.
               data-bare
@@ -205,14 +213,22 @@ export function NoteEditor({
               value={title}
               autoFocus={note === null}
               onChange={(e) => {
-                typed.current.title = e.target.value
-                setTitle(e.target.value)
+                // A pasted name may have lines of its own; the title is one.
+                const next = e.target.value.replace(/\s*\n\s*/g, ' ')
+                typed.current.title = next
+                setTitle(next)
+              }}
+              {...composing.bind}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' || composing.composingNow(e)) return
+                e.preventDefault()
+                drafts.flush(draft)
               }}
               onSelect={({ currentTarget: { selectionStart, selectionEnd } }) => {
                 typed.current.from = selectionStart ?? 0
                 typed.current.to = selectionEnd ?? 0
               }}
-              className={`min-w-0 flex-1 bg-transparent max-lg:min-h-11 text-title text-ink outline-none placeholder:text-muted ${
+              className={`min-w-0 flex-1 resize-none overflow-hidden bg-transparent max-lg:min-h-11 text-title text-ink outline-none placeholder:text-muted ${
                 named ? 'placeholder:text-ink' : ''
               }`}
             />

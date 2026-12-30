@@ -42,6 +42,7 @@ export type TreeAction =
   | 'indent'
   | 'select'
   | 'moveTo'
+  | 'menu'
 
 /** Alt, with or without any other modifier: the tree's Alt presses answer to them all. */
 const ALT_ANY = { held: ['Alt'], either: ['Ctrl', 'Meta', 'Shift'] } as const
@@ -98,6 +99,7 @@ export const TREE_KEYS: KeyTable<TreeAction> = {
     { keys: 'V', does: 'Select or deselect the row', presses: { v: 'select' } },
     // The inbox's rows only: the picker its rows' Move to… opens.
     { keys: 'M', does: 'Move to a project, in the inbox', presses: { m: 'moveTo' } },
+    { keys: '.', does: 'Open the row’s menu', presses: { '.': 'menu', 'Shift+F10': 'menu' } },
     // Answered from anywhere on the page: SELECTION_KEYS.
     { keys: 'Esc', does: 'Clear the selection', presses: {} },
   ],

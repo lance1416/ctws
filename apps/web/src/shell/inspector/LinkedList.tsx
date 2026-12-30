@@ -8,10 +8,6 @@ import { ListHead } from './ListHead'
 /** The full list of one kind with a thing: `?inspect=list:linked.<kind>.<type>.<id>`. */
 export const LINKED_LIST = 'linked'
 
-/** Its address, for a block's "All N". */
-export const linkedListOf = (kind: ObjectType, of: { type: ObjectType; id: string }) =>
-  `${LINKED_LIST}.${kind}.${of.type}.${of.id}`
-
 const isKind = (word: string | undefined): word is ObjectType =>
   (OBJECT_TYPES as readonly string[]).includes(word ?? '')
 
@@ -34,7 +30,6 @@ function Listed({ kind, of }: { kind: ObjectType; of: { type: ObjectType; id: st
   const [block] = useNarrowKindBlocks({
     of,
     kinds: [kind],
-    owned: [],
     fullPage: '',
     linkedRows: of.type === 'meeting' ? registry.personLinked : [],
     shown: Infinity,

@@ -7,11 +7,9 @@ import {
 } from '@ctws/contracts'
 import { fromLinkWords, linkWords, messageName } from '@ctws/core'
 import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
-import { Fragment, useContext, useId, useState, type ReactNode } from 'react'
-import { ICON_BUTTON, UNDERLINE } from '../../platform/ui/buttonStyles'
-import { NewContext } from '../creates'
+import { Fragment, useId, useState, type ReactNode } from 'react'
 import { call } from '../../platform/http/api'
+import { firstLine } from '../../platform/notes/firstLine'
 import { monthDay, monthTitle, shortDay, ymd } from '../../platform/time/dates'
 import { lasted } from '../../platform/time/lengths'
 import { BlockFailed } from '../../platform/ui/Block'
@@ -23,7 +21,6 @@ import {
   FileIcon,
   KIND_ICON,
   LinkIcon,
-  NewIcon,
   messageIcon,
 } from '../../platform/ui/icons'
 import { KIND_TEXT, KIND_TINT } from '../../platform/ui/kinds'
@@ -90,24 +87,7 @@ export function prefetchTimeline(qc: QueryClient, thing: Thing): void {
  * first. A change is said by the module that owns the thing; the rest the shell says alike for
  * every kind. With `filters`, a page's timeline is narrowed to one kind by its tabs.
  */
-export function Timeline({
-  of,
-  filters = false,
-  logs = false,
-  last,
-  everything,
-}: {
-  of: Thing
-  filters?: boolean
-  /** Its head's + logs a message with the thing, where a module can log one. */
-  logs?: boolean
-  /** Only the latest this many, as a narrow page shows it. */
-  last?: number
-  /** The line under them that opens the whole of it: "Everything with Mira". */
-  everything?: { label: string; to: string }
-}) {
-  const openNew = useContext(NewContext)
-  const log = useRegistry().creates.find((c) => c.kind === 'communication')
+export function Timeline({ of, filters = false }: { of: Thing; filters?: boolean }) {
   const [filter, setFilter] = useState<Filter>(FILTERS[0])
   const shown = useId()
   const entries = useQuery(timelineQuery(of, filter))
@@ -116,15 +96,12 @@ export function Timeline({
   const describeChange = useRegistry().relationFor(of.type).describeChange
   // The last three months first, by month; the rest a press away.
   const [months, setMonths] = useState(MONTHS_AT_ONCE)
-  const all = last ? (entries.data ?? []).slice(0, last) : (entries.data ?? [])
+  const all = entries.data ?? []
   const monthOf = (entry: TimelineEntry) => ymd(new Date(entry.at), timeZone).slice(0, 7)
-  // Under a month's name, which has the year, a day goes without it; with no names it says it.
-  const dayOf = (entry: TimelineEntry) => {
-    const day = ymd(new Date(entry.at), timeZone)
-    return last ? shortDay(day, today) : monthDay(day)
-  }
+  // Under a month's name, which has the year, a day goes without it.
+  const dayOf = (entry: TimelineEntry) => monthDay(ymd(new Date(entry.at), timeZone))
   const dayWidth = dayColumn(all.map(dayOf), 3.25)
-  const kept = [...new Set(all.map(monthOf))].slice(0, last ? undefined : months)
+  const kept = [...new Set(all.map(monthOf))].slice(0, months)
   const sections = kept.map((month) => ({
     month,
     title: monthTitle(month),
@@ -133,29 +110,13 @@ export function Timeline({
   const hidden = all.length - sections.reduce((n, s) => n + s.entries.length, 0)
   // Nothing at all to show: no head over an empty list. A tab with nothing keeps its head,
   // so the other tabs stay in reach.
-  if (filter.id === 'all' && entries.isSuccess && entries.data.length === 0 && !logs) return null
+  if (filter.id === 'all' && entries.isSuccess && entries.data.length === 0) return null
   return (
     <section aria-labelledby="timeline-head" className="@container/timeline flex flex-col gap-2">
-      {/* A narrow page's block names it already. */}
-      <div
-        className={`flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1 ${last ? 'sr-only' : ''}`}
-      >
+      <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1">
         <h3 id="timeline-head" className="text-ui font-medium text-ink">
           Timeline
         </h3>
-        {logs && log && (
-          <button
-            type="button"
-            onClick={() => openNew(log)}
-            aria-label="Log a message"
-            title="Log a message"
-            // On a phone or in a narrow column it stays on the name's line, the tabs a line of their
-            // own under.
-            className={`${ICON_BUTTON} order-last ml-auto @max-[440px]/timeline:order-none max-lg:order-none`}
-          >
-            <NewIcon size={16} aria-hidden="true" />
-          </button>
-        )}
         {filters && (
           // Views of the entries below: tabs, one Tab stop, the arrows switching.
           <div
@@ -186,7 +147,7 @@ export function Timeline({
       <div
         id={shown}
         // A month's name is nearer its own rows than the month before's last.
-        className={`flex flex-col ${last ? 'gap-3' : 'gap-6'}`}
+        className="flex flex-col gap-6"
         {...(filters
           ? { role: 'tabpanel', tabIndex: 0, 'aria-label': `${filter.label} in the timeline` }
           : {})}
@@ -204,8 +165,7 @@ export function Timeline({
                 aria-label={section.title}
                 className="flex flex-col gap-3"
               >
-                {/* By month on a full page; a narrow page's five need no head. */}
-                {!last && <h4 className="text-overline text-muted uppercase">{section.title}</h4>}
+                <h4 className="text-overline text-muted uppercase">{section.title}</h4>
                 <ol className="flex flex-col gap-3">
                   {section.entries.map((entry, i) => {
                     const line = lineOf(entry, of, describeChange, timeZone, today)
@@ -253,18 +213,6 @@ export function Timeline({
           </>
         )}
       </div>
-      {everything && (
-        <Link
-          to={everything.to}
-          className="grid grid-cols-[auto_24px_minmax(0,1fr)] items-center gap-x-2.5 text-ui font-medium text-ink max-lg:min-h-11"
-        >
-          {/* In line with the words above it. */}
-          <span aria-hidden="true" style={dayWidth} className="font-mono" />
-          <span className="col-start-3">
-            <span className={UNDERLINE}>{everything.label}</span>
-          </span>
-        </Link>
-      )}
     </section>
   )
 }
@@ -318,14 +266,6 @@ const MENTION = /\[@((?:\\.|[^\]\\\n])+)\]\(ctws:\/\/[^)\s]*\)/g
 /** A stretch of a text as words: a mention by its name, a link by its words. */
 export const plainWords = (text: string) =>
   linkWords(text.replace(MENTION, (_, name: string) => fromLinkWords(name)))
-
-/** A note's first line as words: no heading or list marks, links by their words. */
-const firstLine = (markdown: string) =>
-  linkWords(
-    (markdown.split('\n').find((l) => l.trim()) ?? '')
-      .replace(/^\s*(#{1,6}\s+|[-*+]\s+|\d+\.\s+|>\s*)/, '')
-      .trim(),
-  )
 
 /** One line: its mark (on its kind's colour), what it says, and what follows under it. */
 type Line = ChangeLine & { more?: ReactNode }

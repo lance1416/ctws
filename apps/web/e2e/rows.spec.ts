@@ -34,7 +34,12 @@ test('in the tree, depth indents the name and leaves the other columns alone', a
   await page.goto(`/projects/${pid}`)
   await expect(page.locator('[data-task-tree] li[data-depth]')).toHaveCount(3)
 
-  for (const column of ['[data-row-stage]', '[data-row-progress]', '[data-row-due-cell]']) {
+  // A leaf has no count, and in a narrow tree no place for one.
+  for (const column of [
+    '[data-row-stage]',
+    '[data-row-progress]:not(:empty)',
+    '[data-row-due-cell]',
+  ]) {
     const at = await xs(page, `[data-task-tree] ${column}`)
     expect(new Set(at).size, `${column} x values: ${at.join(',')}`).toBe(1)
   }
@@ -167,11 +172,11 @@ test('a real long title is whole in two lines, in a wide window and a narrow one
   const closed = await firstRow(page)
   expect(closed.needs, 'the title really is a long one').toBeGreaterThan(500)
   expect(closed.cut, 'the whole title shows').toBe(false)
-  // Beside five columns the title still has the largest share.
+  // Beside four columns and the row's buttons the title still has the largest share.
   expect(
     closed.cell / closed.list,
     `title cell ${closed.cell}px of ${closed.list}px`,
-  ).toBeGreaterThan(0.4)
+  ).toBeGreaterThan(0.35)
 
   // The pane opens over the list: no title is cut any differently for it.
   await page.locator('[data-task-tree] [data-row-title]').nth(1).click()

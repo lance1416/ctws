@@ -11,20 +11,18 @@ export type Reminded = { type: ObjectType; id: string }
 
 export const reminderKeys = {
   all: ['reminders'] as const,
-  /** Asked for by the day, so that a page open past midnight asks again. */
-  due: (today: string) => ['reminders', 'due', today] as const,
+  list: ['reminders', 'list'] as const,
   of: (thing: Reminded) => ['reminders', 'of', thing.type, thing.id] as const,
   calendar: (range: { from: string; to: string }) =>
     ['reminders', 'calendar', range.from, range.to] as const,
 }
 
-/** Every reminder whose day has come, oldest day first. */
-export const dueRemindersQuery = (today: string) =>
-  queryOptions({
-    queryKey: reminderKeys.due(today),
-    queryFn: async ({ signal }) =>
-      (await call(api.reminders.due, { query: { view: 'due' } }, { signal })).reminders,
-  })
+/** Every reminder, oldest day first: those whose day has come, and those still to come. */
+export const remindersQuery = queryOptions({
+  queryKey: reminderKeys.list,
+  queryFn: async ({ signal }) =>
+    (await call(api.reminders.list, { query: { view: 'list' } }, { signal })).reminders,
+})
 
 /** A thing's own reminder, or null. */
 export const reminderOfQuery = (thing: Reminded) =>
@@ -48,6 +46,13 @@ export const reminderEntriesQuery = (range: { from: string; to: string }) =>
 /** Brings a thing to Today on `onDay`, replacing the reminder it had. */
 export const setReminder = (thing: Reminded, body: Set) =>
   call(api.reminders.set, { params: thing, body })
+
+/** Puts a dismissed reminder back as it was. */
+export const restoreReminder = ({ object, onDay, why, createdAt }: Reminder) =>
+  call(api.reminders.restore, {
+    params: { type: object.type, id: object.id },
+    body: { onDay, why, createdAt },
+  })
 
 /** Takes a thing's reminder away. */
 export const dismissReminder = (thing: Reminded) => call(api.reminders.dismiss, { params: thing })

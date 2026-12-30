@@ -486,7 +486,7 @@ describe('mentions in the notes of a person and an organisation', () => {
     expect(await rowOf(ctx, mira, chloe)).toBeUndefined()
     expect(how((await rowOf(ctx, org, chloe))?.reasons)).toEqual(['mentioned'])
 
-    // Folded into another, its note goes with it, and a text that names it names the other.
+    // Folded into another, its note comes over with what that names, and a text that names it names the other.
     const kept: End = {
       type: 'organisation',
       id: (await createOrganisation(ctx, { name: 'W' })).id,
@@ -498,8 +498,9 @@ describe('mentions in the notes of a person and an organisation', () => {
       headers: ctx.authed,
       payload: { into: kept.id },
     })
-    expect(how((await rowOf(ctx, chloe, kept))?.reasons)).toEqual(['mentioned'])
-    expect(await rowOf(ctx, kept, mira)).toBeUndefined()
+    // Each names the other now.
+    expect(how((await rowOf(ctx, chloe, kept))?.reasons)).toEqual(['mentioned', 'mentioned'])
+    expect(how((await rowOf(ctx, kept, mira))?.reasons)).toEqual(['mentioned'])
     const { rows } = await ctx.db.execute(sql`select note from people where id = ${chloe.id}`)
     expect(rows[0]).toEqual({ note: at(kept) })
   })
@@ -554,6 +555,48 @@ describe('a project', () => {
     expect(of('meeting')).toMatchObject({ total: 7 })
     expect(of('meeting')!.items).toHaveLength(5)
     expect(of('communication')).toMatchObject({ total: 2 })
+  })
+})
+
+describe('a message in the list', () => {
+  it('names who it is from, or everyone it went to, by its direction', async () => {
+    const ctx = await setup()
+    const project: End = { type: 'project', id: await createProject(ctx, 'Atlas') }
+    const [ann, bo, cy] = await Promise.all(
+      ['Ann', 'Bo', 'Cy'].map(async (name) => (await createPerson(ctx, { name })).id),
+    )
+    const as = (id: string | undefined, role?: string) => ({ type: 'person', id, role })
+    const names = async (body: object) => {
+      const id = await message(ctx, { channel: 'email', ...body, projectId: project.id })
+      const row = await rowOf(ctx, project, { type: 'communication', id })
+      return row?.type === 'communication' ? row.parties : null
+    }
+    const address = { type: 'address', address: 'dee@x.test', role: 'to' }
+    expect(
+      await names({
+        direction: 'received',
+        parties: [as(bo, 'to'), as(ann, 'from'), as(cy, 'cc')],
+      }),
+    ).toEqual([{ id: ann, name: 'Ann' }])
+    expect(
+      await names({
+        direction: 'sent',
+        parties: [as(ann, 'to'), as(bo, 'to'), address, as(cy, 'cc')],
+      }),
+    ).toEqual([
+      { id: ann, name: 'Ann' },
+      { id: bo, name: 'Bo' },
+      { id: null, name: 'dee@x.test' },
+    ])
+    expect(await names({ direction: 'sent', parties: [as(cy, 'bcc'), as(bo, 'to')] })).toEqual([
+      { id: bo, name: 'Bo' },
+    ])
+    expect(
+      await names({ direction: 'received', channel: 'call', parties: [as(ann), as(bo)] }),
+    ).toEqual([
+      { id: ann, name: 'Ann' },
+      { id: bo, name: 'Bo' },
+    ])
   })
 })
 

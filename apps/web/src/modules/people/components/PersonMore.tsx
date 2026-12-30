@@ -59,9 +59,9 @@ export function PersonMore({
 /** Their name's three parts, for one that a line of text would split wrongly. */
 function NameParts({ person, onClose }: { person: PersonResponse; onClose: () => void }) {
   const { parts } = usePersonName(person)
-  const [given, setGiven] = useState(parts.shown.givenName)
-  const [middle, setMiddle] = useState(parts.shown.middleName ?? '')
-  const [family, setFamily] = useState(parts.shown.familyName ?? '')
+  const [given, setGiven] = useState(parts.start.givenName)
+  const [middle, setMiddle] = useState(parts.start.middleName ?? '')
+  const [family, setFamily] = useState(parts.start.familyName ?? '')
   const boxes = [
     ['Given name', given, setGiven],
     ['Middle name', middle, setMiddle],

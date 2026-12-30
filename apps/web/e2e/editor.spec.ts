@@ -697,11 +697,14 @@ test('the editor’s code is fetched where a note is written, not where one is r
   const asked: string[] = []
   page.on('request', (r) => asked.push(r.url()))
   await registerFreshUser(page)
-  const mira = await apiPost<{ id: string }>(page, '/people', {
-    name: 'Mira',
-    note: '**Read** only.',
+  const mira = await apiPost<{ id: string }>(page, '/people', { name: 'Mira' })
+  const { threadId } = await apiPost<{ threadId: string }>(page, '/communication', {
+    direction: 'received',
+    channel: 'email',
+    body: '**Read** only.',
+    parties: [{ type: 'person', id: mira.id, role: 'from' }],
   })
-  await page.goto(`/people/${mira.id}`)
+  await page.goto(`/communication/threads/${threadId}`)
   await expect(page.locator('[data-note-md] strong')).toHaveText('Read')
   expect(asked.filter((u) => u.includes('MarkdownEditor'))).toEqual([])
   await openNote(page, 'Written')
@@ -2070,12 +2073,14 @@ test('a note deleted elsewhere says so, with no Retry that could not work', asyn
   expect((await page.request.delete(`/api/v1/notes/${id}`, { headers: WEB })).ok()).toBe(true)
   await page.keyboard.type('Too late')
   const main = page.getByRole('main')
-  await expect(main.getByRole('alert')).toContainText('Note not found')
+  await expect(main.getByRole('alert')).toContainText(
+    'This note was deleted. Your words aren’t saved.',
+  )
   await expect(content).toHaveText('Too late')
   await expect(main.getByRole('button', { name: 'Retry' })).toHaveCount(0)
   // Left, the foot of the window says what became of the words.
   await navLink(page, 'Today').click()
-  await expect(foot(page)).toContainText('Note not found')
+  await expect(foot(page)).toContainText('This note was deleted. Your words aren’t saved.')
   await expect(foot(page).getByRole('button', { name: 'Retry' })).toHaveCount(0)
   await foot(page).getByRole('button', { name: 'Close' }).click()
   await expect(foot(page)).toHaveCount(0)

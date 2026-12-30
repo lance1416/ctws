@@ -5,9 +5,9 @@ import { Link } from 'react-router-dom'
 import { shortDay, ymd } from '../../../platform/time/dates'
 import { UNDERLINE } from '../../../platform/ui/buttonStyles'
 import { LAYER } from '../../../platform/ui/layers'
-import { usePhone } from '../../../platform/ui/phone'
 import { BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
 import { InTouchIcon, KIND_ICON, ReceivedIcon, SentIcon } from '../../../platform/ui/icons'
+import { usePhone } from '../../../platform/ui/phone'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { NewContext } from '../../../shell/creates'
 import { matches, ModuleEmpty, MORE_PATH } from '../../../shell/layout'
@@ -152,36 +152,45 @@ export function OrganisationsOverview() {
           : null
       }
     >
-      <ListTable label="Organisations" cols={COLS} heads={HEADS}>
+      <ListTable
+        label="Organisations"
+        cols={COLS}
+        heads={HEADS}
+        // Without it no row can say when: the list shows, and says what it lacks.
+        above={
+          !organisations.isLoadingError &&
+          last.isLoadingError && (
+            <BlockFailed what="last contacts" onRetry={() => void last.refetch()} />
+          )
+        }
+        rows={
+          loaded &&
+          rows.length > 0 && (
+            <ListGroup>
+              {rows.map((o) => (
+                <Row
+                  key={o.id}
+                  organisation={o}
+                  contact={contacts?.get(o.id)}
+                  narrowing={narrowed(type, touched)}
+                />
+              ))}
+            </ListGroup>
+          )
+        }
+      >
         {organisations.isLoadingError ? (
           <BlockFailed what="organisations" onRetry={() => void organisations.refetch()} />
+        ) : !loaded ? (
+          !last.isLoadingError && <SkeletonRows />
         ) : (
-          <>
-            {/* Without it no row can say when: the list shows, and says what it lacks. */}
-            {last.isLoadingError && (
-              <BlockFailed what="last contacts" onRetry={() => void last.refetch()} />
-            )}
-            {!loaded ? (
-              !last.isLoadingError && <SkeletonRows />
-            ) : rows.length === 0 ? (
-              <NoneFound onClear={clear}>
-                {text.text === ''
-                  ? `No ${typeInSentence(type)}${touched ? ' in touch in the last 30 days' : ''}.`
-                  : noneWords('organisation', text.text, filtered)}
-              </NoneFound>
-            ) : (
-              <ListGroup>
-                {rows.map((o) => (
-                  <Row
-                    key={o.id}
-                    organisation={o}
-                    contact={contacts?.get(o.id)}
-                    narrowing={narrowed(type, touched)}
-                  />
-                ))}
-              </ListGroup>
-            )}
-          </>
+          rows.length === 0 && (
+            <NoneFound onClear={clear}>
+              {text.text === ''
+                ? `No ${typeInSentence(type)}${touched ? ' in touch in the last 30 days' : ''}.`
+                : noneWords('organisation', text.text, filtered)}
+            </NoneFound>
+          )
         )}
       </ListTable>
     </AreaPage>
@@ -218,10 +227,10 @@ function Chip({
  * The table's columns; on a phone a card's two. With a pane open beside the page the table has less
  * room, and gives up the stage.
  */
-/** On a phone the project keeps 56 beside the 36 the lines stand in: its square and some letters. */
+/** On a phone the project's name keeps 56, after its square and the 36 the lines stand in. */
 const COLS =
-  'grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_7.5rem_8.5rem_5rem] max-lg:grid-cols-[minmax(5.75rem,1fr)_minmax(0,auto)] lg:@max-[820px]/table:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_7.5rem_8.5rem_5rem]'
-const STAGE = 'lg:@max-[820px]/table:hidden'
+  'grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_7.5rem_8.5rem_5rem] max-lg:grid-cols-[minmax(min(7.5rem,100%-10.625rem),1fr)_minmax(0,auto)] lg:@max-[760px]/table:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_7.5rem_8.5rem_5rem]'
+const STAGE = 'lg:@max-[760px]/table:hidden'
 const HEADS = [
   ['Organisation'],
   ['Project'],
@@ -254,39 +263,54 @@ function Row({
   const first = Boolean(contact?.lastContact) || (next && next.tone !== 'later') || people > 0
   // The project's line stands off that one; the first line needs no gap of its own.
   const under = first && standing ? 'max-lg:mt-1.5' : ''
+  // A phone's card is a list's; a desk's row, a table's.
+  const phone = usePhone()
+  const Box = phone ? 'li' : 'div'
+  const cell = phone ? undefined : 'cell'
   return (
-    <li
+    <Box
+      role={phone ? undefined : 'row'}
       data-organisation={o.id}
       className={`relative grid min-h-10 items-center gap-x-3 border-b border-line px-3 text-ui last:border-b-0 hover:bg-hover ${first || standing ? 'max-lg:pb-3' : ''} ${COLS}`}
     >
       {/* On a phone a card, every one the same: the name; when and how many; the project and its
           stage. What a line lacks is left empty, never filled by what comes after; a line with
           neither is not there. */}
-      <Link
-        to={`/organisations/${o.id}${narrowing}`}
-        className="flex min-w-0 items-center gap-3 font-medium text-ink after:absolute after:inset-0 after:content-[''] max-lg:col-span-2 max-lg:min-h-11"
+      <span
+        role={phone ? undefined : 'rowheader'}
+        className="flex min-w-0 max-lg:col-span-2 max-lg:min-h-11"
       >
-        <OrganisationMark name={o.name} />
-        <span title={o.name} className="truncate">
-          {o.name}
-        </span>
-      </Link>
-      <span className={`flex min-w-0 max-lg:order-last max-lg:ml-9 ${cardLine(standing)} ${under}`}>
+        <Link
+          to={`/organisations/${o.id}${narrowing}`}
+          className="flex w-full min-w-0 items-center gap-3 font-medium text-ink after:absolute after:inset-0 after:content-['']"
+        >
+          <OrganisationMark name={o.name} />
+          <span title={o.name} className="truncate">
+            {o.name}
+          </span>
+        </Link>
+      </span>
+      <span
+        role={cell}
+        className={`flex min-w-0 max-lg:order-last max-lg:ml-9 ${cardLine(standing)} ${under}`}
+      >
         {standing && <ProjectNamed standing={standing} />}
       </span>
       <span
+        role={cell}
         className={`flex min-w-0 max-lg:order-last max-lg:max-w-full max-lg:justify-self-end ${cardLine(standing)} ${under} ${STAGE}`}
       >
         <StageOf standing={standing} />
       </span>
       <span
+        role={cell}
         className={`flex items-center gap-2 text-meta text-muted max-lg:ml-9 ${cardLine(first)}`}
       >
         {contact?.lastContact && <ContactDay at={contact.lastContact} />}
         {/* On a phone what is late or near is said beside it. */}
         {next && next.tone !== 'later' && <NextChip next={next} className="lg:hidden" />}
       </span>
-      <span className="flex min-w-0 max-lg:hidden">
+      <span role={cell} className="flex min-w-0 max-lg:hidden">
         {next &&
           (next.tone === 'later' ? (
             <span className="truncate text-meta text-muted">{next.text}</span>
@@ -294,7 +318,10 @@ function Row({
             <NextChip next={next} />
           ))}
       </span>
-      <span className={`text-meta text-muted max-lg:justify-self-end ${cardLine(first)}`}>
+      <span
+        role={cell}
+        className={`text-meta text-muted max-lg:justify-self-end ${cardLine(first)}`}
+      >
         {people > 0 && (
           <>
             {people}
@@ -302,7 +329,7 @@ function Row({
           </>
         )}
       </span>
-    </li>
+    </Box>
   )
 }
 

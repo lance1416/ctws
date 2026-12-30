@@ -1,7 +1,9 @@
 import { idFrom, taskId, type TaskId } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { Steps } from '../../../platform/ui/PanelHead'
 import { isGone } from '../../../platform/http/gone'
+import { isFocusFree } from '../../../platform/ui/focusFree'
 import { stillThereQuery, taskQuery } from '../api'
 import { useHasUnsavedNotes } from './useTaskNotes'
 
@@ -77,7 +79,8 @@ function useFocusAfterRemoval({
       const at = plan.order.indexOf(self)
       const near = [...plan.order.slice(0, Math.max(at, 0)).reverse(), ...plan.order.slice(at + 1)]
       const target = near.map(rows.get).find((el) => el !== null) ?? heading()
-      target?.focus()
+      // Not from what the person has gone on to by then: a finished row leaves seconds later.
+      if (isFocusFree(null)) target?.focus()
     }
   })
 
@@ -117,6 +120,26 @@ export function useIsDeleted(id: TaskId): boolean {
   const [isDeleted, setIsDeleted] = useState(false)
   if (!isDeleted && (isGone(there.error) || isGone(one.error))) setIsDeleted(true)
   return isDeleted
+}
+
+/** To the rows drawn before and after the open one, the ones its list shows now. */
+function useSteps(
+  rows: RowRefs,
+  open: TaskId | null,
+  setOpenId: (id: TaskId, options: { replace: true }) => void,
+): Steps | null {
+  const [order, setOrder] = useState<readonly TaskId[]>([])
+  // Known only once they are drawn, and changed by any draw; set only when it has changed.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the rows are read from the page, which no value says has changed.
+  useLayoutEffect(() => {
+    if (!open) return
+    const now = [...new Set(rows.ids())]
+    if (now.length !== order.length || now.some((id, i) => id !== order[i])) setOrder(now)
+  })
+  const at = open ? order.indexOf(open) : -1
+  if (at < 0) return null
+  const to = (id: TaskId | undefined) => (id ? () => setOpenId(id, { replace: true }) : null)
+  return { previous: to(order[at - 1]), next: to(order[at + 1]) }
 }
 
 /**
@@ -160,6 +183,7 @@ export function useRowPane<T extends { id: TaskId }>({
   return {
     focus,
     openTask,
+    steps: useSteps(rows, openTask ? openId : null, setOpenId),
     /** Back to the row it was opened from, once the pane is gone; else the first, else the heading. */
     close: () => {
       const id = openId

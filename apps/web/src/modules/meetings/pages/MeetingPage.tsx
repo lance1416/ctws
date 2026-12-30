@@ -57,6 +57,10 @@ export function MeetingPage({
   const { name, first, rest, description, question } = useMeetingValues(m)
   // Its day and time, then how that repeats; on a phone the place comes with them.
   const inOrder = [...first.slice(0, 2), ...rest.slice(0, 1), ...first.slice(2), ...rest.slice(1)]
+  // A phone's two cards: what has no value yet is offered in the second alone.
+  const isRead = (f: (typeof first)[number]) => f.says !== null || f.notSaved !== null
+  const whenAndWhere = first.filter(isRead)
+  const others = [...first.filter((f) => !isRead(f)), ...rest]
   const thing = { type: 'meeting' as const, id: m.meetingId, title: m.title }
   const owner = { type: 'meeting' as const, id: m.meetingId }
   const hasResources = (useQuery(resourcesQuery(owner)).data?.length ?? 0) > 0
@@ -78,10 +82,9 @@ export function MeetingPage({
   }
   const head = <MeetingHead meeting={m} name={name} />
   const notes = (
-    <>
-      <FromEarlier meeting={m} />
+    <FromEarlier meeting={m}>
       <MeetingNotes meeting={m} writing={writing} />
-    </>
+    </FromEarlier>
   )
   const connections = <Connections of={thing} also={<NewTask meeting={m} />} />
   const resources = (hasResources || adding > 0) && (
@@ -104,6 +107,7 @@ export function MeetingPage({
       }
     />
   )
+  const timeline = <Timeline of={thing} />
   if (panel)
     return (
       <div className="flex flex-col">
@@ -113,9 +117,7 @@ export function MeetingPage({
         <EarlierInSeries meeting={m} />
         {connections}
         {resources && <div className="border-t border-line">{resources}</div>}
-        <div className="border-t border-line p-4">
-          <Timeline of={thing} filters />
-        </div>
+        <div className="border-t border-line p-4">{timeline}</div>
         {question}
       </div>
     )
@@ -125,12 +127,13 @@ export function MeetingPage({
       {phone ? (
         // When and where, then what was said: both on the first screen.
         <>
-          <Values of={name.shown} fields={first} />
+          <Values of={name.shown} fields={whenAndWhere} />
           {notes}
-          <Values fields={rest} label="More details" {...more} />
+          <Values fields={others} label="More details" {...more} />
           <EarlierInSeries meeting={m} />
           {connections}
           {resources}
+          {timeline}
         </>
       ) : (
         // By the page's own width: a form open beside it leaves room for one column.
@@ -143,6 +146,7 @@ export function MeetingPage({
             {notes}
             <EarlierInSeries meeting={m} />
             {connections}
+            {timeline}
           </div>
         </div>
       )}

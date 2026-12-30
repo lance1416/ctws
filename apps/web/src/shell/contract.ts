@@ -7,7 +7,7 @@ import {
   type Repeat,
   type TaskId,
 } from '@ctws/contracts'
-import type { MutationKey, QueryClient, QueryKey, UseQueryOptions } from '@tanstack/react-query'
+import type { QueryClient, QueryKey, UseQueryOptions } from '@tanstack/react-query'
 import type { ComponentType, ReactNode } from 'react'
 import type { RouteObject } from 'react-router-dom'
 import type { MakeOnce } from '../platform/forms/saves'
@@ -186,55 +186,6 @@ export type PersonContribution = {
   }
 }
 
-/** One of a module's things in a project, as its block lists it. */
-type OwnThing = {
-  id: string
-  title: string
-  /** Where it opens, when not the kind's own address (a meeting's next occurrence). */
-  to?: string
-  /** A word or two in the row's first column: "Thu 14:00". */
-  lead?: string | null
-  /** Its `lead` is a time still to come: a narrow page says it in the kind's colour. */
-  upcoming?: boolean
-  /** A person's initials: their avatar stands in the first column instead. */
-  initials?: string | null
-  /** Their photo, shown in place of the initials. */
-  avatarId?: string | null
-  /** A mark in the first column instead: a book's or a link's. */
-  mark?: ReactNode
-  /** Who it is with, their mark after the lead's words (a message: its day, then them). */
-  withMark?: ReactNode
-  /** A word or two at the row's end. */
-  fact?: string | null
-  /** A second line under the title: a meeting's place, a book's author. */
-  sub?: ReactNode
-  /** What the row ends with instead of `fact`: a duration and a project, a status. */
-  trail?: ReactNode
-}
-
-export type OwnThings = {
-  things: OwnThing[]
-  isPending: boolean
-  isError: boolean
-  retry: () => void
-  /**
-   * Things that join a project rather than being made in it: the block's + finds one to
-   * `add`, or `make`s one under the name typed; each row can `remove` it from the project.
-   */
-  join?: Join
-}
-
-export type Join = {
-  add: (id: string) => void
-  remove: (id: string) => void
-  make: (name: string) => void
-  /** An add or a remove is on its way; `key` is its mutation's, to ask again from elsewhere. */
-  busy: boolean
-  key: MutationKey
-  /** Why the last add or remove did not take. */
-  error: string | null
-}
-
 export type RelationContribution = {
   /** Exactly one module answers for each type. */
   type: ObjectType
@@ -286,8 +237,11 @@ export type RelationContribution = {
   edit?: (id: string, at: string | undefined, params: URLSearchParams) => string
   /** The inspector's "…" for one of this kind, where a reminder is not all it offers. */
   More?: ComponentType<{ id: string; at?: string | undefined; className?: string | undefined }>
-  /** Its narrow page has a head of its own (a task's pane); the inspector's goes. */
-  ownHead?: boolean
+  /**
+   * Its narrow page puts its own open and "…" in the inspector's head (`InPanelHead`), as they act
+   * on what it holds open; the inspector's go.
+   */
+  ownButtons?: true
 }
 
 /**
