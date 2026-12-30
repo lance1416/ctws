@@ -505,6 +505,13 @@
       "when": 1798616697315,
       "tag": "0071_deleted_attendees",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1798627539629,
+      "tag": "0072_kept_party_roles",
+      "breakpoints": true
     }
   ]
 }

@@ -3,7 +3,20 @@ import { sql } from 'drizzle-orm'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createOrganisation } from '../../helpers/builders'
 import type { Harness } from '../../helpers/harness'
-import { at, call, log, NOW, ok, person, say, setup, thread, threads, titles } from './helpers'
+import {
+  at,
+  call,
+  log,
+  NOW,
+  ok,
+  organisation,
+  person,
+  say,
+  setup,
+  thread,
+  threads,
+  titles,
+} from './helpers'
 
 /**
  * Exchanges logged by hand, kept in threads. A thread waits while its last message is a sent one
@@ -143,6 +156,43 @@ describe('logging an exchange', () => {
     const unnamed = [person(james), person(sarah)]
     expect((await patch({ parties: unnamed })).statusCode).toBe(422)
     expect((await patch({ direction: 'sent', meAs: null })).statusCode).toBe(422)
+  })
+
+  it('keeps who stood where while an email is a call, and says it of nobody meanwhile', async () => {
+    const { ctx, james, sarah, harbour } = await setup(cleanups)
+    for (const [direction, parties] of [
+      ['received', [person(james, 'from'), person(sarah, 'cc')]],
+      ['sent', [person(james, 'to'), person(sarah, 'bcc')]],
+    ] as const) {
+      const message = await say(ctx, { direction, parties: [...parties, organisation(harbour.id)] })
+      const patch = async (body: object) => {
+        const res = await call(ctx, 'PATCH', `/communication/${message.id}`, body)
+        expect(res.statusCode, res.body).toBe(200)
+        return res.json<CommunicationResponse>()
+      }
+      const roles = (m: CommunicationResponse) => m.parties.map((p) => p.role)
+      const stood = [...parties.map((p) => p.role), null]
+      const asCall = await patch({ channel: 'call' })
+      expect(roles(asCall)).toEqual([null, null, null])
+      expect(asCall.parties[2]).toMatchObject({ id: harbour.id })
+      expect(roles(await patch({ channel: 'in_person' }))).toEqual([null, null, null])
+      expect(roles(await patch({ channel: 'email' }))).toEqual(stood)
+    }
+  })
+
+  it('makes up no sender for a call that becomes an email with no roles kept', async () => {
+    const { ctx, james, sarah } = await setup(cleanups)
+    const message = await say(ctx, {
+      direction: 'received',
+      channel: 'call',
+      parties: [person(james), person(sarah)],
+    })
+    const patch = (body: object) => call(ctx, 'PATCH', `/communication/${message.id}`, body)
+    const email = (await patch({ channel: 'email' })).json<CommunicationResponse>()
+    expect(email.parties.map((p) => p.role)).toEqual(['to', 'to'])
+    // Sent back as it is, as Undo of a change to it does; with a sender named, as ever.
+    expect((await patch({ parties: [person(james, 'to')] })).statusCode).toBe(200)
+    expect((await patch({ parties: [person(james, 'from')] })).statusCode).toBe(200)
   })
 })
 

@@ -1,0 +1,1 @@
+ALTER TABLE "communication_parties" ADD COLUMN "kept_role" text;
