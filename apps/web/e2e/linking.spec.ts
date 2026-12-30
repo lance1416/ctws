@@ -405,9 +405,6 @@ for (const width of [1440, 390]) {
       await linked.getByRole('button', { name: /^Connect/ }).click()
       const window = connect(page, 'Prepare the interview')
       await choose(page, 'Prepare the interview', title, title)
-      // It is in a project already.
-      if (title === 'Find a lawyer')
-        await window.getByRole('radio', { name: /Leave it there and connect it/ }).check()
       // By mouse and by finger, not by Enter alone.
       await window.getByRole('button', { name: /^Connect/ }).click()
       await expect(window).toHaveCount(0)

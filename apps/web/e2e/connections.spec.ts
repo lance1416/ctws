@@ -174,6 +174,7 @@ test('L opens Connect, and a new person made in it is connected', async ({ page 
   const window = page.getByRole('dialog', { name: 'Connect to Monzo' })
   await window.getByRole('searchbox').fill('Chloe Byrne')
   await window.getByRole('button', { name: 'New person “Chloe Byrne”' }).click()
+  await window.getByRole('radio', { name: 'Works at Monzo' }).check()
   await window
     .getByRole('button', { name: /^(Make and connect|Connect|Create)/ })
     .last()

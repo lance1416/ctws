@@ -49,8 +49,12 @@ for (const width of [1440, 1100, 390])
       const book = await apiPost(page, '/reading', {
         kind: 'book',
         title: 'Staff Engineer',
-        projectId: project,
       })
+      const filed = await page.request.patch(`/api/v1/reading/${book.id}`, {
+        headers: WEB,
+        data: { projectId: project },
+      })
+      expect(filed.ok(), await filed.text()).toBe(true)
       const change = page.getByRole('main').locator('[data-change]')
       for (const [path, least] of [
         [`/organisations/${org.id}`, 2],
