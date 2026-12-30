@@ -111,10 +111,7 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
   // sight. Over the first is the page’s own head, with the way back.
   const at = hash.startsWith('#message-') ? hash.slice('#message-'.length) : null
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set(at ? [at] : []))
-  const [writing, setWriting] = useState<LogWhat | null>(() => {
-    const m = messages.find((x) => x.id === params.get('edit'))
-    return m ? { kind: 'edit', message: m } : null
-  })
+  const [writing, setWriting] = useState<LogWhat | null>(null)
   useEffect(() => {
     // `?edit=` is spent once read; the message it is at stays in the address.
     if (params.has('edit')) {
@@ -140,9 +137,14 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
   // Of a message whose thread stays, all that is on it stays there too: not to be guessed of.
   const alsoGoes = goes && (goes !== 'uncounted' || messages.length === 1) ? goesWords(goes) : ''
   const latest = messages.at(-1)!
-  const [asked, setAsked] = useState<MessageActions['asked']>(null)
+  // `?edit=` asks for that message’s text to be opened.
+  const [asked, setAsked] = useState<MessageActions['asked']>(() => {
+    const m = messages.find((x) => x.id === params.get('edit'))
+    return m ? { id: m.id, box: 'text', row: null } : null
+  })
   const actions: MessageActions = {
     latest: latest.id,
+    waits: Boolean(data.thread.awaiting),
     asked,
     ask: (m, box, row = null) => {
       open([m.id])
@@ -150,7 +152,10 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
     },
     close: () => setAsked(null),
     reply: (m) => setWriting({ kind: 'reply', to: m, threadTitle: title }),
-    edit: (m) => setWriting({ kind: 'edit', message: m }),
+    edit: (m) => {
+      open([m.id])
+      setAsked({ id: m.id, box: 'text', row: null })
+    },
     addTo: setAdding,
     moveOut: messages.length > 1 ? moves.out : undefined,
     remove: (m) => {
@@ -552,8 +557,10 @@ function WaitingTurn({ turn }: { turn: NonNullable<ReturnType<typeof useTurnDay>
     <div className="flex flex-wrap items-center gap-2 rounded-container border border-line bg-panel px-4 py-2 max-lg:px-3.5">
       <span className="flex min-h-8 flex-1 items-center gap-2 text-ui text-ink max-lg:basis-full">
         <Turned size={14} aria-hidden="true" className="shrink-0 text-muted" />
-        {turn.step === 'follow-up' ? 'Waiting' : 'Your turn'} since {day(turn.since)},{' '}
-        {turn.days === 1 ? '1 day' : `${turn.days} days`}
+        {turn.step === 'follow-up' ? 'Waiting' : 'Your turn'} since{' '}
+        {turn.days === 0
+          ? 'today'
+          : `${day(turn.since)}, ${turn.days === 1 ? '1 day' : `${turn.days} days`}`}
       </span>
       <span className="flex items-center gap-2 max-lg:grid max-lg:w-full max-lg:grid-cols-2 max-lg:*:min-h-11 max-lg:*:justify-center">
         <DayPickButton

@@ -484,45 +484,6 @@ test('a message that failed once closed says so, and Open gives the words back',
   expect(threads).toHaveLength(1)
 })
 
-test('a message’s edit asks about what was changed elsewhere too', async ({ page }) => {
-  await registerFreshUser(page)
-  const { id, threadId } = await apiPost(page, '/communication', {
-    direction: 'sent',
-    channel: 'call',
-    parties: [{ type: 'address', address: 'ying@example.com', role: null }],
-    subject: 'Lease',
-  })
-  await page.goto(`/communication/threads/${threadId}`)
-  await page
-    .getByRole('button', { name: /^More for/ })
-    .first()
-    .click()
-  await page.getByRole('menuitem', { name: 'Edit' }).click()
-  const pane = page.getByRole('dialog', { name: 'Edit message' })
-  await box(page, 'Subject').fill('Lease, mine')
-  await change(page, `/communication/${id}`, {
-    subject: 'Lease, theirs',
-    body: 'Said on the phone.',
-  })
-  const save = pane.getByRole('button', { name: /^Save/ })
-  await save.click()
-  const both = page.locator('[data-changed-elsewhere]')
-  await expect(both).toContainText('Lease, theirs')
-  await expect(both).not.toContainText('Said on the phone.')
-  // Taken, it is in its box, and nothing is saved by that.
-  await both.getByRole('button', { name: 'Use this for Subject' }).click()
-  await expect(both).toHaveCount(0)
-  await expect(box(page, 'Subject')).toHaveValue('Lease, theirs')
-  await expect(pane).toBeVisible()
-  await box(page, 'Subject').fill('Lease, mine')
-  await save.click()
-  await expect(pane).toHaveCount(0)
-  expect(await read(page, `/communication/${id}`)).toMatchObject({
-    subject: 'Lease, mine',
-    body: 'Said on the phone.',
-  })
-})
-
 test('a task typed in a project’s own box is made once when its answer was lost', async ({
   page,
 }) => {

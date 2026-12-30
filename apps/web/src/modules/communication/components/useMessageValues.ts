@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import type {
   Channel,
   CommunicationResponse,
@@ -11,7 +12,7 @@ import { weekdayDay } from '../../../platform/time/dates'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { useEveryProject } from '../../../shell/projects'
 import { saidOf, useThingSet, useThingValue } from '../../../shell/thing'
-import { communicationKeys, patchMessage, readMessage } from '../api'
+import { communicationKeys, patchMessage, readMessage, waitEnded } from '../api'
 import { asTheyStood } from '../logic/asTheyStood'
 import { CHANNEL_NAME } from '../logic/filters'
 import { fromNamed, reRole, toBody, type FormParty } from '../logic/parties'
@@ -24,15 +25,24 @@ type Way = {
   followUpOn: string | null
 }
 
+/** Said with Undo, which brings back the date and so the wait. */
+const WAIT_ENDED = 'Date changed. The wait has ended'
+
 export type Next = { turn: Turn | null; followUpOn: string | null }
 
 /** What one message says of itself, each changed by itself, saved at once, with Undo. */
-export function useMessageValues(m: CommunicationResponse) {
+export function useMessageValues(
+  m: CommunicationResponse,
+  /** Whether its thread waits: a new date can end that. */
+  waits: boolean,
+) {
   const thing = { type: 'communication' as const, id: m.id, title: messageName(m) }
   const zone = useTimeZone()
   const today = useAccountToday()
   const projects = useEveryProject().data
   const awaits = [communicationKeys.all]
+  // Of the last change of date, for what is said of it.
+  const ended = useRef(false)
   const send = (patch: UpdateCommunicationBody, how?: { keepalive?: true }) =>
     patchMessage(m.id, patch, how)
   const subject = useThingValue<string | null>({
@@ -94,8 +104,11 @@ export function useMessageValues(m: CommunicationResponse) {
     thing,
     id: 'when',
     is: m.occurredAt,
-    says: () => 'Date changed',
-    send: (to, how) => send({ occurredAt: to }, how),
+    says: () => (ended.current ? WAIT_ENDED : 'Date changed'),
+    send: async (to, how) => {
+      await send({ occurredAt: to }, how)
+      ended.current = waits && !how.keepalive && (await waitEnded(m.threadId))
+    },
     awaits,
   })
   const links = useThingSet<string>({

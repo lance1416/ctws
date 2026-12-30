@@ -124,15 +124,16 @@ test('a message’s Edit takes it to its page with the editor open', async ({ pa
   const inspector = page.getByRole('complementary', { name: 'Inspector' })
   await expect(inspector.getByRole('heading', { name: 'Enquiry' })).toBeVisible()
   await inspector.getByRole('button', { name: 'Edit' }).click()
-  // On its thread's page, at the message, with the editor open.
+  // On its thread's page, at the message, with its text open where it is.
   const at = new RegExp(
     `/communication/threads/${message.threadId as string}#message-${message.id}$`,
   )
   await expect(page).toHaveURL(at)
   await expect(inspector).toHaveCount(0)
-  await expect(page.getByRole('dialog', { name: 'Edit message' })).toBeVisible()
+  const text = page.getByRole('textbox', { name: 'What was said' })
+  await expect(text).toBeFocused()
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(text).toHaveCount(0)
   await expect(page).toHaveURL(at)
 })
 

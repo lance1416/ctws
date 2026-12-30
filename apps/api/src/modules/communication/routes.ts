@@ -45,7 +45,15 @@ import {
   updateCommunication,
 } from './service'
 import { addressPerson, assignAddress, suggestThread, threadChoices } from './suggestions'
-import { listThreadIds, peopleOf, summaryOf, threadRow, threadTitles, waitingOn } from './threads'
+import {
+  listThreadIds,
+  peopleOf,
+  summaryOf,
+  threadRow,
+  threadTitles,
+  waitingOn,
+  threadName,
+} from './threads'
 import { threadParties } from './parties'
 
 function response(r: CommunicationRow, name: Namer): CommunicationResponse {
@@ -125,7 +133,7 @@ export const communicationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry
         row: r,
         message: {
           ...message,
-          threadTitle: titles.get(r.threadId) ?? facts.firstSubject,
+          threadTitle: titles.get(r.threadId) ?? threadName(facts.firstSubject),
           messageCount: facts.count,
           otherParty: otherPartyOf(r.direction, message.parties),
         },

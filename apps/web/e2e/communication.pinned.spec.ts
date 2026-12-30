@@ -80,7 +80,7 @@ test('on its day it is on Today; Follow up Mon moves it, and the reply closes it
   const block = page.getByRole('region', { name: 'Follow up', exact: true })
   const onsite = block.locator('[data-follow-up]').filter({ hasText: 'Onsite dates' })
   await expect(onsite).toContainText('Sent Oct 16')
-  await expect(onsite).toContainText('Due yesterday')
+  await expect(onsite).toContainText('Was due yesterday')
   await expect(
     block.locator('[data-follow-up]').filter({ hasText: 'Referral form' }),
   ).toContainText('Due today')
@@ -192,15 +192,18 @@ for (const width of [1440, 390])
       subject: 'Onsite schedule',
       occurredAt: '2026-10-21T09:00:00.000Z',
     })
-    await page.goto(`/communication/${got.id as string}?edit=1`)
-    const form = page.getByRole('dialog', { name: 'Edit message' })
+    await page.goto(`/communication/${got.id as string}`)
+    await page.getByRole('button', { name: /^More for / }).click()
+    await page.getByRole('menuitem', { name: /^Change what is next/ }).click()
+    const form = page.getByRole('dialog', { name: 'What is next' })
     const mine = form.getByRole('switch', { name: 'I must answer' })
     await expect(mine).not.toBeChecked()
     await mine.check()
     // Two days on from Thursday the 22nd.
     await expect(form).toContainText('Answer by Sat, Oct 24')
-    await form.getByRole('button', { name: 'Save' }).filter({ visible: true }).click()
-    await expect(form).toHaveCount(0)
+    const saved = page.waitForResponse((r) => r.request().method() === 'PATCH')
+    await form.getByRole('button', { name: 'Set' }).click()
+    await saved
 
     await page.goto('/communication')
     const row = page.getByRole('main').locator('[data-thread]').filter({ hasText: 'Onsite' })
@@ -296,7 +299,7 @@ test('a call says who calls next, one of the two at a time', async ({ page }) =>
   await expect(row).toContainText('Call back Oct 29')
   await row.click()
   await expect(page.getByRole('region', { name: 'Details' })).toContainText('Call backThu, Oct 29')
-  await expect(page.getByText(/^Your turn since Oct 22/)).toBeVisible()
+  await expect(page.getByText(/^Your turn since today/)).toBeVisible()
   // It waits on me, not on them.
   await page.goto('/')
   await expect(page.getByRole('region', { name: 'Awaiting reply' })).not.toContainText('Wise')

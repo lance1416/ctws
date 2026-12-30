@@ -326,6 +326,13 @@ export const summaryOf = (messages: readonly CommunicationRow[]): ThreadSummary 
   roles: [],
 })
 
+/**
+ * A thread's name from its earliest message: an answer's "Re:" is not part of it, though it be the
+ * earliest once its date is changed.
+ */
+export const threadName = (firstSubject: string | null): string | null =>
+  firstSubject?.replace(/^Re: /i, '') ?? null
+
 export function threadRow(
   { last, ...thread }: ThreadSummary,
   customTitle: string | null,
@@ -336,7 +343,7 @@ export function threadRow(
   const days = waitingOn(last, say.now, say.timezone)
   return {
     id: last.threadId,
-    title: customTitle ?? thread.firstSubject,
+    title: customTitle ?? threadName(thread.firstSubject),
     customTitle,
     titleChannel: thread.firstChannel,
     lastMessageId: last.id,

@@ -94,6 +94,16 @@ export const threadQuery = (id: CommunicationThreadId) =>
     queryFn: ({ signal }) => call(api.communication.thread, { params: { id } }, { signal }),
   })
 
+/**
+ * Whether a thread that waited no longer does, as the server has it now: it alone knows what an
+ * older message said of whose turn it was. False when it cannot be read.
+ */
+export const waitEnded = (id: CommunicationThreadId): Promise<boolean> =>
+  call(api.communication.thread, { params: { id } }).then(
+    (t) => !t.thread.awaiting,
+    () => false,
+  )
+
 /** Everyone on a thread, with how many, for the With filter. */
 export const partiesQuery = (q: string) =>
   queryOptions({

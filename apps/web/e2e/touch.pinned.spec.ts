@@ -176,7 +176,7 @@ test('logging a message from the row takes them off it; the page does not move f
   await row(page, 'Tom Okafor').getByRole('button', { name: 'Log a message' }).click()
   const form = page.getByRole('dialog', { name: 'Log a message' })
   await expect(form).toContainText('Tom Okafor')
-  await expect(form).toContainText('Related, through Tom Okafor')
+  await expect(form).toContainText('Through Tom Okafor')
   await expect(form.getByLabel('Subject')).toBeFocused()
   expect(await block(page).boundingBox()).toEqual(before)
 

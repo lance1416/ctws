@@ -1,4 +1,3 @@
-import { messageName } from '@ctws/core'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { isUnread } from '../../../platform/http/gone'
@@ -8,6 +7,7 @@ import { useAccountToday } from '../../../shell/auth'
 import { useRowsThatFit } from '../../../shell/workbench'
 import { OrganisationMark } from '../../organisations'
 import { awaitingQuery } from '../api'
+import { titleOf } from '../logic/threads'
 import { COMMUNICATION_ID } from '../logic/id'
 import { PartyMark, partyName } from '../components/Parties'
 
@@ -60,7 +60,7 @@ export function AwaitingReply() {
                     {who ? <PartyMark party={who} /> : <OrganisationMark name="?" />}
                     <span className="flex min-w-0 flex-col">
                       <span className="truncate text-ui font-medium text-ink">
-                        {messageName(m)}
+                        {titleOf({ title: m.threadTitle, titleChannel: m.channel }, who)}
                       </span>
                       {who && (
                         <span className="truncate text-meta text-muted">{partyName(who)}</span>

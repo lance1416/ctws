@@ -44,7 +44,6 @@ import {
   WebAddressIcon,
   NewIcon,
   ReplyIcon,
-  SentIcon,
 } from '../../../platform/ui/icons'
 import { PhoneFormBar } from '../../../platform/ui/PhoneFormBar'
 import { Segmented } from '../../../platform/ui/Segmented'
@@ -771,11 +770,7 @@ export function LogMessage({
             {...gate.props}
             className={`${BUTTON.primary} ${GATED}`}
           >
-            {what.kind === 'edit' ? (
-              <DoneIcon size={16} aria-hidden="true" />
-            ) : (
-              <SentIcon size={16} aria-hidden="true" />
-            )}
+            <DoneIcon size={16} aria-hidden="true" />
             Save
             <kbd className={KEY_ON_INK}>{keyLabel('Ctrl Enter')}</kbd>
           </button>

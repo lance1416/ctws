@@ -264,12 +264,11 @@ export function PartyRows({
             {related.map((o) => (
               <li key={formPartyName(o)} className="flex items-center gap-2 text-ui text-ink">
                 <OrganisationMark name={formPartyName(o)} />
-                <span title={formPartyName(o)} className="min-w-0 truncate">
-                  {formPartyName(o)}
-                </span>
-                {/* It gives way before the name does. */}
-                <span className="min-w-0 shrink-999 truncate text-meta text-muted">
-                  {throughWhom(o, parties, people)}
+                <span className="flex min-w-0 flex-col">
+                  <span title={formPartyName(o)} className="truncate">
+                    {formPartyName(o)}
+                  </span>
+                  <span className="text-meta text-muted">{throughWhom(o, parties, people)}</span>
                 </span>
                 <button
                   type="button"
@@ -313,7 +312,7 @@ export const GROUPED = {
   alert: 'px-3.5 py-2.5 text-meta text-stop-t',
 }
 
-/** "Related, through Sarah Whitfield": who brought an organisation along. */
+/** "Through Sarah Whitfield": who brought an organisation along. */
 function throughWhom(o: FormParty, all: readonly FormParty[], people: readonly PersonResponse[]) {
   if (o.type !== 'organisation') return ''
   const by = all.find(
@@ -323,7 +322,7 @@ function throughWhom(o: FormParty, all: readonly FormParty[], people: readonly P
         .find((x) => x.id === p.id)
         ?.roles.some((r) => r.organisationId === o.id && r.to === null),
   )
-  return by ? `Related, through ${formPartyName(by)}` : 'Related'
+  return by ? `Through ${formPartyName(by)}` : 'Related'
 }
 
 /** A row's chips and the box to find more in. */
