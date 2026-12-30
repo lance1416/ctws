@@ -224,12 +224,18 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
   const thing = { type: 'communication' as const, id: latest.id, title }
   const Channel = CHANNEL_ICON[thread.channel]
   const count = messages.length === 1 ? '1 message' : `${messages.length} messages`
+  // What it is called when nobody has named it. Undo of its first name goes back to that.
+  const unnamed = titleOf(
+    { title: messages[0]!.subject, titleChannel: thread.titleChannel },
+    thread.otherParty.party,
+  )
   const name = useThingValue<string>({
-    thing,
+    // The thread's own: a message added while it is written does not take it away.
+    thing: { ...thing, id: thread.id },
     id: 'title',
     is: title,
     says: () => 'Renamed',
-    send: (to) => renameThread(thread.id, to),
+    send: (to) => renameThread(thread.id, to === unnamed ? null : to),
     awaits: [communicationKeys.all],
   })
   const drop = useDestroy({
