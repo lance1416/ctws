@@ -771,7 +771,7 @@ test('a picked row that leaves the view leaves the selection too', async ({ page
   await expect(page.locator('[data-selection-bar]')).toContainText('2 selected')
 
   // Folded away: what Mark done acts on is what can be seen.
-  await page.getByRole('button', { name: 'Collapse' }).click()
+  await page.getByRole('main').getByRole('button', { name: 'Collapse' }).click()
   await expect(row(page, '藏起来的')).toHaveCount(0)
   await expect(page.locator('[data-selection-bar]')).toContainText('1 selected')
   await page.getByRole('button', { name: 'Mark done' }).click()
