@@ -82,7 +82,6 @@ test('a finished task that leaves Today takes no focus from what is being typed'
   await box.fill('Ask about the lift')
   // It stays a moment, finished, then goes.
   await expect(main.locator('[data-today-row]').filter({ hasText: 'Book the van' })).toHaveCount(0)
-  await box.press('End')
   await page.keyboard.type(' too')
   await expect(box).toBeFocused()
   await expect(box).toHaveValue('Ask about the lift too')
