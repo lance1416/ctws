@@ -127,12 +127,16 @@ test('the overview says what is coming and which held have no notes, a press fro
   await registerFreshUser(page)
   const retro = await meet(page, { title: 'Retro', startsLocal: '2026-10-20T10:00' })
   await meet(page, { title: 'Design review', startsLocal: '2026-10-23T15:00' })
+  await meet(page, { title: 'Standup', startsLocal: '2026-10-22T17:00' })
   await meet(page, { title: 'Kick-off', startsLocal: '2025-09-22T10:00' })
   await page.goto('/meetings')
   const main = page.getByRole('main')
   await expect(main.getByRole('button', { name: 'New meeting' })).toBeVisible()
   const coming = main.getByRole('region', { name: 'Coming', exact: true })
-  await expect(coming.locator('[data-meeting]')).toHaveText([/Fri, Oct 23.*15:00.*Design review/])
+  await expect(coming.locator('[data-meeting]')).toHaveText([
+    /Today.*17:00.*Standup/,
+    /Fri, Oct 23.*15:00.*Design review/,
+  ])
 
   const noNotes = main.getByRole('button', { name: /^No notes yet/ })
   await expect(noNotes).toHaveText('No notes yet2')
