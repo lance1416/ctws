@@ -217,7 +217,7 @@ test('every row says its project, and a cut name is whole on hover', async ({ pa
   const name = left.getByRole('button', { name: LONG_TASK, exact: true })
   const project = left.getByText(LONG_PROJECT)
   await expect(name).toHaveAttribute('title', LONG_TASK)
-  expect(await cut(name)).toBe(true)
+  expect(await cut(name.locator('[data-row-title]'))).toBe(true)
   expect(await cut(project)).toBe(true)
   expect((await at(project)).y).toBeGreaterThan((await at(name)).y)
   const tomorrow = left.getByRole('button', { name: /for tomorrow$/ })
@@ -437,6 +437,39 @@ test('offline the days to plan for are greyed', async ({ page, context }) => {
   await context.setOffline(true)
   await expect(tomorrow).toHaveAttribute('aria-disabled', 'true')
 })
+
+for (const width of [390, 320])
+  test(`at ${width} a task not touched has its project whole, and its buttons under it`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await registerFreshUser(page, '/')
+    const pid = await makeProject(page, 'Move to Hackney')
+    const name = 'Call the plumber about the kitchen'
+    await makeTask(page, pid, name, { scheduledOn: '2026-10-22' })
+    projectActivityAt(pid, '2026-10-21T10:00:00Z')
+    await page.goto(PAGE)
+    const row = block(page, '1 planned and not touched').locator('[data-day-task]')
+    const project = row.getByTitle('Move to Hackney')
+    await expect(project).toBeVisible()
+    for (const said of [project, row.locator('[data-row-title]')])
+      expect(
+        await said.evaluate(
+          (el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1,
+        ),
+      ).toBe(true)
+    const under = (await project.boundingBox())!
+    const first = (await row
+      .getByRole('button', { name: `Plan “${name}” for tomorrow` })
+      .boundingBox())!
+    // The button's area for a finger goes 6 past what is drawn.
+    expect(first.y - 6).toBeGreaterThanOrEqual(under.y + under.height)
+    expect(first.x).toBeCloseTo((await row.locator('[data-row-title]').boundingBox())!.x, 0)
+    expect(await undersized(page)).toEqual([])
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    )
+  })
 
 test('a day gone by: its plan as it was, each task as it is now', async ({ page }) => {
   await registerFreshUser(page, '/')

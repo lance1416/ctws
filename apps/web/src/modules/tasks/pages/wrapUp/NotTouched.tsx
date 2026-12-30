@@ -68,28 +68,30 @@ export function NotTouched({
     >
       {open && (
         <ul className={DAY_ROWS}>
-          {rows.map((t) => (
-            <DayRow
-              key={t.id}
-              id={t.id}
-              title={t.title}
-              status={t.status}
-              opens={opens}
-              acts
-              under={<ProjectOf id={t.projectId} named />}
-              trailing={
-                isFinished(t.status) ? null : t.scheduledOn !== null &&
-                  t.scheduledOn >= today &&
-                  day < today ? (
-                  <span className="shrink-0 text-meta text-muted">
-                    {dayPhrase(t.scheduledOn, today)}
-                  </span>
-                ) : (
-                  <PlanButtons task={t} day={today} onMove={planFor} late={false} />
-                )
-              }
-            />
-          ))}
+          {rows.map((t) => {
+            const finished = isFinished(t.status)
+            const ahead =
+              t.scheduledOn !== null && t.scheduledOn >= today && day < today ? t.scheduledOn : null
+            return (
+              <DayRow
+                key={t.id}
+                id={t.id}
+                title={t.title}
+                status={t.status}
+                opens={opens}
+                acts
+                buttons={!finished && !ahead}
+                under={<ProjectOf id={t.projectId} named />}
+                trailing={
+                  finished ? null : ahead ? (
+                    <span className="shrink-0 text-meta text-muted">{dayPhrase(ahead, today)}</span>
+                  ) : (
+                    <PlanButtons task={t} day={today} onMove={planFor} late={false} />
+                  )
+                }
+              />
+            )
+          })}
         </ul>
       )}
     </Block>
