@@ -63,7 +63,9 @@ export function KeptPlace() {
     const isNew = shown.current !== pathname
     shown.current = pathname
     const back = isNew && how === 'POP' ? places.get(key) : undefined
-    if (isNew && how === 'PUSH') main.scrollTop = 0
+    // A new note's first save gives it its address while it is written in: it is the same page.
+    const isWritten = how === 'REPLACE' && main.contains(document.activeElement)
+    if (isNew && !back && !isWritten) main.scrollTop = 0
     const stop = back && hold(main, back)
     return () => {
       stop?.()
