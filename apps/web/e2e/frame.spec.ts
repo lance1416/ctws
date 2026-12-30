@@ -255,6 +255,18 @@ test('on a phone the build is the last line of More, and there is no status bar'
   await expect(page.getByRole('contentinfo', { name: 'Status' })).toBeHidden()
 })
 
+test('on a phone More says what the number beside Review counts', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await registerFreshUser(page)
+  const review = page.getByRole('main').getByRole('link', { name: /^Review/ })
+  await page.goto('/more')
+  await expect(review).toHaveAccessibleName('Review 0 finished this week')
+  const pid = await makeProject(page, 'Garden')
+  await makeTask(page, pid, 'Sow the peas', { status: 'done' })
+  await page.reload()
+  await expect(review).toHaveAccessibleName('Review 1 finished this week')
+})
+
 test('the inspector and the task pane end above the status bar, which stays in sight', async ({
   page,
 }) => {
