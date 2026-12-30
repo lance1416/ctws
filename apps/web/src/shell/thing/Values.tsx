@@ -292,7 +292,20 @@ function ValueRow({
         </span>
       ) : isEditing ? (
         <span className="flex min-h-8 min-w-0 items-center pr-1.5 max-lg:min-h-11">
-          {box({ label, describedBy, reads, done: onDone })}
+          {box({
+            label,
+            describedBy,
+            // The pencil is gone, not its room: the value keeps its lines.
+            reads:
+              reads && opens ? (
+                <span className="flex min-w-0 flex-1 items-center pr-6.5 max-lg:pr-10.5">
+                  {reads}
+                </span>
+              ) : (
+                reads
+              ),
+            done: onDone,
+          })}
         </span>
       ) : says !== null && opens ? (
         <span className="flex min-w-0 items-start gap-1">

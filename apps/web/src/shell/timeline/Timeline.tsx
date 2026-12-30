@@ -9,6 +9,7 @@ import { fromLinkWords, linkWords, messageName } from '@ctws/core'
 import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query'
 import { Fragment, useId, useState, type ReactNode } from 'react'
 import { call } from '../../platform/http/api'
+import { firstLine } from '../../platform/notes/firstLine'
 import { monthDay, monthTitle, shortDay, ymd } from '../../platform/time/dates'
 import { lasted } from '../../platform/time/lengths'
 import { BlockFailed } from '../../platform/ui/Block'
@@ -265,14 +266,6 @@ const MENTION = /\[@((?:\\.|[^\]\\\n])+)\]\(ctws:\/\/[^)\s]*\)/g
 /** A stretch of a text as words: a mention by its name, a link by its words. */
 export const plainWords = (text: string) =>
   linkWords(text.replace(MENTION, (_, name: string) => fromLinkWords(name)))
-
-/** A note's first line as words: no heading or list marks, links by their words. */
-const firstLine = (markdown: string) =>
-  linkWords(
-    (markdown.split('\n').find((l) => l.trim()) ?? '')
-      .replace(/^\s*(#{1,6}\s+|[-*+]\s+|\d+\.\s+|>\s*)/, '')
-      .trim(),
-  )
 
 /** One line: its mark (on its kind's colour), what it says, and what follows under it. */
 type Line = ChangeLine & { more?: ReactNode }

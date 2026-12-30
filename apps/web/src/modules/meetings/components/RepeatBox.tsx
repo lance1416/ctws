@@ -1,43 +1,36 @@
 import { useState } from 'react'
 import { sameJson } from '../../../platform/forms/kept'
 import type { InBox } from '../../../platform/forms/ValueBox'
+import { ValueWindow } from '../../../platform/forms/ValueWindow'
 import { label as LABEL } from '../../../platform/ui/formStyles'
-import { SetWindow } from '../../../platform/ui/SetWindow'
 import { useAccountToday } from '../../../shell/auth'
 import type { MeetingForm } from '../hooks/useMeetingForm'
-import { BOX_TRIGGER } from './boxTrigger'
 import { EndsPicker, endsEarly, RepeatPicker } from './MeetingControls'
 
 type Repeat = Pick<MeetingForm, 'rule' | 'until'>
 
 /** How often it comes round, and the day that ends. */
 export function RepeatBox({
-  describedBy,
-  done,
+  box,
   startsLocal,
   start,
-  says,
   onSet,
-}: InBox & {
+}: {
+  box: InBox
   startsLocal: string
   start: Repeat
-  says: string
   onSet: (next: Repeat) => void
 }) {
   const today = useAccountToday()
   const [repeat, setRepeat] = useState(start)
   const day = startsLocal.slice(0, 10)
   return (
-    <SetWindow
+    <ValueWindow
       title="Repeat"
-      trigger={
-        <button type="button" aria-describedby={describedBy} className={BOX_TRIGGER}>
-          {says}
-        </button>
-      }
+      box={box}
       canSet={!sameJson(repeat, start) && !(repeat.rule && endsEarly(repeat.until, day))}
       onSet={() => onSet(repeat)}
-      onClose={() => done(true)}
+      onClose={() => box.done(true)}
     >
       <div>
         <span className={LABEL}>Repeats</span>
@@ -65,6 +58,6 @@ export function RepeatBox({
           </div>
         </div>
       )}
-    </SetWindow>
+    </ValueWindow>
   )
 }

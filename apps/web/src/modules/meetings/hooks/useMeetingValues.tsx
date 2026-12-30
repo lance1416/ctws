@@ -198,7 +198,7 @@ export function useMeetingValues(m: MeetingOccurrence): {
         under: [`${lasted(time.shown.durationMinutes)}, ${zone}`, ...otherClocks],
         saving: time.saving,
         notSaved: inWords(time, (v) => `${v.clock}, ${lasted(v.durationMinutes)}`),
-        box: (box) => <TimeBox {...box} start={time.start} onSet={time.save} />,
+        box: (box) => <TimeBox box={box} start={time.start} onSet={time.save} />,
       },
       {
         id: 'where',
@@ -256,10 +256,9 @@ export function useMeetingValues(m: MeetingOccurrence): {
         notSaved: inWords(repeat, everyWhile),
         box: (box) => (
           <RepeatBox
-            {...box}
+            box={box}
             startsLocal={is.startsLocal}
             start={repeat.start}
-            says={everyWhile(repeat.shown)}
             onSet={repeat.save}
           />
         ),
@@ -299,7 +298,7 @@ export function useMeetingValues(m: MeetingOccurrence): {
         notSaved: inWords(attending, (v) =>
           v.length === 0 ? 'only you' : v.map(nameOfPerson).join(', '),
         ),
-        box: (box) => <AttendingBox {...box} start={attending.start} onSet={attending.save} />,
+        box: (box) => <AttendingBox box={box} start={attending.start} onSet={attending.save} />,
       },
     ],
     description,
