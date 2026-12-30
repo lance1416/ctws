@@ -10,10 +10,9 @@ import {
 } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, keymap } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
-import { fromLinkWords } from '@ctws/core'
+import { fromLinkWords, headingWords } from '@ctws/core'
 import { mentionOf } from '../notes/mention'
 import { drawnFrom, LEAD, ListIndent, pastSpace } from './listIndent'
-import { headingWords } from './headingWords'
 import { headingStep } from './outline'
 import { isFollowed, linkOf, linkParts } from './links'
 import {
