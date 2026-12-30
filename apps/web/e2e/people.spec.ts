@@ -204,7 +204,7 @@ test('after one save, the page reads what was just written', async ({ page }) =>
     hometown: 'Chengdu',
   })
   await expect(page.getByRole('region', { name: 'Notes' })).toContainText('Met at the meetup')
-  await expect(page.getByRole('group', { name: 'Lives in' })).toContainText('Chengdu')
+  await expect(page.getByRole('group', { name: 'Hometown' })).toContainText('Chengdu')
 })
 
 test('leaving an edit for another person asks first, and then shows them', async ({ page }) => {

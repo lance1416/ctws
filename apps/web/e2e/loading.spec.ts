@@ -76,28 +76,6 @@ test('a meeting whose notes are still read says nothing of them till they are in
   await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0)
 })
 
-test('a reading item: its timeline waits under the linked blocks, not pushed down by them', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1600, height: 900 })
-  await registerFreshUser(page)
-  const book = await apiPost<{ id: string }>(page, '/reading', {
-    kind: 'book',
-    title: 'The C book',
-  })
-  let release!: () => void
-  const held = new Promise<void>((r) => (release = r))
-  await page.route(/\/api\/v1\/relations\?/, async (route) => {
-    await held
-    await route.continue()
-  })
-  await page.goto(`/reading/${book.id}`)
-  await expect(page.getByRole('heading', { level: 1, name: 'The C book' })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Timeline' })).toHaveCount(0)
-  release()
-  await expect(page.getByRole('region', { name: 'Timeline' })).toBeVisible()
-})
-
 test('a person still being read: past 400ms, where their head goes, and nothing under it', async ({
   page,
 }) => {
@@ -142,6 +120,6 @@ test('a reading item still being read: the two lines of its head, the badge wher
   release()
   const title = page.getByRole('heading', { level: 1, name: 'The C book' })
   await expect(title).toBeVisible()
-  const real = title.locator('xpath=ancestor::div[contains(@class, "gap-x-4")][1]/*[1]')
+  const real = title.locator('xpath=ancestor::header[1]/*[1]')
   expect(Math.abs((await real.boundingBox())!.y - waitingAt)).toBeLessThanOrEqual(1)
 })

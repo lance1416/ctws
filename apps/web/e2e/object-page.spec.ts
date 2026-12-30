@@ -46,7 +46,7 @@ test('a person’s page shows the module’s fields and what they are in', async
   // the project on the person.
   const list = page.getByRole('main').getByRole('region', { name: 'Connections' })
   for (const name of ['Second interview', 'The Design of Everyday Things'])
-    await expect(list.getByRole('button', { name, exact: true })).toBeVisible()
+    await expect(list.getByRole('link', { name, exact: true })).toBeVisible()
   await expect(list.getByRole('link', { name: 'Job hunt', exact: true })).toBeVisible()
 })
 
@@ -83,10 +83,7 @@ test('a meeting from a person opens beside them, and its full page is the meetin
 }) => {
   const { person, meeting } = await world(page)
   await page.goto(`/people/${person.id}`)
-  await page
-    .getByRole('main')
-    .getByRole('button', { name: 'Second interview', exact: true })
-    .click()
+  await page.getByRole('main').getByRole('link', { name: 'Second interview', exact: true }).click()
   const inspector = page.getByRole('complementary', { name: 'Inspector' })
   await expect(inspector.getByRole('heading', { name: 'Second interview' })).toBeVisible()
   await inspector.getByRole('button', { name: 'Open full page' }).click()

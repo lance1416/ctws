@@ -98,7 +98,7 @@ test('an edge is taken off from either end, whichever way it was written', async
   const disconnect = async (name: string) => {
     await list.getByRole('button', { name: `More for ${name}` }).click()
     await page.getByRole('menuitem', { name: 'Disconnect' }).click()
-    await expect(list.getByRole('button', { name, exact: true })).toHaveCount(0)
+    await expect(list.getByRole('link', { name, exact: true })).toHaveCount(0)
   }
   // Incoming: this one was written from the meeting's end.
   await disconnect('Second interview')
@@ -194,7 +194,7 @@ test('a task can be linked to a person, and both ends show the link', async ({ p
 
   // The person's side shows it too, in their Tasks: a link is read from both ends.
   await page.goto(`/people/${person.id}`)
-  await expect(page.getByRole('region', { name: 'Tasks' })).toContainText('准备一面')
+  await expect(page.getByRole('group', { name: 'Tasks' })).toContainText('准备一面')
 })
 
 test('L with a task open beside the project links the task, not the project', async ({ page }) => {
@@ -257,7 +257,7 @@ test('a task whose notes mention someone shows them by name, never the mention�
   // The person's side: the task in their Tasks, by itself; the sentence on their timeline, the
   // name said plainly.
   await page.goto(`/people/${person.id as string}`)
-  const tasks = page.getByRole('region', { name: 'Tasks' })
+  const tasks = page.getByRole('group', { name: 'Tasks' })
   await expect(tasks).toContainText('Prepare the system design round')
   await expect(tasks).not.toContainText('which questions')
   const timeline = page.getByRole('region', { name: 'Timeline' })
@@ -306,8 +306,8 @@ test('a task linked to a person opens beside them, and its full page is its proj
   })
   await page.goto(`/people/${person.id}`)
   await page
-    .getByRole('region', { name: 'Tasks' })
-    .getByRole('link', { name: /准备一面/ })
+    .getByRole('group', { name: 'Tasks' })
+    .getByRole('link', { name: '准备一面', exact: true })
     .click()
 
   // In the inspector, the person's page staying put.
