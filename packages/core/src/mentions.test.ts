@@ -90,17 +90,38 @@ describe('mentionsIn', () => {
     expect(mentionsIn(`a [b ${link}`)).toHaveLength(1)
   })
 
-  it.each(['[@', String.raw`\[@`, String.raw`\\\[@`, '[a](', '[@a](ctws://', '\\'])(
-    'is quick with a long text of %s',
-    (piece) => {
-      const text = piece.repeat(100_000 / piece.length)
-      const from = Date.now()
-      mentionsIn(text)
-      linkWords(text.slice(0, 200))
-      unlinkedIn(text, ['Mira Chen'], { type: 'person', id: mira })
-      expect(Date.now() - from).toBeLessThan(500)
-    },
-  )
+  it('reads one in code as text, and those around it as mentions', () => {
+    const link = `[@Mira](ctws://person/${mira})`
+    const count = (text: string) => mentionsIn(text).length
+    expect(count(`\`${link}\``)).toBe(0)
+    expect(count(`\`\`a \` ${link}\`\` b`)).toBe(0)
+    expect(count(`one\n\n\`\`\`md\n${link}\n\`\`\`\n`)).toBe(0)
+    expect(count(`~~~\n\`\`\`\n${link}`)).toBe(0)
+    expect(count(`\`a\` ${link} \`b\``)).toBe(1)
+    expect(count(`a \` b ${link}`)).toBe(1)
+    expect(count(`a \` b\n\n${link} \``)).toBe(1)
+    expect(count(`a \\\` ${link} \``)).toBe(1)
+    expect(count(`\`\`\`\ncode\n\`\`\`\n${link}. \`${link}\` b ${link}`)).toBe(2)
+  })
+
+  it.each([
+    '`',
+    '``` ',
+    '` ``',
+    '[@',
+    String.raw`\[@`,
+    String.raw`\\\[@`,
+    '[a](',
+    '[@a](ctws://',
+    '\\',
+  ])('is quick with a long text of %s', (piece) => {
+    const text = piece.repeat(100_000 / piece.length)
+    const from = Date.now()
+    mentionsIn(text)
+    linkWords(text.slice(0, 200))
+    unlinkedIn(text, ['Mira Chen'], { type: 'person', id: mira })
+    expect(Date.now() - from).toBeLessThan(500)
+  })
 
   it('writes the address the editor inserts', () => {
     expect(mentionAddress('person', mira)).toBe(`ctws://person/${mira}`)

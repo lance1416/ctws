@@ -22,6 +22,7 @@ import {
   createMeeting,
   updateOccurrence,
   updateSeries,
+  lostBy,
 } from './service'
 import { windowFrom, windowOf } from './zone'
 
@@ -115,6 +116,10 @@ export const meetingRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = 
 
     on(api.meetings.continueAs, async (req) =>
       toOccurrenceResponse(await continueSeries(app.db, actorOf(req), req.params.id, req.body)),
+    ),
+
+    on(api.meetings.lost, (req) =>
+      lostBy(app.db, currentUser(req).workspaceId, req.params.id, req.body),
     ),
 
     on(api.meetings.rejoin, async (req) =>

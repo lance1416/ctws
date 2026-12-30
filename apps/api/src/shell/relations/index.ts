@@ -6,5 +6,6 @@ export { relatedAmong } from './read'
 export { copyRelations, foldRelations, moveByHand, moveLaterLinks, syncMentions } from './store'
 
 // For the app.
+export { connectOldMentions } from './old'
 export { relationRoutes } from './routes'
 export { mentionSource, relatedStageChanges } from './timeline'
