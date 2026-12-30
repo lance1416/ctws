@@ -123,7 +123,7 @@ export function FilterChoices<T extends string | number>({
   onPick: (value: T | null) => void
 }) {
   return (
-    <ul role="listbox" aria-label="Choices" className="max-h-80 overflow-y-auto p-1">
+    <ul role="listbox" aria-label="Choices" className="p-1">
       {choices.map(({ value, label, icon: Icon, mark, count }) => (
         <li key={String(value)} role="none">
           <button
