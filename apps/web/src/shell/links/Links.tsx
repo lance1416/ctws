@@ -1,3 +1,4 @@
+import { isUnread } from '../../platform/http/gone'
 import { BlockFailed } from '../../platform/ui/Block'
 import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import { CloseIcon, KIND_ICON, NewIcon } from '../../platform/ui/icons'
@@ -21,15 +22,13 @@ export function LinkedChips({ of }: { of: Endpoint }) {
         <h3 id="linked-head" className="text-ui font-medium text-ink">
           Linked
         </h3>
-        {!links.isError && !links.isLoading && items.length === 0 && (
-          <span className="text-meta text-muted">None yet</span>
-        )}
+        {links.data && items.length === 0 && <span className="text-meta text-muted">None yet</span>}
         <span aria-hidden="true" className="flex-1" />
         <button type="button" aria-label="Link something" onClick={onAdd} className={ICON_BUTTON}>
           <NewIcon size={16} aria-hidden="true" />
         </button>
       </div>
-      {links.isError ? (
+      {isUnread(links) ? (
         <BlockFailed what="links" onRetry={() => void links.refetch()} />
       ) : (
         items.length > 0 && (

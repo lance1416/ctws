@@ -1,6 +1,7 @@
 import { MAX_TASK_DEPTH, type ProjectId, type TaskId } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState } from 'react'
+import { isUnread } from '../../../platform/http/gone'
 import { useComposing } from '../../../platform/keyboard/composition'
 import { ICON_BUTTON, KEY } from '../../../platform/ui/buttonStyles'
 import { BackIcon, CloseIcon } from '../../../platform/ui/icons'
@@ -125,7 +126,7 @@ export function MoveUnderParent({
         <div className="px-1 py-1.5" aria-hidden="true">
           <SkeletonRows rows={3} />
         </div>
-      ) : tasks.isError ? (
+      ) : isUnread(tasks) ? (
         <p role="alert" className="px-4 py-3 text-ui text-stop-t">
           Couldn’t load its tasks. Try again.
         </p>

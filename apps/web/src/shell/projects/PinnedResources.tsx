@@ -64,7 +64,7 @@ export function PinnedResources({
       {/* The "+" goes with the last to the next line, never alone. */}
       <span className="flex max-w-full items-center gap-2">
         {pinned.slice(-1).map(chip)}
-        {all.isSuccess && (
+        {all.data && (
           <ResourceAdd
             owner={owner}
             first={pinned.length === 0}
