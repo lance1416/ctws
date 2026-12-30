@@ -251,7 +251,11 @@ for (const [name, part] of Object.entries(DRAWN))
       failed++
       return r.fulfill({ status: 500, body: '' })
     })
-    await comeBack(page)
+    // A read still on its way as the page is come back to is not asked for again.
+    await expect(async () => {
+      await comeBack(page)
+      expect(failed).toBeGreaterThan(0)
+    }).toPass()
     // Failed, asked once more, and not again: the page has been told.
     await expect(async () => {
       const were = failed
