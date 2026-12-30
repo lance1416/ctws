@@ -2,6 +2,7 @@ import { QueryCache, QueryClient } from '@tanstack/react-query'
 import { isSignedOut } from '../platform/forms/saves'
 import { refreshAfterWrites } from '../platform/http/refresh'
 import { retryOnce } from '../platform/http/retry'
+import { readAgainOnReturn } from '../platform/http/returned'
 import { meKey } from '../shell/auth'
 import { registry } from './registry'
 
@@ -64,3 +65,4 @@ export const queryClient: QueryClient = new QueryClient({
   }),
   mutationCache: refreshAfterWrites(() => queryClient, registry.staleFor, meKey),
 })
+readAgainOnReturn(queryClient)
