@@ -57,7 +57,7 @@ export function LineGrip({
         onMouseDown={(e) => e.preventDefault()}
         // As narrow as a card's edge leaves; what can be pressed is wider.
         style={{ top: place.top, height: place.height }}
-        className="absolute -left-4 grid w-2 place-items-center rounded-small text-muted before:absolute before:-inset-x-2 before:inset-y-0 hover:text-ink aria-expanded:text-ink max-lg:hidden"
+        className="absolute -left-4 grid w-2 place-items-center rounded-small text-muted before:absolute before:right-0 before:-left-2 before:inset-y-0 hover:text-ink aria-expanded:text-ink max-lg:hidden"
       >
         <Grip />
       </DropdownMenu.Trigger>
