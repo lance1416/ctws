@@ -105,7 +105,9 @@ test('an item becomes a task from its “…”, and is said to be one in its no
       return ((await res.json()) as { body: string }).body
     })
     .toBe(`- [ ] Book the room [@Book the room](ctws://task/${tasks[0]!.id})`)
-  // Still open there, and no second one is made of it.
+  // Still open there, tagged with its task, and no second one is made of it.
+  await expect(block(page).getByRole('button', { name: 'Task: Book the room' })).toBeVisible()
+  await expect(block(page).getByRole('link', { name: 'Book the room' })).toHaveText('Book the room')
   await expect(block(page).getByRole('checkbox', { name: 'Book the room' })).not.toBeChecked()
   await expect(async () => {
     await more.click()

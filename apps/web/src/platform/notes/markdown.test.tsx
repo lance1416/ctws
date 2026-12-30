@@ -213,6 +213,17 @@ describe("a note's own Markdown", () => {
     expect(html).not.toContain('<a')
   })
 
+  it('tells the tag at the end of a line the words it stands after, and no other', () => {
+    const task = `[@Ask Sam](ctws://task/${MIRA})`
+    const html = renderToStaticMarkup(
+      <MentionContext.Provider value={(m) => <b>{m.line ?? 'none'}</b>}>
+        <NoteMarkdown source={`Plan\n\n- [ ] Ask **Sam** ${task}\n- ${task} today`} />
+      </MentionContext.Provider>,
+    )
+    expect(html).toContain('<b>Ask Sam</b>')
+    expect(html).toContain('<b>none</b>')
+  })
+
   it('leaves a mention as its words where nothing draws it, with no address to follow', () => {
     const html = render(mention)
     expect(html).toContain('@Mira Chen')

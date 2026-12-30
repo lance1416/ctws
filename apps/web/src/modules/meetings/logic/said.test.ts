@@ -16,6 +16,11 @@ describe('said', () => {
     )
   })
 
+  it('says a line and the task made of it once', () => {
+    const made = '[@Ask Mira](ctws://task/01990000-0000-7000-8000-000000000001)'
+    expect(said(`- [ ] Ask Mira ${made}\n- Book the room`)).toBe('Ask Mira,\nBook the room')
+  })
+
   it('leaves what only looks like a mark', () => {
     expect(said('2 * 3 * 4, snake_case_name, [ ] in a line')).toBe(
       '2 * 3 * 4, snake_case_name, [ ] in a line',

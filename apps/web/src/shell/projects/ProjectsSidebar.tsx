@@ -1,13 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import { isUnread } from '../../platform/http/gone'
 import { BlockFailed } from '../../platform/ui/Block'
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect } from 'react'
 import { Link, NavLink, useMatch } from 'react-router-dom'
 import { OneLine } from '../../platform/ui/OneLine'
 import { archivedProjectsQuery, useProjects } from './api'
 import { useRegistry } from '../registry'
 import { SidebarHead } from '../layout/Sidebar'
-import { FILTER_FROM, FilteredEmpty, matches, SidebarFilter } from '../layout/SidebarFilter'
+import { FilteredEmpty, matches, SidebarFilter, useSidebarFilter } from '../layout/SidebarFilter'
 import { ProjectSquare } from './ProjectSquare'
 import { showArchived, useArchivedShown } from './archivedShown'
 import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
@@ -32,7 +32,7 @@ export function ProjectsSidebar() {
     if (openArchived) showArchived(true)
   }, [open, openArchived])
 
-  const [typed, setTyped] = useState('')
+  const { typed, setTyped, isOffered } = useSidebarFilter()
   const live = projects.data ?? []
   const filtering = typed.trim() !== ''
   const inbox = live.find((p) => p.isInbox && (!filtering || matches(p.name, typed)))
@@ -63,9 +63,7 @@ export function ProjectsSidebar() {
       >
         {projects.data && all.length}
       </SidebarHead>
-      {(all.length > FILTER_FROM || filtering) && (
-        <SidebarFilter what="projects" value={typed} onChange={setTyped} />
-      )}
+      {isOffered(all.length) && <SidebarFilter what="projects" value={typed} onChange={setTyped} />}
       {/* Every row keeps its height; past the bottom the list scrolls in here. */}
       <nav
         aria-label="Projects"

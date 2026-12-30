@@ -10,8 +10,8 @@ import {
 } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, keymap } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
-import { fromLinkWords, headingWords } from '@ctws/core'
-import { mentionOf } from '../notes/mention'
+import { fromLinkWords, headingWords, untagged } from '@ctws/core'
+import { mentionOf, taggedLine } from '../notes/mention'
 import { drawnFrom, LEAD, ListIndent, pastSpace } from './listIndent'
 import { headingStep } from './outline'
 import { isFollowed, linkOf, linkParts } from './links'
@@ -212,7 +212,7 @@ export function previewDecorations(
                 Decoration.replace({
                   widget: new CheckboxWidget(
                     done,
-                    headingWords(doc.sliceString(marker.to, doc.lineAt(marker.to).to)),
+                    headingWords(untagged(doc.sliceString(marker.to, doc.lineAt(marker.to).to))),
                   ),
                 }).range(n.from, marker.to),
               )
@@ -332,10 +332,14 @@ function link(
   const mention = mentionOf(address)
   const words = doc.sliceString(open.to, close.from)
   if (mention) {
-    if (!active) {
+    // The tag of a line that became a task is one on the cursor's line too: its words would say the
+    // line's again.
+    const { from, text } = doc.lineAt(node.to)
+    const line = mention.type === 'task' ? taggedLine(text, node.to - from) : undefined
+    if (!active || line !== undefined) {
       out.push(
         Decoration.replace({
-          widget: new MentionWidget(mention.type, mention.id, fromLinkWords(words)),
+          widget: new MentionWidget(mention.type, mention.id, fromLinkWords(words), line),
         }).range(node.from, node.to),
       )
       return true

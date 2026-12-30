@@ -14,8 +14,8 @@ import { linkOf, linkParts, pressLink, releaseLink } from './links'
  * mention is its words.
  */
 export type MentionDisplay = {
-  /** The chip, which opens what it names when pressed. */
-  draw: (type: ObjectType, id: string, words: string) => HTMLElement
+  /** The chip, which opens what it names when pressed. `line`: the words it tags with its task. */
+  draw: (type: ObjectType, id: string, words: string, line?: string) => HTMLElement
   /** A chip the editor has taken down. */
   release: (el: HTMLElement) => void
   /** Opens what a mention names, as a press on its chip does. */
@@ -313,16 +313,18 @@ export class MentionWidget extends WidgetType {
     readonly type: ObjectType,
     readonly id: string,
     readonly words: string,
+    readonly line?: string,
   ) {
     super()
   }
   override eq(other: MentionWidget) {
-    return other.id === this.id && other.words === this.words
+    return other.id === this.id && other.words === this.words && other.line === this.line
   }
   toDOM(view: EditorView) {
     const display = view.state.facet(mentionDisplay)
     // `@Mira Chen`, as the link's words are and the reader's chip takes them.
-    const chip = display?.draw(this.type, this.id, this.words) ?? document.createElement('span')
+    const chip =
+      display?.draw(this.type, this.id, this.words, this.line) ?? document.createElement('span')
     if (!display) chip.textContent = this.words
     chip.classList.add('cm-md-chip')
     chip.dataset.mention = `${this.type}:${this.id}`

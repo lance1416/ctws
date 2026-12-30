@@ -206,6 +206,12 @@ describe('the live preview', () => {
     expect(here).toContainEqual(['](ctws://person/01a18f86-c7d2-7431-b071-f14f685fdd6f)', 'hidden'])
   })
 
+  it('draws the tag of a line that became a task on the cursor’s line too, and no other', () => {
+    const task = '[@Ask Sam](ctws://task/01a18f86-c7d2-7431-b071-f14f685fdd6f)'
+    expect(drawn(`- [ ] Ask‸ Sam ${task}`)).toContainEqual([task, 'MentionWidget'])
+    expect(drawn(`Ask‸ ${task} today`)).not.toContainEqual([task, 'MentionWidget'])
+  })
+
   it('draws a task’s box off the line, and its `- [ ]` on it', () => {
     expect(drawn('- [ ] Call\n- [x] Done\n\n‸')).toEqual(
       expect.arrayContaining([
