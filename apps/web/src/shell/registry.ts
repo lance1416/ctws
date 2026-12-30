@@ -211,9 +211,7 @@ export type Registry = {
   projectMain: RegisteredProjectMain | null
   /** Each module's own things in a project, by the kind they are. */
   projectThings: (NonNullable<ProjectContribution['Things']> & { moduleId: string })[]
-  personThings: (NonNullable<PersonContribution['Things']> & { moduleId: string })[]
   personLinked: NonNullable<PersonContribution['Linked']>[]
-  personBlocks: NonNullable<PersonContribution['Block']>[]
   projectCard: NonNullable<ProjectContribution['Card']> | null
   projectOutline: ComponentType<{ projectId: ProjectId }> | null
   projectNarrow: ComponentType<{ projectId: ProjectId }> | null
@@ -335,10 +333,6 @@ export function buildRegistry(modules: readonly WorkspaceModule[], config: Shell
       return found
     },
     personLinked: modules.flatMap((m) => (m.person?.Linked ? [m.person.Linked] : [])),
-    personBlocks: modules.flatMap((m) => (m.person?.Block ? [m.person.Block] : [])),
-    personThings: modules.flatMap((m) =>
-      m.person?.Things ? [{ moduleId: m.id, ...m.person.Things }] : [],
-    ),
     projectThings: modules.flatMap((m) =>
       m.project?.Things ? [{ moduleId: m.id, ...m.project.Things }] : [],
     ),

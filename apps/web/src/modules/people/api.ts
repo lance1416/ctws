@@ -19,7 +19,7 @@ import {
 import { queryOptions } from '@tanstack/react-query'
 import type { z } from 'zod'
 import type { MakeOnce } from '../../platform/forms/saves'
-import { call, everyPage } from '../../platform/http/api'
+import { call, type CallOptions, everyPage } from '../../platform/http/api'
 import { listPages } from '../../shell/lists'
 
 /** A birthday as the form holds it, before the server works out what it means. */
@@ -158,8 +158,12 @@ export async function quickPerson(name: string, make: MakeOnce) {
   return { id: made.id, title: made.name }
 }
 
-export function patchPerson(id: PersonId, body: UpdatePersonBody): Promise<PersonResponse> {
-  return call(api.people.update, { params: { id }, body })
+export function patchPerson(
+  id: PersonId,
+  body: UpdatePersonBody,
+  how?: CallOptions,
+): Promise<PersonResponse> {
+  return call(api.people.update, { params: { id }, body }, how)
 }
 
 export function deletePerson(id: PersonId): Promise<void> {
@@ -167,8 +171,12 @@ export function deletePerson(id: PersonId): Promise<void> {
 }
 
 /** A person's roles as a whole list; the server replaces the set. */
-export function putRoles(id: PersonId, roles: PersonRoleInput[]): Promise<PersonResponse> {
-  return call(api.people.putRoles, { params: { id }, body: { roles } })
+export function putRoles(
+  id: PersonId,
+  roles: PersonRoleInput[],
+  how?: CallOptions,
+): Promise<PersonResponse> {
+  return call(api.people.putRoles, { params: { id }, body: { roles } }, how)
 }
 
 /** The circles as a whole list, in order: one without an id is new. */

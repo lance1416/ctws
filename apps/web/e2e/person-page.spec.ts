@@ -1,0 +1,256 @@
+import { expect, test, type Page } from '@playwright/test'
+import { apiPost, makeProject, registerFreshUser, WEB } from './helpers'
+
+const main = (page: Page) => page.getByRole('main')
+const details = (page: Page) => main(page).getByRole('region', { name: 'Details' })
+const row = (page: Page, name: string) => details(page).getByRole('group', { name, exact: true })
+const box = (page: Page, name: string) => page.getByRole('dialog', { name })
+const undo = (page: Page) => page.getByRole('button', { name: 'Undo' })
+const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1280) < 1024
+
+const read = async (page: Page, id: string) =>
+  (await (await page.request.get('/api/v1/people')).json()).people.find(
+    (p: { id: string }) => p.id === id,
+  )
+
+/** Priya, with an address to write to and a job at Monzo, on her page. */
+async function priya(page: Page) {
+  await registerFreshUser(page, '/people')
+  const monzo = await apiPost<{ id: string }>(page, '/organisations', { name: 'Monzo' })
+  const { id } = await apiPost<{ id: string }>(page, '/people', {
+    givenName: 'Priya',
+    familyName: 'Nair',
+    channels: [{ kind: 'email', value: 'priya@example.com', label: 'Work' }],
+  })
+  await page.request.put(`/api/v1/people/${id}/roles`, {
+    headers: WEB,
+    data: { roles: [{ organisationId: monzo.id, title: 'Engineer', from: '2024-02' }] },
+  })
+  await page.request.put('/api/v1/people/circles', {
+    headers: WEB,
+    data: { circles: [{ name: 'Climbing' }] },
+  })
+  await page.goto(`/people/${id}`)
+  await expect(main(page).getByRole('heading', { level: 1, name: 'Priya Nair' })).toBeVisible()
+  return { id, monzo: monzo.id }
+}
+
+async function add(page: Page, label: string) {
+  if (!isPhone(page))
+    return details(page)
+      .getByRole('button', { name: `Add ${label.toLowerCase()}`, exact: true })
+      .click()
+  await details(page)
+    .getByRole('button', { name: /^Add a detail/ })
+    .click()
+  await page.getByRole('dialog').getByRole('button', { name: label, exact: true }).click()
+}
+
+for (const width of [1440, 1100, 390]) {
+  test.describe(`at ${width}`, () => {
+    test.use({ viewport: { width, height: 900 } })
+
+    test('a way to reach them is changed, added and taken away', async ({ page }) => {
+      const { id } = await priya(page)
+      const email = row(page, 'Work email')
+      await expect(email.getByRole('link')).toHaveAttribute('href', 'mailto:priya@example.com')
+      await email.getByRole('button', { name: 'Change work email' }).click()
+      const window = box(page, 'Email')
+      await expect(window.getByRole('textbox', { name: 'Email' })).toBeFocused()
+      await window.getByRole('textbox', { name: 'Email' }).fill('nair@example.com')
+      await page.keyboard.press('Enter')
+      await expect(email.getByRole('link', { name: 'nair@example.com' })).toBeVisible()
+      await expect(email.getByRole('button', { name: 'Change work email' })).toBeFocused()
+      await undo(page).click()
+      await expect(email.getByRole('link', { name: 'priya@example.com' })).toBeVisible()
+
+      await add(page, 'Phone, email or link')
+      const more = box(page, 'Phone, email or link')
+      await more.getByRole('textbox', { name: 'Email' }).fill('not an address')
+      await expect(more.getByRole('button', { name: 'Set' })).toBeDisabled()
+      await more.getByRole('textbox', { name: 'Email' }).fill('home@example.com')
+      await more.getByRole('textbox', { name: 'Label' }).fill('Home')
+      await more.getByRole('button', { name: 'Set' }).click()
+      await expect(row(page, 'Home email')).toBeVisible()
+
+      await row(page, 'Home email').getByRole('button', { name: 'Change home email' }).click()
+      await page.getByRole('button', { name: 'Remove the email' }).click()
+      await expect(row(page, 'Home email')).toHaveCount(0)
+      await expect
+        .poll(async () => (await read(page, id)).channels)
+        .toEqual([expect.objectContaining({ value: 'priya@example.com', label: 'Work' })])
+    })
+
+    test('a job is changed, and one at a new organisation makes it', async ({ page }) => {
+      const { id } = await priya(page)
+      const job = row(page, 'Works at')
+      await expect(job).toContainText('Monzo')
+      await expect(job).toContainText('Since Feb 2024')
+      await job.getByRole('button', { name: 'Change works at' }).click()
+      await box(page, 'Job').getByRole('textbox', { name: 'Title' }).fill('Head of engineering')
+      await box(page, 'Job').getByRole('button', { name: 'Set' }).click()
+      await expect(job).toContainText('Head of engineering')
+
+      await add(page, 'Another job')
+      const more = box(page, 'Another job')
+      await more.getByRole('combobox', { name: 'Organisation' }).fill('Ozone')
+      await more.getByRole('textbox', { name: 'Title' }).fill('Adviser')
+      await more.getByRole('button', { name: 'Set' }).click()
+      await expect(row(page, 'Works at').filter({ hasText: 'Ozone' })).toContainText('Adviser')
+      await expect
+        .poll(async () =>
+          (await read(page, id)).roles.map((r: { organisationName: string }) => r.organisationName),
+        )
+        .toEqual(expect.arrayContaining(['Monzo', 'Ozone']))
+    })
+
+    test('circles, keeping in touch and gender are picked in place', async ({ page }) => {
+      const { id } = await priya(page)
+      await add(page, 'Circles')
+      await box(page, 'Circles').getByRole('button', { name: 'Climbing' }).click()
+      await box(page, 'Circles').getByRole('button', { name: 'Set' }).click()
+      await expect(row(page, 'Circles')).toContainText('Climbing')
+
+      await row(page, 'Keep in touch').getByRole('button').click()
+      await page.getByRole('menuitemradio', { name: 'Every month' }).click()
+      await expect(row(page, 'Keep in touch').getByRole('button')).toBeFocused()
+      await expect(row(page, 'Keep in touch')).toContainText('Every month')
+
+      await add(page, 'Gender')
+      await page.getByRole('menuitemradio', { name: 'Female' }).click()
+      await expect(row(page, 'Gender')).toContainText('Female')
+      await expect
+        .poll(async () => {
+          const p = await read(page, id)
+          return [p.circleIds.length, p.touchEvery, p.gender]
+        })
+        .toEqual([1, 'month', 'female'])
+    })
+
+    test('a birthday, a city, a time zone and other names are written in place', async ({
+      page,
+    }) => {
+      const { id } = await priya(page)
+      await add(page, 'Birthday')
+      const day = box(page, 'Birthday')
+      await day.getByRole('gridcell').getByText('9', { exact: true }).first().click()
+      await day.getByRole('button', { name: 'Set' }).click()
+      await expect(row(page, 'Birthday')).toContainText(/ 9$|9/)
+
+      await add(page, 'Time zone')
+      await page.getByRole('combobox', { name: 'Time zone' }).fill('Asia/Tokyo')
+      await page.keyboard.press('Enter')
+      await expect(row(page, 'Time zone')).toContainText('Asia/Tokyo')
+
+      await add(page, 'Other names')
+      await page.getByRole('textbox', { name: 'Other name 1', exact: true }).fill('Pri')
+      await page.keyboard.press('Enter')
+      await expect(row(page, 'Other names')).toContainText('Pri')
+
+      await expect
+        .poll(async () => {
+          const p = await read(page, id)
+          return [p.birthday?.day, p.timeZone, p.aliases[0]?.name]
+        })
+        .toEqual([9, 'Asia/Tokyo', 'Pri'])
+    })
+
+    test('the name is changed in the head, or in its parts', async ({ page }) => {
+      const { id } = await priya(page)
+      await main(page)
+        .getByRole('button', { name: /Priya Nair/ })
+        .first()
+        .click()
+      await main(page).getByRole('textbox', { name: 'Name' }).fill('Priya Anjali Nair')
+      await page.keyboard.press('Enter')
+      await expect(main(page).getByRole('heading', { level: 1 })).toHaveText('Priya Anjali Nair')
+      await undo(page).click()
+      await expect
+        .poll(async () => {
+          const p = await read(page, id)
+          return [p.givenName, p.middleName, p.familyName]
+        })
+        .toEqual(['Priya', null, 'Nair'])
+
+      await page.getByRole('button', { name: 'More', exact: true }).last().click()
+      await page.getByRole('menuitem', { name: 'Name in parts…' }).click()
+      const parts = page.getByRole('dialog', { name: 'Name in parts' })
+      await parts.getByRole('textbox', { name: 'Given name' }).fill('Priya Anjali')
+      await page.keyboard.press('Enter')
+      await expect(main(page).getByRole('heading', { level: 1 })).toHaveText('Priya Anjali Nair')
+      expect((await read(page, id)).givenName).toBe('Priya Anjali')
+    })
+
+    test('notes are written on the page and kept', async ({ page }) => {
+      const { id } = await priya(page)
+      await add(page, 'Notes')
+      await details(page).locator('[data-markdown-editor] .cm-content').waitFor()
+      await page.keyboard.type('Prefers mornings')
+      await expect.poll(async () => (await read(page, id)).note).toBe('Prefers mornings')
+    })
+
+    test('everything with them is in one list, whatever ties it to them', async ({ page }) => {
+      const { id } = await priya(page)
+      const project = await makeProject(page, 'Job hunt')
+      await apiPost(page, '/relations', {
+        from: { type: 'project', id: project },
+        to: { type: 'person', id },
+      })
+      await apiPost(page, '/reading', { kind: 'book', title: 'Dune', recommendedById: id })
+      await apiPost(page, '/communication', {
+        direction: 'received',
+        channel: 'email',
+        subject: 'A reference',
+        parties: [{ type: 'person', id, role: 'from' }],
+      })
+      await page.reload()
+      const list = main(page).getByRole('region', { name: 'Connections' })
+      for (const name of ['Job hunt', 'Monzo', 'A reference', 'Dune'])
+        await expect(list.getByText(name, { exact: true }).first()).toBeVisible()
+      const log = main(page).getByRole('button', { name: /^Log( a message)?$/ })
+      await log.first().click()
+      await expect(page.getByRole('dialog', { name: 'Log a message' })).toContainText('Priya Nair')
+    })
+  })
+}
+
+test('what the server does not take is said at the one that was changed', async ({ page }) => {
+  await priya(page)
+  await page.route('**/api/v1/people/*', (r) =>
+    r.request().method() === 'PATCH' ? r.fulfill({ status: 500, json: {} }) : r.fallback(),
+  )
+  await row(page, 'Work email').getByRole('button', { name: 'Change work email' }).click()
+  await page.getByRole('textbox', { name: 'Email' }).fill('nair@example.com')
+  await page.keyboard.press('Enter')
+  await expect(row(page, 'Work email')).toContainText('Not saved: nair@example.com')
+  await expect(row(page, 'Work email').getByRole('link')).toHaveText('priya@example.com')
+  await page.unroute('**/api/v1/people/*')
+  await row(page, 'Work email')
+    .getByRole('button', { name: /^Retry/ })
+    .click()
+  await expect(row(page, 'Work email').getByRole('link')).toHaveText('nair@example.com')
+})
+
+test('on a phone they are called, texted and written to from under the name', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await priya(page)
+  await expect(main(page).getByRole('link', { name: 'Email', exact: true })).toHaveAttribute(
+    'href',
+    'mailto:priya@example.com',
+  )
+  await expect(main(page).getByText('Text', { exact: true })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  )
+})
+
+test('the panel has the whole of them, and changes it there', async ({ page }) => {
+  const { id } = await priya(page)
+  await page.goto(`/people?inspect=person:${id}`)
+  const panel = page.getByRole('complementary', { name: 'Inspector' })
+  await panel.getByRole('button', { name: 'Change work email' }).click()
+  await page.getByRole('textbox', { name: 'Email' }).fill('nair@example.com')
+  await page.keyboard.press('Enter')
+  await expect(panel.getByRole('link', { name: 'nair@example.com' })).toBeVisible()
+  await expect(panel.getByRole('region', { name: 'Connections' })).toContainText('Monzo')
+})

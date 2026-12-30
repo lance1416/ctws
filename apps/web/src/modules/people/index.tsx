@@ -22,10 +22,9 @@ import { PersonFact, PersonMark, PersonMentionMark } from './components/PersonFa
 import { useBirthdayEntries } from './hooks/contributions'
 import { describePersonChange } from './logic/describeChange'
 import { PEOPLE_ID } from './logic/id'
-import { narrowingOf } from './logic/narrowing'
 import { PeopleSidebar } from './components/PeopleSidebar'
 import { Person, PersonEdit, PersonNew } from './pages/Person'
-import { personProjectsList } from './components/PersonProjects'
+import { PersonPanelMore } from './components/PersonMore'
 import { prefetchPerson } from './pages/PersonPage'
 import { useAnyPerson } from './hooks/useAnyPerson'
 const People = lazyPage(() => import('./pages/People').then((m) => m.People))
@@ -122,7 +121,7 @@ export const peopleModule: WorkspaceModule = {
       prefetch: (qc) => void qc.prefetchQuery(peopleQuery()),
     },
   },
-  lists: [getInTouchList, personProjectsList],
+  lists: [getInTouchList],
   relations: [
     {
       type: 'person',
@@ -134,7 +133,7 @@ export const peopleModule: WorkspaceModule = {
       Fact: PersonFact,
       describeChange: describePersonChange,
       Narrow: PersonNarrow,
-      edit: (id, _at, params) => `/${PEOPLE_ID}/${id}/edit${narrowingOf(params)}`,
+      More: PersonPanelMore,
     },
   ],
   // A person names the projects they are on.

@@ -1,5 +1,4 @@
 import {
-  type CircleId,
   idFrom,
   organisationId,
   personId,
@@ -10,7 +9,7 @@ import {
 } from '@ctws/contracts'
 import { PhoneFormBar } from '../../../platform/ui/PhoneFormBar'
 import { avatarInitials, clockTime, displayName } from '@ctws/core'
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import {
   useEffect,
   useId,
@@ -27,19 +26,15 @@ import { WrongFields } from '../../../platform/forms/WrongFields'
 import { changesOf, type FormSpec, sameJson } from '../../../platform/forms/kept'
 import { orGone } from '../../../platform/forms/saves'
 import { useFormGuard, useFormSave, useOpenedForm } from '../../../platform/forms/useKeptForm'
-import { useComposing } from '../../../platform/keyboard/composition'
 import { keyLabel } from '../../../platform/keyboard/keys'
-import { useDebouncedValue } from '../../../platform/time/useDebouncedValue'
 import { useNow } from '../../../platform/time/useNow'
 import { Avatar } from '../../../platform/ui/Avatar'
-import { BUTTON, CHOSEN, KEY_ON_INK } from '../../../platform/ui/buttonStyles'
+import { BUTTON, KEY_ON_INK } from '../../../platform/ui/buttonStyles'
 import { OneLine } from '../../../platform/ui/OneLine'
 import { area, boxed, field, label } from '../../../platform/ui/formStyles'
 import {
-  AlertIcon,
   CakeIcon,
   CirclesIcon,
-  CloseIcon,
   ContactIcon,
   DoneIcon,
   KIND_ICON,
@@ -47,20 +42,15 @@ import {
   PlacesIcon,
   type IconComponent,
 } from '../../../platform/ui/icons'
-import { LAYER } from '../../../platform/ui/layers'
-import { useUnder } from '../../../platform/ui/useUnder'
 import { ZoneBox, zoneFrom } from '../../../platform/ui/ZoneBox'
 import { useAccountToday } from '../../../shell/auth'
 import { PickCity } from '../../../shell/cities'
-import { DayField } from '../../../shell/dates'
 import {
   circlesQuery,
   createOrganisation,
   createPerson,
-  organisationSearchQuery,
   patchPerson,
   peopleKeys,
-  putCircles,
   putRoles,
   readPerson,
 } from '../api'
@@ -86,7 +76,10 @@ import {
 } from '../logic/personForm'
 import { channelBox, ChannelsEditor, useChannelRows } from './ChannelsEditor'
 import { useSortKey } from '../hooks/useSortKey'
-import { PersonPhoto } from './PersonPhoto'
+import { Circles, type TypedCircle } from './Circles'
+import { PersonPhoto, usePersonPhoto } from './PersonPhoto'
+import { Remove } from './Remove'
+import { roleBox, RoleRow } from './RoleRow'
 
 const PersonIcon = KIND_ICON.person
 const OrganisationIcon = KIND_ICON.organisation
@@ -291,7 +284,7 @@ export function PersonEditor({
     >
       <div data-form-head className="col-start-1 row-start-1 flex min-w-0 items-center gap-3">
         {person ? (
-          <PersonPhoto person={person} initials={initials} removable />
+          <EditedPhoto person={person} initials={initials} />
         ) : (
           <Avatar initials={initials} size={56} />
         )}
@@ -618,6 +611,12 @@ export function PersonEditor({
   )
 }
 
+function EditedPhoto({ person, initials }: { person: PersonResponse; initials: string | null }) {
+  return (
+    <PersonPhoto person={person} picker={usePersonPhoto(person)} initials={initials} removable />
+  )
+}
+
 /** The form's fields as it names them, for what was also changed elsewhere. */
 function usePersonSpec(ids: string): FormSpec<PersonDraft> {
   const circles = useQuery(circlesQuery()).data
@@ -784,293 +783,8 @@ function Another({ onAdd, children }: { onAdd: () => void; children: ReactNode }
   )
 }
 
-function Remove({ what, onRemove }: { what: string; onRemove: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onRemove}
-      aria-label={`Remove ${what}`}
-      className="inline-grid size-7 shrink-0 place-items-center rounded-control text-muted hover:bg-hover hover:text-ink max-lg:tap"
-    >
-      <CloseIcon size={14} aria-hidden="true" />
-    </button>
-  )
-}
-
-/** Where a role's box is, for what the form says of it. */
-const roleBox = (ids: string, role: Role, box: 'Organisation' | 'To') =>
-  `${ids}-role-${role.key}-${box}`
-
-/** One role: where, as what, from when, to when or Now. */
-function RoleRow({
-  ids,
-  at,
-  role,
-  asked,
-  fresh,
-  today,
-  onChange,
-  onRemove,
-}: {
-  ids: string
-  at: number
-  role: Role
-  /** Create or Save was pressed: what is wrong with it is said. */
-  asked: boolean
-  /** Just added: its organisation box takes the typing. */
-  fresh: boolean
-  today: string
-  onChange: (patch: Partial<Role>) => void
-  onRemove: () => void
-}) {
-  const wrong = asked ? roleProblem(role) : null
-  const why = (box: 'Organisation' | 'To') =>
-    wrong?.box === box && (
-      <p
-        id={`${roleBox(ids, role, box)}-why`}
-        role="alert"
-        className="flex items-start gap-1 text-meta text-stop-t"
-      >
-        <AlertIcon size={12} aria-hidden="true" className="mt-0.5 shrink-0" />
-        {wrong.why}
-      </p>
-    )
-  return (
-    // On a phone each box has its name over it: where, as what, then from and to on one line; its ×
-    // at the top.
-    <div className="contents max-lg:relative max-lg:grid max-lg:grid-cols-2 max-lg:items-start max-lg:gap-2">
-      <RoleBox label="Organisation" wide>
-        <OrganisationBox
-          id={roleBox(ids, role, 'Organisation')}
-          at={at}
-          role={role}
-          fresh={fresh}
-          wrong={wrong?.box === 'Organisation'}
-          onChange={onChange}
-        />
-        {why('Organisation')}
-      </RoleBox>
-      <RoleBox label="Role" wide>
-        <input
-          aria-label={`Role ${at}`}
-          value={role.title}
-          onChange={(e) => onChange({ title: e.target.value })}
-          className={`${boxed} w-full min-w-0`}
-        />
-      </RoleBox>
-      <RoleBox label="From">
-        <DayField
-          mode="month"
-          bare
-          label={`Role ${at} from`}
-          value={role.from}
-          today={today}
-          onChange={(from) => onChange({ from })}
-        />
-      </RoleBox>
-      <RoleBox label="To">
-        {role.to === null ? (
-          <button
-            type="button"
-            aria-label={`Role ${at} to: now. Set an end`}
-            onClick={() => onChange({ to: today.slice(0, 7) })}
-            className={`${boxed} flex w-full items-center text-left`}
-          >
-            <span className="inline-flex h-5.5 items-center rounded-control bg-go-bg px-2 text-meta font-medium text-go-t">
-              Now
-            </span>
-          </button>
-        ) : (
-          // Emptied, it is Now again: the box says so when there is nothing in it.
-          <DayField
-            id={roleBox(ids, role, 'To')}
-            mode="month"
-            bare
-            label={`Role ${at} to`}
-            placeholder="Now"
-            value={role.to}
-            today={today}
-            onChange={(to) => onChange({ to })}
-          />
-        )}
-        {why('To')}
-      </RoleBox>
-      <span className="flex h-7.5 items-center max-lg:absolute max-lg:-top-4 max-lg:right-0">
-        <Remove what={`role ${at}`} onRemove={onRemove} />
-      </span>
-    </div>
-  )
-}
-
-/** A role's box under its name on a phone; on a desk the names stand once, over the columns. */
-function RoleBox({
-  label: name,
-  wide = false,
-  children,
-}: {
-  label: string
-  /** The whole line on a phone. */
-  wide?: boolean
-  children: ReactNode
-}) {
-  return (
-    <div className={`flex min-w-0 flex-col gap-1 ${wide ? 'max-lg:col-span-2' : ''}`}>
-      <span aria-hidden="true" className={`${label} lg:hidden`}>
-        {name}
-      </span>
-      {children}
-    </div>
-  )
-}
-
-/** An organisation for a role: one already known, picked from a search, or a new name to add. */
-function OrganisationBox({
-  id,
-  at,
-  role,
-  fresh,
-  wrong,
-  onChange,
-}: {
-  id: string
-  at: number
-  role: Role
-  fresh: boolean
-  /** Said to be missing, under it. */
-  wrong: boolean
-  onChange: (patch: Partial<Role>) => void
-}) {
-  const [typing, setTyping] = useState(false)
-  // One picked from the list is its tag until it is pressed to change it.
-  const [changing, setChanging] = useState(false)
-  const listId = useId()
-  const asked = useDebouncedValue(role.organisationName.trim())
-  const hits = useQuery({
-    ...organisationSearchQuery(asked),
-    enabled: typing && asked.length > 0,
-    placeholderData: keepPreviousData,
-  })
-  const composing = useComposing()
-  const [pointed, setPointed] = useState(0)
-  const found = typing && asked ? (hits.data ?? []) : []
-  const exact = found.some((o) => o.name.toLowerCase() === asked.toLowerCase())
-  const open = typing && asked.length > 0 && (found.length > 0 || !exact)
-  // The rows the arrows walk: those found, then adding the name as a new one.
-  const rows = [...found, ...(exact ? [] : [null])]
-  const active = Math.min(pointed, Math.max(rows.length - 1, 0))
-  // Until the list has caught up with the words, Enter has nothing to choose yet.
-  const behind = role.organisationName.trim() !== asked || hits.isFetching
-  const choose = (o: (typeof rows)[number]) => {
-    if (o) onChange({ organisationId: o.id, organisationName: o.name })
-    setTyping(false)
-    setChanging(false)
-  }
-  const input = useRef<HTMLInputElement>(null)
-  const list = useUnder<HTMLUListElement>(input, open, { side: 'left', match: true })
-  if (role.organisationId && !changing)
-    return (
-      <button
-        type="button"
-        aria-label={`Organisation of role ${at}: ${role.organisationName}. Change it`}
-        onClick={() => setChanging(true)}
-        className={`${boxed} flex w-full min-w-0 items-center text-left`}
-      >
-        <span className="inline-flex h-5.5 min-w-0 items-center gap-1 rounded-control bg-organisation-bg px-2 text-meta font-medium text-organisation-t">
-          <OrganisationIcon size={12} aria-hidden="true" className="shrink-0" />
-          <OneLine>{role.organisationName}</OneLine>
-        </span>
-      </button>
-    )
-  return (
-    <div className="min-w-0">
-      <input
-        ref={input}
-        id={id}
-        aria-invalid={wrong || undefined}
-        aria-describedby={wrong ? `${id}-why` : undefined}
-        autoFocus={changing || fresh}
-        aria-label={`Organisation of role ${at}`}
-        role="combobox"
-        aria-expanded={open}
-        aria-controls={listId}
-        aria-activedescendant={open && rows.length > 0 ? `${listId}-${active}` : undefined}
-        autoComplete="off"
-        value={role.organisationName}
-        onChange={(e) => {
-          setTyping(true)
-          setPointed(0)
-          onChange({ organisationName: e.target.value, organisationId: null })
-        }}
-        {...composing.bind}
-        onKeyDown={(e) => {
-          if (composing.composingNow(e) || !open) return
-          if (e.key === 'ArrowDown') {
-            e.preventDefault()
-            setPointed((active + 1) % rows.length)
-          } else if (e.key === 'ArrowUp') {
-            e.preventDefault()
-            setPointed((active - 1 + rows.length) % rows.length)
-          } else if (e.key === 'Enter' && !(e.ctrlKey || e.metaKey)) {
-            // The list's Enter, never the form's.
-            e.preventDefault()
-            if (!behind) choose(rows[active] ?? null)
-          } else if (e.key === 'Escape') {
-            e.preventDefault()
-            setTyping(false)
-          }
-        }}
-        onBlur={() =>
-          window.setTimeout(() => {
-            setTyping(false)
-            setChanging(false)
-          }, 120)
-        }
-        className={`${boxed} w-full ${role.organisationId ? 'text-organisation-t' : ''}`}
-      />
-      {open && (
-        <ul
-          ref={list}
-          id={listId}
-          role="listbox"
-          className={`fixed top-0 left-0 ${LAYER.menu} max-h-56 min-w-48 overflow-y-auto rounded-container bg-float py-1 shadow-float`}
-        >
-          {rows.map((o, i) => (
-            <li
-              key={o?.id ?? 'new'}
-              id={`${listId}-${i}`}
-              role="option"
-              aria-selected={i === active}
-              // `onMouseDown`: a click comes after the blur, when the list is already closing.
-              onMouseDown={(e) => {
-                e.preventDefault()
-                choose(o)
-              }}
-              onMouseMove={() => setPointed(i)}
-              className={`flex cursor-pointer items-center gap-2 truncate px-3 py-1.5 text-ui ${
-                o ? 'text-ink' : 'text-muted'
-              } ${i === active ? 'bg-select' : ''}`}
-            >
-              {o ? (
-                <OrganisationIcon
-                  size={14}
-                  aria-hidden="true"
-                  className="shrink-0 text-organisation"
-                />
-              ) : (
-                <NewIcon size={14} aria-hidden="true" className="shrink-0" />
-              )}
-              {o ? o.name : `Add “${asked}” as a new organisation`}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  )
-}
-
 /** Takes what is typed in a box still open, for the form that is being sent. */
 type TypedZone = (() => string | null | undefined) | null
-type TypedCircle = (() => Promise<CircleId[] | null>) | null
 
 /** Where they keep time: their city's zone, said so, or one chosen by hand; and their clock now. */
 function ZoneLine({
@@ -1155,118 +869,6 @@ function ZoneLine({
       )}
       <span className="text-meta text-muted">Their time</span>
       <span className="font-mono text-ink">{zone ? clockTime(now, zone) : '—'}</span>
-    </div>
-  )
-}
-
-/** The circles, any number picked, and a new one named in place. */
-function Circles({
-  picked,
-  onPick,
-  typedRef,
-}: {
-  picked: readonly CircleId[]
-  onPick: (next: CircleId[]) => void
-  /** While one is being named: adds it, and gives who is picked then, or null when it failed. */
-  typedRef: RefObject<TypedCircle>
-}) {
-  const composing = useComposing()
-  const circles = useQuery(circlesQuery())
-  const qc = useQueryClient()
-  const [naming, setNaming] = useState<string | null>(null)
-  const [failed, setFailed] = useState(false)
-  // Leaving the box adds it, and so does sending the form that press was for: once, for both.
-  const adding = useRef<Promise<CircleId[] | null> | null>(null)
-  const add = () => (adding.current ??= put().finally(() => (adding.current = null)))
-  useImperativeHandle<TypedCircle, TypedCircle>(typedRef, () => (naming === null ? null : add))
-  const put = async (): Promise<CircleId[] | null> => {
-    const name = naming?.trim()
-    if (!name) {
-      setNaming(null)
-      return [...picked]
-    }
-    const had = circles.data?.find((c) => c.name.toLowerCase() === name.toLowerCase())
-    if (had) {
-      const next = picked.includes(had.id) ? [...picked] : [...picked, had.id]
-      onPick(next)
-      setNaming(null)
-      return next
-    }
-    try {
-      if (!circles.data) throw new Error('circles not read')
-      const after = await putCircles([
-        ...circles.data.map((c) => ({ id: c.id, name: c.name })),
-        { name },
-      ])
-      qc.setQueryData(circlesQuery().queryKey, after)
-      void qc.invalidateQueries({ queryKey: peopleKeys.all })
-      const made = after.find((c) => c.name === name)
-      const next = made ? [...picked, made.id] : [...picked]
-      onPick(next)
-      setNaming(null)
-      setFailed(false)
-      return next
-    } catch {
-      setFailed(true)
-      return null
-    }
-  }
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      {(circles.data ?? []).map((c) => {
-        const on = picked.includes(c.id)
-        return (
-          <button
-            key={c.id}
-            type="button"
-            aria-pressed={on}
-            onClick={() => onPick(on ? picked.filter((p) => p !== c.id) : [...picked, c.id])}
-            className={`inline-flex h-7 items-center gap-1 rounded-control px-2.5 text-ui max-lg:tap ${
-              on ? CHOSEN : 'bg-hover text-muted hover:text-ink'
-            }`}
-          >
-            {on && <DoneIcon size={12} aria-hidden="true" />}
-            {c.name}
-          </button>
-        )
-      })}
-      {naming === null ? (
-        <button
-          type="button"
-          onClick={() => setNaming('')}
-          className="inline-flex h-7 items-center gap-1 rounded-control border border-dashed max-lg:tap border-line-strong px-2.5 text-ui text-muted hover:text-ink"
-        >
-          <NewIcon size={12} aria-hidden="true" />
-          New circle
-        </button>
-      ) : (
-        <input
-          aria-label="New circle"
-          autoFocus
-          value={naming}
-          onChange={(e) => setNaming(e.target.value)}
-          {...composing.bind}
-          onKeyDown={(e) => {
-            // A circle's name is often typed through an IME: its Enter picks the word.
-            if (composing.composingNow(e)) return
-            if (e.key === 'Enter' && !(e.ctrlKey || e.metaKey)) {
-              e.preventDefault()
-              void add()
-            }
-            if (e.key === 'Escape') {
-              e.stopPropagation()
-              setNaming(null)
-            }
-          }}
-          onBlur={() => void add()}
-          className={`${boxed} h-7 w-36`}
-        />
-      )}
-      {failed && (
-        <span role="alert" className="text-meta text-stop-t">
-          Couldn’t add the circle. Try again.
-        </span>
-      )}
     </div>
   )
 }

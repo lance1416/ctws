@@ -3,7 +3,6 @@ import {
   type LinkCandidate,
   type ObjectType,
   type ProjectResponse,
-  type PersonId,
   type ProjectId,
   type Repeat,
   type TaskId,
@@ -192,22 +191,6 @@ type ProjectView = {
 }
 
 export type PersonContribution = {
-  /**
-   * A block of the module's own, across the page above the others: Communication's threads with
-   * them, a row each.
-   */
-  Block?: ComponentType<{ personId: PersonId; name: string }>
-  /**
-   * This module's own things with a person, for their block on the person's page: the meetings
-   * they are in, the reading they recommended. The shell puts them with what is linked by hand.
-   */
-  Things?: {
-    kind: ObjectType
-    /** A hook: called once per page, in registry order. */
-    useThings: (personId: PersonId) => OwnThings
-    /** Starts what `useThings` will read, when the person's page is opened. */
-    prefetch?: (qc: QueryClient, personId: PersonId, today: string) => void
-  }
   /**
    * How a linked thing of this module's kind is drawn on a person's page: a task
    * with its status and when it is due, not the sentence that linked it; and its block's count in

@@ -80,7 +80,10 @@ test('on a phone the second thing opened has only its way back; Close is in "…
   const sheet = inspector(page)
   const close = sheet.getByRole('button', { name: 'Close', exact: true })
   await expect(close).toBeVisible()
-  await sheet.getByRole('button', { name: 'Mira', exact: true }).click()
+  await sheet
+    .getByRole('region', { name: 'Connections' })
+    .getByRole('button', { name: 'Mira', exact: true })
+    .click()
   const back = sheet.getByRole('button', { name: 'Back to Monzo' })
   await expect(back).toHaveText('Monzo')
   await expect(close).toHaveCount(0)
@@ -113,6 +116,8 @@ test('a tap on any part of an organisation’s card opens it', async ({ page }) 
   const card = main(page).getByRole('listitem').filter({ hasText: 'Monzo' })
   await expect(card).toContainText('1 works there')
   await expect(card.getByRole('link')).toHaveCount(1)
-  await card.getByText('1 works there').click()
+  // The card's one link lies over its words.
+  const words = (await card.getByText('1 works there').boundingBox())!
+  await page.mouse.click(words.x + words.width / 2, words.y + words.height / 2)
   await expect(page).toHaveURL(new RegExp(`/organisations/${id}`))
 })

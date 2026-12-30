@@ -160,7 +160,7 @@ function RowMenu({
         ]
       : []),
     ...(works && person
-      ? [{ label: 'Change the role…', icon: EditIcon, to: `/people/${person}/edit` }]
+      ? [{ label: 'Change the role…', icon: EditIcon, to: `/people/${person}` }]
       : []),
     ...(isThrough
       ? []

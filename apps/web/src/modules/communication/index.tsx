@@ -12,7 +12,6 @@ import { CommunicationSidebar } from './components/CommunicationSidebar'
 import { FollowUpsPhone, FollowUpsToday } from './components/FollowUpsToday'
 import { MessageFact, MessageMark } from './components/MessageFacts'
 import { NewMessage } from './components/NewMessage'
-import { PersonThreads } from './components/PersonThreads'
 import { useFollowUpEntries } from './hooks/followUpEntries'
 import { useProjectAwaiting } from './hooks/projectThings'
 import { COMMUNICATION_ID } from './logic/id'
@@ -108,7 +107,6 @@ export const communicationModule: WorkspaceModule = {
       prefetch: (qc) => void qc.prefetchQuery(awaitingQuery()),
     },
   },
-  person: { Block: PersonThreads },
   lists: followUpLists,
   relations: [
     {
