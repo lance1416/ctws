@@ -9,6 +9,7 @@ import { BlockFailed, SkeletonRows } from '../../platform/ui/Block'
 import { BUTTON, KEY } from '../../platform/ui/buttonStyles'
 import { boxed } from '../../platform/ui/formStyles'
 import { LinkIcon } from '../../platform/ui/icons'
+import { isFirstRead, useHoldsBelow } from '../../platform/ui/InOrder'
 import { useAccountToday, useTimeZone } from '../auth'
 import { useIsInPanel } from '../inspector'
 import { AmongContext, type Inspectable } from '../inspector/narrow'
@@ -42,6 +43,7 @@ export function Connections({
   also?: ReactNode
 }) {
   const all = useQuery(connectionsQuery({ type: of.type, id: of.id }))
+  useHoldsBelow(isFirstRead(all))
   const connect = useConnect()
   const keyActs = useSingleKeysAct()
   const today = useAccountToday()

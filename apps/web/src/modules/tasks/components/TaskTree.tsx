@@ -19,6 +19,7 @@ import { BlockFailed } from '../../../platform/ui/Block'
 import { dragAnnouncements, type DragPlace } from '../../../platform/ui/dragWords'
 import type { GripAct } from '../../../platform/ui/GripMenu'
 import { CollapseIcon } from '../../../platform/ui/icons'
+import { isFirstRead, useHoldsBelow } from '../../../platform/ui/InOrder'
 import { useAccountToday } from '../../../shell/auth'
 import { useCloseIfOpen } from '../../../shell/inspector'
 import { useProjects } from '../../../shell/projects'
@@ -95,6 +96,7 @@ export function TaskTree({
   const inInbox = allProjects.data?.find((p) => p.id === projectId)?.isInbox === true
   // The cache holds exactly what the server returns; the rows are derived, never cached.
   const tasks = useQuery(projectTasksQuery(projectId))
+  useHoldsBelow(isFirstRead(tasks))
   const all = tasks.data?.tasks ?? NONE
   const byId = useMemo(() => new Map(all.map((t) => [t.id, t])), [all])
   // Every parent's leaves, from the whole list: a folded parent still says how far along it is.

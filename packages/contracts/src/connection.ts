@@ -33,8 +33,6 @@ const CONNECTION_FIELDS = [
   'recommended',
   /** On a message: From, To, Cc, Bcc, or no role. */
   'party',
-  /** Another message of the same thread. */
-  'thread',
   'note-on',
 ] as const
 const connectionField = z.enum(CONNECTION_FIELDS)

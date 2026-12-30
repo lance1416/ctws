@@ -604,7 +604,7 @@ export function LogMessage({
         {phone && (
           <PhoneFormBar
             title={title}
-            submit={what.kind === 'edit' ? 'Save' : 'Log'}
+            submit="Save"
             disabled={saving.busy}
             why={gate.online ? undefined : OFFLINE_WHY}
             onCancel={cancel}
@@ -798,7 +798,7 @@ export function LogMessage({
             ) : (
               <SentIcon size={16} aria-hidden="true" />
             )}
-            {what.kind === 'edit' ? 'Save' : 'Log message'}
+            Save
             <kbd className={KEY_ON_INK}>{keyLabel('Ctrl Enter')}</kbd>
           </button>
         </div>

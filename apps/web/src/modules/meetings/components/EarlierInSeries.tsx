@@ -8,6 +8,7 @@ import { BlockFailed } from '../../../platform/ui/Block'
 import { dayColumn } from '../../../platform/ui/columns'
 import { boxed } from '../../../platform/ui/formStyles'
 import { ForwardIcon, KIND_ICON } from '../../../platform/ui/icons'
+import { isFirstRead, useHoldsBelow, useIsShown } from '../../../platform/ui/InOrder'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { useIsInPanel } from '../../../shell/inspector'
 import { useRegistry } from '../../../shell/registry'
@@ -78,13 +79,15 @@ export function EarlierInSeries({ meeting: m }: { meeting: MeetingOccurrence }) 
   const registry = useRegistry()
   const earlier = useQuery(earlierQuery(m.meetingId, dayOf(m, zone)))
   const notes = useQuery(wholeNotesQuery(m.meetingId))
+  useHoldsBelow(isFirstRead(earlier) || isFirstRead(notes))
   const today = useAccountToday()
   const panel = useIsInPanel()
   const [asked, setAsked] = useState('')
   const rows = earlier.data ?? []
   const block = useRef<HTMLDivElement>(null)
   const wanted = useLocation().hash === EARLIER
-  const read = earlier.data !== undefined && notes.data !== undefined
+  const isShown = useIsShown()
+  const read = earlier.data !== undefined && notes.data !== undefined && isShown
   // The sidebar holds the series from 1280; below that it is away, and the page goes to it here.
   useEffect(() => {
     if (wanted && read && !window.matchMedia('(min-width: 1280px)').matches)

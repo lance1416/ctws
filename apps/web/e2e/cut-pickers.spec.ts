@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { apiPost, openValue, registerFreshUser } from './helpers'
+import { apiPost, gate, openValue, registerFreshUser } from './helpers'
 import { PHONE } from './targets'
 
 /**
@@ -92,6 +92,35 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1024, height: 768
     await expect(box).toHaveValue('@Nina')
     await box.press('ArrowUp')
     await expect(list.getByRole('option').last()).toHaveAttribute('aria-selected', 'true')
+  })
+
+  test(`@ goes on as the editor could not be had, at ${viewport.width}`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    await ninas(page)
+    const at = '2026-09-11T10:30'
+    const made = await apiPost(page, '/meetings', {
+      title: 'Weekly sync',
+      startsLocal: at,
+      timeZone: 'UTC',
+      durationMinutes: 30,
+    })
+    const editor = gate()
+    await page.route(/MarkdownEditor/, async (r) => {
+      await editor.wait
+      await r.abort()
+    })
+    await page.goto(`/meetings/${made.meetingId}?at=${at}`)
+    const box = page.getByRole('region', { name: 'Notes', exact: true }).locator('textarea')
+    await box.pressSequentially('@Ni')
+    // The box is drawn anew once the editor has failed.
+    await box.evaluate((el) => el.setAttribute('data-first', ''))
+    editor.open()
+    await expect(box).not.toHaveAttribute('data-first')
+    await expect(box).toBeFocused()
+    await page.keyboard.type('na')
+    await expect(box).toHaveValue('@Nina')
+    const list = page.getByRole('listbox', { name: 'Mention' })
+    await expect(list.getByRole('option')).toHaveCount(4)
   })
 
   test(`a time zone and another thread, at ${viewport.width}`, async ({ page }) => {
