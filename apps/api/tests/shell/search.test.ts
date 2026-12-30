@@ -211,7 +211,14 @@ describe('a search of what is written (`notes=true`)', () => {
       location: 'Juniper House',
     })
     const note = await made(ctx, '/api/v1/notes', { title: 'Prep', body: 'On the mulberry.' })
-    return { task, person, org, meeting, note }
+    const project = await ctx.app.inject({
+      method: 'PATCH',
+      url: `/api/v1/projects/${pid}`,
+      headers: web(ctx),
+      payload: { purpose: 'A job near the quince trees.' },
+    })
+    expect(project.statusCode, project.body).toBe(200)
+    return { pid, task, person, org, meeting, note }
   }
 
   const EACH = [
@@ -220,6 +227,7 @@ describe('a search of what is written (`notes=true`)', () => {
     ['satsuma', 'organisation', 'Stripe', 'Uses satsuma.'],
     ['tamarind', 'meeting', 'Screen', 'Bring a tamarind.'],
     ['juniper', 'meeting', 'Screen', 'Juniper House'],
+    ['quince', 'project', 'Hunt', 'A job near the quince trees.'],
     ['mulberry', 'note', 'Prep', 'On the mulberry.'],
   ] as const
 
@@ -336,9 +344,10 @@ describe('a search of what is written (`notes=true`)', () => {
 
   it('does not show what is deleted', async () => {
     const ctx = await setup()
-    const { task, person, org, meeting, note } = await written(ctx)
+    const { pid, task, person, org, meeting, note } = await written(ctx)
     for (const url of [
       `/api/v1/tasks/${task}`,
+      `/api/v1/projects/${pid}`,
       `/api/v1/people/${person.id}`,
       `/api/v1/organisations/${org.id}`,
       `/api/v1/meetings/${meeting.meetingId}`,
