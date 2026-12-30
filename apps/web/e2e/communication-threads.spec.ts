@@ -521,7 +521,7 @@ test('a text changed in another tab meanwhile is not written over', async ({ pag
 test('a text is saved as it is left, and by the page closing', async ({ page }) => {
   const { portfolio } = await world(page)
   const now = async () => (await get<{ body: string }>(page, `/communication/${portfolio.id}`)).body
-  await choose(page, portfolio, /^Edit/)
+  await choose(page, portfolio, /^Change the text/)
   const text = page.getByRole('textbox', { name: 'What was said' })
   await text.fill('Pressed away from.')
   await page.getByRole('heading', { level: 1 }).click()
@@ -1478,6 +1478,49 @@ test('Undo of who was on it, and of a web link, leaves what was added since', as
   await change({ attachments: ['https://example.com/one', 'https://example.com/two'] })
   await page.getByRole('button', { name: 'Undo' }).click()
   await expect.poll(links).toEqual(['https://example.com/two'])
+
+  // One put back stands where it stood.
+  const three = ['one', 'two', 'three'].map((name) => `https://example.com/${name}`)
+  await patch(page, `/communication/${m.id}`, { attachments: three })
+  await page.reload()
+  await main(page)
+    .getByRole('button', { name: /^Remove .*one/ })
+    .click()
+  await expect.poll(links).toEqual(three.slice(1))
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(links).toEqual(three)
+})
+
+test('an email made a call and an email again by the window keeps who stood where', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const { james, onsite } = await world(page)
+  const email = onsite[0]!
+  const places = () => placesOf(page, email.id)
+  const before = await places()
+  const to = async (channel: string) => {
+    await choose(page, email, /^Change the channel/)
+    const box = page.getByRole('dialog', { name: 'Channel' })
+    await box.getByRole('radio', { name: channel, exact: true }).click()
+    await box.getByRole('button', { name: 'Set' }).click()
+  }
+  await to('Call')
+  await expect.poll(async () => (await places()).channel).toBe('call')
+  await to('Email')
+  await expect.poll(places).toEqual(before)
+
+  // A call that never was an email has nobody in From: nobody is named as its sender.
+  const call = await apiPost<Message>(page, '/communication', {
+    direction: 'received',
+    channel: 'call',
+    parties: [{ type: 'person', id: james.id }],
+  })
+  await choose(page, call, /^Change the channel/)
+  const box = page.getByRole('dialog', { name: 'Channel' })
+  await box.getByRole('radio', { name: 'Email', exact: true }).click()
+  await box.getByRole('button', { name: 'Set' }).click()
+  await expect(page.locator(`#message-${call.id}`)).toContainText('No one')
 })
 
 test('a new date that ends the wait says so, and Undo brings back both', async ({ page }) => {
@@ -1580,7 +1623,7 @@ test('a text left by going Back does not write over one changed meanwhile', asyn
     .getByRole('link', { name: /Portfolio review/ })
     .click()
   await page.getByRole('button', { name: /^More for / }).click()
-  await page.getByRole('menuitem', { name: /^Edit/ }).click()
+  await page.getByRole('menuitem', { name: /^Change the text/ }).click()
   const text = page.getByRole('textbox', { name: 'What was said' })
   await expect(text).toBeFocused()
   await patch(page, `/communication/${portfolio.id}`, { body: 'From the other tab.' })
@@ -1601,13 +1644,13 @@ test('on a phone, "Edit" leaves the text ready for typing: by the menu and a lon
   await page.goto(`/communication/${portfolio.id}`)
   const text = page.getByRole('textbox', { name: 'What was said' })
   await page.getByRole('button', { name: /^More for / }).click()
-  await page.getByRole('menuitem', { name: /^Edit/ }).click()
+  await page.getByRole('menuitem', { name: /^Change the text/ }).click()
   await expect(text).toBeFocused()
 
   await page.goto(`/communication/${onsite.at(-1)!.id}`)
   await page
     .getByText('Could we move to Wednesday?')
     .dispatchEvent('pointerdown', { pointerType: 'touch', isPrimary: true })
-  await page.getByRole('dialog').getByRole('button', { name: 'Edit', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Change the text…' }).click()
   await expect(text).toBeFocused()
 })

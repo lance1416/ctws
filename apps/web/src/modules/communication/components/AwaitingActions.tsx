@@ -8,7 +8,7 @@ import { GATED } from '../../../platform/ui/buttonStyles'
 import { useAccountToday } from '../../../shell/auth'
 import { DayPickButton } from '../../../shell/dates'
 import { communicationKeys, patchMessage } from '../api'
-import { nextMonday, replyAs, STEP_VERB, stepOf, type Step } from '../../../shell/turns'
+import { nextMonday, replyAs, stepOf, type Step } from '../../../shell/turns'
 import { LogMessage } from './LogMessage'
 
 const SMALL = `inline-flex h-7 max-lg:tap items-center gap-1.5 rounded-control border border-line-strong px-2.5 text-meta font-medium text-ink hover:bg-hover ${GATED}`
@@ -20,7 +20,7 @@ const ABOUT: Record<Step, string> = {
   'get-back': 'Get back about',
 }
 
-/** Moves the day of its turn: "Later", "Follow up Mon", "Answer Mon". */
+/** Moves the day of its turn: "Later…", "Move to Mon". */
 function useFollowUpOn(message: CommunicationResponse) {
   return useMutation({
     mutationFn: (followUpOn: string) => patchMessage(message.id, { followUpOn }),
@@ -50,7 +50,6 @@ export function AwaitingActions({
   // Both save: offline they are greyed and say why.
   const save = useSaveGate()
   const step = stepOf(message.turn, message.channel)
-  const verb = STEP_VERB[step]
   const { label, Icon } = replyAs(message)
   // "Follow up on Onsite dates later", "Answer Onsite dates later".
   const about = `${ABOUT[step]} ${messageName(message)}`
@@ -69,20 +68,20 @@ export function AwaitingActions({
       {later === 'pick' ? (
         <DayPickButton
           label={`${about} later`}
-          text="Later"
+          text="Later…"
           today={today}
           onPick={(day) => move.mutate(day)}
         />
-      ) : (
+      ) : message.followUpOn === nextMonday(today) ? null : (
         <button
           type="button"
           disabled={move.isPending}
           onClick={save.gate(() => move.mutate(nextMonday(today)))}
           {...save.props}
-          aria-label={`${about} Monday`}
+          aria-label={`Move to Monday: ${about}`}
           className={SMALL}
         >
-          {verb} Mon
+          Move to Mon
         </button>
       )}
       {move.isError && (

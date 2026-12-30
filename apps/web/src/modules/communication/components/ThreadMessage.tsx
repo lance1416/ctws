@@ -172,7 +172,7 @@ function MessageMenu({
           </DropdownMenu.Item>
           <DropdownMenu.Item onSelect={() => (editing.current = true)} className={MENU_ITEM}>
             <EditIcon size={14} aria-hidden="true" />
-            <span className="flex-1">Edit</span>
+            <span className="flex-1">Change the text…</span>
             {keyed && <kbd className={`${KEY} max-lg:hidden`}>E</kbd>}
           </DropdownMenu.Item>
           {changesOf(m, actions).map((group) => (
@@ -425,7 +425,7 @@ export function MessageSheet({
 }) {
   const rows = [
     { ...replyAs(m.id === actions.latest ? m : undefined), run: actions.reply },
-    { label: 'Edit', Icon: EditIcon, run: actions.edit },
+    { label: 'Change the text…', Icon: EditIcon, run: actions.edit },
     ...changesOf(m, actions)
       .flat()
       .map(({ label, Icon, run }) => ({ label, Icon, run })),

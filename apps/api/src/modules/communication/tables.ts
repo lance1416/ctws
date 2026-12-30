@@ -149,6 +149,8 @@ export const communicationParties = pgTable(
     /** An address party's name, when one was given. */
     label: text('label'),
     role: text('role').$type<PartyRole>(),
+    /** The role it had as an email, kept while the message is not one, and said nowhere. */
+    keptRole: text('kept_role').$type<PartyRole>(),
   },
   (t) => [
     primaryKey({ columns: [t.communicationId, t.position] }),

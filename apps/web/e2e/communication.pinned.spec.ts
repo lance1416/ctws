@@ -40,7 +40,7 @@ test('a sent one waits five days by default, and the follow-up day says how near
   await expect(awaitingAside(page)).toContainText('Follow up Oct 27')
 })
 
-test('on its day it is on Today; Follow up Mon moves it, and the reply closes it', async ({
+test('on its day it is on Today; Move to Mon moves it, and the reply closes it', async ({
   page,
 }) => {
   await registerFreshUser(page)
@@ -87,8 +87,17 @@ test('on its day it is on Today; Follow up Mon moves it, and the reply closes it
   await expect(block).not.toContainText('Not yet')
 
   // Monday the 26th: off Today until then.
-  await onsite.getByRole('button', { name: 'Follow up on Onsite dates Monday' }).click()
+  await onsite.getByRole('button', { name: 'Move to Monday: Follow up on Onsite dates' }).click()
   await expect(onsite).toHaveCount(0)
+  // Where Monday is the day already, it is not offered.
+  await page.goto('/communication')
+  const threads = page.getByRole('navigation', { name: 'Communication' })
+  await threads.getByRole('link', { name: /Onsite dates/ }).click()
+  await expect(page.getByRole('button', { name: /later$/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Move to Mon' })).toHaveCount(0)
+  await threads.getByRole('link', { name: /Referral form/ }).click()
+  await expect(page.getByRole('button', { name: 'Move to Mon' })).toBeVisible()
+  await page.goto('/today')
 
   const referral = block.locator('[data-follow-up]').filter({ hasText: 'Referral form' })
   await referral.getByRole('button', { name: 'Reply to Referral form' }).click()
@@ -331,7 +340,7 @@ for (const width of [1440, 390])
     const [a, b] = [
       (await log.boundingBox())!,
       (await row
-        .getByRole('button', { name: 'Call back about Call with Femi Monday' })
+        .getByRole('button', { name: 'Move to Monday: Call back about Call with Femi' })
         .boundingBox())!,
     ]
     expect(b.y).toBe(a.y)

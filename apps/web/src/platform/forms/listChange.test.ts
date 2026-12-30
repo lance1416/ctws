@@ -45,3 +45,11 @@ describe('what differs between two lists, done to the list as it is by now', () 
     expect(withDifference([other, b], [other], [a], byName)).toEqual([b, a])
   })
 })
+
+describe('one put back', () => {
+  it('goes where it stood, the first, one between and the last', () => {
+    expect(withDifference(['b', 'c'], ['b', 'c'], ['a', 'b', 'c'])).toEqual(['a', 'b', 'c'])
+    expect(withDifference(['a', 'c'], ['a', 'c'], ['a', 'b', 'c'])).toEqual(['a', 'b', 'c'])
+    expect(withDifference(['a'], ['a'], ['a', 'b', 'c'])).toEqual(['a', 'b', 'c'])
+  })
+})

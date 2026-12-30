@@ -6,11 +6,10 @@ import {
   type MeAs,
   type ProjectId,
   type Turn,
-  type UpdateCommunicationBody,
 } from '@ctws/contracts'
 import { toBody, type FormParty, type PartyRow } from './parties'
 
-/** What the form holds while a message is written or edited. */
+/** What the form holds while a message is written. */
 export type Draft = {
   direction: Direction
   channel: Channel
@@ -62,31 +61,3 @@ export function toFields(d: Draft) {
     followUpOn: owed(turn) ? d.followUpOn : null,
   }
 }
-
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
-
-/**
- * What an edit sends: only what differs from `opened`, the form as it was filled in. The rest is
- * the server's to keep, so nothing another tab changed is put back, and a time read to the minute
- * does not lose its seconds. Empty when nothing changed.
- */
-export function changedFields(
-  d: Draft,
-  opened: Draft,
-  instantOf: (when: string) => string | null,
-): Partial<UpdateCommunicationBody> {
-  const was = toFields(opened)
-  const patch: Partial<UpdateCommunicationBody> = Object.fromEntries(
-    Object.entries(toFields(d)).filter(
-      ([key, value]) => !same(value, was[key as keyof typeof was]),
-    ),
-  )
-  // No longer anyone's turn takes the day with it.
-  if (patch.turn !== undefined && !owed(patch.turn)) delete patch.followUpOn
-  const occurredAt = d.when === opened.when ? null : instantOf(d.when)
-  return occurredAt ? { ...patch, occurredAt } : patch
-}
-
-/** Whether an edit touches what the roles depend on: only then must they be right. */
-export const changesRoles = (d: Draft, opened: Draft) =>
-  (['direction', 'channel', 'parties', 'meAs'] as const).some((key) => !same(d[key], opened[key]))
