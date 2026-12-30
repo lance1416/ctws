@@ -154,8 +154,8 @@ export function TaskPanel({
           {pathname !== `/projects/${task.projectId}` && !inSheet && (
             <Link
               to={openHref(task.projectId, task.id)}
-              aria-label="Open full page"
-              title="Open full page"
+              aria-label="Show in project"
+              title="Show in project"
               className={ICON_BUTTON}
             >
               <TreeIcon size={16} aria-hidden="true" />

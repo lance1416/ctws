@@ -56,7 +56,10 @@ test('a task and a meeting opened from one list have the same head', async ({ pa
   await page.keyboard.press('ArrowDown')
   await expect(panel.getByRole('textbox', { name: 'Title' })).toHaveValue('Sow the peas')
   await expect(head(panel)).toContainText('Task')
-  expect(await buttons(panel)).toEqual(ofMeeting)
+  // It has no page of its own.
+  expect(await buttons(panel)).toEqual(
+    ofMeeting.map((name) => (name === 'Open full page' ? 'Show in project' : name)),
+  )
   expect(await head(panel).getByRole('button', { name: 'Close' }).boundingBox()).toEqual(at)
   await expect(step(panel, 'Next')).toHaveAttribute('aria-disabled', 'true')
 
