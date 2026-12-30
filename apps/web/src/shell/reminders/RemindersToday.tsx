@@ -75,7 +75,7 @@ const keyOf = (r: Reminder) => `${r.object.type}:${r.object.id}`
 export function RemindersToday({ today }: { today: string }) {
   const reminders = useReminders(today)
   const { all, count, due, shown } = reminders
-  const none = all.isSuccess && count === 0
+  const none = all.data !== undefined && count === 0
   useSaysEmpty(none)
   if (isUnread(all))
     return (
@@ -130,7 +130,7 @@ export const remindersList: InspectorList = {
 export function RemindersPhone({ today }: { today: string }) {
   const reminders = useReminders(today)
   const { all, count, due, shown } = reminders
-  useSaysEmpty(all.isSuccess && count === 0)
+  useSaysEmpty(all.data !== undefined && count === 0)
   const icon = <RemindIcon size={14} className="text-warn-t" />
   if (isUnread(all))
     return (

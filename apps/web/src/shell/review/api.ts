@@ -1,5 +1,6 @@
 import { api } from '@ctws/contracts'
 import { queryOptions, useQuery } from '@tanstack/react-query'
+import { isUnread } from '../../platform/http/gone'
 import { call } from '../../platform/http/api'
 import { useRegistry } from '../registry'
 
@@ -31,7 +32,7 @@ export function useAlsoThisWeek(range: Range | null) {
           counted.data[c.key] === undefined ? [] : [{ ...c, count: counted.data[c.key]! }],
         )
       : null,
-    isError: counted.isError,
+    isError: isUnread(counted),
     retry: () => void counted.refetch(),
   }
 }

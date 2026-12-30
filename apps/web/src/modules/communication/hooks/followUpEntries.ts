@@ -1,5 +1,6 @@
 import { messageName } from '@ctws/core'
 import { useQuery } from '@tanstack/react-query'
+import { isUnread } from '../../../platform/http/gone'
 import type { DatedEntry } from '../../../shell/contract'
 import { followUpsQuery } from '../api'
 import { STEP_VERB, stepOf } from '../logic/followUp'
@@ -40,5 +41,5 @@ export function useFollowUpEntries(range: { from: string; to: string }) {
         ]
       : [],
   )
-  return { entries, isError: awaiting.isError, retry: () => void awaiting.refetch() }
+  return { entries, isError: isUnread(awaiting), retry: () => void awaiting.refetch() }
 }

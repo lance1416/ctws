@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { isUnread } from '../../../../platform/http/gone'
 import { Block, BlockFailed } from '../../../../platform/ui/Block'
 import { ToDoIcon } from '../../../../platform/ui/icons'
 import { TaskPath } from './TaskLine'
@@ -23,10 +24,10 @@ export function ReadyBlock({ today }: { today: string }) {
   const listed = useQuery(todayQuery(today)).data ?? []
   const offered = offeredReady(ready.data ?? [], listed)
   const rows = offered.slice(0, SHOWN)
-  const none = ready.isSuccess && rows.length === 0
+  const none = ready.data !== undefined && rows.length === 0
   useSaysEmpty(none)
   const badge = { icon: ToDoIcon, tint: 'bg-task-bg text-task' }
-  if (ready.isError)
+  if (isUnread(ready))
     return (
       <Block badge={badge} title="Ready to start">
         <BlockFailed what="tasks ready to start" onRetry={() => void ready.refetch()} />
