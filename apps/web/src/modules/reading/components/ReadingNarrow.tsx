@@ -36,7 +36,6 @@ export function ReadingNarrow({ id }: { id: string }) {
     kinds: (['task', 'person', 'meeting'] as const).filter((k) =>
       registry.relations.some((r) => r.type === k),
     ),
-    owned: [],
     fullPage: page,
   })
   if (items.isSuccess && !item)

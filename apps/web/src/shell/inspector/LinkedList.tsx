@@ -34,7 +34,6 @@ function Listed({ kind, of }: { kind: ObjectType; of: { type: ObjectType; id: st
   const [block] = useNarrowKindBlocks({
     of,
     kinds: [kind],
-    owned: [],
     fullPage: '',
     linkedRows: of.type === 'meeting' ? registry.personLinked : [],
     shown: Infinity,
