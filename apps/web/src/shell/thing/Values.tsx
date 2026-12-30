@@ -4,7 +4,7 @@ import type { InBox } from '../../platform/forms/ValueBox'
 import { isStillIn } from '../../platform/forms/useSaveOnce'
 import { BottomSheet } from '../../platform/ui/BottomSheet'
 import { ICON_BUTTON, LINK, OFFER } from '../../platform/ui/buttonStyles'
-import { EditIcon, ForwardIcon, NewIcon, type IconComponent } from '../../platform/ui/icons'
+import { EditIcon, NewIcon, type IconComponent } from '../../platform/ui/icons'
 import { NotSaved } from '../../platform/ui/NotSaved'
 import { usePhone } from '../../platform/ui/phone'
 import { useIsInPanel } from '../inspector'
@@ -157,14 +157,13 @@ export function Values({
             }}
             className="flex min-h-11 items-center gap-3 border-t border-line px-4 py-2 text-left first:border-t-0 active:bg-hover"
           >
-            <NewIcon size={16} aria-hidden="true" className="shrink-0 text-muted" />
+            <NewIcon size={16} aria-hidden="true" className="shrink-0 text-task-t" />
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="text-ui font-medium text-ink">Add a detail</span>
               <span className="truncate text-meta text-muted">
                 {namesOf(empty.map((f) => f.label))}
               </span>
             </span>
-            <ForwardIcon size={16} aria-hidden="true" className="shrink-0 text-muted" />
           </button>
         ) : (
           <div className="flex flex-wrap gap-1.5 border-t border-line px-4 py-3 first:border-t-0">
@@ -242,7 +241,7 @@ function ValueRow({
       aria-label={label}
       className="grid grid-cols-[5.25rem_minmax(0,1fr)] items-start gap-x-1"
     >
-      <span className="flex min-h-8 items-center text-meta text-muted max-lg:min-h-11">
+      <span className="flex min-h-8 items-start pt-2 text-meta text-muted max-lg:min-h-11 max-lg:items-center max-lg:pt-0">
         {label}
       </span>
       {!box ? (

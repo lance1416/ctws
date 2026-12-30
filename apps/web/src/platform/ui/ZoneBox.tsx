@@ -77,7 +77,7 @@ export function ZoneBox({
           e.preventDefault()
           onLeave()
         }}
-        className={`${boxed} w-full font-mono`}
+        className={`${boxed} w-full font-mono placeholder:font-sans`}
       />
       {found.length > 0 && (
         <ul

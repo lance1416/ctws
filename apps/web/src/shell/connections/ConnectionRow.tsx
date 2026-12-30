@@ -39,8 +39,8 @@ export function ConnectionRow({ row, of, clock }: { row: Connection; of: Subject
   const isOpen = useIsOpen(thing)
   const why = whyLines(row, of)
   const under = underLine(row, of.type === 'project' ? of.id : null)
-  // Where it is narrow a meeting's people, how long and where are one line.
-  const isOneLine = row.type === 'meeting'
+  // Where it is narrow, why it is there and the line under its name are one.
+  const isOneLine = under !== null
   const fact = middleFact(row, clock)
   const held = row.type === 'meeting' ? row.earlier : 0
   const chips = endChips(row, clock)
@@ -74,10 +74,15 @@ export function ConnectionRow({ row, of, clock }: { row: Connection; of: Subject
         )}
       </span>
       {under && (
-        <span className="flex min-w-0 flex-wrap items-center gap-x-3 text-meta text-muted [grid-area:under]">
+        <span
+          className={`flex min-w-0 flex-wrap items-center gap-x-3 text-meta text-muted [grid-area:under] ${chips ? '@max-[619px]/connections:[grid-area:why]' : ''}`}
+        >
           {isOneLine &&
             why.map((line) => (
-              <span key={line} className="wrap-anywhere @min-[620px]/connections:hidden">
+              <span
+                key={line}
+                className="line-clamp-2 wrap-anywhere @min-[620px]/connections:hidden"
+              >
                 {line}
               </span>
             ))}
