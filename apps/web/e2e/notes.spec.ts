@@ -160,9 +160,16 @@ test('a node with a click is drawn whole, in its place, and goes nowhere', async
     expect(at.y + at.height, name).toBeLessThanOrEqual(box.y + box.height + 1)
   }
   const url = page.url()
-  await svg.locator('g.node', { hasText: 'script' }).click()
-  await svg.locator('g.node', { hasText: 'click me' }).click()
+  // A press in it is one in the text it is part of: it opens to be written in.
+  const text = page.getByRole('textbox', { name: 'What was said', exact: true })
+  for (const name of ['script', 'click me']) {
+    await svg.locator('g.node', { hasText: name }).click()
+    await expect(text).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(text).toHaveCount(0)
+  }
   expect(page.url()).toBe(url)
+  expect(page.context().pages()).toHaveLength(1)
   expect(await page.evaluate(() => (window as { __xss?: number }).__xss)).toBeUndefined()
 })
 

@@ -3,6 +3,7 @@ import {
   accountZone,
   apiPost,
   comeBack,
+  comeBackAndRead,
   dayInZone,
   editorText,
   makeProject,
@@ -16,11 +17,12 @@ import {
  * written on. Only the server's word that it is not there says so.
  */
 
+const READS = /\/api\/v1\/(tasks|communication|meetings)/
+
 /** From now on every read of a thing or a list of them fails, until `mend`. */
 async function failReads(page: Page) {
   let failed = 0
-  const reads = /\/api\/v1\/(tasks|communication|meetings)/
-  await page.route(reads, async (route) => {
+  await page.route(READS, async (route) => {
     if (route.request().method() !== 'GET') return route.continue()
     failed++
     await route.fulfill({ status: 503, body: '' })
@@ -33,7 +35,7 @@ async function failReads(page: Page) {
         await page.waitForTimeout(1_500)
         expect([were > 1, failed]).toEqual([true, were])
       }).toPass(),
-    mend: () => page.unroute(reads),
+    mend: () => page.unroute(READS),
   }
 }
 
@@ -119,18 +121,19 @@ for (const [kind, make] of Object.entries(THINGS))
     const inspector = page.getByRole('complementary', { name: 'Inspector' })
     await expect(inspector).toContainText(title)
 
-    let reads = await failReads(page)
-    await comeBack(page)
-    await reads.told()
+    let failing = await failReads(page)
+    // Opening it may still be reading, and a read on its way is not asked for again.
+    await comeBackAndRead(page, READS)
+    await failing.told()
     await page.waitForTimeout(500)
     await expect(inspector).toContainText(title)
-    await reads.mend()
+    await failing.mend()
 
     // Never read, it cannot be shown: that is what is said, with a way to ask again.
-    reads = await failReads(page)
+    failing = await failReads(page)
     await page.reload()
     await expect(inspector.getByRole('alert')).toHaveText(`Couldn’t load the ${kind}.`)
-    await reads.mend()
+    await failing.mend()
     await inspector.getByRole('button', { name: 'Try again' }).click()
     await expect(inspector).toContainText(title)
 
