@@ -9,13 +9,16 @@ describe('what a Today row says about its deadline', () => {
   it('says today, tomorrow, a weekday within the week and a date after it', () => {
     expect(dueMark('2026-10-22T17:00:00.000Z', TODAY, ZONE)).toEqual({
       text: 'Due today',
-      tone: 'today',
+      tone: 'soon',
     })
     expect(dueMark('2026-10-23T22:59:00.000Z', TODAY, ZONE)).toEqual({
       text: 'Tomorrow',
       tone: 'soon',
     })
-    expect(dueMark('2026-10-26T12:00:00.000Z', TODAY, ZONE)?.text).toBe('Mon')
+    expect(dueMark('2026-10-26T12:00:00.000Z', TODAY, ZONE)).toEqual({
+      text: 'Mon',
+      tone: 'quiet',
+    })
     expect(dueMark('2026-11-03T12:00:00.000Z', TODAY, ZONE)?.text).toBe('Nov 3')
     expect(dueMark('2028-12-27T12:00:00.000Z', TODAY, ZONE)?.text).toBe('Dec 27, 2028')
     expect(dueMark(null, TODAY, ZONE)).toBeNull()

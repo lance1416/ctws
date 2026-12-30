@@ -1,3 +1,4 @@
+import { DUE_CHIP } from '../../../../platform/time/dueTone'
 import { UNDERLINE } from '../../../../platform/ui/buttonStyles'
 import type { TaskId, TodayTaskResponse } from '@ctws/contracts'
 import type { KeyboardEvent, ReactNode } from 'react'
@@ -74,12 +75,6 @@ export function TaskPath({
   )
 }
 
-const MARK_TONE = {
-  today: 'bg-warn-bg text-warn-t',
-  soon: 'bg-hover text-muted',
-  late: 'bg-stop-bg text-stop-t',
-} as const
-
 /**
  * The fourth column: when it is due, a chip; empty when it is due on no day. Also on the
  * workbench's Now, and in the full lists, whose rows have the room for it on a phone too.
@@ -100,7 +95,7 @@ export function DueChip({
   return (
     <span
       data-row-mark
-      className={`inline-flex h-5.5 items-center gap-1 justify-self-start rounded-control px-2 text-meta font-medium whitespace-nowrap ${onPhone ? '' : 'max-lg:hidden'} ${MARK_TONE[mark.tone]}`}
+      className={`inline-flex h-5.5 items-center gap-1 justify-self-start rounded-control px-2 text-meta font-medium whitespace-nowrap ${onPhone ? '' : 'max-lg:hidden'} ${DUE_CHIP[mark.tone]}`}
     >
       <FlagIcon size={12} aria-hidden="true" />
       {mark.text}

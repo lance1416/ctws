@@ -8,12 +8,12 @@ const due = (dueAt: string | null, status: 'todo' | 'done' = 'todo') =>
   treeDue({ dueAt, status }, TODAY, TZ)
 
 describe('treeDue', () => {
-  it('flags the coming week in amber, by its nearest name', () => {
+  it('says the coming week by its nearest name, today and tomorrow in amber', () => {
     expect(due('2026-10-22T17:00:00Z')).toEqual({ text: 'Today', tone: 'soon' })
     expect(due('2026-10-23T17:00:00Z')).toEqual({ text: 'Tomorrow', tone: 'soon' })
-    expect(due('2026-10-27T17:00:00Z')).toEqual({ text: 'Tue', tone: 'soon' })
-    // The seventh day is still within the week's flag; a weekday would be today's own name.
-    expect(due('2026-10-29T17:00:00Z')).toEqual({ text: 'Oct 29', tone: 'soon' })
+    expect(due('2026-10-27T17:00:00Z')).toEqual({ text: 'Tue', tone: 'quiet' })
+    // On the seventh day a weekday would be today's own name.
+    expect(due('2026-10-29T17:00:00Z')).toEqual({ text: 'Oct 29', tone: 'quiet' })
   })
 
   it('says a missed deadline in red, and one further off in grey words', () => {
