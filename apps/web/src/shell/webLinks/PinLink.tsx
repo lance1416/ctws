@@ -70,17 +70,18 @@ export function PinLink({
   const save = useMutation({
     mutationFn: async () => {
       const webLink = { url: typed, name: name.trim() || null }
-      if (task) return addWebLink({ type: 'task', id: task }, webLink)
+      if (task) return (await addWebLink({ type: 'task', id: task }, webLink)).existing
       const made = await pinOnProject(project!, webLink)
       if (!made) throw new Error('Nine are pinned on that project, one for each digit')
-      return made
+      return false
     },
     meta: {
       changes: [owner?.type ?? 'project'],
       awaits: owner ? [webLinkKeys.of(owner), webLinkKeys.pinned] : [],
       ownsError: true,
     },
-    onSuccess: () => {
+    onSuccess: (existing) => {
+      if (existing) return
       forgetDraft(DRAFT)
       onClose()
     },
@@ -128,7 +129,10 @@ export function PinLink({
             </p>
           }
           url={url}
-          setUrl={setUrl}
+          setUrl={(next) => {
+            setUrl(next)
+            save.reset()
+          }}
           name={name}
           setName={setName}
           called={recognised?.label ?? ''}
@@ -150,6 +154,11 @@ export function PinLink({
               ? save.error.message
               : (refusalText(save.error) ??
                 `Couldn’t ${verb.toLocaleLowerCase()} it. What you typed is still here.`)}
+          </p>
+        )}
+        {save.data === true && (
+          <p role="status" className="text-meta text-warn-t">
+            Already in Web links.
           </p>
         )}
         <DialogFooter

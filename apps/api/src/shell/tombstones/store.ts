@@ -80,23 +80,27 @@ export async function bury(tx: Tx, ctx: Actor, graves: readonly Grave[]): Promis
 }
 
 /**
- * After a person or an organisation is buried: a message with nobody else left on it is nobody's
- * turn. Who it was from and to stays on it, by the name in the tombstone.
+ * After a person or an organisation is buried, or who is on a message is changed: one with nobody
+ * left on it is nobody's turn. Who it was from and to stays on it, by the name in the tombstone.
  */
 export async function leaveMessages(
   tx: Tx,
   ctx: Actor,
-  gone: { type: 'person' | 'organisation'; id: string },
+  of: { type: 'person' | 'organisation' | 'communication'; id: string },
 ): Promise<void> {
+  const which =
+    of.type === 'communication'
+      ? sql`c.id = ${of.id}`
+      : sql`c.id in (
+        select communication_id from communication_parties
+        where party_type = ${of.type} and party_id = ${of.id})`
   await tx.execute(sql`
     update communications c
     set awaiting_reply = false, follow_up_on = null, turn = 'nobody', turn_on = null,
       updated_at = ${ctx.now}
     where c.workspace_id = ${ctx.workspaceId}
       and (c.awaiting_reply or c.turn is distinct from 'nobody')
-      and c.id in (
-        select communication_id from communication_parties
-        where party_type = ${gone.type} and party_id = ${gone.id})
+      and ${which}
       and not exists (
         select 1 from communication_parties p
         where p.communication_id = c.id and not exists (

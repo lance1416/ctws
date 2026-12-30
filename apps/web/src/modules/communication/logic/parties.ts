@@ -46,7 +46,7 @@ export function fromNamed(p: NamedParty): FormParty {
 }
 
 /** Those a new message can be to or from: not the ones deleted since. */
-export const stillHere = (parties: readonly NamedParty[]) =>
+export const stillHere = <P extends FormParty | NamedParty>(parties: readonly P[]) =>
   parties.filter((p) => p.type === 'address' || !p.deleted)
 
 /** As the message is written. */

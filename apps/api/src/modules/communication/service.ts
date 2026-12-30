@@ -25,7 +25,7 @@ import { replaceRows } from '../../platform/db/replace'
 import { within, scoped, type Actor } from '../../platform/db/scope'
 import { eventLog } from '../../shell/events'
 import { madeBefore } from '../../shell/made'
-import { bury, handOver, namesOfDeleted } from '../../shell/tombstones'
+import { bury, handOver, leaveMessages, namesOfDeleted } from '../../shell/tombstones'
 import type { LinkRegistry } from '../../shell/links'
 import { assertProjectsVisible } from '../../shell/projects'
 import { syncMentions } from '../../shell/relations'
@@ -449,7 +449,10 @@ export async function updateCommunication(
         .set({ ...set, updatedAt: ctx.now })
         .where(eq(communications.id, id))
     }
-    if (parties) await putParties(tx, id, parties)
+    if (parties) {
+      await putParties(tx, id, parties)
+      await leaveMessages(tx, ctx, subject(id))
+    }
     if (to !== from) {
       await dropIfEmpty(tx, ctx, from)
       await touchThread(tx, ctx, to)
