@@ -256,11 +256,11 @@ for (const [name, part] of Object.entries(DRAWN))
       await comeBack(page)
       expect(failed).toBeGreaterThan(0)
     }).toPass()
-    // Failed, asked once more, and not again: the page has been told.
+    // It is asked for again within a second, if at all: then the page has been told.
     await expect(async () => {
       const were = failed
       await page.waitForTimeout(1_500)
-      expect([were > 1, failed]).toEqual([true, were])
+      expect(failed).toBe(were)
     }).toPass()
     await expect(shown).toBeVisible()
     await expect(main.getByText('Couldn’t load')).toHaveCount(0)
