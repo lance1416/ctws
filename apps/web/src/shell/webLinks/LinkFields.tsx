@@ -3,6 +3,14 @@ import { textbox } from '../../platform/ui/formStyles'
 
 const LABEL = 'text-ui font-medium text-ink'
 
+/** The words over a link's two boxes, wherever it is asked for. */
+export const AddressLabel = () => <span className={LABEL}>Web address</span>
+export const NameLabel = () => (
+  <span className={LABEL}>
+    Name <span className="font-normal text-muted">(optional)</span>
+  </span>
+)
+
 /** A link's window: its title, then its address and its name, each under its label. */
 export function LinkFields({
   title,
@@ -38,8 +46,8 @@ export function LinkFields({
       </p>
       {about}
       <div className="flex flex-col gap-1.5">
-        <label htmlFor={`${why}-url`} className={LABEL}>
-          Web address
+        <label htmlFor={`${why}-url`} className="flex">
+          <AddressLabel />
         </label>
         <div className="relative">
           {mark}
@@ -62,9 +70,7 @@ export function LinkFields({
         )}
       </div>
       <label className="flex flex-col gap-1.5">
-        <span className={LABEL}>
-          Name <span className="font-normal text-muted">(optional)</span>
-        </span>
+        <NameLabel />
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}

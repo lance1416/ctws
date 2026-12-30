@@ -715,45 +715,55 @@ test('lines added above elsewhere leave the text here where it was on the screen
   await expect.poll(async () => Math.abs((await top()) - was)).toBeLessThanOrEqual(1)
 })
 
-test('lines added above elsewhere come in with a save’s answer, under words still being typed', async ({
-  page,
-}) => {
-  await registerFreshUser(page)
-  const lines = Array.from({ length: 120 }, (_, i) => `Line ${i + 1}.`)
-  const { id } = await apiPost<{ id: string }>(page, '/notes', { body: lines.join('\n\n') })
-  await page.goto(`/notes/${id}`)
-  const field = page.getByRole('textbox', { name: 'Note', exact: true })
-  await expect(page.locator('[data-markdown-editor] .cm-content')).toBeVisible()
-  const main = page.getByRole('main')
-  await main.evaluate((el) => el.scrollTo(0, el.scrollHeight / 2))
-  const line = page.locator('[data-markdown-editor] .cm-line').filter({ hasText: 'Line 70.' })
-  await line.click()
-  await page.keyboard.press('End')
-  // This tab does not read them: it hears of them by the answer to its own save.
-  const above = Array.from({ length: 5 }, (_, i) => `Added ${i + 1}.`)
-  await change(page, id, { body: [...above, ...lines].join('\n\n') })
-  const was = (await line.boundingBox())!.y
-  const tall = await main.evaluate((el) => el.scrollHeight)
-  const save = await heldSave(page, id)
-  await page.keyboard.type(' One')
-  await save.sent
-  await page.keyboard.type(' two')
-  save.answer()
-  // A letter at a time, before the lines are in, as they come and after.
-  const typed = ' three four five six seven eight nine ten.'
-  await page.keyboard.type(typed, { delay: 25 })
-  await expect.poll(() => main.evaluate((el) => el.scrollHeight)).toBeGreaterThan(tall + 50)
-  expect(Math.abs((await line.boundingBox())!.y - was)).toBeLessThanOrEqual(1)
-  const before = [...above, ...lines].join('\n\n')
-  lines[69] += ` One two${typed}`
-  await expect.poll(() => stored(page, id)).toBe([...above, ...lines].join('\n\n'))
-  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
-  await expect(line).toHaveText(lines[69]!)
-  // Undo takes back what was typed here, and never what came in.
-  for (let i = 0; i < 12; i++) await page.keyboard.press('ControlOrMeta+z')
-  await expect.poll(() => stored(page, id)).toBe(before)
-  await expect(field).toBeFocused()
-})
+for (const [frames, ms] of [
+  ['as they come', 0],
+  // On a computer that is busy: several letters are typed between two of them.
+  ['late', 150],
+] as const)
+  test(`lines added above elsewhere come in with a save’s answer, under words still being typed, frames ${frames}`, async ({
+    page,
+  }) => {
+    await registerFreshUser(page)
+    const lines = Array.from({ length: 120 }, (_, i) => `Line ${i + 1}.`)
+    const { id } = await apiPost<{ id: string }>(page, '/notes', { body: lines.join('\n\n') })
+    await page.goto(`/notes/${id}`)
+    const field = page.getByRole('textbox', { name: 'Note', exact: true })
+    await expect(page.locator('[data-markdown-editor] .cm-content')).toBeVisible()
+    const main = page.getByRole('main')
+    await main.evaluate((el) => el.scrollTo(0, el.scrollHeight / 2))
+    const line = page.locator('[data-markdown-editor] .cm-line').filter({ hasText: 'Line 70.' })
+    await line.click()
+    await page.keyboard.press('End')
+    // This tab does not read them: it hears of them by the answer to its own save.
+    const above = Array.from({ length: 5 }, (_, i) => `Added ${i + 1}.`)
+    await change(page, id, { body: [...above, ...lines].join('\n\n') })
+    const was = (await line.boundingBox())!.y
+    const tall = await main.evaluate((el) => el.scrollHeight)
+    const save = await heldSave(page, id)
+    await page.keyboard.type(' One')
+    await save.sent
+    await page.keyboard.type(' two')
+    if (ms > 0)
+      await page.evaluate((late) => {
+        window.requestAnimationFrame = (run) =>
+          window.setTimeout(() => run(performance.now()), late)
+      }, ms)
+    save.answer()
+    // A letter at a time, before the lines are in, as they come and after.
+    const typed = ' three four five six seven eight nine ten.'
+    await page.keyboard.type(typed, { delay: 25 })
+    await expect.poll(() => main.evaluate((el) => el.scrollHeight)).toBeGreaterThan(tall + 50)
+    expect(Math.abs((await line.boundingBox())!.y - was)).toBeLessThanOrEqual(1)
+    const before = [...above, ...lines].join('\n\n')
+    lines[69] += ` One two${typed}`
+    await expect.poll(() => stored(page, id)).toBe([...above, ...lines].join('\n\n'))
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+    await expect(line).toHaveText(lines[69]!)
+    // Undo takes back what was typed here, and never what came in.
+    for (let i = 0; i < 12; i++) await page.keyboard.press('ControlOrMeta+z')
+    await expect.poll(() => stored(page, id)).toBe(before)
+    await expect(field).toBeFocused()
+  })
 
 test('a name changed elsewhere leaves the caret in its word', async ({ page }) => {
   await registerFreshUser(page)

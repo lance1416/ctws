@@ -77,10 +77,14 @@ export function MessageBoxes({
           title="Add a web link"
           label="Web link"
           start=""
-          check={(v) => (v.trim() === '' || typedUrl(v) ? null : NOT_AN_ADDRESS)}
+          check={(v) => {
+            const url = typedUrl(v)
+            if (!url) return v.trim() === '' ? null : NOT_AN_ADDRESS
+            return links.shown.includes(url) ? 'Already in Web links.' : null
+          }}
           onSet={(v) => {
             const url = typedUrl(v)
-            if (url && !links.shown.includes(url)) links.save([...links.shown, url])
+            if (url) links.save([...links.shown, url])
           }}
           onClose={onClose}
         />

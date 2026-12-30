@@ -843,6 +843,8 @@ const HOLD_MS = 2000
  * presses or moves the cursor. Returns the way to let go.
  */
 function holdLine(view: EditorView, head: number, top: number): () => void {
+  // At once, and not with the next frame: a key typed before that would let go of it.
+  scrollerOf(view.dom)?.scrollBy({ top: lineTop(view, head) - top })
   return hold(view, () => lineTop(view, head), top)
 }
 

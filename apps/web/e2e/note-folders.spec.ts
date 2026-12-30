@@ -344,7 +344,7 @@ test('Move to… keeps No folder and New folder… in sight, the folders between
   page,
 }) => {
   await registerFreshUser(page)
-  for (let i = 1; i <= 14; i++) await apiPost(page, '/notes/folders', { name: `Folder ${i}` })
+  for (let i = 1; i <= 40; i++) await apiPost(page, '/notes/folders', { name: `Folder ${i}` })
   await apiPost(page, '/notes', { title: 'What I know', body: 'x' })
   await page.goto('/notes')
   await sidebar(page).getByText('What I know', { exact: true }).hover()
@@ -356,14 +356,14 @@ test('Move to… keeps No folder and New folder… in sight, the folders between
   await expect(none).toBeInViewport()
   await expect(make).toBeInViewport()
   await expect(
-    page.getByRole('menuitemradio', { name: 'Folder 9', exact: true }),
+    page.getByRole('menuitemradio', { name: 'Folder 30', exact: true }),
   ).not.toBeInViewport()
   // Opened by the pointer, the row it opened from wears the hover ground, not the keys' ring.
   const outline = (el: Element) => getComputedStyle(el).outlineStyle
   expect(await move.evaluate(outline)).toBe('none')
   await page.keyboard.press('ArrowLeft')
   await page.keyboard.press('ArrowDown')
-  const next = page.getByRole('menuitem', { name: 'Download as .md' })
+  const next = page.getByRole('menuitem', { name: 'Download .md' })
   await expect(next).toBeFocused()
   await expect.poll(() => next.evaluate(outline)).toBe('solid')
 })
@@ -506,7 +506,7 @@ test('each item of a note’s menu does what it says', async ({ page }) => {
   await expect(rows.note.getByRole('textbox', { name: 'Rename Gift list' })).toBeFocused()
   await page.keyboard.press('Escape')
   const file = page.waitForEvent('download')
-  await pick('Download as .md')
+  await pick('Download .md')
   expect((await file).suggestedFilename()).toBe('Gift list.md')
   await pick('Pin')
   await expect(section(page, 'Pinned').locator('[data-note-row]')).toHaveCount(1)

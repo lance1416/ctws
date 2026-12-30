@@ -2,10 +2,10 @@ import { useLayoutEffect, useRef, type RefObject } from 'react'
 
 /** Between what a panel opens from and it, and between it and the window's edges. */
 const GAP = 6
-const EDGE = 8
+export const EDGE = 8
 
 /** Where the window ends for a panel: at the bar along its foot, which lies over panes and sheets. */
-function floorOf(): number {
+export function floorOf(): number {
   const bars = [...document.querySelectorAll('[data-foot]')].map((b) => b.getBoundingClientRect())
   return Math.min(window.innerHeight, ...bars.filter((b) => b.height > 0).map((b) => b.top))
 }

@@ -479,6 +479,8 @@ export type Creator = {
   key: string
   /** "Task", "Meeting": the menu's word. */
   label: string
+  /** What making one is called, where the kind is not made but written down: "Log a message". */
+  says?: string
   Dialog?: ComponentType<{
     projectId: ProjectId | null
     /**

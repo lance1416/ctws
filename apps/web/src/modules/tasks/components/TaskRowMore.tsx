@@ -11,7 +11,7 @@ import {
   DeleteIcon,
   MoveToIcon,
 } from '../../../platform/ui/icons'
-import { MenuContent } from '../../../platform/ui/MenuContent'
+import { MenuContent, SubMenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
 import { usePhone } from '../../../platform/ui/phone'
 import { StatusMark } from '../../../platform/ui/StatusMark'
@@ -78,13 +78,9 @@ export function TaskRowMore({
                 <CollapseIcon size={12} aria-hidden="true" className="ml-auto text-muted" />
               </DropdownMenu.SubTrigger>
               <DropdownMenu.Portal>
-                <DropdownMenu.SubContent
-                  sideOffset={4}
-                  className={MENU_SURFACE}
-                  onClick={(e) => e.stopPropagation()}
-                >
+                <SubMenuContent className={MENU_SURFACE} onClick={(e) => e.stopPropagation()}>
                   <StatusItems status={task.status} onPick={onStatus} />
-                </DropdownMenu.SubContent>
+                </SubMenuContent>
               </DropdownMenu.Portal>
             </DropdownMenu.Sub>
           )}
