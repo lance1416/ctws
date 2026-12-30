@@ -28,7 +28,7 @@ async function seedRead(page: Page, body: string) {
   const mira = await apiPost<{ id: string }>(page, '/people', { name: 'Mira' })
   const { threadId } = await apiPost<{ threadId: string }>(page, '/communication', {
     direction: 'received',
-    channel: 'chat',
+    channel: 'message',
     subject: '读一下',
     body,
     parties: [{ type: 'person', id: mira.id, role: 'from' }],
