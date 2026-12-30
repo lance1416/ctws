@@ -15,7 +15,7 @@ export function linksLostWords(links: readonly { note: string | null }[]): strin
 }
 
 /** The same, read as the question opens. A count that cannot be read still says that they go. */
-export async function linksLost(qc: QueryClient, of: Endpoint): Promise<string> {
+async function linksLost(qc: QueryClient, of: Endpoint): Promise<string> {
   try {
     const groups = await qc.fetchQuery({ ...linksQuery(of), staleTime: 0 })
     // A mention is its text's: it goes or stays with the text.
