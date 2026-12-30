@@ -88,10 +88,9 @@ test('a delete', async ({ page }) => {
   await headMore(page, /^Delete Mira Chen/)
   const ask = page.getByRole('alertdialog')
   await ask.getByRole('button', { name: 'Delete Mira Chen' }).click()
-  await expect(said(page)).toBeVisible()
+  await expect(page.getByText('Couldn’t delete Mira Chen.')).toBeVisible()
   await page.unroute('**/api/v1/**')
-  await headMore(page, /^Delete Mira Chen/)
-  await ask.getByRole('button', { name: 'Delete Mira Chen' }).click()
+  await page.getByRole('button', { name: 'Retry' }).click()
   await expect(page).toHaveURL(/\/people$/)
 })
 

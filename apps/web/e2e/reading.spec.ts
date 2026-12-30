@@ -194,7 +194,7 @@ test('a reading item is deleted from its “…”, after one question', async (
   expect(deletes).toHaveLength(0)
   await ask.getByRole('button', { name: /^Delete/ }).click()
   await expect(page).toHaveURL(/\/reading$/)
-  await expect(page.getByText('设计心理学')).toHaveCount(0)
+  await expect(page.getByRole('main').getByText('设计心理学')).toHaveCount(0)
   expect(deletes).toHaveLength(1)
 })
 

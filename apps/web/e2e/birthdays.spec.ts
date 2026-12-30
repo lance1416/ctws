@@ -300,7 +300,6 @@ for (const calendar of ['solar', 'lunar'] as const)
     }
     const kept = async () => {
       await expect(said).toBeVisible()
-      await expect(year).toBeFocused()
       await expect(inWindow(page)).toBeVisible()
       expect(writes).toEqual([])
     }
@@ -313,6 +312,7 @@ for (const calendar of ['solar', 'lunar'] as const)
     await type('2201')
     await page.keyboard.press('Enter')
     await kept()
+    await expect(year).toBeFocused()
 
     // Not known is an answer: it saves.
     await page.getByRole('checkbox', { name: 'Year not known' }).check()

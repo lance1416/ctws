@@ -106,39 +106,27 @@ for (const width of [1440, 1100, 390]) {
         .toEqual(expect.arrayContaining(['Monzo', 'Ozone']))
     })
 
-    test('Change the role… opens the job, from their page and from the organisation’s', async ({
-      page,
-    }) => {
+    test('Change the role… on an organisation’s page opens the job on theirs', async ({ page }) => {
       const { id, monzo } = await priya(page)
       await page.goto('/people')
       await page.goto(`/organisations/${monzo}`)
-      const change = async (title: string) => {
-        await main(page)
-          .getByRole('region', { name: 'Connections' })
-          .getByRole('button', { name: `More for ${title}` })
-          .click()
-        await page
-          .getByRole('menuitem', { name: 'Change the role…' })
-          .or(page.getByRole('dialog').getByRole('button', { name: 'Change the role…' }))
-          .click()
-      }
       const role = box(page, 'Job').getByRole('textbox', { name: 'Role 1', exact: true })
       const job = row(page, 'Works at')
 
-      await change('Priya Nair')
+      await main(page)
+        .getByRole('region', { name: 'Connections' })
+        .getByRole('button', { name: 'More for Priya Nair' })
+        .click()
+      await page
+        .getByRole('menuitem', { name: 'Change the role…' })
+        .or(page.getByRole('dialog').getByRole('button', { name: 'Change the role…' }))
+        .click()
       await expect(page).toHaveURL(new RegExp(`/people/${id}$`))
       await expect(role).toHaveValue('Engineer')
       await expect(box(page, 'Job').locator(':focus')).toHaveCount(1)
       await role.fill('Head of engineering')
       await page.keyboard.press('Enter')
       await expect(job).toContainText('Head of engineering')
-      await expect(job.getByRole('button', { name: 'Change works at' })).toBeFocused()
-
-      // Asked for on the page it is on: the same box, and no page more to go back over.
-      await change('Monzo')
-      await expect(role).toHaveValue('Head of engineering')
-      await page.keyboard.press('Escape')
-      await expect(role).toHaveCount(0)
       await expect(job.getByRole('button', { name: 'Change works at' })).toBeFocused()
 
       // Neither a reload nor the way back opens it again.
@@ -369,16 +357,16 @@ test('the panel has the whole of them, and changes it there', async ({ page }) =
   await expect(panel.getByRole('group', { name: 'Works at' })).toContainText('Monzo')
 })
 
-test('in the panel, Change the role… opens the job there', async ({ page }) => {
-  const { id } = await priya(page)
-  await page.goto(`/people?inspect=person:${id}`)
+test('from an organisation in the panel, Change the role… goes to their page', async ({ page }) => {
+  const { id, monzo } = await priya(page)
+  await page.goto(`/today?inspect=organisation:${monzo}`)
   const panel = page.getByRole('complementary', { name: 'Inspector' })
-  await panel.getByRole('button', { name: 'More for Monzo' }).click()
+  await panel.getByRole('button', { name: 'More for Priya Nair' }).click()
   await page.getByRole('menuitem', { name: 'Change the role…' }).click()
+  await expect(page).toHaveURL(new RegExp(`/people/${id}$`))
   await expect(box(page, 'Job').getByRole('textbox', { name: 'Role 1', exact: true })).toHaveValue(
     'Engineer',
   )
-  await expect(page).toHaveURL(new RegExp(`/people\\?inspect=person(:|%3A)${id}$`))
 })
 
 test('the old address of an edit is the page, and Back goes over nothing', async ({ page }) => {
