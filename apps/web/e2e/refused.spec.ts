@@ -27,7 +27,9 @@ async function refuse(page: Page, url: string, method: string) {
   )
 }
 
-const said = (page: Page) => page.getByRole('alert').filter({ hasText: SAID })
+/** Under what was pressed, or at the foot of the window. */
+const said = (page: Page) =>
+  page.getByRole('alert').or(page.getByRole('status')).filter({ hasText: SAID })
 
 test('a project delete the server refuses says so, and the page stays', async ({ page }) => {
   await registerFreshUser(page)
