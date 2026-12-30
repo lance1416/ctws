@@ -30,6 +30,7 @@ export function CaptureSheet({
   canAdd,
   onAdd,
   onClose,
+  landed,
   status,
 }: {
   /** The line itself, read as on a desk. */
@@ -47,7 +48,9 @@ export function CaptureSheet({
   canAdd: boolean
   onAdd: () => void
   onClose: () => void
-  /** What was said about the last line, and why nothing can be added. */
+  /** Where the last line went, said in the sheet's head: what is under it stays in its place. */
+  landed: ReactNode
+  /** Why nothing can be added, or the last line was not. */
   status: ReactNode
 }) {
   const [where, setWhere] = useState(false)
@@ -55,7 +58,13 @@ export function CaptureSheet({
   const chip =
     'inline-flex h-11 min-w-0 items-center gap-1.5 rounded-control px-2.5 text-ui font-medium'
   return (
-    <BottomSheet title="Capture" onClose={onClose} initialFocus={line.box}>
+    <BottomSheet
+      title="Capture"
+      onClose={onClose}
+      initialFocus={line.box}
+      about={landed}
+      aboutBeside
+    >
       <div className="flex flex-col gap-3 px-4 pt-1 pb-4">
         <CaptureLine
           {...line}

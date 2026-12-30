@@ -9,6 +9,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentProps,
   type ReactNode,
   type RefObject,
   type TextareaHTMLAttributes,
@@ -36,6 +37,7 @@ import { useRegistry } from '../registry'
 import { everythingQuery } from '../search/api'
 import { recentList } from '../search/recent'
 import { KIND_ORDER, KIND_WORDS } from '../search/view'
+import { AskLink } from './AskLink'
 import { MentionChip } from './MentionChip'
 import { MentionArea, useMentionText } from './MentionArea'
 import { type LineTasks, useLineTask } from './useLineTask'
@@ -85,6 +87,7 @@ export function MarkdownField({ fallback, value, lineTasks = TO_INBOX, ...rest }
   // line end as one: given it as one, their places are places in the text.
   const field = { ...rest, value: useMemo(() => value.replace(/\r\n?/g, '\n'), [value]) }
   const mentions = useEditorMentions()
+  const [asked, setAsked] = useState<ComponentProps<typeof AskLink> | null>(null)
   const makeTask = useLineTask(lineTasks, (id) => mentions.editor.open('task', id))
   // What the stand-in had selected if it had the focus as the editor arrived, and what was at the
   // top of the page: the editor takes over there, and no word typed or line read is lost.
@@ -100,11 +103,15 @@ export function MarkdownField({ fallback, value, lineTasks = TO_INBOX, ...rest }
             {...field}
             mentions={mentions.editor}
             makeTask={makeTask}
+            askLink={(known, onAnswer) =>
+              setAsked({ known, onAnswer, onClose: () => setAsked(null) })
+            }
             takeOver={handover}
           />
         </Suspense>
       </StandInOnFailure>
       {mentions.portals}
+      {asked && <AskLink {...asked} />}
     </>
   )
 }

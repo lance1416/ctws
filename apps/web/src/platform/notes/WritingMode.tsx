@@ -10,7 +10,7 @@ import { SourceButton } from '../editor/SourceButton'
 import { escapeInEditor } from '../editor/focused'
 import { enterOverlay, exitOverlay } from '../keyboard/overlayState'
 import { BUTTON } from '../ui/buttonStyles'
-import { LAYER } from '../ui/layers'
+import { InCover, LAYER } from '../ui/layers'
 
 /**
  * What the layer hands the editor it holds: the text and where every keystroke goes; its handle
@@ -92,6 +92,7 @@ export function WritingMode({
           className={`fixed inset-x-0 top-0 bottom-0 lg:bottom-6 ${LAYER.cover} bg-panel`}
         />
         <Dialog.Content
+          data-full-screen
           aria-describedby={undefined}
           onEscapeKeyDown={(e) => {
             // Esc that is the find bar's is the bar's; the editor's (its `@` list, vim back to
@@ -142,15 +143,17 @@ export function WritingMode({
                     onClose={() => setFinding(null)}
                   />
                 )}
-                {field({
-                  value: source,
-                  onChange,
-                  // Not "Notes": the pane's own field is still mounted behind this layer.
-                  label: 'Writing',
-                  handle: editor,
-                  onFind: () => setFinding((n) => (n ?? 0) + 1),
-                  source: choices.sourceView,
-                })}
+                <InCover.Provider value>
+                  {field({
+                    value: source,
+                    onChange,
+                    // Not "Notes": the pane's own field is still mounted behind this layer.
+                    label: 'Writing',
+                    handle: editor,
+                    onFind: () => setFinding((n) => (n ?? 0) + 1),
+                    source: choices.sourceView,
+                  })}
+                </InCover.Provider>
               </div>
             </div>
             <OutlineNav

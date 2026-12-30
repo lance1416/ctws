@@ -26,7 +26,11 @@ type Emphasis = { node: 'StrongEmphasis' | 'Emphasis'; marker: '**' | '*' }
  * another: its words, without the line's own mark, the spaces at their ends, or marks picked with
  * them. Code has none: a mark in it is only text.
  */
-function wordsOf(state: EditorState, from: number, to: number): { from: number; to: number }[] {
+export function wordsOf(
+  state: EditorState,
+  from: number,
+  to: number,
+): { from: number; to: number }[] {
   const out: { from: number; to: number }[] = []
   for (let pos = from; pos <= to;) {
     const line = state.doc.lineAt(pos)
@@ -155,24 +159,6 @@ const toggleWrap =
 /** For Mod-b and Mod-i. */
 export const toggleBold = toggleWrap({ node: 'StrongEmphasis', marker: '**' })
 export const toggleItalic = toggleWrap({ node: 'Emphasis', marker: '*' })
-
-/**
- * Ctrl Shift K: the selection becomes a link's words, the cursor where the
- * address goes; with nothing selected, `[]()` with the cursor in the words.
- */
-export const insertLink: StateCommand = ({ state, dispatch }) => {
-  const tr = state.changeByRange((range) => {
-    const words = state.sliceDoc(range.from, range.to)
-    const insert = `[${words}]()`
-    const cursor = words ? range.from + insert.length - 1 : range.from + 1
-    return {
-      changes: { from: range.from, to: range.to, insert },
-      range: EditorSelection.cursor(cursor),
-    }
-  })
-  dispatch(state.update(tr, { userEvent: 'input.format' }))
-  return true
-}
 
 /** What starts a line as a heading, a task or a list item, after its indent: one replaces another. */
 const LINE_MARK = /^(\s*)(#{1,6} |(?:[-*+]|\d{1,3}[.)]) (?:\[[ xX]\] )?)?/
@@ -325,14 +311,14 @@ function paired(text: string, open: string, close: string): boolean {
 }
 
 /** `words` as a link to `address`, whatever brackets are in either. */
-function linkText(words: string, address: string): string {
+export function linkText(words: string, address: string): string {
   const whole = !/[<>]/.test(address) && paired(address, '(', ')')
   const at = whole ? address : `<${address.replace(/</g, '%3C').replace(/>/g, '%3E')}>`
   return `[${paired(words, '[', ']') ? words : asLinkWords(words)}](${at})`
 }
 
 /** Whether any of the text from `from` to `to` is a link's, a picture's, or an address. */
-function hasLink(state: EditorState, from: number, to: number): boolean {
+export function hasLink(state: EditorState, from: number, to: number): boolean {
   let found = false
   syntaxTree(state).iterate({
     from,
@@ -401,16 +387,16 @@ function mentionAt(state: EditorState, pos: number) {
   return null
 }
 
-const WEB = /^(?:https?:\/\/|www\.|mailto:)\S+$/i
+/** An address, as it is pasted. */
+export const WEB = /^(?:https?:\/\/|www\.|mailto:)\S+$/i
 
 /**
  * The editor's keys. CodeMirror's own, less Shift-Mod-k (delete the line), which is the link key
- * here; Ctrl K is never bound, so it stays the app's search.
+ * (`MarkdownEditor`); Ctrl K is never bound, so it stays the app's search.
  */
 export const editorKeys: readonly KeyBinding[] = [
   { key: 'Mod-b', run: toggleBold },
   { key: 'Mod-i', run: toggleItalic },
-  { key: 'Shift-Mod-k', run: insertLink },
   { key: 'Alt-Enter', run: openAtCursor },
   { key: 'Tab', run: nextCell },
   ...defaultKeymap.filter((b) => b.key !== 'Shift-Mod-k'),

@@ -30,13 +30,13 @@ import { deleteLine, undo } from '@codemirror/commands'
 import {
   editorKeys,
   history,
-  insertLink,
   leaveList,
   openAtCursor,
   pasteLink,
   readToCursor,
   toggleLineMark,
 } from './commands'
+import { type AskedLink, linkPlace, putLink } from './askedLink'
 import { clearOfRow } from './clear'
 import { difference } from './difference'
 import { find, findDone, findInNote, type Found, findStep } from './find'
@@ -114,7 +114,6 @@ const LINE_ACTIONS = {
   heading: toggleLineMark('## '),
   list: toggleLineMark('- '),
   task: toggleLineMark('- [ ] '),
-  link: insertLink,
 } as const
 
 /** The highlighting of code inside a fence, in the colours the reading side uses. */
@@ -273,6 +272,7 @@ export default function MarkdownEditor({
   takeOver,
   source = false,
   makeTask,
+  askLink,
 }: {
   /** Its lines ended by LF alone, as the editor counts them. */
   value: string
@@ -299,6 +299,11 @@ export default function MarkdownEditor({
   source?: boolean
   /** What makes a line a task, where one can be made. */
   makeTask?: MakeTask | null
+  /**
+   * Asks for a link, filled in with what is known of it, and says what was answered; nothing when it
+   * was put away.
+   */
+  askLink: (known: AskedLink, answer: (link: AskedLink) => void) => void
 }) {
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
@@ -338,6 +343,16 @@ export default function MarkdownEditor({
 
   const makes = useRef(makeTask)
   makes.current = makeTask
+  const asks = useRef(askLink)
+  asks.current = askLink
+  /** The link button and Ctrl Shift K. The text may change while it asks: its place is found again. */
+  const linkHere = (v: EditorView) => {
+    const { name, address } = linkPlace(v.state)
+    asks.current({ name, address }, (link) => {
+      if (view.current === v) putLink(link)(v)
+    })
+    return true
+  }
   const latest = useRef(value)
   latest.current = value
   const lineIsTask = (v: EditorView) =>
@@ -392,6 +407,8 @@ export default function MarkdownEditor({
         })
         return
       }
+      // It takes the focus, and gives it back.
+      if (action === 'link') return void linkHere(v)
       if (action === 'undo') undo(v)
       else if (action === 'mention') {
         // An `@` that starts a word, so its list opens.
@@ -417,6 +434,7 @@ export default function MarkdownEditor({
       keymap.of([
         findKey,
         { key: 'Shift-Mod-Enter', run: lineIsTask },
+        { key: 'Shift-Mod-k', run: linkHere },
         {
           key: 'Escape',
           // With vim's keys on, vim has been asked first, below.

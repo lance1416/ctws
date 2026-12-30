@@ -19,6 +19,7 @@ import { DeleteConfirm } from '../../platform/ui/DeleteConfirm'
 import { WhyGreyed } from '../../platform/ui/WhyGreyed'
 import { lazyPage } from '../../platform/ui/lazyPage'
 import { BottomBar } from './BottomBar'
+import { KeptPlace } from './KeptPlace'
 import { KeyboardRow } from './KeyboardRow'
 import { StatusBar } from './StatusBar'
 import { IconBar } from './IconBar'
@@ -242,9 +243,10 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
                 scrolls with it, and never stretches the document. */}
                 <main
                   id="content"
-                  className="relative flex min-w-0 flex-1 flex-col overflow-y-auto bg-ground p-5 has-[[data-thing-bar]]:scroll-pt-16 max-lg:px-4 max-lg:pt-3 max-lg:pb-[calc(5.5rem+env(safe-area-inset-bottom))] max-lg:scroll-pb-[calc(4.5rem+env(safe-area-inset-bottom))] max-lg:has-[[data-paper]]:bg-panel max-lg:has-[[data-phone-form-bar]]:pt-16 max-lg:has-[[data-phone-form-bar]]:pb-6"
+                  className="relative flex min-w-0 flex-1 flex-col overflow-y-auto bg-ground p-5 has-[[data-thing-bar]]:scroll-pt-16 max-lg:px-4 max-lg:pt-3 max-lg:pb-[calc(5.5rem+env(safe-area-inset-bottom))] max-lg:scroll-pb-[calc(4.5rem+env(safe-area-inset-bottom))] max-lg:in-[:root:has([data-toast])]:pb-[calc(9rem+env(safe-area-inset-bottom))] max-lg:has-[[data-paper]]:bg-panel max-lg:has-[[data-phone-form-bar]]:pt-16 max-lg:has-[[data-phone-form-bar]]:pb-6"
                 >
                   <LeaveGuardContext.Provider value={leaveGuard}>
+                    <KeptPlace />
                     <PhoneBack />
                     <Outlet />
                     <FailedForms />

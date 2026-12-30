@@ -34,8 +34,8 @@ export function BottomSheet({
   /** The ×; a confirmation leaves it out, its own Cancel full width under it. */
   close?: boolean
   /** A line under the title, muted and cut to fit: what the sheet is about ("Move to" what). */
-  about?: string
-  /** It is a name, short, and stands after the title on its line. */
+  about?: ReactNode
+  /** It is short, and stands after the title on its line. */
   aboutBeside?: boolean
   /**
    * Puts the focus where it goes once the sheet has closed; else it goes to what opened it, but
