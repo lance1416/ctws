@@ -555,6 +555,48 @@ describe('a project', () => {
   })
 })
 
+describe('a message in the list', () => {
+  it('names who it is from, or everyone it went to, by its direction', async () => {
+    const ctx = await setup()
+    const project: End = { type: 'project', id: await createProject(ctx, 'Atlas') }
+    const [ann, bo, cy] = await Promise.all(
+      ['Ann', 'Bo', 'Cy'].map(async (name) => (await createPerson(ctx, { name })).id),
+    )
+    const as = (id: string | undefined, role?: string) => ({ type: 'person', id, role })
+    const names = async (body: object) => {
+      const id = await message(ctx, { ...body, projectId: project.id })
+      const row = await rowOf(ctx, project, { type: 'communication', id })
+      return row?.type === 'communication' ? row.parties : null
+    }
+    const address = { type: 'address', address: 'dee@x.test', role: 'to' }
+    expect(
+      await names({
+        direction: 'received',
+        parties: [as(bo, 'to'), as(ann, 'from'), as(cy, 'cc')],
+      }),
+    ).toEqual([{ id: ann, name: 'Ann' }])
+    expect(
+      await names({
+        direction: 'sent',
+        parties: [as(ann, 'to'), as(bo, 'to'), address, as(cy, 'cc')],
+      }),
+    ).toEqual([
+      { id: ann, name: 'Ann' },
+      { id: bo, name: 'Bo' },
+      { id: null, name: 'dee@x.test' },
+    ])
+    expect(await names({ direction: 'sent', parties: [as(cy, 'bcc'), as(bo, 'cc')] })).toEqual([
+      { id: bo, name: 'Bo' },
+    ])
+    expect(
+      await names({ direction: 'received', channel: 'call', parties: [as(ann), as(bo)] }),
+    ).toEqual([
+      { id: ann, name: 'Ann' },
+      { id: bo, name: 'Bo' },
+    ])
+  })
+})
+
 describe('people of an organisation', () => {
   it('who work there now come before who did, in the first few and in a page', async () => {
     const ctx = await setup()
