@@ -564,7 +564,7 @@ describe('a message in the list', () => {
     )
     const as = (id: string | undefined, role?: string) => ({ type: 'person', id, role })
     const names = async (body: object) => {
-      const id = await message(ctx, { ...body, projectId: project.id })
+      const id = await message(ctx, { channel: 'email', ...body, projectId: project.id })
       const row = await rowOf(ctx, project, { type: 'communication', id })
       return row?.type === 'communication' ? row.parties : null
     }
@@ -585,7 +585,7 @@ describe('a message in the list', () => {
       { id: bo, name: 'Bo' },
       { id: null, name: 'dee@x.test' },
     ])
-    expect(await names({ direction: 'sent', parties: [as(cy, 'bcc'), as(bo, 'cc')] })).toEqual([
+    expect(await names({ direction: 'sent', parties: [as(cy, 'bcc'), as(bo, 'to')] })).toEqual([
       { id: bo, name: 'Bo' },
     ])
     expect(
