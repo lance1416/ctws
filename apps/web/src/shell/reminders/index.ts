@@ -1,3 +1,3 @@
 /** What modules may use of reminders: the menu row, the head chip, the dialog. */
-export { RemindItem, RemindMore, ReminderChip } from './RemindMenu'
+export { RemindItem, ReminderChip } from './RemindMenu'
 export { RemindProvider, useRemind } from './remind'

@@ -57,3 +57,14 @@ export const READING_STATUS_LABEL: Record<ReadingStatus, string> = {
   done: 'Finished',
   dropped: 'Dropped',
 }
+
+/** What a status's day is called on the page. */
+export const SINCE_WORDS: Record<ReadingStatus, string> = {
+  todo: 'Added',
+  reading: 'Reading since',
+  done: 'Finished',
+  dropped: 'Dropped',
+}
+
+/** Where a link may go: http(s) only; anything else stays words. */
+export const safeLink = (url: string | null) => (url && /^https?:\/\//i.test(url) ? url : null)
