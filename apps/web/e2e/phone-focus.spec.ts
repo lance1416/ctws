@@ -469,7 +469,7 @@ test('a tap beside an open small panel closes it, and presses nothing that is be
   })
   expect(pinned.ok()).toBe(true)
   await page.goto(`/projects/${project}`)
-  await named(main, 'Pin a resource').tap()
+  await named(main, 'Pin a link').tap()
   const pin = page.getByRole('textbox', { name: 'Address' })
   await expect(pin).toBeFocused()
   await tapOn(main.getByRole('button', { name: 'Connect', exact: true }), 'quick')
