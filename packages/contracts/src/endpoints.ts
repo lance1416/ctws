@@ -196,6 +196,7 @@ import {
   reminderOfResponse,
   reminderParams,
   remindersDueQuery,
+  remindersListQuery,
   remindersResponse,
   reminderResponse,
   setReminderBody,
@@ -625,6 +626,14 @@ export const api = {
     }),
   },
   reminders: {
+    list: endpoint({
+      method: 'GET',
+      path: '/reminders',
+      summary: 'Every reminder, whose day has come or not, oldest day first (view=list).',
+      query: remindersListQuery,
+      ok: 200,
+      response: remindersResponse,
+    }),
     due: endpoint({
       method: 'GET',
       path: '/reminders',

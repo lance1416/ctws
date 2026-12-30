@@ -18,6 +18,7 @@ import type { InspectorList } from '../../../shell/contract'
 import { NewContext } from '../../../shell/creates'
 import {
   AllInInspector,
+  AmongContext,
   ListHead,
   OpensBeside,
   useCloseInspector,
@@ -73,11 +74,15 @@ export function GetInTouchToday({ today }: { today: string }) {
   if (none) return null
   return (
     <Block badge={BADGE} title={TITLE} count={rows.length}>
-      <ul aria-label={TITLE} className="flex flex-col">
-        {rows.slice(0, SHOWN).map((r) => (
-          <DeskRow key={r.personId} person={r} today={today} />
-        ))}
-      </ul>
+      <AmongContext.Provider
+        value={rows.slice(0, SHOWN).map((r) => ({ type: 'person', id: r.personId }))}
+      >
+        <ul aria-label={TITLE} className="flex flex-col">
+          {rows.slice(0, SHOWN).map((r) => (
+            <DeskRow key={r.personId} person={r} today={today} />
+          ))}
+        </ul>
+      </AmongContext.Provider>
       {rows.length > SHOWN && (
         <AllInInspector list={LIST} count={rows.length} className={ALL_ROW} />
       )}
@@ -95,11 +100,13 @@ function GetInTouchList() {
     <>
       <ListHead badge={BADGE} title={TITLE} count={due.data?.length} />
       {isUnread(due) && <BlockFailed what={WHAT} onRetry={() => void due.refetch()} />}
-      <ul aria-label={TITLE} className="flex flex-col">
-        {rows.map((r) => (
-          <Row key={r.personId} person={r} today={today} />
-        ))}
-      </ul>
+      <AmongContext.Provider value={rows.map((r) => ({ type: 'person', id: r.personId }))}>
+        <ul aria-label={TITLE} className="flex flex-col">
+          {rows.map((r) => (
+            <Row key={r.personId} person={r} today={today} />
+          ))}
+        </ul>
+      </AmongContext.Provider>
     </>
   )
 }

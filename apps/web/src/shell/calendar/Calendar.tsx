@@ -131,13 +131,20 @@ function DeskCalendar() {
 
   // What has a narrow page opens in the inspector, a meeting as the occurrence clicked; else it is
   // a link.
+  const thingOf = (entry: Placed) => ({
+    type: entry.type,
+    id: entry.id,
+    ...(entry.recurrenceId ? { at: entry.recurrenceId } : {}),
+  })
+  const opens = (entry: Placed) => Boolean(registry.relationFor(entry.type).Narrow)
+  // Previous and next go along its day.
   const opener = (entry: Placed) =>
-    registry.relationFor(entry.type).Narrow
+    opens(entry)
       ? () =>
-          inspector.show({
-            type: entry.type,
-            id: entry.id,
-            ...(entry.recurrenceId ? { at: entry.recurrenceId } : {}),
+          inspector.show(thingOf(entry), {
+            among: squareLines(dayParts(byDay.get(entry.day) ?? []))
+              .filter(opens)
+              .map(thingOf),
           })
       : null
 

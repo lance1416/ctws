@@ -273,24 +273,31 @@ function useNarrowFor(thing: Inspectable): boolean {
  */
 export function AllInInspector({
   list,
+  of,
   count,
   className,
 }: {
   list: string
+  /** What it has more of than the block says, in the button's words: "All reminders 7". */
+  of?: string
   count: number
   className: string
 }) {
   const { show } = useInspector()
   return (
     <button type="button" onClick={() => show({ type: 'list', id: list })} className={className}>
-      All {count}
+      All {of && `${of} `}
+      {count}
     </button>
   )
 }
 
-/** Opens a thing in the inspector from a page: a phone's sheet, the desk's column. */
+/** Opens a thing in the inspector, from a page or, with the way back, from what it shows. */
 export function useShowInInspector(): (thing: Inspectable) => void {
-  return useInspector().show
+  const inside = useContext(InspectorContext)
+  const among = useContext(AmongContext)
+  const { show } = useInspector()
+  return (thing) => (inside ? inside.go(thing, among) : show(thing, { among }))
 }
 
 /** Shows a thing in place of the one shown, which now has another address: no way back to that. */

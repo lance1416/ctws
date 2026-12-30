@@ -29,7 +29,7 @@ import { minutesInto, minutesOf, type TimedItem } from './today/dayLine'
 import { keyOf, NothingIn, Telling, useEmpties, useSideColumns } from './today/emptyBlocks'
 import { useOthersToday, useTodayRows } from './today/useTodayRows'
 import { ALL_ROW, TODAY_LISTS } from '../components/TodayLists'
-import { AllInInspector, OpensBeside } from '../../../shell/inspector'
+import { AllInInspector, AmongContext, OpensBeside } from '../../../shell/inspector'
 import { RowAction } from '../components/RowAction'
 import { usePhone } from '../../../platform/ui/phone'
 import { WrapUpButton, WrapUpLine } from './wrapUp/WrapUpEntry'
@@ -248,7 +248,7 @@ function DeskToday() {
       {openTask && (
         // A change that takes the task off this page closes the pane with it, as on every list
         // (`useRowPane`).
-        <TaskDetail key={openTask.id} task={openTask} onClose={pane.close} />
+        <TaskDetail task={openTask} steps={pane.steps} onClose={pane.close} />
       )}
     </div>
   )
@@ -296,35 +296,37 @@ function PlannedBlock({
   if (planned.length === 0)
     return (
       <Block badge={badge} title="Planned for today" count="Nothing yet">
-        <ul className="p-1.5">
-          {offered.map((t) => (
-            <li key={t.id} data-plan-row={t.id} className={LINE}>
-              {/* Its status, as every task row starts. */}
-              <StatusMark status={t.status} size={16} />
-              <TitleOver
-                title={
-                  // In the inspector: the page's own pane is for the tasks on Today's lists.
-                  <OpensBeside
-                    thing={{ type: 'task', id: t.id }}
-                    to={openHref(t.projectId, t.id)}
-                    className="max-w-full truncate text-ui text-ink hover:underline max-lg:tap"
-                  >
-                    {t.title}
-                  </OpensBeside>
-                }
-                under={<TaskPath task={{ ...t, parentTitle: t.path.at(-1)?.title ?? null }} />}
-              />
-              <span className="max-lg:hidden" />
-              <RowAction
-                label={`Plan “${t.title}” for today`}
-                onPress={() => onPlan(t.id)}
-                className="justify-self-end"
-              >
-                Plan
-              </RowAction>
-            </li>
-          ))}
-        </ul>
+        <AmongContext.Provider value={offered.map((t) => ({ type: 'task', id: t.id }))}>
+          <ul className="p-1.5">
+            {offered.map((t) => (
+              <li key={t.id} data-plan-row={t.id} className={LINE}>
+                {/* Its status, as every task row starts. */}
+                <StatusMark status={t.status} size={16} />
+                <TitleOver
+                  title={
+                    // In the inspector: the page's own pane is for the tasks on Today's lists.
+                    <OpensBeside
+                      thing={{ type: 'task', id: t.id }}
+                      to={openHref(t.projectId, t.id)}
+                      className="max-w-full truncate text-ui text-ink hover:underline max-lg:tap"
+                    >
+                      {t.title}
+                    </OpensBeside>
+                  }
+                  under={<TaskPath task={{ ...t, parentTitle: t.path.at(-1)?.title ?? null }} />}
+                />
+                <span className="max-lg:hidden" />
+                <RowAction
+                  label={`Plan “${t.title}” for today`}
+                  onPress={() => onPlan(t.id)}
+                  className="justify-self-end"
+                >
+                  Plan
+                </RowAction>
+              </li>
+            ))}
+          </ul>
+        </AmongContext.Provider>
       </Block>
     )
   return (

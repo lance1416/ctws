@@ -15,6 +15,7 @@ import { CloseIcon } from './icons'
 import { LAYER } from './layers'
 import { useIsOnTop } from './onTop'
 import { giveBack, openerNow } from './opener'
+import { HeadSlot, ownArrows, PanelHead, type Steps } from './PanelHead'
 import { InSheet, usePhone } from './phone'
 
 /**
@@ -25,14 +26,19 @@ import { InSheet, usePhone } from './phone'
 export function DetailPane({
   label,
   onClose,
+  head,
   children,
 }: {
   /** The accessible name: what kind of thing is open, e.g. “Task”. */
   label: string
   onClose: () => void
+  /** The bar of the inspector's panels, over a body that scrolls under it; `of` is what is shown. */
+  head?: { of: string; kind: ReactNode; steps: Steps | null }
   children: ReactNode
 }) {
   const panel = useRef<HTMLDivElement>(null)
+  const body = useRef<HTMLDivElement>(null)
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
   const phone = usePhone()
   const isOnTop = useIsOnTop(label)
   useEscFromPage(phone || !isOnTop ? null : onClose)
@@ -59,6 +65,25 @@ export function DetailPane({
     window.addEventListener('resize', measure)
     return () => window.removeEventListener('resize', measure)
   }, [])
+
+  // What has the focus goes with the thing shown, and the next press has to be heard here.
+  const along = (go: (() => void) | null) =>
+    go &&
+    (() => {
+      const at = document.activeElement
+      if (body.current?.contains(at) || slot?.contains(at)) panel.current?.focus()
+      go()
+    })
+  const steps = head?.steps
+    ? { previous: along(head.steps.previous), next: along(head.steps.next) }
+    : null
+  // Before what has the focus hears them: ↓ on a menu's button would open the menu too.
+  const onArrows = (e: KeyboardEvent) => {
+    if (!steps || e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return
+    if (!(e.target instanceof HTMLElement) || ownArrows(e.target, e.currentTarget)) return
+    e.preventDefault()
+    ;(e.key === 'ArrowUp' ? steps.previous : steps.next)?.()
+  }
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
@@ -103,18 +128,34 @@ export function DetailPane({
         role="dialog"
         aria-label={label}
         data-detail-mode={phone ? 'overlay' : 'pane'}
+        onKeyDownCapture={onArrows}
         onKeyDown={onKeyDown}
         // On a desk it is the page's right edge, down to the status bar; on a phone, a sheet 12px
         // in from the edges and above the tab bar.
         style={{ top: phone ? top + 12 : top }}
         // A flex column so `DangerZone` (`mt-auto`) sits on the pane's floor.
-        className={`fixed ${phone || isOnTop ? LAYER.pane : LAYER.covered} flex flex-col overflow-y-auto bg-float p-5 text-ink shadow-float focus:outline-none ${
+        className={`fixed ${phone || isOnTop ? LAYER.pane : LAYER.covered} flex flex-col ${head ? 'overflow-hidden' : 'overflow-y-auto p-5'} bg-float text-ink shadow-float focus:outline-none ${
           phone
             ? 'right-3 bottom-19 w-[calc(100%-1.5rem)] max-w-md rounded-container'
             : 'right-0 bottom-6 w-inspector'
         }`}
       >
-        {children}
+        {head ? (
+          <HeadSlot.Provider value={slot}>
+            <PanelHead start={head.kind} steps={steps} onClose={onClose}>
+              <span ref={setSlot} className="contents" />
+            </PanelHead>
+            <div
+              key={head.of}
+              ref={body}
+              className="relative flex min-h-0 flex-1 flex-col overflow-y-auto p-5"
+            >
+              {children}
+            </div>
+          </HeadSlot.Provider>
+        ) : (
+          children
+        )}
       </div>
     </>
   )

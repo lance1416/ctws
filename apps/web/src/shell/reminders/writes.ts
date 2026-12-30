@@ -17,42 +17,42 @@ const same = (a: Reminded) => (r: Reminder) => r.object.type === a.type && r.obj
 
 /**
  * Setting, moving and taking away a reminder. Each shows at once and is put back if the server
- * refuses; offline nothing moves and the foot says why. Only Dismiss in Today's block is offered
+ * refuses; offline nothing moves and the foot says why. Only Dismiss in a list is offered
  * back: the rest is undone by doing it again.
  */
 export function useReminderWrites() {
   const qc = useQueryClient()
   const say = useUndo()
 
-  /** The thing's reminder and Today's rows as they will be, and what they were. */
-  const show = async (thing: Reminded, next: Set | null, today: string) => {
+  /** The thing's reminder and the full list as they will be, and what they were. */
+  const show = async (thing: Reminded, next: Set | null) => {
     await qc.cancelQueries({ queryKey: reminderKeys.all })
     const was = {
       of: qc.getQueryData<Set | null>(reminderKeys.of(thing)),
-      due: qc.getQueryData<Reminder[]>(reminderKeys.due(today)),
+      list: qc.getQueryData<Reminder[]>(reminderKeys.list),
     }
     qc.setQueryData(reminderKeys.of(thing), next)
-    qc.setQueryData<Reminder[]>(reminderKeys.due(today), (old) => {
-      if (!old) return old
-      // A day still to come leaves the block; today's stays, with what it now says.
-      if (!next || next.onDay > today) return old.filter((r) => !same(thing)(r))
-      return old.map((r) => (same(thing)(r) ? { ...r, ...next } : r))
+    qc.setQueryData<Reminder[]>(reminderKeys.list, (old) => {
+      if (!next) return old?.filter((r) => !same(thing)(r))
+      return old
+        ?.map((r) => (same(thing)(r) ? { ...r, ...next } : r))
+        .toSorted((a, b) => a.onDay.localeCompare(b.onDay))
     })
     return was
   }
   const putBack = (
-    { thing, today }: { thing: Reminded; today: string },
+    { thing }: { thing: Reminded },
     was: Awaited<ReturnType<typeof show>> | undefined,
   ) => {
     if (!was) return
     qc.setQueryData(reminderKeys.of(thing), was.of)
-    qc.setQueryData(reminderKeys.due(today), was.due)
+    qc.setQueryData(reminderKeys.list, was.list)
   }
 
   const set = useMutation({
-    mutationFn: ({ thing, body }: { thing: Reminded; body: Set; today: string }) =>
+    mutationFn: ({ thing, body }: { thing: Reminded; body: Set }) =>
       inTurn(turnOf(thing), () => setReminder(thing, body)),
-    onMutate: ({ thing, body, today }) => show(thing, body, today),
+    onMutate: ({ thing, body }) => show(thing, body),
     onError: (e, vars, was) => {
       // One chosen since is what shows, and a Retry would undo it.
       if (newerWaits(turnOf(vars.thing))) return
@@ -63,19 +63,19 @@ export function useReminderWrites() {
   })
 
   const dismiss = useMutation({
-    mutationFn: ({ thing }: { thing: Reminded; today: string; undo?: Reminder }) =>
+    mutationFn: ({ thing }: { thing: Reminded; undo?: Reminder }) =>
       inTurn(turnOf(thing), () => dismissReminder(thing)),
-    onMutate: ({ thing, today }) => show(thing, null, today),
+    onMutate: ({ thing }) => show(thing, null),
     onError: (e, vars, was) => {
       if (newerWaits(turnOf(vars.thing))) return
       putBack(vars, was)
       say.failed(() => dismiss.mutate(vars), refusalText(e))
     },
-    onSuccess: (_, { thing, today, undo }) => {
+    onSuccess: (_, { thing, undo }) => {
       if (undo)
         say.offer({
           said: 'Reminder dismissed',
-          undo: () => set.mutateAsync({ thing, body: { onDay: undo.onDay, why: undo.why }, today }),
+          undo: () => set.mutateAsync({ thing, body: { onDay: undo.onDay, why: undo.why } }),
         })
     },
     meta: { changes: [], awaits: [reminderKeys.all], ownsError: true },
@@ -90,15 +90,15 @@ export function useReminderWrites() {
 
   return {
     /** Sets the thing's reminder, replacing the one it had. */
-    set: (thing: Reminded, body: Set, today: string) => {
+    set: (thing: Reminded, body: Set) => {
       if (!online()) return false
-      set.mutate({ thing, body, today })
+      set.mutate({ thing, body })
       return true
     },
-    /** Takes it away; from Today's block, `undo` is the reminder to offer back. */
-    dismiss: (thing: Reminded, today: string, undo?: Reminder) => {
+    /** Takes it away; from a list, `undo` is the reminder to offer back. */
+    dismiss: (thing: Reminded, undo?: Reminder) => {
       if (!online()) return false
-      dismiss.mutate({ thing, today, ...(undo ? { undo } : {}) })
+      dismiss.mutate({ thing, ...(undo ? { undo } : {}) })
       return true
     },
   }
