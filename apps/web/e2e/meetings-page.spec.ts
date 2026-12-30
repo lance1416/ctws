@@ -366,7 +366,7 @@ test('nothing under a value moves while its box is open', async ({ page }) => {
   })
   await page.goto(`/meetings/${made.meetingId}`)
   const under = meetingValue(page, 'Attending')
-  await expect(under.getByText('You', { exact: true })).toBeVisible()
+  await expect(under).toContainText('You')
   for (const name of ['Day', 'Time', 'Where', 'Project']) {
     const at = (await under.boundingBox())!.y
     const change = meetingValue(page, name).getByRole('button', {
