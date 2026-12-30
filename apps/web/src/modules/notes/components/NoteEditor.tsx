@@ -180,7 +180,8 @@ export function NoteEditor({
   return (
     // On a desk the page takes the main area's edges back: the outline runs down its right side.
     <div ref={outline.frame} className="relative flex flex-1 lg:-m-5">
-      <div className="flex min-w-0 flex-1 flex-col gap-4 lg:px-10 lg:py-5">
+      {/* At its end, room for the line at the foot of the window. */}
+      <div className="flex min-w-0 flex-1 flex-col gap-4 lg:px-10 lg:pt-5 lg:pb-16">
         <div className={`flex w-full flex-col gap-3 ${readable ? readableWidth(source) : ''}`}>
           {!phone && <div className="flex min-w-0 items-center gap-4">{where}</div>}
           <PhoneNoteBar

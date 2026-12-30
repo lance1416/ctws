@@ -352,8 +352,8 @@ test.describe('on a phone', () => {
 test('read, a note has the same headings and links; its arrow is only a sign', async ({ page }) => {
   const words = `${HEADINGS}\n\n# **Bold**\n\nSee [the plan](https://example.com/p), https://example.com/q, [bad](javascript:alert(1)) and [notes](/notes).`
   await registerFreshUser(page)
-  const person = await apiPost<{ id: string }>(page, '/people', { name: 'Mira Chen', note: words })
-  await page.goto(`/people/${person.id}`)
+  const note = await apiPost<{ id: string }>(page, '/notes', { title: 'Plan', body: words })
+  await page.goto(`/people?inspect=note:${note.id}`)
   const read = page.locator('[data-note-md]')
   await expect(read.getByRole('heading')).toHaveCount(7)
   const seen = await read.locator('h1, h2, h3, h4, h5, h6').evaluateAll((all) =>

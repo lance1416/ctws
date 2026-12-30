@@ -625,7 +625,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1024, height: 768
     const main = page.getByRole('main')
     const row = (name: string) => main.locator('[data-meeting]').filter({ hasText: name })
     const every = row('Weekly sync').getByText('Every week', { exact: true })
-    await expect(row('Weekly sync')).toContainText('Oct 22')
+    await expect(row('Weekly sync')).toContainText('Today')
     await expect(row('Weekly sync')).toContainText('3 earlier')
     await expect(row('Course')).toContainText('2 earlier')
     await expect(row('Course')).not.toContainText('Every')
