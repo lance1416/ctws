@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Locator, test, type Page } from '@playwright/test'
 import {
   apiPost,
   makeProject,
@@ -7,6 +7,7 @@ import {
   openTaskPane,
   serverTask,
   editorText,
+  cutLine,
   LEAVINGS,
   WEB,
   openRow,
@@ -125,6 +126,90 @@ for (const [how, leave] of Object.entries(LEAVINGS)) {
       .toEqual(['Pick two movers'])
   })
 }
+
+const lines: Awaited<ReturnType<typeof cutLine>>[] = []
+test.afterEach(() => lines.splice(0).forEach((line) => line.close()))
+
+/** What is done with a title written while the one before it is on its way, before the page goes. */
+const WRITTEN_ON = {
+  'still being typed': async () => {},
+  'waiting its turn, its pane closed': async (page: Page) => {
+    await paneOf(page).getByRole('textbox', { name: 'Title' }).press('Enter')
+    await paneOf(page).getByRole('button', { name: 'Close' }).click()
+    await expect(paneOf(page)).toHaveCount(0)
+  },
+}
+for (const [how, leave] of Object.entries(LEAVINGS))
+  for (const [state, act] of Object.entries(WRITTEN_ON))
+    test(`a page ${how} with a save on its way keeps the title ${state}`, async ({
+      page,
+      context,
+      baseURL,
+    }) => {
+      await registerFreshUser(page)
+      const pid = await makeProject(page, 'P')
+      const id = await makeTask(page, pid, 'Pick a mover')
+      const line = await cutLine(baseURL!)
+      lines.push(line)
+      await page.goto(`${line.url}/projects/${pid}?task=${id}`)
+      const title = paneOf(page).getByRole('textbox', { name: 'Title' })
+      const { landed } = line.holdWrite()
+      await title.fill('Pick two movers')
+      await title.press('Enter')
+      await landed
+      await title.fill('Pick three movers')
+      await act(page)
+      await leave(page)
+      await expect
+        .poll(async () => {
+          const res = await context.request.get(`/api/v1/tasks/${id}`, { headers: WEB })
+          return ((await res.json()) as { title: string }).title
+        })
+        .toBe('Pick three movers')
+    })
+
+test('what a name in the pane opens is over it; closed, the pane is there again', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'P')
+  const [move, van] = [await makeTask(page, pid, 'Move'), await makeTask(page, pid, 'Book a van')]
+  const edge = await page.request.put(`/api/v1/tasks/${move}/dependencies/${van}`, {
+    headers: WEB,
+  })
+  expect(edge.status()).toBe(204)
+  await page.goto(`/projects/${pid}?task=${move}`)
+  const beside = page.getByRole('complementary', { name: 'Inspector' })
+  const isOver = (panel: Locator) =>
+    panel.evaluate((el) => {
+      const { x, y, width: w, height: h } = el.getBoundingClientRect()
+      return el.contains(document.elementFromPoint(x + w / 2, y + h / 2))
+    })
+  await paneOf(page).locator('[data-blocked-by]').getByRole('link', { name: 'Book a van' }).click()
+  await expect(beside.getByRole('textbox', { name: 'Title' })).toHaveValue('Book a van')
+  await expect.poll(() => isOver(beside)).toBe(true)
+  await beside.getByRole('button', { name: 'Close' }).click()
+  await expect(beside).toHaveCount(0)
+  await expect(paneOf(page).getByRole('textbox', { name: 'Title' })).toHaveValue('Move')
+  await expect.poll(() => isOver(paneOf(page))).toBe(true)
+})
+
+test('a pane opened while the inspector is open is over it', async ({ page }) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'P')
+  const [move, van] = [await makeTask(page, pid, 'Move'), await makeTask(page, pid, 'Book a van')]
+  await page.goto(`/projects/${pid}?inspect=task:${van}`)
+  const beside = page.getByRole('complementary', { name: 'Inspector' })
+  await expect(beside.getByRole('textbox', { name: 'Title' })).toHaveValue('Book a van')
+  await openRow(page, 'Move')
+  await expect(page).toHaveURL(new RegExp(`task=${move}`))
+  // Its own Close is the one pressed; Esc on the page then closes the inspector.
+  await paneOf(page).getByRole('button', { name: 'Close' }).click()
+  await expect(paneOf(page)).toHaveCount(0)
+  await expect(beside).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(beside).toHaveCount(0)
+})
 
 test('a title written offline goes back, and what was written waits for Retry', async ({
   page,

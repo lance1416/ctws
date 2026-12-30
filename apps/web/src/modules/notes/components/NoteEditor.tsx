@@ -27,6 +27,7 @@ import { useNoteChoice } from '../../../shell/auth'
 import { useActions } from '../../../shell/actions'
 import { FileCodeIcon, FileIcon, PinIcon, TreeIcon } from '../../../platform/ui/icons'
 import { useDeleteNote } from '../hooks/useDeleteNote'
+import { LAYER } from '../../../platform/ui/layers'
 import { useShelveNote } from '../hooks/useShelveNote'
 import { useNoteTitle } from '../hooks/useNoteTitle'
 import { downloadNote, FolderTag, NoteMenu, PinButton } from './NoteMenu'
@@ -194,8 +195,9 @@ export function NoteEditor({
             onDelete={askDelete}
           />
           {/* The title's size on the row too: on a phone a field is sized against its parent
-              (styles.css, 16 at least), and this keeps it the title's 26. */}
-          <div className="flex items-start gap-2 text-title">
+              (styles.css, 16 at least), and this keeps it the title's 26. It lies over the squares round
+              the links under it. */}
+          <div className={`relative ${LAYER.raised} flex items-start gap-2 text-title`}>
             <input
               ref={titleBox}
               aria-label="Title"

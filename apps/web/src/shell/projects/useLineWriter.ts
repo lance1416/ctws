@@ -1,7 +1,7 @@
 import type { ProjectId } from '@ctws/contracts'
 import { type QueryClient, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { askBeforeGoing, useLeaving } from '../../platform/http/leaving'
+import { askBeforeGoing, onGoing } from '../../platform/http/leaving'
 import { isOffline } from '../../platform/http/online'
 import { refusalText } from '../../platform/http/retry'
 import { heldForAccount } from '../../platform/ui/drafts'
@@ -49,14 +49,22 @@ function hostOf(
   }
 }
 
-/** A new writer. The browser asks before the page goes, on any page, for words it would lose. */
+/**
+ * A new writer. As the page goes, whichever it is by then, its words go too, and the browser asks
+ * first for those it would lose.
+ */
 function writerOf(host: LineHost): LineWriter {
   const writer = new LineWriter(host)
   let stop: (() => void) | null = null
   writer.subscribe(() => {
     const isOpen = writer.state.typed !== null
-    if (isOpen) stop ??= askBeforeGoing(() => writer.wouldLose(isOffline()))
-    else {
+    if (isOpen && !stop) {
+      const stops = [
+        askBeforeGoing(() => writer.wouldLose(isOffline())),
+        onGoing(() => writer.leave()),
+      ]
+      stop = () => stops.forEach((s) => s())
+    } else if (!isOpen) {
       stop?.()
       stop = null
     }
@@ -75,8 +83,5 @@ export function useLineWriter(id: ProjectId, week: string): [LineWriter, LineSta
     return one
   })
   useEffect(() => writer.show(hostOf(qc, say, id, week)), [writer, qc, say, id, week])
-  useLeaving((going) => {
-    if (going) writer.leave()
-  })
   return [writer, useSyncExternalStore(writer.subscribe, () => writer.state)]
 }

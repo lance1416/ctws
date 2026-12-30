@@ -93,7 +93,7 @@ export function ThingHead({
     return (
       <header className="flex items-start gap-3 px-4 pt-4 pb-3">
         <span className="shrink-0">{mark}</span>
-        <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
+        <div className="taps flex min-w-0 flex-1 flex-col items-start gap-1.5">
           <Name name={name} small />
           {under}
           <div className="flex max-w-full flex-wrap items-center gap-1.5 empty:hidden">
@@ -155,7 +155,7 @@ export function ThingHead({
         style={phone ? undefined : { paddingRight: room + 16 }}
       >
         <span className="shrink-0">{mark}</span>
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className="taps flex min-w-0 flex-1 flex-col gap-1">
           {beside ? (
             <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5">
               <Name name={name} />
