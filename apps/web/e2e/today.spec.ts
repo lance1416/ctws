@@ -244,6 +244,41 @@ test('the now line moves with the clock, and Join goes once the meeting is over'
   await expect(line.getByRole('link', { name: 'Join' })).toHaveCount(0)
 })
 
+for (const width of [1440, 1100])
+  test(`at ${width}, nothing on the line lies over a name or its Join`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await registerFreshUser(page)
+    const zone = await accountZone(page)
+    const join = 'https://meet.example/abc'
+    // Two at once, a short one soon after, and three late ones near each other.
+    await meetingToday(page, 'Standup', '10:00', zone, 30, join)
+    await meetingToday(page, 'Design review', '10:00', zone, 60, join)
+    await meetingToday(page, 'Quick check', '11:00', zone, 15, join)
+    await meetingToday(page, 'Recruiter call', '16:30', zone, 30, join)
+    await meetingToday(page, 'Flat viewing', '18:00', zone, 45)
+    await meetingToday(page, 'Recipe app sync', '19:00', zone, 45, join)
+    await clockAt(page, 9, 0)
+    await page.reload()
+    const line = page.getByRole('region', { name: 'Timeline of the day' })
+    await expect(line.locator('[data-timeline-meeting]')).toHaveCount(6)
+    await expect(line.getByRole('link', { name: 'Join' })).toHaveCount(5)
+    // Every second point of each, from its frame to its middle, is its own.
+    const covered = () =>
+      line.getByRole('link').evaluateAll((links) =>
+        links.flatMap((link) => {
+          const box = link.getBoundingClientRect()
+          for (let x = box.left + 1; x < box.right - 1; x += 2)
+            for (const y of [box.top + 1, box.top + box.height / 2, box.bottom - 1]) {
+              const top = document.elementFromPoint(x, y)
+              if (top && !link.contains(top) && !top.contains(link))
+                return [`${link.textContent}: ${top.className}`]
+            }
+          return []
+        }),
+      )
+    await expect.poll(covered).toEqual([])
+  })
+
 test('every name under the line can be read: three lines, then "+N more"', async ({ page }) => {
   await registerFreshUser(page)
   const zone = await accountZone(page)

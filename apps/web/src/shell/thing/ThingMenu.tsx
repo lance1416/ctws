@@ -1,12 +1,14 @@
 import { OBJECT_TYPES } from '@ctws/contracts'
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { forgetForms } from '../../platform/forms/saves'
 import { refusalText } from '../../platform/http/retry'
 import { ActionMenu, type Action } from '../../platform/ui/ActionMenu'
 import { DeleteConfirm } from '../../platform/ui/DeleteConfirm'
 import { CopyLinkIcon, OpenFullIcon, RemindIcon, DeleteIcon } from '../../platform/ui/icons'
 import { useUndo } from '../../platform/ui/undo'
+import { ABOUT, useActions } from '../actions'
 import { useOpenFull } from '../inspector'
 import type { Subject } from '../layout/subject'
 import { useRegistry } from '../registry'
@@ -16,7 +18,7 @@ import { useCopyLink } from './useCopyLink'
 
 /**
  * The "…" of a thing's page, the same on every kind: a reminder, its link, what the kind has of its
- * own, and deleting it last, which asks first.
+ * own, and deleting it last, which asks first. Search offers the same rows by name.
  */
 export function ThingMenu({
   thing,
@@ -47,6 +49,7 @@ export function ThingMenu({
   const remind = useRemind()
   const openFull = useOpenFull()
   const copyLink = useCopyLink()
+  const navigate = useNavigate()
   const say = useUndo()
   const forget = useForgetRecent()
   const relation = useRegistry().relationFor(thing.type)
@@ -77,36 +80,59 @@ export function ThingMenu({
       say.failed(() => void ask(question), refusalText(e), 'Couldn’t read what goes with it.')
     }
   }
+  const remindMe: Action = {
+    label: 'Remind me…',
+    icon: RemindIcon,
+    ...(remindKey && { keys: remindKey }),
+    run: () => remind(thing),
+  }
+  const groups: (readonly Action[])[] = [
+    [
+      ...(openFull ? [{ label: 'Open full page', icon: OpenFullIcon, run: openFull }] : []),
+      remindMe,
+      { label: 'Copy link', icon: CopyLinkIcon, run: () => void copyLink(thing, to) },
+      ...own,
+    ],
+    ...ends,
+    remove
+      ? [
+          {
+            label: `Delete ${thing.title}…`,
+            icon: DeleteIcon,
+            danger: true,
+            run: () => void ask(remove.question),
+          },
+        ]
+      : [],
+  ]
+  useActions(() => ({
+    // In the inspector it is of what is open there, not of the page behind.
+    at: openFull ? 'selected' : 'page',
+    title: openFull ? thing.title : `On this ${ABOUT[thing.type]}`,
+    // Remind me is there already, with its key, for whatever is open.
+    actions: groups
+      .flat()
+      .filter((a) => a !== remindMe)
+      .map((a) => {
+        // Its name is said beside the row, and is not one of the words that find it.
+        const label = a.label.replace(` ${thing.title}…`, '…')
+        return {
+          id: `${thing.type}.more:${label}`,
+          label,
+          icon: a.icon,
+          on: thing.title,
+          ...(a.danger && { stop: true }),
+          run: 'to' in a ? () => void navigate(a.to) : a.run,
+        }
+      }),
+  }))
   return (
     <>
       <ActionMenu
         label="More"
         className={className}
         about={{ title: thing.title }}
-        groups={[
-          [
-            ...(openFull ? [{ label: 'Open full page', icon: OpenFullIcon, run: openFull }] : []),
-            {
-              label: 'Remind me…',
-              icon: RemindIcon,
-              ...(remindKey && { keys: remindKey }),
-              run: () => remind(thing),
-            },
-            { label: 'Copy link', icon: CopyLinkIcon, run: () => void copyLink(thing, to) },
-            ...own,
-          ],
-          ...ends,
-          remove
-            ? [
-                {
-                  label: `Delete ${thing.title}…`,
-                  icon: DeleteIcon,
-                  danger: true,
-                  run: () => void ask(remove.question),
-                },
-              ]
-            : [],
-        ]}
+        groups={groups}
       />
       {asking !== null && (
         <DeleteConfirm
