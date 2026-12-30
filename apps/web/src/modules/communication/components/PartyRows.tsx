@@ -490,7 +490,7 @@ function PartyBox({
           id={listId}
           role="listbox"
           aria-label={`${label}: matches`}
-          className={`fixed top-0 left-0 ${LAYER.menu} min-w-80 rounded-container bg-float py-1 shadow-float`}
+          className={`fixed top-0 left-0 ${LAYER.menu} max-h-(--free) min-w-80 overflow-y-auto rounded-container bg-float py-1 shadow-float`}
         >
           {offers.map((o, i) => (
             <li

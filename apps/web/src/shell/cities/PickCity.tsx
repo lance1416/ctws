@@ -139,7 +139,7 @@ export function PickCity({
           id={listId}
           role="listbox"
           aria-label={`${label}: matches`}
-          className={`fixed top-0 left-0 ${LAYER.menu} max-h-56 overflow-y-auto rounded-container bg-float py-1 shadow-float`}
+          className={`fixed top-0 left-0 ${LAYER.menu} max-h-(--free) overflow-y-auto rounded-container bg-float py-1 shadow-float`}
         >
           {cities.map((c: City, i) => (
             <li

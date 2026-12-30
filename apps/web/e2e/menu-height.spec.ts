@@ -123,3 +123,31 @@ test('the time of the reminder is in sight when its menu opens', async ({ page }
   await expect(now).toBeFocused()
   await expect(now).toBeInViewport({ ratio: 1 })
 })
+
+test('a list under a field takes the height there is, without covering the field', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const person = await apiPost(page, '/people', { givenName: 'Mira' })
+  await page.goto(`/people/${person.id}`)
+  await page.getByRole('button', { name: 'Time zone', exact: true }).click()
+  const field = page.getByRole('combobox', { name: 'Time zone' })
+  await field.fill('a')
+  const list = page.getByRole('listbox')
+  for (const height of [900, 600, 360]) {
+    await page.setViewportSize({ width: 1440, height })
+    await field.scrollIntoViewIfNeeded()
+    await expect
+      .poll(async () => {
+        const [at, box] = [(await field.boundingBox())!, (await list.boundingBox())!]
+        const [over, under] = [at.y, height - at.y - at.height]
+        return {
+          isClear: box.y >= at.y + at.height || box.y + box.height <= at.y,
+          isInside: (await place(list)).isInside,
+          // All of the room there is, but what is kept free around it.
+          left: Math.round((under >= 260 ? under : Math.max(over, under)) - box.height) <= 60,
+        }
+      })
+      .toEqual({ isClear: true, isInside: true, left: true })
+  }
+})

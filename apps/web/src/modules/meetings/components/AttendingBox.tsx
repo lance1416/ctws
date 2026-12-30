@@ -51,7 +51,11 @@ export function AttendingBox({
         }}
         className={`${boxed} w-full`}
       />
-      <ul aria-label="People" className="-mx-1.5 flex max-h-64 flex-col overflow-y-auto">
+      {/* The rest of the window is 11rem. */}
+      <ul
+        aria-label="People"
+        className="-mx-1.5 flex max-h-[max(8rem,calc(var(--room)-11rem))] flex-col overflow-y-auto"
+      >
         {rows.map((p) => (
           <li key={p.id}>
             <label className="flex min-h-9 cursor-pointer items-center gap-2.5 rounded-control px-1.5 text-ui text-ink hover:bg-hover max-lg:min-h-11">

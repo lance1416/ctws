@@ -187,7 +187,7 @@ export function MentionArea({
           id={listId}
           role="listbox"
           aria-label="Mention"
-          className={`fixed top-0 left-0 ${LAYER.menu} max-h-72 w-72 max-w-full overflow-y-auto rounded-container bg-float py-1 shadow-float`}
+          className={`fixed top-0 left-0 ${LAYER.menu} max-h-(--free) w-72 max-w-full overflow-y-auto rounded-container bg-float py-1 shadow-float`}
         >
           {groups.map((g) => (
             <li key={g.type} role="presentation">
