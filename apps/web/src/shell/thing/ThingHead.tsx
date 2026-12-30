@@ -64,8 +64,8 @@ export function ThingHead({
   /** Its mark at 24, on the line that stays. */
   smallMark: ReactNode
   name: ValueInPlace<string>
-  /** Said when it is emptied, as it keeps the one it had: "A book needs a title." */
-  needsName?: string | undefined
+  /** Said when it is emptied, as it keeps the one it had; null for what may have none. */
+  needsName: string | null
   /** Right after the name: how many it holds. */
   beside?: ReactNode
   /** The first of its facts, beside the name on the line that stays. */
@@ -227,7 +227,7 @@ function Name({
   small = false,
 }: {
   name: ValueInPlace<string>
-  needs: string | undefined
+  needs: string | null
   small?: boolean
 }) {
   const why = useId()

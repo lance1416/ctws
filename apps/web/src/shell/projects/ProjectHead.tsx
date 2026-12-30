@@ -69,6 +69,7 @@ export function ProjectHead({
         }
         smallMark={<ProjectSquare project={project} size={28} />}
         name={values.name}
+        needsName="Give the project a name."
         beside={inbox && <InboxCount project={project} />}
         state={state}
         before={

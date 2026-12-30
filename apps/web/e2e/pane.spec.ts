@@ -74,7 +74,23 @@ test('the title is written where it is: Enter saves, Esc puts it back, Undo take
   await title.fill('  ')
   await title.press('Enter')
   await expect(title).toHaveValue('Pick a mover')
+  await expect(title).toHaveAccessibleDescription('Title is required')
   expect(writes).toEqual([])
+})
+
+test('why an emptied title stays is not said of the next task', async ({ page }) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'P')
+  await makeTask(page, pid, 'Pick a mover')
+  await makeTask(page, pid, 'Pack the books')
+  await openTaskPane(page, pid, 'Pick a mover')
+  const title = paneOf(page).getByRole('textbox', { name: 'Title' })
+  await title.fill('')
+  await title.press('Enter')
+  await expect(paneOf(page).getByText('Title is required')).toBeVisible()
+  await page.locator('[data-row-title]', { hasText: 'Pack the books' }).click()
+  await expect(title).toHaveValue('Pack the books')
+  await expect(paneOf(page).getByText('Title is required')).toHaveCount(0)
 })
 
 test('a rename that fails goes back, and Try again sends it', async ({ page }) => {

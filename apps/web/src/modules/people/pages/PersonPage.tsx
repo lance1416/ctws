@@ -168,6 +168,7 @@ function PersonHead({
       smallMark={<Avatar initials={avatarInitials(p)} photo={p.avatarId} />}
       state={first && <Work>{first.organisationName}</Work>}
       name={name}
+      needsName="Give them a name."
       main={
         log && {
           label: 'Log a message',
