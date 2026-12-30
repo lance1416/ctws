@@ -360,7 +360,7 @@ test('deleting a person names all that goes with them', async ({ page }) => {
     attendeeIds: [person.id],
   })
   await page.goto(`/people/${at.id}`)
-  await page.getByRole('button', { name: 'Delete Priya Shah' }).click()
+  await headMore(page, /^Delete Priya Shah/)
   await expect(page.getByRole('alertdialog')).toContainText(
     'Their 1 web link, 1 reminder, 1 role and place in 1 meeting go.',
   )
