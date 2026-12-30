@@ -246,7 +246,7 @@ test("a person's head shows its reminder, which is changed and removed from ther
   await dialog.getByRole('button', { name: 'Remind me' }).click()
 
   const chip = page.locator('[data-reminder-chip]')
-  await expect(chip).toHaveText(`Reminder on ${shortDay(dayOffset(3))}`)
+  await expect(chip).toHaveText(`Reminder on ${shortDay(dayOffset(3))}: Ask about the keys`)
   await chip.click()
   await page.getByRole('menuitem', { name: 'Remove reminder' }).click()
   await expect(chip).toHaveCount(0)
@@ -254,10 +254,56 @@ test("a person's head shows its reminder, which is changed and removed from ther
 
   await expect(foot(page)).toContainText('Reminder removed')
   await foot(page).getByRole('button', { name: 'Undo' }).click()
-  await expect(chip).toHaveText(`Reminder on ${shortDay(dayOffset(3))}`)
+  await expect(chip).toHaveText(`Reminder on ${shortDay(dayOffset(3))}: Ask about the keys`)
   await expect
     .poll(() => kept(page, 'person', lena.id))
     .toEqual({ onDay: dayOffset(3), why: 'Ask about the keys' })
+})
+
+test('a reminder’s tag cuts a long reason, and a press shows all of it', async ({ page }) => {
+  await registerFreshUser(page)
+  const why = `Ask about the application, then ${'the references and '.repeat(8)}the visa`
+  const on = shortDay(dayOffset(3))
+  const lena = await apiPost(page, '/people', { name: 'Lena Fischer' })
+  const book = await makeReading(page, { kind: 'book', title: 'The Mythical Man-Month' })
+  const pid = await makeProject(page, 'Atlas')
+  const task = await makeTask(page, pid, 'Book the van')
+  for (const [type, id] of [
+    ['person', lena.id],
+    ['reading', book],
+    ['project', pid],
+    ['task', task],
+  ] as const) {
+    const set = await page.request.put(`/api/v1/reminders/${type}/${id}`, {
+      headers: WEB,
+      data: { onDay: dayOffset(3), why },
+    })
+    expect(set.ok()).toBe(true)
+  }
+  const chip = page.locator('[data-reminder-chip]')
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    for (const path of [
+      `/people/${lena.id}`,
+      `/reading/${book}`,
+      `/projects/${pid}`,
+      `/today?inspect=task:${task}`,
+    ]) {
+      await page.goto(path)
+      await expect(chip).toHaveText(`Reminder on ${on}: ${why}`)
+      const box = (await chip.boundingBox())!
+      expect(box.width, path).toBeLessThanOrEqual(288)
+      expect(box.height, path).toBeLessThan(30)
+      expect(box.x + box.width, path).toBeLessThanOrEqual(width)
+      expect(await chip.locator('span').evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(
+        true,
+      )
+      await chip.click()
+      await expect(page.getByRole('menu').getByText(why, { exact: true })).toBeInViewport({
+        ratio: 1,
+      })
+    }
+  }
 })
 
 test('a reading item reminded of stays in the reading list; deleting a task takes its reminder', async ({
