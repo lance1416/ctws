@@ -2,6 +2,7 @@ import { idFrom, taskId, type TaskId } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { isGone } from '../../../platform/http/gone'
+import { isFocusFree } from '../../../platform/ui/focusFree'
 import { stillThereQuery, taskQuery } from '../api'
 import { useHasUnsavedNotes } from './useTaskNotes'
 
@@ -77,7 +78,8 @@ function useFocusAfterRemoval({
       const at = plan.order.indexOf(self)
       const near = [...plan.order.slice(0, Math.max(at, 0)).reverse(), ...plan.order.slice(at + 1)]
       const target = near.map(rows.get).find((el) => el !== null) ?? heading()
-      target?.focus()
+      // Not from what the person has gone on to by then: a finished row leaves seconds later.
+      if (isFocusFree(null)) target?.focus()
     }
   })
 
