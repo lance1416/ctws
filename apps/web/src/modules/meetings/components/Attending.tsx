@@ -7,6 +7,7 @@ import { shortDay, ymd } from '../../../platform/time/dates'
 import { DetailPane } from '../../../platform/ui/DetailPane'
 import { boxed } from '../../../platform/ui/formStyles'
 import { CloseIcon, ForwardIcon, KIND_ICON, PLACE_ICON } from '../../../platform/ui/icons'
+import { isFirstRead, useHoldsBelow } from '../../../platform/ui/InOrder'
 import { ICON_BUTTON, LINK } from '../../../platform/ui/buttonStyles'
 import { initialsOf, useAccountToday, useMe, useTimeZone } from '../../../shell/auth'
 import { ThingName, useCloseIfOpen, useIsInPanel, useIsInspecting } from '../../../shell/inspector'
@@ -44,7 +45,9 @@ function byWorkplace(people: readonly Attendee[]) {
 export function Attending({ meeting: m }: { meeting: MeetingOccurrence }) {
   const people = usePeople()
   const me = useMe().data
-  const contacts = useQuery(contactsBeforeQuery(m)).data
+  const before = useQuery(contactsBeforeQuery(m))
+  const contacts = before.data
+  useHoldsBelow(isFirstRead(people) || isFirstRead(before))
   const lastWith = (a: Attendee) => contacts?.find((c) => c.personId === a.id)?.last
   const [all, setAll] = useState(false)
   const panel = useIsInPanel()

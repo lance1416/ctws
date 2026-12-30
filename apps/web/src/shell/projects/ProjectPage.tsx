@@ -5,6 +5,7 @@ import { Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { useDocumentKeys } from '../../platform/keyboard/keyTable'
 import { BlockFailed } from '../../platform/ui/Block'
 import { type IconComponent, OpenLinkIcon, TreeIcon } from '../../platform/ui/icons'
+import { InOrder } from '../../platform/ui/InOrder'
 import { usePhone } from '../../platform/ui/phone'
 import { useViewParam } from '../../platform/ui/ViewTabs'
 import { useActions } from '../actions'
@@ -106,7 +107,7 @@ function OpenProject({ id }: { id: ProjectId }) {
       <HeadWaiting />
     )
   return (
-    <div className="@container/project flex min-w-0 flex-1 flex-col gap-4">
+    <InOrder className="@container/project flex min-w-0 flex-1 flex-col gap-4">
       <ProjectHead
         project={project}
         seenAs={oneView || views.length < 2 ? undefined : { views, view, onView: pickView }}
@@ -130,7 +131,7 @@ function OpenProject({ id }: { id: ProjectId }) {
         </section>
       )}
       {!wide && <Under project={project} connected={connected} />}
-    </div>
+    </InOrder>
   )
 }
 
@@ -165,21 +166,21 @@ function Under({
   const unlinked = <MentionedWithoutAt of={thing} />
   if (phone)
     return (
-      <>
+      <InOrder className="flex flex-col gap-4">
         {connections}
         {resources}
         {unlinked}
-      </>
+      </InOrder>
     )
   return (
     <div
       className={`grid grid-cols-[minmax(0,1fr)] items-start gap-4 ${resources ? '@min-[640px]/project:grid-cols-[17.5rem_minmax(0,1fr)] xl:@min-[640px]/project:grid-cols-[20rem_minmax(0,1fr)]' : ''}`}
     >
       {resources}
-      <div className="flex min-w-0 flex-col gap-4">
+      <InOrder className="flex min-w-0 flex-col gap-4">
         {connections}
         {unlinked}
-      </div>
+      </InOrder>
     </div>
   )
 }

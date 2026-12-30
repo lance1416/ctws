@@ -24,6 +24,7 @@ import { ymd } from '../../../../platform/time/dates'
 import { useDelayed } from '../../../../platform/time/useDelayed'
 import { useNow } from '../../../../platform/time/useNow'
 import { BlockFailed } from '../../../../platform/ui/Block'
+import { useIsShown } from '../../../../platform/ui/InOrder'
 import { dragAnnouncements, type DragPlace } from '../../../../platform/ui/dragWords'
 import { Button } from '../../../../platform/ui/Button'
 import { ByStageIcon, ByStatusIcon, NewIcon, PLACE_ICON } from '../../../../platform/ui/icons'
@@ -245,10 +246,12 @@ function Board({
   const { openId, setOpenId } = useTaskParam()
   const cards = useRowRefs()
   // The open card's column comes into sight, however far along the board it is.
+  const isShown = useIsShown()
   useEffect(() => {
-    if (openId) cards.get(openId)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    if (openId && isShown)
+      cards.get(openId)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- about the card opening.
-  }, [openId])
+  }, [openId, isShown])
   const pane = useRowPane({
     rows: cards,
     tasks: all,
