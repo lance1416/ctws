@@ -1,5 +1,7 @@
 import type { ObjectType } from '@ctws/contracts'
 import { type QueryKey, useMutation } from '@tanstack/react-query'
+import { changeSaid, type ListChange, reversed } from '../../platform/forms/listChange'
+import { type ListInPlace, useListInPlace } from '../../platform/forms/useListInPlace'
 import { useValueInPlace, type ValueInPlace } from '../../platform/forms/useValueInPlace'
 import { useUndo } from '../../platform/ui/undo'
 import type { Subject } from '../layout/subject'
@@ -23,11 +25,8 @@ export function useThingValue<V>({
   is: V
   /** The foot's words once it is saved. */
   says: (was: V, next: V) => string
-  /**
-   * Writes it, and shows it in what is read already. `keepalive`: the page is going. `undone`: what
-   * is taken back, for a value of which only the change is sent.
-   */
-  send: (next: V, init: { keepalive?: true }, undone?: V) => Promise<unknown>
+  /** Writes it, and shows it in what is read already. `keepalive`: the page is going. */
+  send: (next: V, init: { keepalive?: true }) => Promise<unknown>
   /** The kinds a change of it is seen on, besides the thing's own. */
   changes?: readonly ObjectType[]
   /** The reads that show it, waited for before it is no longer said to be on its way. */
@@ -36,18 +35,52 @@ export function useThingValue<V>({
   const say = useUndo()
   const meta = { changes: [thing.type, ...changes], awaits }
   const takeBack = useMutation({
-    mutationFn: ({ was, undone }: { was: V; undone: V }) => send(was, {}, undone),
+    mutationFn: (was: V) => send(was, {}),
     meta: { changes: meta.changes, awaits, ownsError: true },
   })
   return useValueInPlace<V>({
     key: `${thing.type}:${thing.id}:${id}`,
     name: thing.title,
     is,
-    write: async (next, going) => {
+    write: async (next, going, was) => {
       await send(next, going ? { keepalive: true } : {})
+      say.offer({ said: says(was, next), undo: () => takeBack.mutateAsync(was) })
+    },
+    meta,
+  })
+}
+
+/** A list of a thing's, each of it changed where it is read as a value of its own, with Undo. */
+export function useThingList<T extends { id: string }>({
+  thing,
+  id,
+  is,
+  nameOf,
+  send,
+  changes = [],
+  awaits,
+}: Pick<Parameters<typeof useThingValue>[0], 'thing' | 'id' | 'changes' | 'awaits'> & {
+  is: readonly T[]
+  /** What the foot calls one of them: "Work email". */
+  nameOf: (item: T) => string
+  /** Sends one change, and shows it in what is read already. `keepalive`: the page is going. */
+  send: (change: ListChange<T>, init: { keepalive?: true }) => Promise<unknown>
+}): ListInPlace<T> {
+  const say = useUndo()
+  const meta = { changes: [thing.type, ...changes], awaits }
+  const takeBack = useMutation({
+    mutationFn: (change: ListChange<T>) => send(reversed(change), {}),
+    meta: { changes: meta.changes, awaits, ownsError: true },
+  })
+  return useListInPlace<T>({
+    key: `${thing.type}:${thing.id}:${id}`,
+    name: thing.title,
+    is,
+    write: async (change, going) => {
+      await send(change, going ? { keepalive: true } : {})
       say.offer({
-        said: says(is, next),
-        undo: () => takeBack.mutateAsync({ was: is, undone: next }),
+        said: changeSaid(change, nameOf(change.item)),
+        undo: () => takeBack.mutateAsync(change),
       })
     },
     meta,
@@ -65,3 +98,18 @@ export const inWords = <V>(value: ValueInPlace<V>, say: (v: V) => string) =>
 /** "Website added", "Website changed", "Website removed". */
 export const saidOf = (label: string) => (was: string | null, next: string | null) =>
   `${label} ${next === null ? 'removed' : was === null ? 'added' : 'changed'}`
+
+/** Of one of a list, what its row says of its last change. */
+export function changeInWords<T extends { id: string }>(
+  { notSaved, saving }: ReturnType<ListInPlace<T>['of']>,
+  say: (item: T) => string,
+) {
+  const words = notSaved && say(notSaved.words.item)
+  return {
+    saving,
+    notSaved: notSaved && {
+      ...notSaved,
+      words: notSaved.words.isGone ? `${words} removed` : words!,
+    },
+  }
+}

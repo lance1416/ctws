@@ -239,7 +239,7 @@ function Name({ name, small = false }: { name: ValueInPlace<string>; small?: boo
           <ValueBox
             label="Name"
             describedBy={describedBy}
-            start={name.shown}
+            start={name.start}
             // It has a name: emptied, it keeps the one it had.
             onSave={(text, going) => {
               if (text.trim() !== '') name.save(text.trim(), going)
