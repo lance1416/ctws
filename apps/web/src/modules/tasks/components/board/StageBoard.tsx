@@ -230,6 +230,7 @@ export function StageBoard({
         <div
           id={BOARD_ID}
           data-board="stage"
+          data-keeps-place="board"
           onKeyDown={onKeyDown}
           // At least 240 a column, scrolling sideways in here, not the page. Its height is the
           // window's less the frame and the page above it, the status bar's 1.5rem too.
@@ -364,7 +365,10 @@ function StageColumnView({
           <NewIcon size={16} aria-hidden="true" />
         </button>
       </h3>
-      <div className="relative flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
+      <div
+        data-keeps-place={`stage:${stage.id}`}
+        className="relative flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2"
+      >
         {adding && (
           <NewAtStage projectId={projectId} stage={stage} onDone={() => setAdding(false)} />
         )}

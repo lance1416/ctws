@@ -133,9 +133,9 @@ export function useTreeKeys({
       select: () => select(row.id),
       ...(menu ? { menu: () => menu(row.id) } : {}),
       ...(moveTo ? { moveTo: () => moveTo(row.id) } : {}),
-      // Clamped, not wrapping: a jump from bottom to top loses the person's place.
-      next: () => focusRow(rows[index + 1]),
-      previous: () => focusRow(rows[index - 1]),
+      // Past its ends to the list after or before it on the page, if there is one; never round.
+      next: () => (index + 1 < rows.length ? focusRow(rows[index + 1]) : false),
+      previous: () => (index > 0 ? focusRow(rows[index - 1]) : false),
       first: () => focusRow(rows[0]),
       last: () => focusRow(rows.at(-1)),
       expand: () => {

@@ -372,6 +372,11 @@ kbd {
   outline-offset: 2px;
 }
 
+/* Words cut with "…" cut what is round them too: the ring of a link in them goes inside. */
+.truncate :is(a, button):focus-visible {
+  outline-offset: -2px;
+}
+
 /* The one motion in the app is a 120ms echo of the user's own status change; users who ask
    for none get none. */
 @media (prefers-reduced-motion: reduce) {

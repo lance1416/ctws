@@ -68,7 +68,7 @@ export function Projects() {
       <div className="flex flex-col gap-3">
         <ModuleEmpty kind="project" to="/projects/new" />
         {allInbox && (
-          <ul aria-label="Projects" className="grid max-w-md">
+          <ul aria-label="Projects" data-area-list className="grid max-w-md">
             <InboxCard inbox={allInbox} />
           </ul>
         )}
@@ -130,6 +130,7 @@ export function Projects() {
       ) : (
         <ul
           aria-label="Projects"
+          data-area-list
           className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-3"
         >
           {shown.map((p) => (

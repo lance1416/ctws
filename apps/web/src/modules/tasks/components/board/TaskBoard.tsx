@@ -399,6 +399,7 @@ function Board({
         <div
           id={BOARD_ID}
           data-board
+          data-keeps-place="board"
           onKeyDown={onKeyDown}
           className="relative flex min-w-0 gap-3 max-md:flex-col md:overflow-x-auto md:pb-1"
         >

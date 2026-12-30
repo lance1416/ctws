@@ -3,7 +3,16 @@ import type { Chord, Creator } from '../contract'
 import { JUMP_PREFIX, NEW_PREFIX, PIN_LINK_KEY } from './chords'
 
 export type AnywhereAction =
-  'capture' | 'search' | 'help' | 'sidebar' | 'jump' | 'link' | 'remind' | 'new'
+  | 'capture'
+  | 'search'
+  | 'help'
+  | 'sidebar'
+  | 'jump'
+  | 'link'
+  | 'remind'
+  | 'new'
+  | 'nextRow'
+  | 'previousRow'
 
 /**
  * The keys that work on every page. A jump is the prefix and then a chord's own key, so
@@ -20,6 +29,11 @@ export function anywhereKeys(
         keys: 'Ctrl+K',
         does: 'Search, or go to any page',
         presses: { 'Ctrl+k': 'search', 'Meta+k': 'search' },
+      },
+      {
+        keys: 'J K',
+        does: 'Go to the list, and along it',
+        presses: { j: 'nextRow', k: 'previousRow', ArrowDown: 'nextRow', ArrowUp: 'previousRow' },
       },
       { keys: 'C', does: 'Capture', presses: { c: 'capture' } },
       { keys: 'L', does: 'Link this to something', presses: { l: 'link' } },

@@ -52,6 +52,7 @@ export function ListTable({
   return (
     <section
       aria-label={label}
+      data-area-list
       className="@container/table min-w-0 overflow-clip rounded-container border border-line bg-panel"
     >
       {above}
