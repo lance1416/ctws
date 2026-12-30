@@ -232,7 +232,7 @@ function RowMenu({
           {
             label: 'Show where it is mentioned',
             icon: OpenPageIcon,
-            run: () => showNotes(),
+            run: () => showNotes(li.current),
           },
         ]
       : []),
@@ -283,9 +283,11 @@ function RowMenu({
   )
 }
 
-/** The page's own notes, where the mention is written. */
-function showNotes() {
-  const notes = document.querySelector<HTMLElement>('main [data-thing-notes]')
+/** The notes of the page or the panel the row is in, where the mention is written. */
+function showNotes(row: HTMLElement | null) {
+  const notes = row
+    ?.closest('[data-keeps-place], main')
+    ?.querySelector<HTMLElement>('[data-thing-notes]')
   notes?.scrollIntoView({ block: 'center' })
   notes?.querySelector<HTMLElement>('[contenteditable], textarea')?.focus({ preventScroll: true })
 }

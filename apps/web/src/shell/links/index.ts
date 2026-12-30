@@ -1,5 +1,4 @@
-/** What modules may use of links: a thing's connected things, and what goes with it. */
-export { ConnectedChips } from './Links'
+/** What modules may use of links: writing with mentions, and what goes with a thing. */
 export { MarkdownField } from './MarkdownField'
 export { type LineTasks, useLineTask } from './useLineTask'
 export { type Goes, goesWith, goesWords, namedWords, useGoes } from './useGoes'

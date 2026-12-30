@@ -83,13 +83,3 @@ export function useLinkSubject(): Subject | null {
   const held = useContext(SubjectContext)
   return held?.inspected ?? held?.subject ?? null
 }
-
-/** The name of `thing` when it is the page's or the inspector's, for a heading that names it. */
-export function useNameOf(thing: { type: ObjectType; id: string }): string | null {
-  const held = useContext(SubjectContext)
-  const same = (s: Subject | null | undefined) => s && s.type === thing.type && s.id === thing.id
-  return (
-    (same(held?.inspected) ? held!.inspected!.title : null) ??
-    (same(held?.subject) ? held!.subject!.title : null)
-  )
-}

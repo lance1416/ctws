@@ -2,8 +2,6 @@ import { expect, test, type Page } from '@playwright/test'
 import { apiPost, makeProject, makeTask, registerFreshUser, openRow } from './helpers'
 import { dayOffset } from './days'
 
-const picker = (page: Page) => page.getByRole('dialog').filter({ hasText: 'Connect to' })
-
 /** What L opens: finds a thing and connects it to the one shown. */
 const connect = (page: Page, to: string) => page.getByRole('dialog', { name: `Connect to ${to}` })
 async function choose(page: Page, to: string, find: string, name: string) {
@@ -179,17 +177,12 @@ test('a task can be connected to a person, and both ends show it', async ({ page
   await openRow(page, '准备一面')
   const pane = page.getByRole('dialog', { name: 'Task details' })
   await expect(pane).toBeVisible()
-  await expect(pane.getByRole('region', { name: 'Connections' })).toContainText('None yet')
+  await expect(pane.getByRole('region', { name: 'Connections' })).toContainText('Nothing yet')
 
-  await pane.getByRole('button', { name: 'Connect', exact: true }).click()
-  await picker(page).getByRole('combobox', { name: 'Search' }).fill('Ying')
-  await picker(page)
-    .getByRole('option', { name: /Ying Chen/ })
-    .click()
-  // No line of why: Enter skips it.
-  await page.getByRole('textbox', { name: 'Reason' }).press('Enter')
+  await pane.getByRole('button', { name: /^Connect/ }).click()
+  await choose(page, '准备一面', 'Ying', 'Ying Chen')
+  await page.getByRole('textbox', { name: /^Reason/ }).press('Enter')
 
-  // A chip of the person's kind, by name.
   await expect(pane.getByRole('region', { name: 'Connections' }).getByRole('link')).toHaveText(
     'Ying Chen',
   )
@@ -206,7 +199,7 @@ test('L with a task open beside the project links the task, not the project', as
   await page.goto(`/projects/${project.id as string}`)
   await openRow(page, '准备一面')
   const pane = page.getByRole('dialog', { name: 'Task details' })
-  await expect(pane.getByRole('region', { name: 'Connections' })).toContainText('None yet')
+  await expect(pane.getByRole('region', { name: 'Connections' })).toContainText('Nothing yet')
 
   await page.keyboard.press('l')
   // The window says what it connects: the task, by name.
@@ -225,9 +218,9 @@ test('L with a task open beside the project links the task, not the project', as
   expect(links.ok()).toBe(true)
   expect(JSON.stringify(await links.json())).not.toContain(person.id as string)
 
-  // The pane's own `+` names the task too.
-  await pane.getByRole('button', { name: 'Connect', exact: true }).click()
-  await expect(picker(page).getByRole('heading', { name: 'Connect to 准备一面' })).toBeVisible()
+  // The pane's own button names the task too.
+  await pane.getByRole('button', { name: /^Connect/ }).click()
+  await expect(connect(page, '准备一面')).toBeVisible()
 })
 
 test('a task whose notes mention someone shows them by name, never the mention’s Markdown', async ({
@@ -245,11 +238,16 @@ test('a task whose notes mention someone shows them by name, never the mention�
   const linked = page
     .getByRole('dialog', { name: 'Task details' })
     .getByRole('region', { name: 'Connections' })
-  // The name, whole; the sentence and its address stay out of the chip.
+  // The name, whole, never the sentence's address.
   await expect(linked.getByRole('link')).toHaveText('Ying Chen')
   await expect(linked).not.toContainText('ctws://')
-  // A mention goes with its sentence: no × to unlink it here.
-  await expect(linked.getByRole('button', { name: /^Disconnect/ })).toHaveCount(0)
+  // A mention goes with its sentence: it is shown there, not taken off here.
+  await linked.getByRole('button', { name: 'More for Ying Chen' }).click()
+  await expect(page.getByRole('menuitem', { name: 'Disconnect' })).toHaveCount(0)
+  await page.getByRole('menuitem', { name: 'Show where it is mentioned' }).click()
+  await expect(
+    page.getByRole('dialog', { name: 'Task details' }).locator('[contenteditable="true"]'),
+  ).toBeFocused()
   // In the notes, the mention is the person's chip, not a link; it opens them beside.
   const chip = page.getByRole('dialog', { name: 'Task details' }).locator('[data-mention="person"]')
   await expect(chip).toHaveText('Ying Chen')
@@ -398,18 +396,16 @@ for (const width of [1440, 390]) {
       .or(page.getByRole('complementary', { name: 'Inspector' }))
       .getByRole('region', { name: 'Connections' })
     for (const title of ['Interview prep', 'Onsite schedule', 'Find a lawyer']) {
-      await linked.getByRole('button', { name: 'Connect', exact: true }).click()
-      await picker(page).getByRole('combobox', { name: 'Search' }).fill(title)
-      await picker(page)
-        .getByRole('option', { name: new RegExp(title) })
-        .click()
+      await linked.getByRole('button', { name: /^Connect/ }).click()
+      const window = connect(page, 'Prepare the interview')
+      await choose(page, 'Prepare the interview', title, title)
       // By mouse and by finger, not by Enter alone.
-      await picker(page).getByRole('button', { name: 'Connect', exact: true }).click()
-      await expect(picker(page)).toHaveCount(0)
-      await expect(page.locator('[data-toast]')).toHaveText(`Connected to “${title}”`)
-      await expect(linked.locator('[data-connected]').filter({ hasText: title })).toBeVisible()
+      await window.getByRole('button', { name: /^Connect/ }).click()
+      await expect(window).toHaveCount(0)
+      await expect(page.locator('[data-toast]')).toContainText(`Connected to “${title}”`)
+      await expect(linked.getByRole('link', { name: title })).toBeVisible()
     }
-    await expect(linked).not.toContainText('None yet')
+    await expect(linked).not.toContainText('Nothing yet')
   })
 }
 

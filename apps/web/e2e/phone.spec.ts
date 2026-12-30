@@ -341,9 +341,8 @@ test('on a phone the inspector is a sheet over the whole screen: ×, ‹ once de
 
   // Something opened in it takes its place, with ‹ back beside ×.
   await sheet
-    .locator('[data-connected]')
-    .filter({ hasText: 'Priya Nair' })
-    .getByText('Priya Nair')
+    .getByRole('region', { name: 'Connections' })
+    .getByRole('link', { name: 'Priya Nair' })
     .click()
   const back = sheet.getByRole('button', { name: /^Back to/ })
   await expect(back).toBeVisible()

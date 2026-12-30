@@ -25,7 +25,7 @@ import { connect, JOINED, endOf, pairQuery, sayWhy } from './api'
 import type { Chosen } from './ConnectWindow'
 import { useTakeBack } from './useDisconnect'
 import { whyLines } from './why'
-import { wordOf } from './words'
+import { alreadyConnectedTo, connectedTo, wordOf } from './words'
 
 /** The contract's most for a line of why. */
 const MOST = 1000
@@ -175,9 +175,9 @@ function HowForm({
     onSuccess: ({ title, undo }) => {
       letGo()
       onClose()
-      const said = isThere ? `Reason saved for ${title}` : `Connected to ${title}`
+      const said = isThere ? `Reason saved for “${title}”` : connectedTo(title)
       if (undo) say.offer({ said, undo })
-      else say.note(isThere ? `Already connected to ${title}` : said)
+      else say.note(isThere ? alreadyConnectedTo(title) : said)
     },
     // The window says it, while it is there.
     onError: (error) => {
