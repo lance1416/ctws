@@ -8,8 +8,10 @@ import {
   type Turn,
 } from '@ctws/contracts'
 import { messageName, messageWay } from '@ctws/core'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { withDifference } from '../../../platform/forms/listChange'
+import { goToField } from '../../../platform/forms/useWrongFields'
 import { NotSaved } from '../../../platform/ui/NotSaved'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
 import { EditIcon, NewIcon } from '../../../platform/ui/icons'
@@ -209,6 +211,9 @@ function PeopleWindow({
 }) {
   const [who, setWho] = useState(start)
   const [typed, setTyped] = useState<Partial<Record<PartyRow, string>>>({})
+  // Set was pressed with them as they are: what is wrong is said until one of them changes.
+  const [refused, setRefused] = useState(false)
+  const rows = useRef<HTMLDivElement>(null)
   const people = usePeople().data
   const organisations = useOrganisations().data
   const known = { people: people ?? [], organisations: organisations ?? [] }
@@ -228,14 +233,20 @@ function PeopleWindow({
     setWho({ ...who, direction: next, parties: reRole(who.parties, next, m.channel) })
     setTyped((was) => reRow(was, next, m.channel))
   }
+  const set = () => {
+    if (problem === null) return onSet({ ...who, parties })
+    // Drawn before the caret moves, so the box is announced with what is wrong with it.
+    flushSync(() => setRefused(true))
+    if (rows.current) goToField({ label: 'People', at: rows.current })
+    return Promise.reject(new Error(problem))
+  }
   return (
     <SetWindow
       title="People"
       // Under the message's head, not under the button of one row.
       trigger={<span aria-hidden="true" className="block h-0" />}
-      canSet={problem === null}
       {...(row ? { first: `[data-party-row="${row}"] input` } : {})}
-      onSet={() => onSet({ ...who, parties })}
+      onSet={set}
       onClose={onClose}
       className="w-96"
     >
@@ -250,19 +261,27 @@ function PeopleWindow({
           />
         </span>
       )}
-      <PartyRows
-        direction={direction}
-        channel={m.channel}
-        parties={who.parties}
-        onChange={(next) => setWho((was) => ({ ...was, parties: next }))}
-        typed={typed}
-        onType={(at, words) => setTyped((was) => ({ ...was, [at]: words }))}
-        meAs={meAs}
-        onMeAs={(next) => setWho((was) => ({ ...was, meAs: next }))}
-        problem={problem}
-        problemAt={unknown?.row ?? null}
-        {...(row === 'cc' || row === 'bcc' ? { also: row } : {})}
-      />
+      <div ref={rows}>
+        <PartyRows
+          direction={direction}
+          channel={m.channel}
+          parties={who.parties}
+          onChange={(next) => {
+            setRefused(false)
+            setWho((was) => ({ ...was, parties: next }))
+          }}
+          typed={typed}
+          onType={(at, words) => {
+            setRefused(false)
+            setTyped((was) => ({ ...was, [at]: words }))
+          }}
+          meAs={meAs}
+          onMeAs={(next) => setWho((was) => ({ ...was, meAs: next }))}
+          problem={refused ? problem : null}
+          problemAt={unknown?.row ?? null}
+          {...(row === 'cc' || row === 'bcc' ? { also: row } : {})}
+        />
+      </div>
     </SetWindow>
   )
 }
