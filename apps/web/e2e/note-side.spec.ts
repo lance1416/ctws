@@ -80,7 +80,7 @@ test('a note’s row pins it and moves it to a folder; one on a thing has neithe
     .not.toBeNull()
 
   await menuOf(page, 'Likes ledgers')
-  await expect(page.getByRole('menuitem', { name: 'Download as .md' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Download .md' })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: 'Pin' })).toHaveCount(0)
   await expect(page.getByRole('menuitem', { name: 'Move to…' })).toHaveCount(0)
 })

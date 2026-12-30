@@ -4,8 +4,16 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { type ReactNode, useRef, useState } from 'react'
 import { problemText } from '../../../platform/http/api'
 import { DeleteConfirm } from '../../../platform/ui/DeleteConfirm'
-import { CollapseIcon, MoreIcon, NewIcon } from '../../../platform/ui/icons'
-import { MenuContent } from '../../../platform/ui/MenuContent'
+import {
+  CollapseIcon,
+  DeleteIcon,
+  EditIcon,
+  MoreIcon,
+  MoveToIcon,
+  NewIcon,
+  UploadIcon,
+} from '../../../platform/ui/icons'
+import { MenuContent, SubMenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE, MENU_SURFACE_HELD } from '../../../platform/ui/menuSurface'
 import { isOwnPress } from '../../../platform/ui/ownPress'
 import { useFolderActions } from '../hooks/useFolderActions'
@@ -137,39 +145,46 @@ export function FolderRow({
             <DropdownMenu.Portal>
               <MenuContent align="end" sideOffset={4} className={MENU_SURFACE}>
                 <DropdownMenu.Item onSelect={onNewNote} className={MENU_ITEM}>
+                  <NewIcon size={14} aria-hidden="true" className="text-muted" />
                   New note
                   <span className="ml-auto pl-4 text-meta text-muted">N N</span>
                 </DropdownMenu.Item>
                 <DropdownMenu.Item onSelect={() => picker.current?.click()} className={MENU_ITEM}>
+                  <UploadIcon size={14} aria-hidden="true" className="text-muted" />
                   Import .md…
                 </DropdownMenu.Item>
                 {onNewFolder && (
                   <DropdownMenu.Item onSelect={onNewFolder} className={MENU_ITEM}>
+                    <NewIcon size={14} aria-hidden="true" className="text-muted" />
                     New folder
                   </DropdownMenu.Item>
                 )}
                 <DropdownMenu.Separator className="my-1 h-px bg-line" />
                 <DropdownMenu.Item onSelect={() => setRenaming(true)} className={MENU_ITEM}>
+                  <EditIcon size={14} aria-hidden="true" className="text-muted" />
                   Rename
                 </DropdownMenu.Item>
                 <DropdownMenu.Sub>
                   <DropdownMenu.SubTrigger className={`${MENU_ITEM} data-[state=open]:bg-hover`}>
+                    <MoveToIcon size={14} aria-hidden="true" className="text-muted" />
                     Move to…
+                    <CollapseIcon size={12} aria-hidden="true" className="ml-auto text-muted" />
                   </DropdownMenu.SubTrigger>
                   <DropdownMenu.Portal>
-                    <DropdownMenu.SubContent sideOffset={4} className={MENU_SURFACE_HELD}>
+                    <SubMenuContent className={MENU_SURFACE_HELD}>
                       <FolderChoices
                         at={folder.parentId}
                         refuses={(into) => !mayGoIn(into)}
                         onPick={onMove}
                       />
-                    </DropdownMenu.SubContent>
+                    </SubMenuContent>
                   </DropdownMenu.Portal>
                 </DropdownMenu.Sub>
                 <DropdownMenu.Item
                   onSelect={() => (asked === null ? remove() : setAsking(true))}
                   className={`${MENU_ITEM} text-stop-t`}
                 >
+                  <DeleteIcon size={14} aria-hidden="true" />
                   Delete…
                 </DropdownMenu.Item>
               </MenuContent>
