@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { isUnread } from '../../../platform/http/gone'
 import { dueLine, shortDay, ymd } from '../../../platform/time/dates'
+import { DUE_CHIP, dueTone } from '../../../platform/time/dueTone'
 import { Block, BlockFailed } from '../../../platform/ui/Block'
 import { PhoneSection } from '../../../platform/ui/PhoneSection'
 import { FollowUpIcon } from '../../../platform/ui/icons'
@@ -12,7 +13,7 @@ import { AllInInspector, ListHead } from '../../../shell/inspector'
 import { useSaysEmpty } from '../../../shell/rows'
 import { OrganisationMark } from '../../organisations'
 import { followUpsQuery } from '../api'
-import { followUpTone, stepLine, stepOf, TONE } from '../../../shell/turns'
+import { stepLine, stepOf } from '../../../shell/turns'
 import { titleOf } from '../logic/threads'
 import { AwaitingActions } from './AwaitingActions'
 import { PartyMark, partyName } from './Parties'
@@ -81,9 +82,7 @@ function FollowUpRow({ message: m, today }: { message: AwaitingRow; today: strin
         {m.followUpOn && (
           <span
             className={`inline-flex h-5.5 shrink-0 items-center rounded-control px-2 text-meta font-medium max-lg:ml-8 ${
-              step === 'follow-up' && m.followUpOn >= today
-                ? TONE.soon
-                : TONE[followUpTone(m.followUpOn, today)]
+              DUE_CHIP[dueTone(m.followUpOn, today)]
             }`}
           >
             {step !== 'follow-up'

@@ -2,6 +2,7 @@ import { addDays } from '@ctws/core/day'
 import { useContext, useLayoutEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { weekdayOf } from '../../platform/time/dates'
+import { DUE_CHIP, dueTone } from '../../platform/time/dueTone'
 import { Block, BlockFailed } from '../../platform/ui/Block'
 import { FlagIcon, GoOnIcon, KIND_ICON, PLACE_ICON, RemindIcon } from '../../platform/ui/icons'
 import { KIND_ON_TINT, KIND_TINT } from '../../platform/ui/kinds'
@@ -123,7 +124,7 @@ export function NextSevenDays() {
                     <Chip
                       key={e.key}
                       entry={e}
-                      soon={day <= addDays(today, 1)}
+                      soon={dueTone(day, today) === 'soon'}
                       lines={lines}
                       named={oneLine || lines > 1}
                     />
@@ -182,7 +183,7 @@ function Chip({
             name: e.title,
           }
         : {
-            tone: soon ? 'bg-warn-bg text-warn-t' : 'bg-hover text-muted',
+            tone: DUE_CHIP[soon ? 'soon' : 'quiet'],
             icon: <Mark size={12} aria-hidden="true" className="shrink-0" />,
             text: e.title,
             name: null,

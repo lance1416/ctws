@@ -3,22 +3,6 @@ import { addDays } from '@ctws/core/day'
 import { nearDay, shortDay, weekdayDay, weekdayOf } from '../../platform/time/dates'
 import { CHANNEL_ICON, ReplyIcon } from '../../platform/ui/icons'
 
-/** A follow-up day's chip, in its tone: red when late, amber when near, grey after. */
-export const TONE = {
-  late: 'bg-stop-bg text-stop-t',
-  soon: 'bg-warn-bg text-warn-t',
-  later: 'bg-hover text-muted',
-} as const
-
-/**
- * How near a follow-up day is: passed is late, red; today or tomorrow is soon, amber;
- * anything after is later, grey.
- */
-export function followUpTone(on: string, today: string): 'late' | 'soon' | 'later' {
-  if (on < today) return 'late'
-  return on <= addDays(today, 1) ? 'soon' : 'later'
-}
-
 /** The day on the awaiting table's chip: "Oct 21", "Tomorrow", "Mon, Oct 26". */
 export function followUpChip(on: string, today: string): string {
   if (on < today) return shortDay(on, today)

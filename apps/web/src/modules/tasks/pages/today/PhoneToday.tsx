@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { isUnread } from '../../../../platform/http/gone'
 import { longDay, ymd } from '../../../../platform/time/dates'
+import { DUE_CHIP } from '../../../../platform/time/dueTone'
 import { useNow } from '../../../../platform/time/useNow'
 import { useClosedByPressElsewhere } from '../../../../platform/ui/useClosedByPressElsewhere'
 import { BottomSheet } from '../../../../platform/ui/BottomSheet'
@@ -240,12 +241,6 @@ function PickADay({
   )
 }
 
-const MARK_TONE = {
-  today: 'bg-warn-bg text-warn-t',
-  soon: 'bg-warn-bg text-warn-t',
-  late: 'bg-stop-bg text-stop-t',
-} as const
-
 /**
  * One task as a phone row: the circle (44 to touch), its name over the project's square and the
  * task it sits under, its deadline on the right. A parent wears its progress and is opened, not
@@ -326,7 +321,7 @@ function PhoneTaskRow({
             {mark && (
               <span
                 data-row-mark
-                className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-control px-2 text-ui font-medium whitespace-nowrap ${MARK_TONE[mark.tone]}`}
+                className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-control px-2 text-ui font-medium whitespace-nowrap ${DUE_CHIP[mark.tone]}`}
               >
                 {mark.tone !== 'late' && <FlagIcon size={12} aria-hidden="true" />}
                 {mark.text}
