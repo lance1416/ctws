@@ -380,7 +380,15 @@ export function Capture() {
   const landing = place ? (projects.data?.find((p) => p.id === place) ?? null) : null
   const inbox = projects.data?.find((p) => p.isInbox)
 
-  const statusLines = (trouble || landed || add.error || !online) && (
+  const landedLine = landed && !add.error && (
+    <span role="status">
+      Added to {/* The phone's sheet covers the page: going there puts it away. */}
+      <Link to={landed.to} onClick={() => phone && setOpen(false)} className={LINK}>
+        {landed.name}
+      </Link>
+    </span>
+  )
+  const statusLines = (trouble || (landed && !phone) || add.error || !online) && (
     <div className="flex flex-col gap-1 border-t border-line px-3 py-2 text-meta">
       {!online && (
         <p role="status" className="text-muted">
@@ -409,14 +417,7 @@ export function Capture() {
           )}
         </p>
       )}
-      {landed && !add.error && (
-        <p role="status" className="truncate text-muted">
-          Added to {/* The phone's sheet covers the page: going there puts it away. */}
-          <Link to={landed.to} onClick={() => phone && setOpen(false)} className={LINK}>
-            {landed.name}
-          </Link>
-        </p>
-      )}
+      {!phone && landedLine && <p className="truncate text-muted">{landedLine}</p>}
     </div>
   )
 
@@ -440,6 +441,7 @@ export function Capture() {
         canAdd={canAdd}
         onAdd={() => add.send()}
         onClose={() => setOpen(false)}
+        landed={landedLine}
         status={statusLines}
       />
     ) : null

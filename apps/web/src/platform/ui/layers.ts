@@ -1,3 +1,5 @@
+import { createContext } from 'react'
+
 /**
  * What paints over what. Radix's popper wrapper is its own stacking context, so the menu's number
  * is also set on it in `styles.css`.
@@ -18,3 +20,6 @@ export const LAYER = {
   /** Any menu or popover, whatever opened it. */
   menu: 'z-50',
 } as const
+
+/** Inside full-screen writing: a dialog opened from it goes over it. */
+export const InCover = createContext(false)

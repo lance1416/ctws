@@ -11,7 +11,7 @@ import {
 import { escapeInEditor } from '../editor/focused'
 import { enterOverlay, exitOverlay } from '../keyboard/overlayState'
 import { BUTTON } from './buttonStyles'
-import { LAYER } from './layers'
+import { InCover, LAYER } from './layers'
 import { giveBack, openerNow, type Opener } from './opener'
 import { UnsavedAsk } from './UnsavedAsk'
 import { usePhone } from './phone'
@@ -73,6 +73,7 @@ export function Modal({
   }, [])
 
   const guard = useCloseGuard(unsaved, onClose)
+  const layer = useContext(InCover) ? LAYER.cover : LAYER.pane
   // On a phone a picker, search or a form takes the whole screen, over a sheet it came from.
   const full = usePhone() && (picker || steps || (palette && !narrow))
 
@@ -95,7 +96,7 @@ export function Modal({
           className={
             full
               ? 'fixed inset-0 z-40 flex bg-float pt-[env(safe-area-inset-top)] has-[[data-phone-form-bar]]:overflow-y-auto has-[[data-phone-form-bar]]:pt-[calc(3.5rem+env(safe-area-inset-top))]'
-              : `fixed inset-0 ${LAYER.pane} flex justify-center overflow-y-auto bg-scrim px-4 ${wide ? 'pt-[calc(8vh-1.25rem)] pb-[8vh]' : 'py-[8vh]'} max-lg:pt-4 max-lg:has-[[data-phone-form-bar]]:z-40 max-lg:has-[[data-phone-form-bar]]:bg-ground max-lg:has-[[data-phone-form-bar]]:px-0 max-lg:has-[[data-phone-form-bar]]:pt-16 max-lg:has-[[data-phone-form-bar]]:pb-0`
+              : `fixed inset-0 ${layer} flex justify-center overflow-y-auto bg-scrim px-4 ${wide ? 'pt-[calc(8vh-1.25rem)] pb-[8vh]' : 'py-[8vh]'} max-lg:pt-4 max-lg:has-[[data-phone-form-bar]]:z-40 max-lg:has-[[data-phone-form-bar]]:bg-ground max-lg:has-[[data-phone-form-bar]]:px-0 max-lg:has-[[data-phone-form-bar]]:pt-16 max-lg:has-[[data-phone-form-bar]]:pb-0`
           }
         >
           <Dialog.Content

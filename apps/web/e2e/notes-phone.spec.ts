@@ -150,7 +150,11 @@ test('a button pressed while an IME composes waits for the words, then acts', as
     .getByRole('button', { name: 'Link' })
     .tap()
   await cdp.send('Input.insertText', { text: '链接' })
-  await expect.poll(async () => (await serverNote(page, note.id)).body).toBe('链接[]()')
+  await page.getByRole('textbox', { name: 'Address' }).fill('https://example.com')
+  await page.keyboard.press('Enter')
+  await expect
+    .poll(async () => (await serverNote(page, note.id)).body)
+    .toBe('链接 https://example.com')
 })
 
 test('a folder goes into another, and out again, from the "…" of its list', async ({ page }) => {

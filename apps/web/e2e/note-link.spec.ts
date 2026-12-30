@@ -1,0 +1,157 @@
+import { expect, test, type Page } from '@playwright/test'
+import { apiPost, makeProject, makeTask, registerFreshUser } from './helpers'
+
+/**
+ * The link button of a note, and Ctrl Shift K: they ask for the address and the name, and what is
+ * put in the text is always a link that opens.
+ */
+const PAY = 'https://example.com/pay'
+
+const note = (page: Page) => page.getByRole('textbox', { name: 'Note', exact: true })
+const asks = (page: Page, name = 'Add a link') => page.getByRole('dialog', { name })
+const address = (page: Page) => page.getByRole('textbox', { name: 'Address' })
+const named = (page: Page) => page.getByRole('textbox', { name: 'Name (optional)' })
+const row = (page: Page) => page.getByRole('toolbar', { name: 'Formatting' })
+const link = (page: Page) => row(page).getByRole('button', { name: 'Link' })
+
+async function open(page: Page, body: string): Promise<() => Promise<string>> {
+  await registerFreshUser(page)
+  const { id } = await apiPost(page, '/notes', { title: 'Bills', body })
+  await page.goto(`/notes/${id}`)
+  await expect(page.locator('[data-markdown-editor] .cm-content')).toBeVisible()
+  return async () =>
+    ((await (await page.request.get(`/api/v1/notes/${id}`)).json()) as { body: string }).body
+}
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+  test('the button asks for the address, and the words go on after the link', async ({ page }) => {
+    const kept = await open(page, '')
+    await note(page).tap()
+    await page.keyboard.type('Pay here: ')
+    await link(page).tap()
+    await expect(address(page)).toBeFocused()
+    await page.keyboard.type('example.com/pay')
+    await asks(page).getByRole('button', { name: 'Add', exact: true }).tap()
+    await expect(asks(page)).toHaveCount(0)
+    await expect(note(page)).toBeFocused()
+    await page.keyboard.type(' today')
+    await expect.poll(kept).toBe(`Pay here: ${PAY} today`)
+    await expect(link(page)).toBeVisible()
+  })
+
+  test('put away, or given words that are no address, it leaves the text as it was', async ({
+    page,
+  }) => {
+    const kept = await open(page, '')
+    await note(page).tap()
+    await page.keyboard.type('Pay')
+    await link(page).tap()
+    await expect(asks(page).getByRole('button', { name: 'Add', exact: true })).toBeDisabled()
+    await address(page).fill('the bill')
+    await page.keyboard.press('Enter')
+    await expect(asks(page).getByRole('alert')).toHaveText(
+      'Use a web address, like github.com/acme.',
+    )
+    await asks(page).getByRole('button', { name: 'Cancel' }).tap()
+    await expect(note(page)).toBeFocused()
+    await page.keyboard.type('!')
+    await expect.poll(kept).toBe('Pay!')
+  })
+
+  test('full screen has the buttons at its foot, and the link is asked for over it', async ({
+    page,
+  }) => {
+    await registerFreshUser(page)
+    const pid = await makeProject(page, 'Move')
+    const task = await makeTask(page, pid, 'Pick a mover')
+    await page.goto(`/projects/${pid}?task=${task}`)
+    await page.getByRole('button', { name: 'Full screen' }).tap()
+    const text = page.getByRole('textbox', { name: 'Writing' })
+    await expect(text).toBeFocused()
+    await expect(row(page)).toHaveCount(1)
+    await expect
+      .poll(async () => {
+        const box = (await row(page).boundingBox())!
+        return box.y + box.height
+      })
+      .toBe(844)
+    await row(page).getByRole('button', { name: 'List' }).tap()
+    await page.keyboard.type('Pay ')
+    await link(page).tap()
+    await address(page).fill(PAY)
+    await named(page).fill('here')
+    await page.keyboard.press('Enter')
+    await expect(text).toBeFocused()
+    await page.keyboard.type(' now')
+    await expect
+      .poll(async () => {
+        const res = await page.request.get(`/api/v1/tasks/${task}`)
+        return ((await res.json()) as { notes: string }).notes
+      })
+      .toBe(`- Pay [here](${PAY}) now`)
+  })
+})
+
+test('Ctrl Shift K makes the picked words the link, and changes the one it is in', async ({
+  page,
+}) => {
+  const kept = await open(page, 'Pay here')
+  await note(page).click()
+  await page.keyboard.press('End')
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+ArrowLeft')
+  await page.keyboard.press('Control+Shift+K')
+  await expect(named(page)).toHaveValue('here')
+  await expect(address(page)).toBeFocused()
+  await page.keyboard.type(PAY)
+  await page.keyboard.press('Enter')
+  await expect.poll(kept).toBe(`Pay [here](${PAY})`)
+
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('Control+Shift+K')
+  await expect(asks(page, 'Edit link')).toBeVisible()
+  await expect(address(page)).toHaveValue(PAY)
+  await address(page).fill(`${PAY}/2`)
+  await page.keyboard.press('Enter')
+  await expect.poll(kept).toBe(`Pay [here](${PAY}/2)`)
+  await page.keyboard.press('Control+z')
+  await expect.poll(kept).toBe(`Pay [here](${PAY})`)
+})
+
+test('on a computer it is over full screen too', async ({ page }) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Move')
+  const task = await makeTask(page, pid, 'Pick a mover')
+  await page.goto(`/projects/${pid}?task=${task}`)
+  await page.getByRole('button', { name: 'Full screen' }).click()
+  await expect(page.getByRole('textbox', { name: 'Writing' })).toBeFocused()
+  await page.keyboard.press('Control+Shift+K')
+  // Pressed, so nothing lies over it.
+  await address(page).click()
+  await page.keyboard.type(PAY)
+  await asks(page).getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(page.getByRole('textbox', { name: 'Writing' })).toContainText(PAY)
+  await expect(page.getByRole('textbox', { name: 'Writing' })).toBeFocused()
+  await page.keyboard.press('Control+Shift+K')
+  await address(page).click()
+  await page.keyboard.press('Escape')
+  await expect(address(page)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Leave full screen' })).toBeVisible()
+})
+
+test('a link asked for in a form does not send the form', async ({ page }) => {
+  await registerFreshUser(page)
+  await page.goto('/communication')
+  await page.getByRole('main').getByRole('button', { name: /^Log/ }).first().click()
+  const form = page.getByRole('form', { name: 'Log a message' })
+  const said = form.getByRole('textbox', { name: 'What was said' })
+  await said.click()
+  await expect(form.locator('.cm-content')).toBeFocused()
+  await page.keyboard.press('Control+Shift+K')
+  await address(page).fill(PAY)
+  await page.keyboard.press('Enter')
+  await expect(said).toContainText(PAY)
+  await expect(said).toBeFocused()
+  await expect(form.getByRole('alert')).toHaveCount(0)
+})

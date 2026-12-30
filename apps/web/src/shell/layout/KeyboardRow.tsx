@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   type EditorAction,
   type FocusedEditor,
@@ -125,16 +126,19 @@ export function KeyboardRow() {
     if (shows) return () => editor?.clearOfRow(false)
   }, [shows, editor])
   if (!phone || !editor) return null
-  return (
+  // Full screen covers the page and takes every press: the row goes in it, over its text.
+  const cover = document.querySelector('[data-full-screen]')
+  const row = (
     <div
       role="toolbar"
       aria-label="Formatting"
       data-keyboard-row={foot === null ? '' : 'keyboard'}
-      // On the keyboard's bar; with no keyboard (a hardware one), above the tab bar (BottomBar).
+      // On the keyboard's bar; with no keyboard (a hardware one), above the tab bar (BottomBar),
+      // which full screen has not.
       style={
         foot !== null
           ? { top: foot - ROW_PX }
-          : { bottom: 'calc(4rem + env(safe-area-inset-bottom))' }
+          : { bottom: `calc(${cover ? '0rem' : '4rem'} + env(safe-area-inset-bottom))` }
       }
       className="fixed inset-x-0 z-40 flex h-12 items-center border-t border-line bg-chrome px-2"
     >
@@ -152,4 +156,5 @@ export function KeyboardRow() {
       )}
     </div>
   )
+  return cover ? createPortal(row, cover) : row
 }

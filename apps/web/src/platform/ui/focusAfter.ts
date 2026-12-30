@@ -19,7 +19,8 @@ export function focusAfter(row: HTMLElement | null, on = 'a[href], button'): () 
       (head?.isConnected ? head : null) ??
       nothingLine() ??
       (title?.isConnected ? title : null)
-    to?.focus()
+    // A press leaves the page where it is; with the keys, what has the focus comes in sight.
+    to?.focus({ preventScroll: document.documentElement.dataset.input === 'pointer' })
     if (head && to === head) whenGone(head)
   }
 }

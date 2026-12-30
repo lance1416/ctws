@@ -13,12 +13,12 @@ import { call } from '../../platform/http/api'
 import { refusalText } from '../../platform/http/retry'
 import { DialogFooter } from '../../platform/ui/DialogFooter'
 import { forgetDraft, keepDraft, keptDraft } from '../../platform/ui/drafts'
-import { textbox } from '../../platform/ui/formStyles'
 import { KIND_ICON } from '../../platform/ui/icons'
 import { Modal } from '../../platform/ui/Modal'
 import { useInspector } from '../layout/inspectorAddress'
 import { ProjectPicker, ProjectSquare, useEveryProject } from '../projects'
 import { addWebLink, pinOnProject, webLinkKeys } from './api'
+import { LinkFields } from './LinkFields'
 import { WebLinkIcon } from './WebLinkIcon'
 
 const DRAFT = 'link:new'
@@ -100,53 +100,49 @@ export function PinLink({
         aria-label="Pin a link"
         className="flex flex-col gap-2.5 p-3"
       >
-        {/* Where it lands, said first: the task in the inspector, this project, or a choice. */}
-        <p data-pin-where className="flex min-w-0 items-center gap-1.5 text-meta text-muted">
-          {task ? (
-            <>
-              <span className="shrink-0">Adds to</span>{' '}
-              <KIND_ICON.task size={14} aria-hidden="true" className="shrink-0 text-task" />
-              <span className="truncate font-medium text-ink">{taskTitle ?? 'this task'}</span>
-            </>
-          ) : here ? (
-            <>
-              <span className="shrink-0">Pins on</span> {there && <ProjectSquare project={there} />}
-              <span className="truncate font-medium text-ink">{there?.name ?? 'this project'}</span>
-            </>
-          ) : (
-            <>
-              <span className="shrink-0">Pins on</span>{' '}
-              <ProjectPicker value={picked} onPick={setPicked} none="Choose a project" />
-            </>
-          )}
-        </p>
-        {/* The service it is recognised as, its icon at the head of the box. */}
-        <div className="relative">
-          {recognised && (
-            <span
-              data-recognised
-              title={recognised.source || recognised.label}
-              className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center"
-            >
-              <WebLinkIcon url={typed} size={16} />
-            </span>
-          )}
-          <input
-            type="url"
-            autoFocus
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            placeholder="https://"
-            aria-label="Address"
-            className={`w-full bg-panel ${textbox} ${recognised ? 'pl-8' : ''}`}
-          />
-        </div>
-        <input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder={recognised ? recognised.label : 'Name (optional)'}
-          aria-label="Name (optional)"
-          className={`w-full bg-panel ${textbox}`}
+        <LinkFields
+          title="Pin a link"
+          about={
+            // Where it lands: the task in the inspector, this project, or a choice.
+            <p data-pin-where className="flex min-w-0 items-center gap-1.5 text-meta text-muted">
+              {task ? (
+                <>
+                  <span className="shrink-0">Adds to</span>{' '}
+                  <KIND_ICON.task size={14} aria-hidden="true" className="shrink-0 text-task" />
+                  <span className="truncate font-medium text-ink">{taskTitle ?? 'this task'}</span>
+                </>
+              ) : here ? (
+                <>
+                  <span className="shrink-0">Pins on</span>{' '}
+                  {there && <ProjectSquare project={there} />}
+                  <span className="truncate font-medium text-ink">
+                    {there?.name ?? 'this project'}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="shrink-0">Pins on</span>{' '}
+                  <ProjectPicker value={picked} onPick={setPicked} none="Choose a project" />
+                </>
+              )}
+            </p>
+          }
+          url={url}
+          setUrl={setUrl}
+          name={name}
+          setName={setName}
+          called={recognised?.label ?? ''}
+          mark={
+            recognised && (
+              <span
+                data-recognised
+                title={recognised.source || recognised.label}
+                className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center"
+              >
+                <WebLinkIcon url={typed} size={16} />
+              </span>
+            )
+          }
         />
         {save.isError && (
           <p role="alert" className="text-meta text-stop-t">
