@@ -171,7 +171,7 @@ function WithChoices({
     close()
   }
   return (
-    <div className="flex max-h-(--room) flex-col">
+    <div className="flex max-h-[var(--free,70dvh)] flex-col">
       <label className="flex h-10 shrink-0 items-center gap-2 border-b border-line px-3">
         <PLACE_ICON.search size={14} aria-hidden="true" className="shrink-0 text-muted" />
         <input

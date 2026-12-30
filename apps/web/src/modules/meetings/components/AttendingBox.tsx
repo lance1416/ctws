@@ -51,10 +51,10 @@ export function AttendingBox({
         }}
         className={`${boxed} w-full`}
       />
-      {/* The rest of the window is 11rem. */}
+      {/* The rest of the window is 11rem. Under what it changes, unless that is under 16rem of list. */}
       <ul
         aria-label="People"
-        className="-mx-1.5 flex max-h-[max(8rem,calc(var(--room)-11rem))] flex-col overflow-y-auto"
+        className="-mx-1.5 flex max-h-[max(8rem,min(var(--room)-11rem,max(16rem,var(--free)-11rem)))] flex-col overflow-y-auto"
       >
         {rows.map((p) => (
           <li key={p.id}>
