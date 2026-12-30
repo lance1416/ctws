@@ -146,3 +146,46 @@ test('what a task waits on, and what waits for it, are 44 to press on a phone', 
   expect(await undersized(page)).toEqual([])
   expect(await covered(page)).toEqual([])
 })
+
+for (const width of [390, 320])
+  test(`the head of a message at ${width}: its menu, channel, time and people each have their own 44`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await registerFreshUser(page)
+    const people = []
+    for (const [givenName, familyName] of [
+      ['Tom', 'Hale'],
+      ['Aleksandra Wilhelmina', 'Featherstonehaugh-Whitfield'],
+    ])
+      people.push(await apiPost<{ id: string }>(page, '/people', { givenName, familyName }))
+    for (const channel of ['email', 'call', 'in_person'])
+      for (const direction of channel === 'in_person' ? ['sent'] : ['sent', 'received'])
+        for (const { id: person } of people) {
+          const role = channel !== 'email' ? null : direction === 'sent' ? 'to' : 'from'
+          const { id } = await apiPost<{ id: string }>(page, '/communication', {
+            direction,
+            channel,
+            occurredAt: '2025-10-07T10:00:00.000Z',
+            parties: [{ type: 'person', id: person, role }],
+            body: 'The route.',
+          })
+          await page.goto(`/communication/${id}`)
+          const head = page.getByRole('main').getByRole('article').first()
+          const time = head.getByRole('button', { name: /change the date and time$/ })
+          await expect(time).toBeVisible()
+          const how = `${channel}, ${direction}`
+          expect(await undersized(page), how).toEqual([])
+          expect(await covered(page), how).toEqual([])
+          // The area of the time ends where the menu's above and the people's under it begin.
+          const at = (await time.boundingBox())!
+          const middle = at.y + at.height / 2
+          const menu = (await head.getByRole('button', { name: /^More for/ }).boundingBox())!
+          expect(middle - 22, how).toBeGreaterThanOrEqual(menu.y + menu.height - 0.5)
+          const change = head.getByRole('button', { name: /^Change (To|Cc|With)$/ })
+          if ((await change.count()) > 0)
+            expect(middle + 22, how).toBeLessThanOrEqual(
+              (await change.first().boundingBox())!.y + 0.5,
+            )
+        }
+  })
