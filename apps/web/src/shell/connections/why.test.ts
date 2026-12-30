@@ -87,6 +87,7 @@ describe('who a meeting or a message was with', () => {
     )
     // A received email that names nobody in From has those it was to, and nobody is made of them.
     expect(peopleLine(message({}))).toBe('With Chloe Byrne')
+    expect(peopleLine(message({ channel: 'message' }))).toBe('From Chloe Byrne')
     expect(peopleLine(message({ direction: 'sent', parties: names('A', 'B', 'C') }))).toBe(
       'To A, B and 1 other',
     )

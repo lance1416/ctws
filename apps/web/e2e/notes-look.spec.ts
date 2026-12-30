@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { apiPost, editorText, registerFreshUser, WEB } from './helpers'
+import { apiPost, editorText, gate, registerFreshUser, WEB, WRAPS } from './helpers'
 
 /**
  * What tells a note's headings and links from its text: four steps of heading, the same wherever a
@@ -479,3 +479,42 @@ test('vim over tall lines: j, k, l, the visual block and gx, in headings and bes
   await expect.poll(stored).toEqual(lines.slice(0, 5))
   await expect(mode(page)).toContainText('NORMAL')
 })
+
+for (const [where, viewport] of [
+  ['a desk', { width: 1440, height: 900 }],
+  ['a phone', PHONE],
+] as const)
+  for (const how of ['drawn', 'as its source'] as const)
+    test(`nothing moves as the editor comes to a note ${how}, on ${where}`, async ({ page }) => {
+      await page.setViewportSize(viewport)
+      await registerFreshUser(page)
+      if (how !== 'drawn')
+        await page.request.patch('/api/v1/auth/me', { headers: WEB, data: { sourceView: true } })
+      const made = await apiPost<{ id: string }>(page, '/notes', {
+        title: 'Prep',
+        body: `${WRAPS}\n\nEnd.`,
+      })
+      const editor = gate()
+      await page.route(/MarkdownEditor/, async (route) => {
+        await editor.wait
+        await route.continue()
+      })
+      await page.goto(`/notes/${made.id}`)
+      const stand = page.locator('textarea[aria-label="Note"]')
+      await expect(stand).toBeVisible()
+      await page.evaluate(() => document.fonts.ready)
+      const boxOf = (at: Locator) => at.evaluate((el) => el.getBoundingClientRect().toJSON())
+      const faceOf = (at: Locator) =>
+        at.evaluate((el) => {
+          const { fontFamily, fontSize, lineHeight, paddingLeft } = getComputedStyle(el)
+          return { fontFamily, fontSize, lineHeight, paddingLeft }
+        })
+      const [before, face] = [await boxOf(stand), await faceOf(stand)]
+      editor.open()
+      const content = page.locator('[data-markdown-editor] .cm-content')
+      await expect(content).toBeVisible()
+      const after = await boxOf(content)
+      for (const side of ['x', 'y', 'width', 'height'] as const)
+        expect(Math.abs(after[side] - before[side]), side).toBeLessThan(1)
+      expect(await faceOf(content)).toEqual(face)
+    })

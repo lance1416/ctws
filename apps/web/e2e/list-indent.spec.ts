@@ -336,6 +336,8 @@ test('the same in full screen, in a meeting’s notes and in a message', async (
 
 test('a press, the arrows, Home and End go by the rows of a wrapped item', async ({ page }) => {
   const id = await openNote(page, `start\n\n- outer\n  - ${LONG}\n- [ ] ${LONG}\n\nend`)
+  // Set in as the text is read as Markdown: before that, the press is on another letter.
+  await expect(page.locator('.cm-md-item')).toHaveCount(3)
   const line = page.locator('.cm-line').nth(3)
   const box = (await line.boundingBox())!
   // On the second row, left of its words: their start on that row.

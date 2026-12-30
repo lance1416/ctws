@@ -81,7 +81,7 @@ export function AddToThread({
         data-bare
         className="h-11 w-full border-b border-line bg-transparent px-3.5 text-ui text-ink placeholder:text-muted"
       />
-      <div id={listId} role="listbox" aria-label="Threads" className="max-h-96 overflow-y-auto">
+      <div id={listId} role="listbox" aria-label="Threads" className="max-h-[56vh] overflow-y-auto">
         {groups.map((g) => (
           <div key={g.name} role="group" aria-label={g.name} className="py-1">
             <div className="px-3.5 pt-2 pb-1 text-overline text-muted uppercase">{g.name}</div>

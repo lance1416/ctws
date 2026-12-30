@@ -267,7 +267,7 @@ function OrganisationBox({
           ref={list}
           id={listId}
           role="listbox"
-          className={`fixed top-0 left-0 ${LAYER.menu} max-h-56 min-w-48 overflow-y-auto rounded-container bg-float py-1 shadow-float`}
+          className={`fixed top-0 left-0 ${LAYER.menu} max-h-(--free) min-w-48 overflow-y-auto rounded-container bg-float py-1 shadow-float`}
         >
           {rows.map((o, i) => (
             <li

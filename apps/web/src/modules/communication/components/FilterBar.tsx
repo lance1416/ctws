@@ -171,8 +171,8 @@ function WithChoices({
     close()
   }
   return (
-    <div className="flex flex-col">
-      <label className="flex h-10 items-center gap-2 border-b border-line px-3">
+    <div className="flex max-h-[var(--free,70dvh)] flex-col">
+      <label className="flex h-10 shrink-0 items-center gap-2 border-b border-line px-3">
         <PLACE_ICON.search size={14} aria-hidden="true" className="shrink-0 text-muted" />
         <input
           autoFocus
@@ -209,7 +209,7 @@ function WithChoices({
         id={listId}
         role="listbox"
         aria-label="People and organisations"
-        className="max-h-64 overflow-y-auto p-1"
+        className="min-h-0 flex-1 overflow-y-auto p-1"
       >
         {parties.map(({ party, threads }, i) => {
           const key = partyKey(party)
@@ -241,7 +241,7 @@ function WithChoices({
           )
         })}
       </ul>
-      <div className="flex flex-col gap-1.5 border-t border-line px-3 py-2.5">
+      <div className="flex shrink-0 flex-col gap-1.5 border-t border-line px-3 py-2.5">
         <span className="text-overline text-muted uppercase">As</span>
         <Segmented
           picks

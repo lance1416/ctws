@@ -94,6 +94,11 @@ export function PickOne<T extends string | null>({
   )
 }
 
+/** The “+” after the chips. */
+export const ADD_BUTTON =
+  'flex h-7 w-7 items-center justify-center rounded-control border border-dashed border-line-strong text-muted hover:bg-hover hover:text-ink max-lg:tap'
+export const ADD_SIGN = <NewIcon size={16} className="h-3 w-3" strokeWidth={1.8} />
+
 /** Several values from a list, shown as chips, with a “+” menu that offers the rest. */
 export function PickMany<T extends string>({
   label,
@@ -101,6 +106,7 @@ export function PickMany<T extends string>({
   choices,
   onChange,
   empty,
+  add,
 }: {
   label: string
   chosen: readonly Choice<T>[]
@@ -108,6 +114,8 @@ export function PickMany<T extends string>({
   onChange: (next: T[]) => void
   /** What to say when nothing is chosen. */
   empty: string
+  /** What adds to them, in place of the menu of the rest. */
+  add?: ReactNode
 }) {
   const live = chosen.map((c) => c.value)
   const rest = choices.filter((c) => !live.includes(c.value))
@@ -132,34 +140,32 @@ export function PickMany<T extends string>({
         </span>
       ))}
       {chosen.length === 0 && <span className="text-ui text-muted">{empty}</span>}
-      {rest.length > 0 && (
-        <DropdownMenu.Root modal={false}>
-          <DropdownMenu.Trigger
-            aria-label={`Add ${label}`}
-            className="flex h-7 w-7 items-center justify-center rounded-control border border-dashed border-line-strong text-muted hover:bg-hover hover:text-ink max-lg:tap"
-          >
-            <NewIcon size={16} className="h-3 w-3" strokeWidth={1.8} />
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Portal>
-            <MenuContent align="start" sideOffset={4} className={MENU_SURFACE}>
-              {rest.map((c) => (
-                <DropdownMenu.Item
-                  key={c.value}
-                  onSelect={() => onChange([...live, c.value])}
-                  className={MENU_ITEM}
-                >
-                  {c.mark && (
-                    <span aria-hidden="true" className="flex shrink-0">
-                      {c.mark}
-                    </span>
-                  )}
-                  <span className="truncate">{c.label}</span>
-                </DropdownMenu.Item>
-              ))}
-            </MenuContent>
-          </DropdownMenu.Portal>
-        </DropdownMenu.Root>
-      )}
+      {add ??
+        (rest.length > 0 && (
+          <DropdownMenu.Root modal={false}>
+            <DropdownMenu.Trigger aria-label={`Add ${label}`} className={ADD_BUTTON}>
+              {ADD_SIGN}
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <MenuContent align="start" sideOffset={4} className={MENU_SURFACE}>
+                {rest.map((c) => (
+                  <DropdownMenu.Item
+                    key={c.value}
+                    onSelect={() => onChange([...live, c.value])}
+                    className={MENU_ITEM}
+                  >
+                    {c.mark && (
+                      <span aria-hidden="true" className="flex shrink-0">
+                        {c.mark}
+                      </span>
+                    )}
+                    <span className="truncate">{c.label}</span>
+                  </DropdownMenu.Item>
+                ))}
+              </MenuContent>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
+        ))}
     </span>
   )
 }

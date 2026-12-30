@@ -2,6 +2,8 @@ import { useLayoutEffect, useRef, type RefObject } from 'react'
 
 /** Between what a panel opens from and it, and between it and the window's edges. */
 const GAP = 6
+/** Room enough for a list of what is typed: with this much below, it stays there as it changes. */
+const ENOUGH = 240
 export const EDGE = 8
 
 /** Where the window ends for a panel: at the bar along its foot, which lies over panes and sheets. */
@@ -14,7 +16,8 @@ export function floorOf(): number {
  * Places an open panel by what it opens from, over the page: a block, list or pane that scrolls or
  * cuts off what runs past it would cut off a panel placed inside it. Below where there is room,
  * else above, else beside it, and always whole in the window. The panel is `fixed top-0 left-0`;
- * one that can be taller than a low window is `max-h-(--room) overflow-y-auto`.
+ * one that can be taller than a low window is `max-h-(--room) overflow-y-auto`, and a list under a
+ * field still typed in `max-h-(--free)`: as tall as the window lets it be without covering that.
  */
 export function useUnder<T extends HTMLElement>(
   at: RefObject<HTMLElement | null>,
@@ -23,6 +26,7 @@ export function useUnder<T extends HTMLElement>(
     side,
     match = false,
     moved,
+    past,
   }: {
     /** Which edges are in line. */
     side: 'left' | 'right'
@@ -30,6 +34,8 @@ export function useUnder<T extends HTMLElement>(
     match?: boolean
     /** Changes when what it opens from has moved in the page: the caret, along a line. */
     moved?: unknown
+    /** A line under what it opens from that is to stay in sight: below means below this too. */
+    past?: RefObject<HTMLElement | null>
   },
 ) {
   const panel = useRef<T>(null)
@@ -41,9 +47,13 @@ export function useUnder<T extends HTMLElement>(
       if (!from) return
       const floor = floorOf()
       el.style.setProperty('--room', `${floor - 2 * EDGE}px`)
+      const under = floor - EDGE - from.bottom - GAP
+      const over = from.top - GAP - EDGE
+      const free = under >= ENOUGH ? under : Math.max(under, over)
+      el.style.setProperty('--free', `${free}px`)
       if (match) el.style.width = `${from.width}px`
       const { width, height } = el.getBoundingClientRect()
-      const below = from.bottom + GAP
+      const below = Math.max(from.bottom, past?.current?.getBoundingClientRect().bottom ?? 0) + GAP
       const above = from.top - GAP - height
       const lowest = floor - EDGE - height
       const furthest = document.documentElement.clientWidth - EDGE - width
@@ -76,6 +86,6 @@ export function useUnder<T extends HTMLElement>(
       window.removeEventListener('resize', place)
       window.removeEventListener('scroll', place, true)
     }
-  }, [at, open, side, match, moved])
+  }, [at, open, side, match, moved, past])
   return panel
 }

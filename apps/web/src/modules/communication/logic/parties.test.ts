@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest'
 import {
   fromNamed,
   isFullAddress,
+  newPerson,
   reRole,
   reRow,
   relatedOrgs,
   settleTyped,
   stillHere,
   toBody,
+  unreadWords,
   type FormParty,
 } from './parties'
 
@@ -27,6 +29,7 @@ const james: FormParty = {
 }
 const acme: FormParty = { type: 'organisation', id: 'o1' as never, name: 'Acme', role: null }
 const kim: FormParty = { type: 'address', address: 'kim@x.io', role: 'bcc' }
+const idOf = (p: FormParty) => (p.type === 'address' ? p.address : p.id)
 const roles = (ps: FormParty[]) => ps.map((p) => p.role)
 
 describe('reRole', () => {
@@ -100,9 +103,36 @@ describe('words left in a box', () => {
     expect(settleTyped({ with: 'a@b.co' }, [], known).unknown).toEqual({
       row: 'with',
       words: 'a@b.co',
+      canPick: false,
     })
     const two = { ...known, organisations: [...known.organisations, ...known.organisations] }
     expect(settleTyped({ to: 'Acme' }, [], two).unknown?.row).toBe('to')
+  })
+
+  it('never make a new person: a name nobody has is there to pick', () => {
+    expect(settleTyped({ with: ' Priya ' }, [lena], known)).toEqual({
+      parties: [lena],
+      unknown: { row: 'with', words: 'Priya', canPick: true },
+    })
+  })
+
+  it('are one new person once picked, however often', () => {
+    const priya = newPerson(' Priya ', null, [])
+    expect(priya).toMatchObject({ type: 'person', name: 'Priya', role: null, isNew: true })
+    expect(newPerson('priya', null, [priya])).toEqual(priya)
+    expect(toBody(priya)).toEqual({ type: 'person', id: idOf(priya), role: null })
+  })
+
+  it('say to pick from the list only when it has a row', () => {
+    const say = (typed: Parameters<typeof settleTyped>[0]) =>
+      unreadWords(settleTyped(typed, [], known).unknown!)
+    expect(say({ with: 'Zoe Lind' })).toBe('Pick “Zoe Lind” from the list, or clear it.')
+    expect(say({ with: 'Acm' })).toBe('Pick “Acm” from the list, or clear it.')
+    expect(say({ to: 'Acm' })).toBe(
+      'Pick “Acm” from the list, type the whole address, or clear it.',
+    )
+    expect(say({ to: 'boss@' })).toBe('Type the whole address, or clear it.')
+    expect(say({ with: 'boss@' })).toBe('Type a name, or clear it.')
   })
 
   it('follow a change of channel to a row there is', () => {

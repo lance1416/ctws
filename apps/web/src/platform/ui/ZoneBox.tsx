@@ -84,7 +84,7 @@ export function ZoneBox({
           ref={list}
           id={listId}
           role="listbox"
-          className={`fixed top-0 left-0 ${LAYER.menu} max-h-56 overflow-y-auto rounded-container bg-float py-1 shadow-float`}
+          className={`fixed top-0 left-0 ${LAYER.menu} max-h-(--free) overflow-y-auto rounded-container bg-float py-1 shadow-float`}
         >
           {found.map((z) => (
             <li key={z} role="option" aria-selected={z === zone}>

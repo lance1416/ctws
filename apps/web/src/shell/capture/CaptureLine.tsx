@@ -243,7 +243,7 @@ export function CaptureLine({
           id={listId}
           role="listbox"
           aria-label="Projects"
-          className={`fixed top-0 left-0 ${LAYER.menu} max-h-72 w-64 max-w-full overflow-y-auto rounded-container bg-float py-1 shadow-float`}
+          className={`fixed top-0 left-0 ${LAYER.menu} max-h-(--free) w-64 max-w-full overflow-y-auto rounded-container bg-float py-1 shadow-float`}
         >
           {rows.map((p, i) => (
             <li

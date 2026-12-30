@@ -227,7 +227,7 @@ export function OpenMessage({ m, actions }: { m: CommunicationResponse; actions:
       aria-label={`${nameOf(who)}, ${when(m.occurredAt)}`}
       className="rounded-[10px] border border-line bg-panel px-4 py-3.5 max-lg:px-3.5"
     >
-      <header ref={head} className="flex items-center gap-2.5 max-lg:flex-wrap">
+      <header ref={head} className="flex items-center gap-2.5 max-lg:flex-wrap max-lg:gap-y-0">
         <Sender m={m} size={28} />
         <span className="contents max-lg:flex max-lg:min-w-0 max-lg:flex-1 max-lg:items-center max-lg:gap-2.5">
           <span
@@ -240,14 +240,14 @@ export function OpenMessage({ m, actions }: { m: CommunicationResponse; actions:
           {m.meAs === 'bcc' && <BccdTag />}
         </span>
         {/* On a phone the channel and the time are a row of their own: the name needs the first.
-            Where the time goes under the channel, each keeps its room for a finger. */}
-        <span className="contents max-lg:order-last max-lg:flex max-lg:flex-wrap max-lg:basis-full max-lg:items-center max-lg:gap-y-6">
+            Each line of it is 44 high, a finger's room between the menu above and what follows. */}
+        <span className="contents max-lg:order-last max-lg:flex max-lg:flex-wrap max-lg:basis-full max-lg:items-center">
           {!email && (
             <button
               type="button"
               aria-label={`Channel: ${CHANNEL_NAME[m.channel]}, change`}
               onClick={() => actions.ask(m, 'channel')}
-              className="inline-flex h-5.5 items-center gap-1 rounded-control border border-line px-1.5 text-meta text-ink hover:bg-hover max-lg:tap"
+              className="inline-flex h-5.5 items-center gap-1 rounded-control border border-line px-1.5 text-meta text-ink hover:bg-hover max-lg:my-2.75 max-lg:tap"
             >
               <Channel size={12} aria-hidden="true" />
               {CHANNEL_NAME[m.channel]}
@@ -255,7 +255,7 @@ export function OpenMessage({ m, actions }: { m: CommunicationResponse; actions:
             </button>
           )}
           <span className="flex-1" />
-          <span className="flex shrink-0 items-center whitespace-nowrap">
+          <span className="flex shrink-0 items-center whitespace-nowrap max-lg:min-h-11">
             {spoken(m.channel) && (
               <span className="text-meta text-muted">{messageWay(m.channel, m.direction)}</span>
             )}

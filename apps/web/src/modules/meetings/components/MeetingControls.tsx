@@ -2,6 +2,7 @@ import type { PersonId } from '@ctws/contracts'
 import { useEffect } from 'react'
 import { usePeople } from '../../people'
 import { Button } from '../../../platform/ui/Button'
+import { AddAttending } from './AttendingBox'
 import { PickMany, PickOne } from '../../../platform/ui/inline'
 import { shortDay } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
@@ -130,7 +131,7 @@ export function EndsPicker({
   )
 }
 
-export function AttendeesPicker({
+export function AttendingPicker({
   value,
   onChange,
 }: {
@@ -140,7 +141,7 @@ export function AttendeesPicker({
   const people = usePeople().data ?? []
   return (
     <PickMany
-      label="Attendees"
+      label="Attending"
       chosen={value.map((id) => ({
         value: id,
         label: people.find((p) => p.id === id)?.name ?? '',
@@ -148,6 +149,7 @@ export function AttendeesPicker({
       choices={people.map((p) => ({ value: p.id, label: p.name }))}
       onChange={onChange}
       empty="Nobody yet"
+      add={<AddAttending start={value} onSet={onChange} />}
     />
   )
 }

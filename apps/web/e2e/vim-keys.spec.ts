@@ -706,6 +706,18 @@ const AS_VIM: readonly [what: string, body: string, keys: string, read: string][
   ['a count before a register', 'ab cd', '"ayw2"ap', 'aab ab b cd'],
   ['a count on each side of it', 'ab cd', '"ayw2"a3p', 'aab ab ab ab ab ab b cd'],
   ['a count before a register, for d', 'a\nb\nc\nd', '2"add', 'c\nd'],
+  ['. after p over letters', 'ZZ abcd efgh', 'yewvlpw.', 'ZZ ZZcd gh'],
+  ['p after that puts what it took', 'ZZ abcd efgh', 'yewvlpw.p', 'ZZ ZZcd gefh'],
+  ['. after P over letters', 'ZZ abcd efgh', 'yewvlPw.p', 'ZZ ZZcd gZZh'],
+  ['. with a count after p', 'ZZ abcd efgh', 'yewvlpw3.', 'ZZ ZZcd gh'],
+  ['. after p over two lines', 'ZZ abcd\nmnop q\nabcd\nmnop q\nz', 'yewvjpj0.', 'ZZ ZZ q\n q\nz'],
+  ['. after p over a line', 'ab\ncd\nef\ngh', 'yyjVpj.', 'ab\nab\ngh'],
+  [
+    '. after p over a block',
+    'ZZ abcd\nmnopqr\nabcd\nefgh\ni',
+    'yew^Vjlpjj0.',
+    'ZZ ZZcd\nmnoZZr\ncd\ngh\ni',
+  ],
   ['Enter in VISUAL moves down', 'one\n\ntwo', 'jj$v⏎', 'one\n\ntwo'],
   ['Enter in VISUAL takes the line’s first letter', 'abc\n def\ng', 'v⏎d', 'ef\ng'],
 ]
@@ -846,7 +858,7 @@ test('a block of uneven lines is filled out where text follows, and not at a lin
   await put('gg0lvp', 'aabcdcd\neef  f\niijkljkl\nm')
 })
 
-test('. after a block is put puts it again, and p what there is to put, not nothing', async ({
+test('. after a block is put puts it again, and over a selection takes as much, as Vim does', async ({
   page,
 }) => {
   await open(page, LINUX, GRID)
@@ -858,15 +870,15 @@ test('. after a block is put puts it again, and p what there is to put, not noth
   await page.keyboard.type('uugg0')
   await text(page).toBe(GRID)
 
-  // Over a selection, then again with none: the block now copied is `c` and `g`, what was there.
+  // Over a selection, `.` takes as much and puts nothing: what it took is what `p` puts next.
   await page.keyboard.type('2l')
   await page.keyboard.press('Control+v')
   await page.keyboard.type('jp')
   await text(page).toBe('abad\nefeh\nijkl\nmnop')
   await page.keyboard.type('0.')
-  await text(page).toBe('acbad\negfeh\nijkl\nmnop')
+  await text(page).toBe('bad\nfeh\nijkl\nmnop')
   await page.keyboard.type('0p')
-  await text(page).toBe('accbad\neggfeh\nijkl\nmnop')
+  await text(page).toBe('baad\nfeeh\nijkl\nmnop')
 })
 
 /** The clipboard, answered when the test says so: with the block copied, or not at all. */
