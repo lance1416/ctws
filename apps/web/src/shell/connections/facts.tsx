@@ -71,7 +71,12 @@ export function underLine(thing: Connection, inside: string | null): ReactNode {
             <InProject id={thing.projectId} name={thing.projectName} />
           )}
           <Bit icon={DurationIcon}>{lasted(thing.durationMinutes)}</Bit>
-          {thing.rrule && <Bit icon={RepeatIcon}>{howOften(thing.rrule)}</Bit>}
+          {thing.rrule && (
+            // On one line with the day, it follows it.
+            <span className="flex @max-[619px]/connections:-order-2">
+              <Bit icon={RepeatIcon}>{howOften(thing.rrule)}</Bit>
+            </span>
+          )}
           {thing.location && (
             <Bit icon={PlacesIcon} cut>
               {thing.location}

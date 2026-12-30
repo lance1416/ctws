@@ -16,6 +16,9 @@ import { RemindProvider } from '../../../shell/reminders'
 import { archivedProjectsQuery, projectsQuery } from '../../../shell/projects'
 import { TaskPanel } from './TaskPanel'
 
+// Not of a task's own facts; it reads the keyboard's setting, which the server has none of.
+vi.mock('../../../shell/connections', () => ({ Connections: () => null }))
+
 // Drawn here as a string, which a store being watched cannot be; how the title and the notes are
 // written is not what these tests are of.
 vi.mock('./TaskNotes', () => ({ TaskNotes: () => null }))

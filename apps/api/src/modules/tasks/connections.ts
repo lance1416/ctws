@@ -185,13 +185,15 @@ export const taskConnections: ConnectionSource = {
   order: async (q, workspaceId, ids) =>
     rowsOf(
       await q.execute(sql`
-        with recursive ${belowSql(ids)}
+        with recursive ${belowSql(ids)},
+        soonest(top, due) as (
+          select b.top, min(e.due_at) from below b join tasks e on e.id = b.id
+          where ${taskOpenSql('e')} group by b.top
+        )
         select t.id::text as id from tasks t join projects p on p.id = t.project_id
+        left join soonest on soonest.top = t.id
         where ${visibleTasks(workspaceId, VISIBLE)} and t.id = ${anyOf(ids)}
-        order by ${taskOpenSql('t')} desc,
-          (select min(e.due_at) from below b join tasks e on e.id = b.id
-            where b.top = t.id and ${taskOpenSql('e')}) nulls last,
-          t.created_at desc, t.id desc`),
+        order by ${taskOpenSql('t')} desc, soonest.due nulls last, t.created_at desc, t.id desc`),
       z.object({ id: z.string() }),
     ).map((r) => r.id),
 

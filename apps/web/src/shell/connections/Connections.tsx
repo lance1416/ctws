@@ -38,10 +38,13 @@ const ALL = 'connections'
 export function Connections({
   of,
   also,
+  inPane = false,
 }: {
   of: Subject
   /** Another way to connect, left of the button: a meeting's "Task". */
   also?: ReactNode
+  /** In a task's pane over its list, which is no inspector but as narrow. */
+  inPane?: boolean
 }) {
   const all = useQuery(connectionsQuery({ type: of.type, id: of.id }))
   useHoldsBelow(isFirstRead(all))
@@ -49,7 +52,7 @@ export function Connections({
   const keyActs = useSingleKeysAct()
   const today = useAccountToday()
   const timeZone = useTimeZone()
-  const panel = useIsInPanel()
+  const panel = useIsInPanel() || inPane
   const [params, change] = useAddress()
   // The address is the page's, under the inspector.
   const [inPanel, setInPanel] = useState<string | null>(null)
@@ -61,7 +64,7 @@ export function Connections({
   return (
     <section
       aria-label="Connections"
-      className={`@container/connections flex min-w-0 flex-col ${panel ? 'border-t border-line [--edge:1rem]' : 'overflow-hidden rounded-container border border-line bg-panel [--edge:0.75rem]'}`}
+      className={`@container/connections flex min-w-0 flex-col ${panel ? 'border-t border-line [--edge:var(--pane-edge,1rem)]' : 'overflow-hidden rounded-container border border-line bg-panel [--edge:0.75rem]'}`}
     >
       <div className="flex min-h-11 items-center gap-2 pr-1.5 pl-(--edge)">
         <h2 tabIndex={-1} className="text-head text-ink focus:outline-none">

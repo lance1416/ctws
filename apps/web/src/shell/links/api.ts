@@ -1,4 +1,4 @@
-import { api, type ObjectType, type RelationId } from '@ctws/contracts'
+import { api, type ObjectType } from '@ctws/contracts'
 import { queryOptions } from '@tanstack/react-query'
 import { call } from '../../platform/http/api'
 
@@ -22,14 +22,6 @@ export const linksQuery = (of: Endpoint, types?: Kinds) =>
       (await call(api.relations.of, { query: { ...of, types: types?.join(',') } }, { signal }))
         .groups,
   })
-
-export function createLink(body: { from: Endpoint; to: Endpoint; note?: string }) {
-  return call(api.relations.create, { body })
-}
-
-export function deleteLink(id: RelationId): Promise<void> {
-  return call(api.relations.remove, { params: { id } })
-}
 
 /**
  * Things by name: what `of` could be related to, or, with no `of`, search's answer for `kinds`
