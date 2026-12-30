@@ -263,7 +263,13 @@ export function TaskTree({
       const id = handles.focused()
       const t = id && byId.get(id)
       return t
-        ? { id, title: t.title, moveTo: () => askAbout(id, setMoving), grows: !t.repeat }
+        ? {
+            id,
+            title: t.title,
+            moveTo: () => askAbout(id, setMoving),
+            remove: () => askAbout(id, setDeleting),
+            grows: !t.repeat,
+          }
         : null
     },
   })

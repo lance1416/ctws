@@ -9,7 +9,6 @@ import {
   FlagIcon,
   LockIcon,
   PLACE_ICON,
-  DeleteIcon,
   RepeatIcon,
   StopRepeatIcon,
   TreeIcon,
@@ -30,7 +29,7 @@ import { useTaskActions } from '../hooks/useTaskActions'
 import { openHref } from '../logic/crumb'
 import { dueFrom, dueParts, instantPhrase, lateNote } from '../logic/dueDates'
 import { isFinished } from '../logic/status'
-import { moveOf, remindOf, statusToDo } from '../logic/toDo'
+import { deleteOf, moveOf, remindOf, statusToDo } from '../logic/toDo'
 import { treeDue } from '../logic/tree/treeDue'
 import { DependencyRows } from './Dependencies'
 import { Field, FIELDS } from './InspectorField'
@@ -122,7 +121,7 @@ export function TaskPanel({
         : []),
       { id: 'task.waitOn', label: 'Waiting on…', icon: LockIcon, run: () => setWaiting(true) },
       moveOf(() => setMoving(true)),
-      { id: 'task.delete', label: 'Delete…', icon: DeleteIcon, stop: true, run: onDelete },
+      deleteOf(onDelete),
     ],
   }))
 
