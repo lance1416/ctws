@@ -43,7 +43,7 @@ export function TasksSidebar() {
   return (
     <>
       {isOffered(projects.length) && (
-        <SidebarFilter what="projects" value={typed} onChange={setTyped} />
+        <SidebarFilter what="projects" words="Filter projects" value={typed} onChange={setTyped} />
       )}
       <nav
         aria-label="Tasks by project"

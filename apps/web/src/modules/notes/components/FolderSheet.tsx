@@ -11,7 +11,7 @@ import { RowNameField } from './RowNameField'
 const ROW =
   'flex min-h-12 w-full items-center gap-3 px-4 text-left text-prose text-ink active:bg-hover disabled:opacity-50'
 
-/** Move to a folder…, on a phone: each folder, the one it is in ticked; none; for a note, a new one. */
+/** Move to a folder…, on a phone: none, then each folder, the one it is in ticked; for a note, a new one. */
 export function FolderSheet({
   at,
   refuses = () => false,
@@ -37,6 +37,17 @@ export function FolderSheet({
   return (
     <BottomSheet title="Move to" onClose={onClose}>
       <ul className="py-1 pb-2">
+        <li>
+          <button
+            type="button"
+            aria-pressed={at === null}
+            onClick={() => put(null)}
+            className={ROW}
+          >
+            <span className="flex-1">No folder</span>
+            {at === null && <span className="text-muted">✓</span>}
+          </button>
+        </li>
         {foldersInTree(folders).map(({ folder: f, depth }) => (
           <li key={f.id}>
             <button
@@ -53,17 +64,6 @@ export function FolderSheet({
             </button>
           </li>
         ))}
-        <li>
-          <button
-            type="button"
-            aria-pressed={at === null}
-            onClick={() => put(null)}
-            className={ROW}
-          >
-            <span className="flex-1">No folder</span>
-            {at === null && <span className="text-muted">✓</span>}
-          </button>
-        </li>
         {forNote && (
           <li className="px-2.5 pt-1">
             {making ? (
