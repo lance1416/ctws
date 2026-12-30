@@ -167,6 +167,7 @@ export function PartyRows({
               onType={(words) => onType(role ?? 'with', words)}
               invalid={wrong(role, i)}
               why={problemId}
+              problem={problem}
               onAdd={add}
               onReplace={replace}
               onRemove={remove}
@@ -336,6 +337,7 @@ function PartyBox({
   onType,
   invalid,
   why,
+  problem,
   onAdd,
   onReplace,
   onRemove,
@@ -354,6 +356,8 @@ function PartyBox({
   invalid: boolean
   /** The id of what says why it is invalid. */
   why: string
+  /** What is wrong with the rows: said, it moves them. */
+  problem: string | null
   onAdd: (p: FormParty) => void
   onReplace: (was: FormParty, by: FormParty) => void
   onRemove: (p: FormParty) => void
@@ -419,7 +423,11 @@ function PartyBox({
       : choose(asAddress ? { type: 'address', address: words, role } : newPerson(words, role, all))
   const row = useRef<HTMLDivElement>(null)
   const listed = focused && count > 0
-  const list = useUnder<HTMLUListElement>(row, listed, { side: 'left', match: true })
+  const list = useUnder<HTMLUListElement>(row, listed, {
+    side: 'left',
+    match: true,
+    moved: problem,
+  })
   return (
     <div className="min-w-0 flex-1">
       <div
@@ -503,7 +511,7 @@ function PartyBox({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => pick(i)}
               onMouseMove={() => setAt(i)}
-              className={`flex min-h-9 cursor-pointer items-center gap-2.5 px-3 text-ui text-ink ${i === active ? 'bg-select' : ''}`}
+              className={`flex min-h-9 cursor-pointer items-center gap-2.5 px-3 text-ui text-ink max-lg:min-h-11 ${i === active ? 'bg-select' : ''}`}
             >
               {o.avatar ? (
                 <Avatar photo={o.avatar.avatarId} initials={avatarInitials(o.avatar)} />
@@ -526,7 +534,7 @@ function PartyBox({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => pick(offers.length)}
               onMouseMove={() => setAt(offers.length)}
-              className={`flex min-h-9 cursor-pointer items-center gap-2.5 border-t border-line px-3 text-ui text-ink ${
+              className={`flex min-h-9 cursor-pointer items-center gap-2.5 border-t border-line px-3 text-ui text-ink max-lg:min-h-11 ${
                 active === offers.length ? 'bg-select' : ''
               }`}
             >

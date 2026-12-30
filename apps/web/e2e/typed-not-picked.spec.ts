@@ -135,6 +135,24 @@ test('words typed in a box come back with the message put away', async ({ page }
   await expect(pane.getByRole('combobox', { name: 'With' })).toHaveValue('boss@example.com')
 })
 
+test('refused, the list stays under its box and what is wrong is still offered to pick', async ({
+  page,
+}) => {
+  const pane = await form(page)
+  const to = pane.getByRole('combobox', { name: 'To' })
+  await to.fill('Priy')
+  await expect(pane.getByRole('option').first()).toBeVisible()
+  const under = async () => {
+    const box = (await pane.locator('[data-party-row="to"]').boundingBox())!
+    const list = (await pane.getByRole('listbox').boundingBox())!
+    return Math.round(list.y - (box.y + box.height))
+  }
+  const before = await under()
+  await to.press('Control+Enter')
+  await expect(pane.locator('[data-wrong-fields]')).toBeVisible()
+  await expect.poll(under).toBe(before)
+})
+
 test.describe('someone not in People yet', () => {
   const names = async (page: Page) => {
     const got = await page.request.get('/api/v1/people', { headers: WEB })
