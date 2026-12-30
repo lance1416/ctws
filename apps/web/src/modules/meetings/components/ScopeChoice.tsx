@@ -56,7 +56,9 @@ export function ScopeChoice({
   const [scope, setScope] = useState<EditScope>(canBeOne ? 'one' : 'following')
   const chosen = useRef<HTMLInputElement>(null)
   const lost = useQuery(lostQuery(m.meetingId, lostBodyOf(m, change, scope)))
-  const words = lost.data && lostWords(lost.data)
+  const words = lost.isError
+    ? 'Dates moved or cancelled on their own could not be counted. The change may undo some.'
+    : lost.data && lostWords(lost.data)
   const form = (
     <form
       onSubmit={(e) => {

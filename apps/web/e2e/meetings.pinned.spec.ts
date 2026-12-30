@@ -441,6 +441,15 @@ test('"Change which?" says what the change takes from the dates changed on their
   ).toBeVisible()
   await ask.getByRole('button', { name: 'Cancel', exact: true }).click()
 
+  // Not counted, it says so, and the change can be made.
+  await page.route('**/api/v1/meetings/*/lost', (r) => r.fulfill({ status: 503, body: '' }))
+  await setMeetingTime(page, '11:00')
+  await ask.getByRole('radio', { name: 'The whole series' }).check()
+  await expect(ask.getByText(/could not be counted/)).toBeVisible({ timeout: 15_000 })
+  await expect(ask.getByRole('button', { name: 'Change', exact: true })).toBeEnabled()
+  await ask.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await page.unroute('**/api/v1/meetings/*/lost')
+
   // A new time is the series' own: what was moved alone keeps its place.
   await setMeetingTime(page, '11:00')
   await expect(ask.getByRole('radio', { name: 'Only this one' })).toBeChecked()
