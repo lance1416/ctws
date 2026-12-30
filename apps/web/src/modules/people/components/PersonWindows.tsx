@@ -69,7 +69,6 @@ export function JobWindow({
   onSave,
 }: {
   box: InBox
-  says: string | null
   /** Null for one more. */
   job: Job | null
   /** An organisation written on them as a name only. */
@@ -143,7 +142,6 @@ export function WayWindow({
   onSave,
 }: {
   box: InBox
-  says: string | null
   way: Way | null
   person: PersonId
   onSave: (next: Way | null) => void
@@ -235,7 +233,6 @@ export function CirclesWindow({
   onSave,
 }: {
   box: InBox
-  says: string | null
   start: readonly CircleId[]
   onSave: (next: CircleId[]) => void
 }) {
@@ -267,7 +264,6 @@ export function BirthdayWindow({
   onSave,
 }: {
   box: InBox
-  says: string | null
   start: BirthdayDraft | null
   onSave: (next: BirthdayDraft | null) => void
 }) {
@@ -311,7 +307,6 @@ export function OtherNamesWindow({
   onSave,
 }: {
   box: InBox
-  says: string | null
   start: readonly PersonAlias[]
   onSave: (next: PersonAlias[]) => void
 }) {

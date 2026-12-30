@@ -20,6 +20,8 @@ export type ValueField = {
   icon: IconComponent
   /** As it reads; null when there is none. */
   says: string | null
+  /** It as several, each a grey chip: `says` is then its words. */
+  chips?: readonly string[]
   /** More of it, muted under it: how long, and in which zone. */
   under?: readonly string[]
   /** It as things, each a link of its own: `says` is then its words. The pencil changes it. */
@@ -222,7 +224,7 @@ function namesOf(labels: readonly string[]): string {
 }
 
 function ValueRow({
-  field: { id, label, says, under = [], shows, href, saving, notSaved, box },
+  field: { id, label, says, chips, under = [], shows, href, saving, notSaved, box },
   isEditing,
   onEdit,
   onDone,
@@ -252,7 +254,22 @@ function ValueRow({
           </a>
         ) : (
           <span className="flex min-w-0 flex-col wrap-anywhere">
-            {says}
+            {chips ? (
+              <span className="flex flex-wrap gap-1">
+                {chips.map((chip) => (
+                  <span
+                    key={chip}
+                    className="inline-flex h-5.5 max-w-full items-center rounded-control bg-hover px-2 text-meta font-medium text-muted"
+                  >
+                    <span title={chip} className="truncate">
+                      {chip}
+                    </span>
+                  </span>
+                ))}
+              </span>
+            ) : (
+              says
+            )}
             {under.map((line) => (
               <span key={line} className="text-meta text-muted">
                 {line}

@@ -15,7 +15,7 @@ import { useRegistry } from '../registry'
 import { useConnect } from './ConnectProvider'
 import { type Clock, ConnectionMark, endChips, middleFact, underLine } from './facts'
 import { useDisconnect } from './useDisconnect'
-import { viasOf, whyLines } from './why'
+import { peopleLine, viasOf, whyLines } from './why'
 
 /**
  * Six columns where the list is wide; where it is narrow the fact goes beside the name and the
@@ -37,7 +37,8 @@ export function ConnectionRow({ row, of, clock }: { row: Connection; of: Subject
   const to = relation.to(row.id) + (at ? `?${new URLSearchParams({ at })}` : '')
   const thing = thingOf(row)
   const isOpen = useIsOpen(thing)
-  const why = whyLines(row, of)
+  const who = peopleLine(row)
+  const why = [...(who ? [who] : []), ...whyLines(row, of)]
   const under = underLine(row, of.type === 'project' ? of.id : null)
   // Where it is narrow, why it is there and the line under its name are one.
   const isOneLine = under !== null
