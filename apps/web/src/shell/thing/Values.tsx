@@ -34,7 +34,7 @@ export type ValueField = {
   saving: boolean
   /** What was written and is not saved, in words. */
   notSaved: InWords | null
-  /** Left out for a value that is not changed here: no pencil, and never offered. */
+  /** Left out for a value that is not changed here: it has no pencil, and is never offered. */
   box?: (box: InBox) => ReactNode
 }
 
@@ -321,14 +321,11 @@ function ValueRow({
             label,
             describedBy,
             // The pencil is gone, not its room: the value keeps its lines.
-            reads:
-              reads && opens ? (
-                <span className="flex min-w-0 flex-1 items-center pr-6.5 max-lg:pr-10.5">
-                  {reads}
-                </span>
-              ) : (
-                reads
-              ),
+            reads: reads && (
+              <span className="flex min-w-0 flex-1 items-center pr-6.5 max-lg:pr-10.5">
+                {reads}
+              </span>
+            ),
             done: onDone,
           })}
         </span>
@@ -362,10 +359,16 @@ function ValueRow({
           aria-describedby={describedBy}
           title={change}
           onClick={edit}
-          className="mr-1.5 flex min-h-8 min-w-0 cursor-text items-center gap-2 rounded-control px-2.5 py-1 text-left text-ui text-ink inset-ring-line-strong hover:not-focus-visible:inset-ring max-lg:min-h-11"
+          className="flex min-w-0 cursor-text items-start gap-1 rounded-control text-left text-ui text-ink inset-ring-line-strong hover:not-focus-visible:inset-ring"
         >
-          {reads ?? <span className="text-muted">None</span>}
-          <Saving shown={saving} />
+          <span className="flex min-h-8 min-w-0 flex-1 items-center gap-2 px-2.5 py-1 max-lg:min-h-11">
+            {reads ?? <span className="text-muted">None</span>}
+            <Saving shown={saving} />
+          </span>
+          {/* Where a link's own pencil is. */}
+          <span className="mt-0.5 grid size-7 shrink-0 place-items-center text-muted max-lg:mt-0 max-lg:size-11">
+            <EditIcon size={14} aria-hidden="true" />
+          </span>
         </button>
       )}
       {notSaved && (

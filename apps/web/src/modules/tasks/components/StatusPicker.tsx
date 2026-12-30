@@ -1,6 +1,6 @@
 import { TASK_STATUSES, type TaskStatus } from '@ctws/contracts'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { ExpandIcon } from '../../../platform/ui/icons'
+import { EditIcon, ExpandIcon } from '../../../platform/ui/icons'
 import { MenuTick } from '../../../platform/ui/MenuTick'
 import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
@@ -47,11 +47,15 @@ export function StatusPicker({
         className={
           row
             ? `inline-flex h-5 items-center gap-1 rounded-control pr-1 pl-2 text-meta whitespace-nowrap hover:shadow-[inset_0_0_0_1px_var(--color-line-strong)] data-[state=open]:shadow-[inset_0_0_0_1px_var(--color-line-strong)] ${ROW_LOOK[status]}`
-            : '-mx-1.5 flex h-8 items-center gap-2 rounded-control px-1.5 text-ui text-ink hover:bg-hover max-lg:tap'
+            : '-mx-1.5 flex h-8 flex-1 items-center gap-2 rounded-control px-1.5 text-ui text-ink hover:bg-hover max-lg:tap'
         }
       >
         {STATUS_LABEL[status]}
-        <ExpandIcon size={12} aria-hidden="true" className="shrink-0 text-muted" />
+        {row ? (
+          <ExpandIcon size={12} aria-hidden="true" className="shrink-0 text-muted" />
+        ) : (
+          <EditIcon size={14} aria-hidden="true" className="ml-auto shrink-0 text-muted" />
+        )}
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <MenuContent

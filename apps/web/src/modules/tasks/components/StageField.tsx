@@ -4,7 +4,7 @@ import { useMutation } from '@tanstack/react-query'
 import { useId, useRef, useState } from 'react'
 import { useComposing } from '../../../platform/keyboard/composition'
 import { boxed } from '../../../platform/ui/formStyles'
-import { ExpandIcon, NewIcon } from '../../../platform/ui/icons'
+import { EditIcon, NewIcon } from '../../../platform/ui/icons'
 import { MenuTick } from '../../../platform/ui/MenuTick'
 import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
@@ -58,18 +58,14 @@ export function StagePicker({
       <DropdownMenu.Trigger
         ref={trigger}
         aria-label={stage && `Stage: ${stage.name}`}
-        className="group/stage -mx-1.5 flex h-8 min-w-0 items-center gap-2 rounded-control px-1.5 text-ui hover:bg-hover data-[state=open]:bg-hover max-lg:tap"
+        className="-mx-1.5 flex h-8 min-w-0 flex-1 items-center gap-2 rounded-control px-1.5 text-ui hover:bg-hover data-[state=open]:bg-hover max-lg:tap"
       >
         {stage ? (
           <StageLabel name={stage.name} quiet={stage.collapsed} />
         ) : (
           <span className="text-muted">Choose a stage</span>
         )}
-        <ExpandIcon
-          size={12}
-          aria-hidden="true"
-          className="shrink-0 text-muted opacity-0 group-hover/stage:opacity-100 group-focus-visible/stage:opacity-100 group-data-[state=open]/stage:opacity-100 [@media(hover:none)]:opacity-100"
-        />
+        {stage && <EditIcon size={14} aria-hidden="true" className="ml-auto shrink-0 text-muted" />}
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <MenuContent

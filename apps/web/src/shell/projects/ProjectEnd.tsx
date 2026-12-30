@@ -2,7 +2,7 @@ import { useId } from 'react'
 import type { ValueInPlace } from '../../platform/forms/useValueInPlace'
 import { weekdayDay } from '../../platform/time/dates'
 import { OFFER } from '../../platform/ui/buttonStyles'
-import { NewIcon, PLACE_ICON } from '../../platform/ui/icons'
+import { EditIcon, NewIcon, PLACE_ICON } from '../../platform/ui/icons'
 import { NotSaved } from '../../platform/ui/NotSaved'
 import { useAccountToday } from '../auth'
 import { DayMenu } from '../dates'
@@ -39,6 +39,7 @@ export function ProjectEnd({
             <PLACE_ICON.calendar size={14} aria-hidden="true" className="shrink-0 text-muted" />
             <span className={`whitespace-nowrap ${end.late ? 'text-stop-t' : ''}`}>{end.says}</span>
             {end.left && <span className="whitespace-nowrap text-muted">{end.left}</span>}
+            <EditIcon size={14} aria-hidden="true" className="shrink-0 text-muted" />
           </>
         ) : (
           <>
