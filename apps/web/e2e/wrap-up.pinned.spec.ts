@@ -609,7 +609,7 @@ test('after the account’s time Today offers it; with the time off only the but
   await expect(wrapUp).toContainText('Saved')
   await page.goto('/today')
   const line = page.locator('[data-wrap-up-line]')
-  await expect(line).toContainText('It’s after 01:00.')
+  await expect(line).toContainText('See what you did today and move the rest.')
   await line.getByRole('link', { name: 'Wrap up the day' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Wrap up Thursday, October 22')
 

@@ -79,7 +79,11 @@ export function Inspector() {
   const shown = open ? formatInspect(open) : null
   const ours = useRef<string | null>(null)
   useEffect(() => {
-    if (shown === ours.current) return
+    if (shown === ours.current) {
+      // A list and a thing each have a head of their own: the one with the focus may be gone.
+      if (shown && document.activeElement === document.body) head.current?.focus()
+      return
+    }
     ours.current = shown
     setBehind([])
     if (shown) head.current?.focus()

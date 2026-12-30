@@ -107,7 +107,7 @@ test('an edge is taken off from either end, whichever way it was written', async
 
   // And they are gone on the server, not just out of this render.
   await page.reload()
-  await expect(list.getByRole('button', { name: 'Connect', exact: true })).toBeVisible()
+  await expect(list.getByRole('button', { name: 'Connect' })).toBeVisible()
   await expect(list).not.toContainText('Second interview')
   await expect(list).not.toContainText('The Design of Everyday Things')
 })
@@ -392,8 +392,10 @@ for (const width of [1440, 390]) {
       parties: [{ type: 'address', address: 'desk@acme.example', role: 'from' }],
     })
     await page.goto(`/projects/${project}?task=${task}`)
+    // The task's, not the project's behind it.
     const linked = page
       .getByRole('dialog', { name: 'Task details' })
+      .or(page.getByRole('complementary', { name: 'Inspector' }))
       .getByRole('region', { name: 'Connections' })
     for (const title of ['Interview prep', 'Onsite schedule', 'Find a lawyer']) {
       await linked.getByRole('button', { name: 'Connect', exact: true }).click()

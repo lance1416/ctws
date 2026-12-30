@@ -56,7 +56,7 @@ test('> leaves the actions alone, this page’s before those that work anywhere'
 }) => {
   await registerFreshUser(page)
   const pid = await makeProject(page, 'Atlas')
-  await makeTask(page, pid, 'Clean the keyboard')
+  await makeTask(page, pid, 'Learn the shortcuts')
   await page.goto(`/projects/${pid}`)
   await expect(page.getByRole('heading', { name: 'Atlas', level: 1 })).toBeVisible()
   await openSearch(page)
@@ -75,8 +75,8 @@ test('> leaves the actions alone, this page’s before those that work anywhere'
   await page.keyboard.type('>zzz')
   await expect(page.getByRole('dialog')).toContainText('No actions match “zzz”.')
   for (let i = 0; i < 4; i++) await page.keyboard.press('Backspace')
-  await page.keyboard.type('keyboard')
-  await expect(options(page).filter({ hasText: 'Clean the keyboard' })).toBeVisible()
+  await page.keyboard.type('shortcuts')
+  await expect(options(page).filter({ hasText: 'Learn the shortcuts' })).toBeVisible()
   // The actions are one more kind, with its count.
   await expect(page.getByRole('tab', { name: 'Actions, 1' })).toBeVisible()
   await expect(page.getByRole('tab', { name: 'All, 2' })).toBeVisible()
@@ -101,7 +101,7 @@ test('with a task’s row in focus its own actions come first, under its name', 
     /^Add a task below/,
   ])
   await expect(options(page).first()).toHaveAttribute('aria-selected', 'true')
-  await expect(options(page).first()).toContainText('Complete')
+  await expect(options(page).first()).toContainText('Mark done')
 
   // A dialog it opens is about that task, and hands the focus back to its row.
   await own.filter({ hasText: 'Remind me…' }).click()
