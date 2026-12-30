@@ -23,6 +23,7 @@ export type DayAndTime = { day: string; time: string | null }
  * day in, the days most often meant, and Clear. A day picked is given at once. With `time`, the day's
  * time of day is set under it. Closed by a press outside, what was typed counts, as in any field;
  * by Esc it does not. Words that are no day keep it open, to say so, until the next press outside.
+ * Tab out of it closes it as such a press does.
  */
 export function DayMenu({
   name,
@@ -82,6 +83,39 @@ export function DayMenu({
     document.addEventListener('mousedown', onDown)
     return () => document.removeEventListener('mousedown', onDown)
   }, [open, phone])
+  useEffect(() => {
+    if (!open) return
+    // Only Tab leaves it: a press is heard above, and Safari gives a pressed button no focus.
+    let isTab = false
+    let isTimeTold = false
+    const onKey = (e: KeyboardEvent) => (isTab = e.key === 'Tab')
+    const onPress = () => (isTab = false)
+    const onFocus = (e: FocusEvent) => {
+      const to = e.target as HTMLElement
+      if (!isTab || to.closest('[data-day-menu]')) return
+      if (box.current?.contains(to) || to.contains(box.current)) return
+      const from = e.relatedTarget as HTMLElement | null
+      // What it could not read is said in its box, once; the next Tab lets it go.
+      if (!isTimeTold && from?.matches('[data-day-menu] [data-unread]')) {
+        isTimeTold = true
+        return from.focus()
+      }
+      isTab = false
+      if (!leave.current())
+        return document.querySelector<HTMLElement>('[data-day-menu] input')?.focus()
+      setOpen(false)
+      // A day given puts the focus back on the button; Tab had moved on from there.
+      to.focus()
+    }
+    document.addEventListener('keydown', onKey, true)
+    document.addEventListener('pointerdown', onPress, true)
+    document.addEventListener('focusin', onFocus)
+    return () => {
+      document.removeEventListener('keydown', onKey, true)
+      document.removeEventListener('pointerdown', onPress, true)
+      document.removeEventListener('focusin', onFocus)
+    }
+  }, [open])
   const close = () => {
     setOpen(false)
     trigger.current?.focus()

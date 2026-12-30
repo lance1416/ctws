@@ -291,3 +291,61 @@ for (const size of [
     )
     await expect(form.getByRole('textbox', { name: 'Subject' })).toHaveValue('Onsite dates')
   })
+
+test('Tab past the end of a task’s day menu, or back out of it, closes it, and what was typed counts', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await registerFreshUser(page)
+  const project = await makeProject(page, 'Job hunt')
+  const id = await makeTask(page, project, 'Prepare the interview', {
+    scheduledOn: '2027-01-04',
+    dueAt: '2027-01-05T12:00:00.000Z',
+  })
+  await page.goto(`/projects/${project}?task=${id}`)
+  const panel = page
+    .getByRole('dialog', { name: 'Task details' })
+    .or(page.getByRole('complementary', { name: 'Inspector' }))
+  const day = (name: string) => panel.getByRole('button', { name: new RegExp(`^${name}: `) })
+  const menu = (name: string) => page.getByRole('dialog', { name, exact: true })
+
+  // On through it: the days, the arrows and the month, to the field after it.
+  await day('Planned').click()
+  await expect(menu('Planned').getByRole('textbox')).toBeFocused()
+  await menu('Planned').getByRole('textbox').fill('7 Jan 2027')
+  for (let i = 0; i < 12 && (await menu('Planned').count()); i++) await page.keyboard.press('Tab')
+  await expect(menu('Planned')).toHaveCount(0)
+  await expect(day('Due')).toBeFocused()
+  await expect(day('Planned')).toContainText('Jan 7')
+  await expect
+    .poll(async () => (await serverTask(page, project, id)).scheduledOn)
+    .toBe('2027-01-07')
+
+  // Back out: its own button first, where it stays open.
+  await day('Due').click()
+  await expect(menu('Due').getByLabel('Due, typed')).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(day('Due')).toBeFocused()
+  await expect(menu('Due')).toBeVisible()
+  await page.keyboard.press('Shift+Tab')
+  await expect(menu('Due')).toHaveCount(0)
+  await expect(day('Planned')).toBeFocused()
+
+  // Words that are no day, or no time, are said once and hold it for one Tab.
+  await day('Due').click()
+  await menu('Due').getByLabel('Due time').fill('25:99')
+  await page.keyboard.press('Tab')
+  await expect(menu('Due').getByRole('alert')).toHaveText('Use a time from 00:00 to 23:59')
+  await expect(menu('Due').getByLabel('Due time')).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(menu('Due')).toHaveCount(0)
+  await day('Planned').click()
+  await menu('Planned').getByRole('textbox').fill('someday soon')
+  await menu('Planned').getByRole('textbox').press('Shift+Tab')
+  await page.keyboard.press('Shift+Tab')
+  await expect(menu('Planned').getByRole('alert')).toBeVisible()
+  await expect(menu('Planned').getByRole('textbox')).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Shift+Tab')
+  await expect(menu('Planned')).toHaveCount(0)
+})
