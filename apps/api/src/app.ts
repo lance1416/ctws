@@ -178,7 +178,7 @@ export async function buildApp(opts: {
         await authed.register(projectRoutes, { columns, graves })
         await authed.register(linkRoutes, { registry, sources: connections })
         await authed.register(timelineRoutes, { registry, sources })
-        await authed.register(relationRoutes, { registry })
+        await authed.register(relationRoutes, { registry, graves })
         await authed.register(connectionRoutes, { registry, sources: connections })
         await authed.register(resourceRoutes, { registry })
         await authed.register(reminderRoutes, { registry })
