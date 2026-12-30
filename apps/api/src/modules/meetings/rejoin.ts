@@ -116,6 +116,10 @@ export async function rejoinSeries(db: Db, ctx: Actor, id: MeetingId): Promise<O
         where id = ${note.id}`)
     }
     await fold(tx, ctx, 'meeting', id, earlier.id)
+    await tx.execute(sql`
+      insert into meeting_deleted_attendees (meeting_id, person_id)
+      select ${earlier.id}::uuid, person_id from meeting_deleted_attendees where meeting_id = ${id}
+      on conflict do nothing`)
     await tx.execute(sql`delete from events where object_type = 'meeting' and object_id = ${id}`)
     await tx.delete(meetings).where(within(scoped(meetings, workspaceId), eq(meetings.id, id)))
 

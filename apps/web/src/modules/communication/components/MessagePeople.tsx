@@ -59,7 +59,7 @@ export function MessagePeople({
   onAsked,
 }: {
   m: CommunicationResponse
-  sender: NamedParty | 'you'
+  sender: NamedParty | 'you' | null
   asked: PeopleAsked | null
   onAsked: (asked: PeopleAsked | null) => void
 }) {

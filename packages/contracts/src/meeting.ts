@@ -253,6 +253,8 @@ export const meetingOccurrence = z.object({
   projectId: projectId.nullable(),
   projectName: z.string().nullable(),
   attendees: z.array(z.object({ id: personId, name: z.string(), avatarId: fileId.nullable() })),
+  /** Who was at a date already held and has been deleted since: a name, and no page. */
+  deletedAttendees: z.array(z.object({ id: personId, name: z.string() })),
 })
 export type MeetingOccurrence = z.infer<typeof meetingOccurrence>
 

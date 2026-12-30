@@ -7,7 +7,7 @@ import { scoped, within } from '../../platform/db/scope'
 import { instantOf } from '../../platform/zone'
 import { isAfterCursor, type TimelineSource } from '../../shell/events'
 import { occurrencesIn } from './occurrences'
-import { attendeesOf } from './queries'
+import { attendeesOf, deletedAttendeesOf, wereAt } from './queries'
 import { meetingExceptions, meetings } from './tables'
 import { heldOn } from './tenure'
 
@@ -94,8 +94,9 @@ export const meetingSource: TimelineSource = {
       series.map((s) => s.id),
     )
     const ids = series.map((s) => s.id as MeetingId)
-    const [attending, exceptions] = await Promise.all([
+    const [attending, deleted, exceptions] = await Promise.all([
       attendeesOf(q, ids),
+      deletedAttendeesOf(q, ids),
       q.select().from(meetingExceptions).where(inArray(meetingExceptions.meetingId, ids)),
     ])
     const until = span.cursor?.at ?? span.now
@@ -121,6 +122,7 @@ export const meetingSource: TimelineSource = {
             durationMinutes: o.durationMinutes,
             timeZone: o.timeZone,
             attendees: attending.get(s.id) ?? [],
+            deletedAttendees: wereAt(deleted.get(s.id) ?? [], o.startsAt),
           },
         })
       }

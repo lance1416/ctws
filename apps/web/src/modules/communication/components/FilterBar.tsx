@@ -27,7 +27,7 @@ import {
   type ValueFilterName,
   VALUE_FILTERS,
 } from '../logic/filters'
-import { partyName, PartyMark, partyLine } from './Parties'
+import { isDeleted, partyName, PartyMark, partyLine } from './Parties'
 
 export const FILTER_ICON: Record<FilterName, IconComponent> = {
   with: KIND_ICON.person,
@@ -230,7 +230,7 @@ function WithChoices({
               <PartyMark party={party} />
               <span className="flex min-w-0 flex-1 flex-col">
                 <span
-                  className={`truncate text-ui text-ink ${party.type === 'address' ? 'font-mono' : ''}`}
+                  className={`truncate text-ui ${isDeleted(party) ? 'text-muted' : 'text-ink'} ${party.type === 'address' ? 'font-mono' : ''}`}
                 >
                   {partyName(party)}
                 </span>

@@ -19,6 +19,7 @@ export function toOccurrenceResponse(o: OccurrenceRow): MeetingOccurrence {
     projectId: o.projectId,
     projectName: o.projectName,
     attendees: o.attendees,
+    deletedAttendees: o.deletedAttendees,
   }
 }
 

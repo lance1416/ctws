@@ -735,7 +735,7 @@ describe('windows, projects and tenants', () => {
     expect(await listed(ctx, '?from=2026-10-20&to=2026-10-21')).toEqual([])
   })
 
-  it('leaves a deleted person out rather than naming someone unfindable', async () => {
+  it('does not have a deleted person among those to come', async () => {
     const ctx = await setup()
     const a = await createPerson(ctx, { name: '走了的人' })
     const series = await arrange(ctx, { ...WEEKLY, rrule: null, attendeeIds: [a.id] })

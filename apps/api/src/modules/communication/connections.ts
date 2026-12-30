@@ -166,7 +166,7 @@ export const communicationConnections: ConnectionSource = {
           threadId: m.threadId,
           party: other.party && { name: other.party.name, more: other.more + other.moreCc },
           parties: partiesNamed(m.direction, all).map((p) => ({
-            id: p.type === 'address' ? null : p.id,
+            id: p.type === 'address' || p.deleted ? null : p.id,
             name: p.name,
           })),
           yourTurn: last.has(t.id) && isMyTurn(m, days.waitingDays),

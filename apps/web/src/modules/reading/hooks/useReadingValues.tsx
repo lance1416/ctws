@@ -157,9 +157,15 @@ export function useReadingValues(item: ReadingItemResponse): Field[] {
       shows: who && (
         <span className="flex min-w-0 items-center gap-2" data-recommended-by={who.id}>
           <Avatar initials={who.initials} photo={who.avatarId} />
-          <ThingName type="person" id={who.id}>
-            {who.name}
-          </ThingName>
+          {who.deleted ? (
+            <span title="Deleted" className="truncate text-muted">
+              {who.name}
+            </span>
+          ) : (
+            <ThingName type="person" id={who.id}>
+              {who.name}
+            </ThingName>
+          )}
         </span>
       ),
       saving: recommendedBy.saving,

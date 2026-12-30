@@ -27,24 +27,11 @@ import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
 import { initialsOf, useAccountToday, useMe, useTimeZone } from '../../../shell/auth'
 import { CHANNEL_NAME } from '../logic/filters'
 import { replyAs } from '../logic/followUp'
+import { senderOf } from '../logic/sender'
 import { MessageBoxes, type Box } from './MessageBoxes'
 import { MessagePeople, type PeopleAsked } from './MessagePeople'
 import { useMessageValues } from './useMessageValues'
-import { BccdTag, PartyMark, WayMark } from './Parties'
-
-/** An organisation that came along with a person: not one the message was to or from. */
-const related = (p: NamedParty, all: readonly NamedParty[]) =>
-  p.type === 'organisation' && p.role === null && all.some((o) => o.type === 'person')
-
-/** Who wrote it: I did, for one sent; for one received, its From, else the first party. */
-function senderOf(m: CommunicationResponse): NamedParty | 'you' {
-  if (m.direction === 'sent') return 'you'
-  return (
-    m.parties.find((p) => p.role === 'from') ??
-    m.parties.find((p) => !related(p, m.parties)) ??
-    'you'
-  )
-}
+import { BccdTag, isDeleted, PartyMark, partyName, WayMark } from './Parties'
 
 /** A message's day and time, as its head says them: "Sep 28, 10:12". */
 function useWhen() {
@@ -72,11 +59,17 @@ function Sender({ m, size }: { m: CommunicationResponse; size: 24 | 28 }) {
   const who = senderOf(m)
   if (who === 'you')
     return <Avatar initials={me ? initialsOf(me) : null} photo={me?.avatarId ?? null} size={size} />
+  if (!who) return <Avatar initials={null} size={size} />
   return <PartyMark party={who} size={size} />
 }
 
-const nameOf = (who: NamedParty | 'you') =>
-  who === 'you' ? 'You' : who.type === 'address' ? who.address : who.name
+type Who = NamedParty | 'you' | null
+
+const nameOf = (who: Who) => (who === 'you' ? 'You' : partyName(who))
+
+/** In grey, once they are deleted or where the message does not say. */
+const inkOf = (who: Who) =>
+  who === null || (who !== 'you' && isDeleted(who)) ? 'text-muted' : 'text-ink'
 
 /** An email of mine with nobody on its Bcc. */
 const takesBcc = (m: CommunicationResponse) =>
@@ -221,7 +214,12 @@ export function OpenMessage({ m, actions }: { m: CommunicationResponse; actions:
         <span
           className={`contents ${email ? '' : 'max-lg:flex max-lg:min-w-0 max-lg:flex-1 max-lg:items-center max-lg:gap-2.5'}`}
         >
-          <span className="truncate text-head text-ink">{nameOf(who)}</span>
+          <span
+            title={who && who !== 'you' && isDeleted(who) ? 'Deleted' : undefined}
+            className={`truncate text-head ${inkOf(who)}`}
+          >
+            {nameOf(who)}
+          </span>
           <WayMark direction={m.direction} />
           {m.meAs === 'bcc' && <BccdTag />}
         </span>
@@ -335,7 +333,7 @@ export function FoldedMessage({ m, onOpen }: { m: CommunicationResponse; onOpen:
       className="flex min-h-11 w-full items-center gap-2.5 rounded-[10px] border border-line bg-panel px-4 py-2 text-left hover:bg-hover max-lg:flex-wrap max-lg:px-3.5"
     >
       <Sender m={m} size={24} />
-      <span className="flex shrink-0 items-center gap-1.5 text-ui font-medium text-ink">
+      <span className={`flex shrink-0 items-center gap-1.5 text-ui font-medium ${inkOf(who)}`}>
         {nameOf(who)}
         <WayMark direction={m.direction} />
       </span>
@@ -361,10 +359,10 @@ export function MoreMessages({
   onOpen: () => void
 }) {
   const day = useDay()
-  const seen = new Set<string>()
+  const seen = new Set<string | null>()
   const writers = messages.filter((m) => {
     const who = senderOf(m)
-    const key = who === 'you' ? 'you' : who.type === 'address' ? who.address : who.id
+    const key = !who || who === 'you' ? who : who.type === 'address' ? who.address : who.id
     if (seen.has(key)) return false
     seen.add(key)
     return true

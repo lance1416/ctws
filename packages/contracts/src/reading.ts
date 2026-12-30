@@ -75,6 +75,8 @@ export const readingItemResponse = z.object({
       initials: z.string(),
       /** Their photo, read at `/avatars/:id`; null shows the initials. */
       avatarId: fileId.nullable(),
+      /** Deleted since: the name is the one they had, and they have no page. */
+      deleted: z.literal(true).optional(),
     })
     .nullable(),
   /** What the page itself says, kept apart from `title`; a title someone typed wins. */

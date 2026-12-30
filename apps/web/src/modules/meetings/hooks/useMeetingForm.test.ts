@@ -20,6 +20,7 @@ const weekly: MeetingOccurrence = {
   projectId: null,
   projectName: null,
   attendees: [],
+  deletedAttendees: [],
 }
 
 /** 08:00 on October 15 in Shanghai. */

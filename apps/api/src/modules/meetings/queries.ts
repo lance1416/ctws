@@ -30,6 +30,7 @@ type Attendee = { id: PersonId; name: string; avatarId: FileId | null }
 export type SeriesRow = typeof meetings.$inferSelect & {
   projectName: string | null
   attendees: Attendee[]
+  deletedAttendees: DeletedAttendee[]
   exceptions: Exception[]
 }
 
@@ -67,6 +68,38 @@ export async function attendeesOf(
   )
 }
 
+const deletedRow = z.object({
+  meetingId: z.string(),
+  id: z.string(),
+  name: z.string(),
+  deletedAt: z.coerce.date(),
+})
+type DeletedAttendee = { id: PersonId; name: string; deletedAt: Date }
+
+/** Who was in each meeting and has been deleted since, by the name they had. */
+export async function deletedAttendeesOf(
+  q: Queryable,
+  meetingIds: readonly MeetingId[],
+): Promise<Map<string, DeletedAttendee[]>> {
+  if (meetingIds.length === 0) return new Map()
+  const result = await q.execute(sql`
+    select a.meeting_id as "meetingId", t.object_id as id, t.title as name,
+      t.deleted_at as "deletedAt"
+    from meeting_deleted_attendees a
+    join tombstones t on t.object_type = 'person' and t.object_id = a.person_id
+    where a.meeting_id = ${anyOf(meetingIds)}
+    order by a.meeting_id, t.title collate "C", t.object_id`)
+  return groupBy(
+    rowsOf(result, deletedRow),
+    (r) => r.meetingId,
+    ({ id, name, deletedAt }): DeletedAttendee => ({ id: id as PersonId, name, deletedAt }),
+  )
+}
+
+/** Those of them who were still here when a date began. */
+export const wereAt = (deleted: readonly DeletedAttendee[], startsAt: Date) =>
+  deleted.filter((d) => startsAt <= d.deletedAt).map(({ id, name }) => ({ id, name }))
+
 /** One occurrence, with what a reader needs of its series. */
 export type OccurrenceRow = Occurrence & {
   meetingId: MeetingId
@@ -79,6 +112,8 @@ export type OccurrenceRow = Occurrence & {
   projectId: ProjectId | null
   projectName: string | null
   attendees: Attendee[]
+  /** Of a date already held, who was there and has been deleted since. */
+  deletedAttendees: { id: PersonId; name: string }[]
 }
 
 type Selected = { meeting: typeof meetings.$inferSelect; projectName: string | null }
@@ -87,8 +122,9 @@ type Selected = { meeting: typeof meetings.$inferSelect; projectName: string | n
 async function hydrate(q: Queryable, rows: Selected[]): Promise<SeriesRow[]> {
   if (rows.length === 0) return []
   const ids = rows.map((r) => r.meeting.id)
-  const [attending, found] = await Promise.all([
+  const [attending, deleted, found] = await Promise.all([
     attendeesOf(q, ids),
+    deletedAttendeesOf(q, ids),
     q.select().from(meetingExceptions).where(inArray(meetingExceptions.meetingId, ids)),
   ])
   const exceptionsOf = groupBy(
@@ -107,6 +143,7 @@ async function hydrate(q: Queryable, rows: Selected[]): Promise<SeriesRow[]> {
     projectId: projectName === null ? null : meeting.projectId,
     projectName,
     attendees: attending.get(meeting.id) ?? [],
+    deletedAttendees: deleted.get(meeting.id) ?? [],
     exceptions: exceptionsOf.get(meeting.id) ?? [],
   }))
 }
@@ -134,6 +171,7 @@ export function expand(series: SeriesRow, window: Window): OccurrenceRow[] {
     projectId: series.projectId,
     projectName: series.projectName,
     attendees: series.attendees,
+    deletedAttendees: wereAt(series.deletedAttendees, o.startsAt),
   }))
 }
 

@@ -46,13 +46,7 @@ export function goesWords(
   } = {},
 ): string {
   if (goes === 'uncounted') return ` ${whose} web links, reminder and connections go too.`
-  const { savedLinks, reminders, connections, connectionsWithWhy, meetings, messages } = goes
-  const places = listed(
-    [
-      meetings > 0 ? counted(meetings, 'meeting') : '',
-      messages > 0 ? counted(messages, 'message') : '',
-    ].filter(Boolean),
-  )
+  const { savedLinks, reminders, connections, connectionsWithWhy } = goes
   const parts = [
     savedLinks > 0 ? counted(savedLinks, 'web link') : '',
     reminders > 0 ? counted(reminders, 'reminder') : '',
@@ -61,12 +55,26 @@ export function goesWords(
         (connectionsWithWhy > 0 ? ` (${connectionsWithWhy} with a reason)` : '')
       : '',
     roles > 0 ? counted(roles, 'job') : '',
-    places ? `${meetings + messages === 1 ? 'place' : 'places'} in ${places}` : '',
   ].filter(Boolean)
   if (parts.length === 0) return ''
-  const total = savedLinks + reminders + connections + roles + meetings + messages
+  const total = savedLinks + reminders + connections + roles
   const verb = total === 1 ? 'goes' : 'go'
   return on ? ` ${listed(parts)} on ${on} ${verb} too.` : ` ${whose} ${listed(parts)} ${verb}.`
+}
+
+/**
+ * The sentence of a delete question that says what goes on naming the one deleted; '' when nothing
+ * does.
+ */
+export function namedWords(goes: Goes, whose: 'Its' | 'Their'): string {
+  if (goes === 'uncounted') return ` ${whose} name stays on messages and on meetings already held.`
+  const { meetings, messages } = goes
+  const written = messages > 0 ? ` ${whose} name stays on ${counted(messages, 'message')}.` : ''
+  const met =
+    meetings > 0
+      ? ` In ${counted(meetings, 'meeting')}, ${whose.toLowerCase()} name stays on the dates already held and goes from those to come.`
+      : ''
+  return written + met
 }
 
 /** The same for a question in place: asked when it opens, null until counted. */

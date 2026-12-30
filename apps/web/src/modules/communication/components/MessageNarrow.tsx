@@ -83,6 +83,15 @@ export function MessageNarrow({ id }: { id: string }) {
                   <span key={p.address} className="font-mono text-meta">
                     {p.address}
                   </span>
+                ) : p.deleted ? (
+                  <span
+                    key={`${p.type}:${p.id}`}
+                    title="Deleted"
+                    className="inline-flex items-center gap-1.5 text-muted"
+                  >
+                    {p.type === 'person' && <PartyMark party={p} />}
+                    {p.name}
+                  </span>
                 ) : (
                   <InspectLink
                     key={`${p.type}:${p.id}`}

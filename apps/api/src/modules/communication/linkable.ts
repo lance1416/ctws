@@ -7,7 +7,7 @@ import { likePattern, LIKE_ESCAPE } from '../../platform/db/sql'
 import { countWhere, matchingOr, wanted, type Linkable } from '../../shell/links'
 import { messagesNaming } from './naming'
 import { lastMessageWith, nextFollowUpAbout, turnsIn } from './next'
-import { partyNamer } from './names'
+import { partiesFound, partyNamer } from './names'
 import { communicationsOf } from './queries'
 import { communications } from './tables'
 import { threadMates } from './thread'
@@ -24,11 +24,8 @@ export const communicationLinkable: Linkable = {
   endsAlone: true,
   // Found by who it was with too: an address, or a person's or organisation's name.
   alsoFound: async (q, workspaceId, text, registry) => {
-    const named: string[] = []
-    for (const type of ['person', 'organisation'] as const) {
-      const found = await registry.of(type).rows(q, workspaceId, { text, limit: NAMED })
-      named.push(...found.map((thing) => thing.id))
-    }
+    const found = await partiesFound(registry, q, workspaceId, text, NAMED)
+    const named = [...found.person, ...found.organisation]
     const pattern = likePattern(text)
     const byName =
       named.length === 0

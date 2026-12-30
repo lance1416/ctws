@@ -602,7 +602,10 @@ function Chip({
   )
   if (party.type !== 'address')
     return (
-      <span className={`${CHIP} rounded-full border border-line pl-0.5 font-medium text-ink`}>
+      <span
+        title={party.deleted && 'Deleted'}
+        className={`${CHIP} rounded-full border border-line pl-0.5 font-medium ${party.deleted ? 'text-muted' : 'text-ink'}`}
+      >
         <span className="flex scale-[0.84]">
           <ChipMark party={party} />
         </span>

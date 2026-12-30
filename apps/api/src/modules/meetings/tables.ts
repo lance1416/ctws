@@ -92,6 +92,22 @@ export const meetingAttendees = pgTable(
 )
 
 /**
+ * Who was in the room and has been deleted since: the dates held before that go on naming them, by
+ * their tombstone. The person has no row any more, so no foreign key.
+ */
+export const meetingDeletedAttendees = pgTable(
+  'meeting_deleted_attendees',
+  {
+    meetingId: uuid('meeting_id')
+      .$type<MeetingId>()
+      .notNull()
+      .references(() => meetings.id, { onDelete: 'cascade' }),
+    personId: uuid('person_id').$type<PersonId>().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.meetingId, t.personId] })],
+)
+
+/**
  * `EXDATE` and `RECURRENCE-ID` overrides: the occurrences that differ from their series, keyed by
  * the local time the rule gave them. Null columns mean "as the series".
  */

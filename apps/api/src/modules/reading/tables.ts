@@ -33,7 +33,7 @@ export const readingItems = pgTable(
     planOn: date('plan_on'),
     /** The project it belongs to and who recommended it: fields, no longer edges. */
     projectId: uuid('project_id').$type<ProjectId>(),
-    /** No foreign key: the people table is another module's; a read drops a person it cannot see. */
+    /** No foreign key: the people table is another module's; one deleted is named by the tombstone. */
     recommendedBy: uuid('recommended_by').$type<PersonId>(),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

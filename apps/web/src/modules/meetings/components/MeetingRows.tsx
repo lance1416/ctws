@@ -66,7 +66,8 @@ export function MeetingRows({
 
 type RowProps = { meeting: MeetingListRow; day: string; time: string; toWrite: boolean }
 
-const withWords = (m: MeetingListRow) => m.attendees.map((a) => a.name).join(', ')
+const withWords = (m: MeetingListRow) =>
+  [...m.attendees, ...m.deletedAttendees].map((a) => a.name).join(', ')
 
 /** One that is over no longer repeats. */
 const repeatWords = (m: MeetingListRow) =>
@@ -207,7 +208,7 @@ function MeetingCard({ meeting: m, day, time, toWrite }: RowProps) {
         {rest && <span className="shrink-0">{rest}</span>}
       </>
     ),
-    m.attendees.length > 0 && <OneLine className="min-w-0">{withWords(m)}</OneLine>,
+    withWords(m) !== '' && <OneLine className="min-w-0">{withWords(m)}</OneLine>,
     (m.location || project) && (
       // The place on a line of its own where the two do not fit on one.
       <span className="flex min-w-0 flex-1 flex-wrap gap-x-2 gap-y-0.5">

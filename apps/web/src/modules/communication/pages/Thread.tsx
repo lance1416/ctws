@@ -448,6 +448,10 @@ function ThreadValues({
               <PartyMark party={p} />
               {p.type === 'address' ? (
                 <span className="truncate font-mono">{partyName(p)}</span>
+              ) : p.deleted ? (
+                <span title="Deleted" className="truncate text-muted">
+                  {partyName(p)}
+                </span>
               ) : (
                 <ThingName
                   type={p.type}

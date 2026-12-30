@@ -82,6 +82,7 @@ import {
   reRole,
   reRow,
   settleTyped,
+  stillHere,
   type FormParty,
   type PartyRow,
 } from '../logic/parties'
@@ -141,7 +142,7 @@ function draftOf(what: LogWhat, now: string, zone: string): Draft {
         direction,
         channel: m.channel,
         parties: replyParties(
-          { direction: m.direction, parties: m.parties.map(fromNamed) },
+          { direction: m.direction, parties: stillHere(m.parties).map(fromNamed) },
           { direction, channel: m.channel },
         ),
         subject: m.subject ? `Re: ${m.subject.replace(/^Re: /i, '')}` : '',

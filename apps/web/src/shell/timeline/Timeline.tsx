@@ -33,7 +33,9 @@ import { ABOVE_ENTRY, EntryTitle, ThingNamed } from './ThingNamed'
 
 type Thing = { type: ObjectType; id: string }
 /** Who or what a line names; an address with no card is only its words. */
-type Named = (Thing | { type: 'address'; address: string }) & { name: string }
+type Named = ((Thing & { deleted?: true | undefined }) | { type: 'address'; address: string }) & {
+  name: string
+}
 
 /** Months a full timeline shows at first, and adds a press at a time. */
 const MONTHS_AT_ONCE = 3
@@ -282,6 +284,8 @@ function Names({ word, list, of }: { word: string; list: readonly Named[]; of: T
           {i > 0 && ', '}
           {n.type === 'address' || (n.type === of.type && n.id === of.id) ? (
             n.name
+          ) : n.deleted ? (
+            <span title="Deleted">{n.name}</span>
           ) : (
             <ThingNamed type={n.type} id={n.id}>
               {n.name}
@@ -385,10 +389,17 @@ function lineOf(
               <DurationIcon size={12} aria-hidden="true" />
               {lasted(mt.durationMinutes)}
             </span>
-            {mt.attendees.length > 0 && (
+            {mt.attendees.length + mt.deletedAttendees.length > 0 && (
               <Names
                 word="With"
-                list={mt.attendees.map((a) => ({ type: 'person', ...a }))}
+                list={[
+                  ...mt.attendees.map((a) => ({ type: 'person' as const, ...a })),
+                  ...mt.deletedAttendees.map((a) => ({
+                    type: 'person' as const,
+                    ...a,
+                    deleted: true as const,
+                  })),
+                ]}
                 of={of}
               />
             )}

@@ -10,10 +10,23 @@ import {
   type PersonResponse,
 } from '@ctws/contracts'
 
-/** One the form holds: named for its chip, with where it stood. */
+/** One the form holds: named for its chip, with where it stood, and whether it was deleted since. */
 export type FormParty =
-  | { type: 'person'; id: PersonId; name: string; role: PartyRole | null; address: string | null }
-  | { type: 'organisation'; id: OrganisationId; name: string; role: PartyRole | null }
+  | {
+      type: 'person'
+      id: PersonId
+      name: string
+      role: PartyRole | null
+      address: string | null
+      deleted?: true
+    }
+  | {
+      type: 'organisation'
+      id: OrganisationId
+      name: string
+      role: PartyRole | null
+      deleted?: true
+    }
   | { type: 'address'; address: string; role: PartyRole | null }
 
 /** A row of the form: a place on an email, or With on anything else. */
@@ -24,12 +37,17 @@ export const isRelated = (p: FormParty, all: readonly FormParty[]) =>
   p.type === 'organisation' && p.role === null && all.some((o) => o.type === 'person')
 
 export function fromNamed(p: NamedParty): FormParty {
-  if (p.type === 'person')
-    return { type: 'person', id: p.id as PersonId, name: p.name, role: p.role, address: p.address }
-  if (p.type === 'organisation')
-    return { type: 'organisation', id: p.id as OrganisationId, name: p.name, role: p.role }
-  return { type: 'address', address: p.address, role: p.role }
+  if (p.type === 'address') return { type: 'address', address: p.address, role: p.role }
+  const { name, role } = p
+  const deleted = p.deleted ? { deleted: true as const } : {}
+  return p.type === 'person'
+    ? { type: 'person', id: p.id as PersonId, name, role, address: p.address, ...deleted }
+    : { type: 'organisation', id: p.id as OrganisationId, name, role, ...deleted }
 }
+
+/** Those a new message can be to or from: not the ones deleted since. */
+export const stillHere = (parties: readonly NamedParty[]) =>
+  parties.filter((p) => p.type === 'address' || !p.deleted)
 
 /** As the message is written. */
 export function toBody(p: FormParty): Party {

@@ -25,7 +25,7 @@ import { replaceRows } from '../../platform/db/replace'
 import { within, scoped, type Actor } from '../../platform/db/scope'
 import { eventLog } from '../../shell/events'
 import { madeBefore } from '../../shell/made'
-import { bury, handOver } from '../../shell/tombstones'
+import { bury, handOver, namesOfDeleted } from '../../shell/tombstones'
 import type { LinkRegistry } from '../../shell/links'
 import { assertProjectsVisible } from '../../shell/projects'
 import { syncMentions } from '../../shell/relations'
@@ -49,20 +49,37 @@ class NoOneLeft extends DomainError {
   }
 }
 
-/** Every party that is a person or organisation is one this workspace can see. */
+/**
+ * Every party that is a person or organisation is one this workspace can see; on a message already
+ * written, one it could see before it was deleted will do.
+ */
 async function assertPartiesVisible(
   registry: LinkRegistry,
   tx: Tx,
   ctx: Actor,
   parties: readonly Party[],
+  { written = false }: { written?: boolean } = {},
 ): Promise<void> {
   for (const type of ['person', 'organisation'] as const) {
     const ids = [...new Set(parties.flatMap((p) => (p.type === type ? [p.id] : [])))]
     if (ids.length === 0) continue
     const rows = await registry.of(type).rows(tx, ctx.workspaceId, { ids, limit: ids.length })
-    if (rows.length !== ids.length)
+    const seen = new Set(rows.map((r) => r.id))
+    const left = ids.filter((id) => !seen.has(id))
+    const deleted = written ? await namesOfDeleted(tx, ctx.workspaceId, type, left) : new Map()
+    if (deleted.size !== left.length)
       throw new DomainError('not-found', { detail: `${type} not found` })
   }
+}
+
+/** Those of a message a new one can be to or from: not the ones deleted since. */
+async function stillHere(tx: Tx, ctx: Actor, parties: readonly Party[]): Promise<Party[]> {
+  const deleted = new Set<string>()
+  for (const type of ['person', 'organisation'] as const) {
+    const ids = parties.flatMap((p) => (p.type === type ? [p.id] : []))
+    for (const id of (await namesOfDeleted(tx, ctx.workspaceId, type, ids)).keys()) deleted.add(id)
+  }
+  return parties.filter((p) => p.type === 'address' || !deleted.has(p.id))
 }
 
 /** Each party once, the first time it is named. */
@@ -263,7 +280,10 @@ export async function replyTo(
     const parties =
       body.parties ??
       replyParties(
-        { direction: answered.direction, parties: await partiesOf(tx, id) },
+        {
+          direction: answered.direction,
+          parties: await stillHere(tx, ctx, await partiesOf(tx, id)),
+        },
         { direction, channel },
       )
     if (parties.length === 0) throw new NoOneLeft()
@@ -320,7 +340,9 @@ export async function updateCommunication(
     await lockMessages(tx, ctx.workspaceId)
     const row = await lockCommunication(tx, ctx.workspaceId, id)
     const patch = await changesOnly(tx, ctx, row, asked)
-    if (patch.parties) await assertPartiesVisible(registry, tx, ctx, patch.parties)
+    if (patch.parties) {
+      await assertPartiesVisible(registry, tx, ctx, patch.parties, { written: true })
+    }
     if (patch.projectId) await assertProjectsVisible(tx, ctx.workspaceId, [patch.projectId])
     const log = eventLog(tx, ctx)
     const set: Partial<Communication> = {}
@@ -453,7 +475,6 @@ export async function renameThread(
   })
 }
 
-/** Deletes a message outright, and its thread with the last one. */
 /**
  * One message goes, and its thread with the last of them. What a person had put on it was
  * shown on the whole thread, so it stays there, on the latest of those left.

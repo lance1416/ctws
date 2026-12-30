@@ -18,7 +18,7 @@ const priya = (roles: number) => ({
 describe('the question before a person is deleted', () => {
   it('names all that goes, with their roles and places', () => {
     expect(deleteQuestion(priya(1), { ...nothing, savedLinks: 1, meetings: 2, messages: 1 })).toBe(
-      'Delete Priya Shah? Their contact details, birthday and profile notes go. Their 1 web link, 1 job and places in 2 meetings and 1 message go. Notes about them, messages with them, and the meetings and tasks connected to them stay. This cannot be undone.',
+      'Delete Priya Shah? Their contact details, birthday and profile notes go. Their 1 web link and 1 job go. Their name stays on 1 message. In 2 meetings, their name stays on the dates already held and goes from those to come. Notes about them, messages with them, and the meetings and tasks connected to them stay. This cannot be undone.',
     )
   })
 

@@ -11,7 +11,7 @@ import type { Db, Queryable } from '../../platform/db/client'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { eventLog } from '../../shell/events'
 import { madeBefore } from '../../shell/made'
-import { bury } from '../../shell/tombstones'
+import { bury, namesOfDeleted } from '../../shell/tombstones'
 import type { LinkRegistry } from '../../shell/links'
 import { assertProjectsVisible } from '../../shell/projects'
 import { WrongKindError } from './errors'
@@ -82,6 +82,10 @@ export async function updateReadingItem(
     if (patch.recommendedById !== undefined && asked.length > 0) {
       const who = await registry.of('person').rows(tx, workspaceId, { ids: asked, limit: 2 })
       for (const p of who) named.set(p.id, p.title)
+      // Taken back, a change can name one deleted since.
+      for (const [id, name] of await namesOfDeleted(tx, workspaceId, 'person', asked)) {
+        named.set(id, name)
+      }
       if (patch.recommendedById && !named.has(patch.recommendedById)) throw new NotFound('Person')
     }
 

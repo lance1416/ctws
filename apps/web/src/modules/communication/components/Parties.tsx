@@ -14,13 +14,12 @@ import {
 import { OrganisationMark } from '../../organisations'
 import type { RowState } from '../logic/threads'
 
-/** Where a party's own page is; an address has none. */
-const partyPage = (p: NamedParty) =>
-  p.type === 'person'
-    ? `/people/${p.id}`
-    : p.type === 'organisation'
-      ? `/organisations/${p.id}`
-      : null
+/** Where a party's own page is; an address has none, nor has one deleted since. */
+const partyPage = (p: Exclude<NamedParty, { type: 'address' }>) =>
+  p.deleted ? null : p.type === 'person' ? `/people/${p.id}` : `/organisations/${p.id}`
+
+/** Someone or something of a message that is not here any more: named still, in grey, no link. */
+export const isDeleted = (p: NamedParty) => p.type !== 'address' && p.deleted === true
 
 /** A party's mark: a person's avatar, an organisation's square, an address's @ circle. */
 export function PartyMark({ party, size = 24 }: { party: NamedParty; size?: 24 | 28 | 32 }) {
@@ -41,7 +40,13 @@ export function PartyMark({ party, size = 24 }: { party: NamedParty; size?: 24 |
 
 /** What a party is, under their name: where a person works, or what the others are. */
 export const partyLine = (p: NamedParty): string | null =>
-  p.type === 'person' ? p.org : p.type === 'organisation' ? 'Organisation' : 'Not in CTWS'
+  isDeleted(p)
+    ? 'Deleted'
+    : p.type === 'person'
+      ? p.org
+      : p.type === 'organisation'
+        ? 'Organisation'
+        : 'Not in CTWS'
 
 /** The others a row folds: "+2", or "+1 cc" when all of them are in Cc. */
 export function MoreParties({ more, moreCc }: { more: number; moreCc: number }) {
@@ -63,7 +68,10 @@ export function WithCell({ other }: { other: ThreadRow['otherParty'] }) {
       <PartyMark party={p} />
       <span className="flex min-w-0 flex-col">
         <span className="flex min-w-0 items-baseline gap-1">
-          <span title={partyName(p)} className="truncate text-ui font-medium text-ink">
+          <span
+            title={partyName(p)}
+            className={`truncate text-ui font-medium ${isDeleted(p) ? 'text-muted' : 'text-ink'}`}
+          >
             {partyName(p)}
           </span>
           <MoreParties more={other.more} moreCc={other.moreCc} />
@@ -179,7 +187,6 @@ export function WayMark({
 
 /** A party named in a message: a person or an organisation by name and mark, an address in mono. */
 export function PartyTag({ party }: { party: NamedParty }) {
-  const to = partyPage(party)
   if (party.type === 'address')
     return (
       <span
@@ -189,15 +196,24 @@ export function PartyTag({ party }: { party: NamedParty }) {
         <span className="truncate">{party.address}</span>
       </span>
     )
-  return (
-    <Link
-      to={to!}
-      className="inline-flex h-6 max-w-full min-w-0 items-center gap-1.5 rounded-full border border-line pr-2 pl-0.5 text-meta font-medium text-ink hover:bg-hover max-lg:tap"
-    >
+  const to = partyPage(party)
+  const look =
+    'inline-flex h-6 max-w-full min-w-0 items-center gap-1.5 rounded-full border border-line pr-2 pl-0.5 text-meta font-medium'
+  const named = (
+    <>
       <span className="scale-[0.84]">
         <PartyMark party={party} />
       </span>
       <span className="truncate">{party.name}</span>
+    </>
+  )
+  return to === null ? (
+    <span title="Deleted" className={`${look} text-muted`}>
+      {named}
+    </span>
+  ) : (
+    <Link to={to} className={`${look} text-ink hover:bg-hover max-lg:tap`}>
+      {named}
     </Link>
   )
 }

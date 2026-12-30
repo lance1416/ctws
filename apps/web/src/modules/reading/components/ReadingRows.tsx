@@ -75,7 +75,12 @@ function ReadingLine({ item }: { item: ReadingItemResponse }) {
         <OneLine className="text-ui text-muted">{byline(item) ?? ''}</OneLine>
       </span>
       <span role="cell" className={`flex min-w-0 text-ui ${MIDDLE}`}>
-        {item.recommendedBy && (
+        {item.recommendedBy?.deleted && (
+          <span title="Deleted" className="truncate text-muted">
+            {item.recommendedBy.name}
+          </span>
+        )}
+        {item.recommendedBy && !item.recommendedBy.deleted && (
           <Link to={`/people/${item.recommendedBy.id}`} className={NAMED}>
             {item.recommendedBy.name}
           </Link>

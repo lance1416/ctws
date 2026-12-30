@@ -181,7 +181,7 @@ describe('whose turn it is', () => {
       expect(await stored(ctx, id)).toEqual({
         awaiting_reply: false,
         follow_up_on: null,
-        turn: null,
+        turn: 'nobody',
         turn_on: null,
       })
     }

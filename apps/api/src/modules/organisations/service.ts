@@ -23,7 +23,7 @@ import { madeBefore } from '../../shell/made'
 import { syncMentions } from '../../shell/relations'
 import { reminderOf } from '../../shell/reminders'
 import { markOf } from '../../shell/saves'
-import { bury, fold } from '../../shell/tombstones'
+import { bury, fold, leaveMessages } from '../../shell/tombstones'
 import { asOne, reminderLeftOut } from './asOne'
 import { MergeIntoItself, NotesTooLong } from './errors'
 import {
@@ -119,22 +119,16 @@ export async function updateOrganisation(
   })
 }
 
-/** Deletes an organisation for good: a tombstone; the roles at it go with it. */
+/**
+ * Deletes an organisation for good: a tombstone, by which the messages with it go on naming it;
+ * the roles at it go with it.
+ */
 export async function deleteOrganisation(db: Db, ctx: Actor, id: OrganisationId): Promise<void> {
   await db.transaction(async (tx) => {
     await lockMessages(tx, ctx.workspaceId)
     const row = await lockOrganisation(tx, ctx.workspaceId, id)
     await bury(tx, ctx, [{ type: 'organisation', id, title: row.name }])
-    await tx.execute(
-      sql`delete from communication_parties where party_type = 'organisation' and party_id = ${id}`,
-    )
-    // After a message whose last party just went, it is nobody's turn any more.
-    await tx.execute(sql`
-      update communications
-      set awaiting_reply = false, follow_up_on = null,
-        turn = nullif(nullif(turn, 'them'), 'me'), turn_on = null, updated_at = ${ctx.now}
-      where workspace_id = ${ctx.workspaceId} and (awaiting_reply or turn in ('them', 'me'))
-        and not exists (select 1 from communication_parties p where p.communication_id = communications.id)`)
+    await leaveMessages(tx, ctx, { type: 'organisation', id })
     await tx.delete(organisations).where(eq(organisations.id, row.id))
   })
 }

@@ -84,6 +84,13 @@ const putAttendees = (
     [...new Set(attendeeIds)].map((personId) => ({ meetingId: id, personId })),
   )
 
+/** What one series says of who was deleted since, said of another too. */
+const copyDeletedAttendees = (tx: Tx, from: MeetingId, to: MeetingId) =>
+  tx.execute(sql`
+    insert into meeting_deleted_attendees (meeting_id, person_id)
+    select ${to}::uuid, person_id from meeting_deleted_attendees where meeting_id = ${from}
+    on conflict do nothing`)
+
 const touch = (q: Queryable, { workspaceId, now }: Actor, id: MeetingId) =>
   q
     .update(meetings)
@@ -274,6 +281,7 @@ async function editFollowing(e: Edit) {
     id: nextId,
     attendeeIds: attendeeIds ?? series.attendees.map((p) => p.id),
   })
+  await copyDeletedAttendees(tx, series.id, nextId)
   await eventLog(tx, { workspaceId, now }).append(subject(nextId), 'created', {
     to: { title: fields.title ?? series.title, continuedFrom: series.id, from: recurrenceId },
     before,

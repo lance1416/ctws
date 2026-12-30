@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { isFullAddress, reRole, reRow, relatedOrgs, settleTyped, type FormParty } from './parties'
+import {
+  fromNamed,
+  isFullAddress,
+  reRole,
+  reRow,
+  relatedOrgs,
+  settleTyped,
+  stillHere,
+  toBody,
+  type FormParty,
+} from './parties'
 
 const lena: FormParty = {
   type: 'person',
@@ -99,5 +109,34 @@ describe('words left in a box', () => {
     expect(reRow({ to: 'a', bcc: 'b' }, 'received', 'email')).toEqual({ from: 'b', to: 'a' })
     expect(reRow({ cc: 'c' }, 'sent', 'call')).toEqual({ with: 'c' })
     expect(reRow({ cc: 'c' }, 'received', 'email')).toEqual({ cc: 'c' })
+  })
+})
+
+describe('someone deleted since', () => {
+  const chloe = {
+    type: 'person' as const,
+    id: 'p9',
+    name: 'Chloe Byrne',
+    role: 'from' as const,
+    address: 'chloe@example.com',
+    initials: 'CB',
+    avatarId: null,
+    org: null,
+    deleted: true as const,
+  }
+
+  it('is held by the form as deleted, and sent back as they were', () => {
+    expect(fromNamed(chloe)).toMatchObject({ name: 'Chloe Byrne', role: 'from', deleted: true })
+    expect(toBody(fromNamed(chloe))).toEqual({
+      type: 'person',
+      id: 'p9',
+      role: 'from',
+      address: 'chloe@example.com',
+    })
+  })
+
+  it('is not one a new message can be to', () => {
+    const { deleted: _, ...here } = { ...chloe, id: 'p8' }
+    expect(stillHere([chloe, here])).toEqual([here])
   })
 })

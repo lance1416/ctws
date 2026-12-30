@@ -5,7 +5,7 @@ import type { Queryable } from '../../platform/db/client'
 import { rowsOf } from '../../platform/db/raw'
 import { scoped } from '../../platform/db/scope'
 import type { LinkRegistry } from '../../shell/links'
-import { partyNamer } from './names'
+import { partiesFound, partyNamer } from './names'
 import type { StoredParty } from './queries'
 import { communications } from './tables'
 
@@ -39,12 +39,8 @@ export async function threadParties(
       case when p.party_type = 'address' then lower(p.address) end`)
   let rows = rowsOf(result, counted)
   if (text) {
-    const found = new Set<string>()
-    for (const type of ['person', 'organisation'] as const) {
-      for (const thing of await registry.of(type).rows(q, workspaceId, { text, limit: 500 })) {
-        found.add(thing.id)
-      }
-    }
+    const { person, organisation } = await partiesFound(registry, q, workspaceId, text, 500)
+    const found = new Set([...person, ...organisation])
     const lower = text.toLowerCase()
     rows = rows.filter((r) =>
       r.type === 'address'

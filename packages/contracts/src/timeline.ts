@@ -51,6 +51,8 @@ const meetingEntry = z.object({
     durationMinutes: z.number().int().positive(),
     timeZone: z.string(),
     attendees: z.array(z.object({ id: objectId, name: z.string() })),
+    /** Deleted since: a name, and no page. */
+    deletedAttendees: z.array(z.object({ id: objectId, name: z.string() })),
   }),
 })
 

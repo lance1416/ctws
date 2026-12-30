@@ -1,8 +1,9 @@
 import type { ObjectType, TombstonePlace, TombstoneResponse, WorkspaceId } from '@ctws/contracts'
 import { mentionAddress } from '@ctws/core'
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 import type { Queryable, Tx } from '../../platform/db/client'
 import type { Actor } from '../../platform/db/scope'
+import { textMatches } from '../../platform/db/sql'
 import { editedAt } from '../../platform/db/time'
 import { foldRelations, moveByHand } from '../relations'
 import { moveResources } from '../resources/store'
@@ -76,6 +77,31 @@ export async function bury(tx: Tx, ctx: Actor, graves: readonly Grave[]): Promis
     update notes set anchor_type = null, anchor_id = null, occurrence_id = null,
       updated_at = ${editedAt(ctx.now, sql`updated_at`)}
     where (anchor_type, anchor_id) in (${ends})`)
+}
+
+/**
+ * After a person or an organisation is buried: a message with nobody else left on it is nobody's
+ * turn. Who it was from and to stays on it, by the name in the tombstone.
+ */
+export async function leaveMessages(
+  tx: Tx,
+  ctx: Actor,
+  gone: { type: 'person' | 'organisation'; id: string },
+): Promise<void> {
+  await tx.execute(sql`
+    update communications c
+    set awaiting_reply = false, follow_up_on = null, turn = 'nobody', turn_on = null,
+      updated_at = ${ctx.now}
+    where c.workspace_id = ${ctx.workspaceId}
+      and (c.awaiting_reply or c.turn is distinct from 'nobody')
+      and c.id in (
+        select communication_id from communication_parties
+        where party_type = ${gone.type} and party_id = ${gone.id})
+      and not exists (
+        select 1 from communication_parties p
+        where p.communication_id = c.id and not exists (
+          select 1 from tombstones t
+          where t.object_type = p.party_type and t.object_id = p.party_id))`)
 }
 
 /** One reminder a thing: of two, the sooner day stands, with its line or else the other's. */
@@ -159,6 +185,47 @@ export async function fold(
       source_type, source_id, replace(excerpt, ${was}, ${now}), created_at
     from taken
     on conflict do nothing`)
+}
+
+/** What each of these was called, of those that are deleted. */
+export async function namesOfDeleted(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  type: ObjectType,
+  ids: readonly string[],
+): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map()
+  const rows = await q
+    .select({ id: tombstones.objectId, title: tombstones.title })
+    .from(tombstones)
+    .where(
+      and(
+        eq(tombstones.workspaceId, workspaceId),
+        eq(tombstones.objectType, type),
+        inArray(tombstones.objectId, [...ids]),
+      ),
+    )
+  return new Map(rows.map((r) => [r.id, r.title]))
+}
+
+/** The deleted things of a kind that had this text in their name. */
+export async function deletedNamed(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  type: ObjectType,
+  text: string,
+): Promise<string[]> {
+  const rows = await q
+    .select({ id: tombstones.objectId })
+    .from(tombstones)
+    .where(
+      and(
+        eq(tombstones.workspaceId, workspaceId),
+        eq(tombstones.objectType, type),
+        textMatches(['tombstones.title'], text),
+      ),
+    )
+  return rows.map((r) => r.id)
 }
 
 export async function getTombstone(

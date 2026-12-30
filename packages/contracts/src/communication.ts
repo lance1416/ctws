@@ -296,6 +296,9 @@ export const replyBody = z
   .strict()
 export type ReplyBody = z.infer<typeof replyBody>
 
+/** Deleted since: the name is the one it had, and it has no page. */
+const deleted = z.literal(true).optional()
+
 /** A party as it is shown: named by its module. */
 export const namedParty = z.discriminatedUnion('type', [
   z.object({
@@ -309,8 +312,9 @@ export const namedParty = z.discriminatedUnion('type', [
     avatarId: fileId.nullable(),
     /** Where they work now. */
     org: z.string().nullable(),
+    deleted,
   }),
-  z.object({ type: z.literal('organisation'), id: objectId, name: z.string(), role }),
+  z.object({ type: z.literal('organisation'), id: objectId, name: z.string(), role, deleted }),
   z.object({
     type: z.literal('address'),
     address: z.string(),
@@ -323,7 +327,7 @@ export const namedParty = z.discriminatedUnion('type', [
 export type NamedParty = z.infer<typeof namedParty>
 
 const otherParty = z.object({
-  /** Null when everyone on it has since been deleted. */
+  /** Null when no one is on it any more. */
   party: namedParty.nullable(),
   more: z.number().int().nonnegative(),
   moreCc: z.number().int().nonnegative(),

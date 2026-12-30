@@ -22,7 +22,7 @@ import {
 } from '../../shell/connections'
 import { type Exception, type Occurrence, occurrencesIn, type Series } from './occurrences'
 import { wholes } from './parts'
-import { lockMeeting, seriesOf } from './queries'
+import { lockMeeting, seriesOf, wereAt } from './queries'
 import { updateSeries } from './service'
 import { meetingAttendees, meetingExceptions, meetings } from './tables'
 
@@ -307,7 +307,10 @@ export const meetingConnections: ConnectionSource = {
           durationMinutes,
           location: s.location,
           rrule: s.rrule,
-          attendees: s.attendees.map((a) => ({ id: a.id, name: a.name })),
+          attendees: [...s.attendees, ...wereAt(s.deletedAttendees, startsAt)].map((a) => ({
+            id: a.id,
+            name: a.name,
+          })),
         },
       ]
     })

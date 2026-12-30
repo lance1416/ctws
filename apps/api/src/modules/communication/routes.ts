@@ -25,7 +25,7 @@ import {
   touchSides,
   type LinkRegistry,
 } from '../../shell/links'
-import { partyNamer, type Namer } from './names'
+import { partiesFound, partyNamer, type Namer } from './names'
 import {
   type CommunicationRow,
   getCommunication,
@@ -159,17 +159,6 @@ export const communicationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry
     }
   }
 
-  /** The people and organisations a search finds, each by its own kind's search. */
-  async function namedBy(q: Queryable, workspaceId: WorkspaceId, text: string | undefined) {
-    const found = async (type: 'person' | 'organisation') =>
-      text
-        ? (await registry.of(type).rows(q, workspaceId, { text, limit: MOST_NAMED })).map(
-            (t) => t.id,
-          )
-        : []
-    return { person: await found('person'), organisation: await found('organisation') }
-  }
-
   serve(app, [
     on(api.communication.threads, async (req) => {
       const { workspaceId } = currentUser(req)
@@ -183,7 +172,9 @@ export const communicationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry
           awaiting: awaiting !== undefined,
           months: months !== undefined,
         },
-        await namedBy(app.db, workspaceId, filter.q),
+        filter.q
+          ? await partiesFound(registry, app.db, workspaceId, filter.q, MOST_NAMED)
+          : { person: [], organisation: [] },
         currentUser(req).timezone,
         { limit, cursor },
       )

@@ -23,7 +23,13 @@ const LISTED = 7
 /** The full list shows this many of an organisation before "N more at …". */
 const PER_GROUP = 5
 
-type Attendee = { id: string; name: string; person: PersonResponse | undefined }
+type Attendee = {
+  id: string
+  name: string
+  person: PersonResponse | undefined
+  /** Since the meeting was held: named, with no page to open. */
+  deleted?: true
+}
 
 const titleOf = (a: Attendee) => (a.person ? currentRole(a.person.roles)?.title : null)
 
@@ -54,10 +60,10 @@ export function Attending({ meeting: m }: { meeting: MeetingOccurrence }) {
   const panel = useIsInPanel()
   const isInspecting = useIsInspecting()
   const closeInspector = useCloseIfOpen()
-  const attendees: Attendee[] = m.attendees.map((a) => ({
-    ...a,
-    person: people.data?.find((p) => p.id === a.id),
-  }))
+  const attendees: Attendee[] = [
+    ...m.attendees.map((a) => ({ ...a, person: people.data?.find((p) => p.id === a.id) })),
+    ...m.deletedAttendees.map((a) => ({ ...a, person: undefined, deleted: true as const })),
+  ]
   const initials = (a: Attendee) => (a.person ? avatarInitials(a.person) : null)
   const count = attendees.length + 1
   // Who they are, their initials and where they work, waits for the people to be read.
@@ -142,14 +148,23 @@ function Attends({
     <li className={`flex min-w-0 gap-2 ${under ? 'items-start max-lg:min-h-14' : 'items-center'}`}>
       <Avatar initials={initials} photo={a.person?.avatarId ?? null} />
       <div className="flex min-w-0 flex-1 flex-col items-start">
-        <ThingName
-          type="person"
-          id={a.id}
-          title={a.name}
-          className={`flex max-w-full min-w-0 min-h-6 items-center text-ui ${LINK} ${under ? 'max-lg:tap' : 'max-lg:min-h-11'}`}
-        >
-          <span className="truncate">{a.name}</span>
-        </ThingName>
+        {a.deleted ? (
+          <span
+            title="Deleted"
+            className="flex min-h-6 max-w-full min-w-0 items-center text-ui text-muted max-lg:min-h-11"
+          >
+            <span className="truncate">{a.name}</span>
+          </span>
+        ) : (
+          <ThingName
+            type="person"
+            id={a.id}
+            title={a.name}
+            className={`flex max-w-full min-w-0 min-h-6 items-center text-ui ${LINK} ${under ? 'max-lg:tap' : 'max-lg:min-h-11'}`}
+          >
+            <span className="truncate">{a.name}</span>
+          </ThingName>
+        )}
         {title && (
           <span title={title} className="max-w-full truncate text-meta text-muted">
             {title}

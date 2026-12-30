@@ -1,10 +1,12 @@
 import { api, type PersonId, type ReadingItemResponse, type WorkspaceId } from '@ctws/contracts'
+import { avatarInitials, splitName } from '@ctws/core'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import type { Queryable } from '../../platform/db/client'
 import { on, serve } from '../../platform/http/serve'
 import { daysUpTo } from '../../platform/zone'
 import { actorOf, currentUser } from '../../shell/auth'
 import type { LinkRegistry } from '../../shell/links'
+import { namesOfDeleted } from '../../shell/tombstones'
 import { type Recommender, toReadingItemResponse } from './mapper'
 import {
   getReadingItem,
@@ -29,7 +31,7 @@ import {
  */
 const ADDS_PER_MINUTE = 30
 
-/** Who recommended each item, named by the people module through the registry. */
+/** Who recommended each item, named by the people module, one deleted since by their tombstone. */
 async function respond(
   registry: LinkRegistry,
   q: Queryable,
@@ -45,6 +47,12 @@ async function respond(
       if (who.type !== 'person') continue
       const id = who.id as PersonId
       names.set(id, { id, name: who.title, initials: who.initials, avatarId: who.avatarId })
+    }
+    const left = ids.filter((id) => !names.has(id))
+    for (const [gone, name] of await namesOfDeleted(q, workspaceId, 'person', left)) {
+      const id = gone as PersonId
+      const initials = avatarInitials(splitName(name))
+      names.set(id, { id, name, initials, avatarId: null, deleted: true })
     }
   }
   return rows.map((r) => toReadingItemResponse(r, names))

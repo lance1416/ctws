@@ -17,7 +17,7 @@ import { likePattern, LIKE_ESCAPE } from '../../platform/db/sql'
 import { DomainError } from '../../platform/errors'
 import type { LinkRegistry } from '../../shell/links'
 import { isLast } from './last'
-import { partyNamer } from './names'
+import { partiesFound, partyNamer } from './names'
 import { type CommunicationRow, getCommunication, isParty, threadSummaries } from './queries'
 import { communicationParties, communications, communicationThreads, subjectKey } from './tables'
 import { threadRow, threadTitles } from './threads'
@@ -136,11 +136,8 @@ async function mentions(
   workspaceId: WorkspaceId,
   text: string,
 ): Promise<SQL> {
-  const named: string[] = []
-  for (const type of ['person', 'organisation'] as const) {
-    const found = await registry.of(type).rows(q, workspaceId, { text, limit: 500 })
-    named.push(...found.map((thing) => thing.id))
-  }
+  const found = await partiesFound(registry, q, workspaceId, text, 500)
+  const named = [...found.person, ...found.organisation]
   const pattern = likePattern(text)
   const like = (column: SQL) => sql`${column} ilike ${pattern} escape ${LIKE_ESCAPE}`
   const byName =

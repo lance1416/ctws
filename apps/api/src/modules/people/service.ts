@@ -26,7 +26,7 @@ import { letGo } from '../../shell/files'
 import { madeBefore } from '../../shell/made'
 import { syncMentions } from '../../shell/relations'
 import { markOf } from '../../shell/saves'
-import { bury } from '../../shell/tombstones'
+import { bury, leaveMessages } from '../../shell/tombstones'
 import { assertProjectsVisible } from '../../shell/projects'
 import { DomainError } from '../../platform/errors'
 import { putRoles, removeRolesOf } from '../organisations'
@@ -366,22 +366,16 @@ export async function deletePerson(db: Db, ctx: Actor, id: PersonId): Promise<vo
     await bury(tx, ctx, [{ type: 'person', id, title: current.name }])
     // Their photo goes with them, at the next sweep: a deleted person is not put back.
     await letGo(tx, ctx.now, [current.avatarId])
-    // The roles have no foreign key to the person (another module's table): dropped here. So
-    // are the exchanges' parties and the items recommended; both read as "nobody" otherwise.
+    // The roles have no foreign key to the person (another module's table): dropped here. The
+    // messages and what they recommended keep their id, and name them by the tombstone.
     await removeRolesOf(tx, ctx, id)
-    await tx.execute(
-      sql`delete from communication_parties where party_type = 'person' and party_id = ${id}`,
-    )
-    await tx.execute(
-      sql`update reading_items set recommended_by = null where recommended_by = ${id}`,
-    )
-    // After a message whose last party just went, it is nobody's turn any more.
+    await leaveMessages(tx, ctx, { type: 'person', id })
+    // So do the meetings already held; those to come lose them with the row.
     await tx.execute(sql`
-      update communications
-      set awaiting_reply = false, follow_up_on = null,
-        turn = nullif(nullif(turn, 'them'), 'me'), turn_on = null, updated_at = ${ctx.now}
-      where workspace_id = ${ctx.workspaceId} and (awaiting_reply or turn in ('them', 'me'))
-        and not exists (select 1 from communication_parties p where p.communication_id = communications.id)`)
+      insert into meeting_deleted_attendees (meeting_id, person_id)
+      select a.meeting_id, a.person_id from meeting_attendees a
+      join meetings m on m.id = a.meeting_id
+      where a.person_id = ${id} and m.first_starts_at <= ${ctx.now}`)
     await tx.delete(people).where(eq(people.id, id))
   })
 }

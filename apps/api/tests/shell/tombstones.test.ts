@@ -134,7 +134,7 @@ describe('a deleted project', () => {
 })
 
 describe('a deleted person', () => {
-  it('leaves a tombstone, drops out of meetings, and cannot be deleted twice', async () => {
+  it('leaves a tombstone, drops out of meetings to come, and cannot be deleted twice', async () => {
     const ctx = await setup()
     const person = await createPerson(ctx, { name: '陈颖' })
     const meeting = await createMeeting(ctx, {
@@ -158,7 +158,7 @@ describe('a deleted person', () => {
 })
 
 describe('a deleted person who was the only party of a message', () => {
-  it('leaves the message readable with nobody on it, waiting for no one, unanswerable', async () => {
+  it('leaves the message readable, waiting for no one, unanswerable', async () => {
     const ctx = await setup()
     const person = await createPerson(ctx, { name: '陈颖' })
     const logged = await ctx.app.inject({
@@ -183,7 +183,11 @@ describe('a deleted person who was the only party of a message', () => {
       headers: web(ctx),
     })
     expect(read.statusCode, read.body).toBe(200)
-    expect(read.json()).toMatchObject({ parties: [], awaitingReply: false })
+    expect(read.json()).toMatchObject({
+      parties: [{ name: '陈颖', deleted: true }],
+      awaitingReply: false,
+      turn: 'nobody',
+    })
     const awaiting = await ctx.app.inject({
       method: 'GET',
       url: '/api/v1/communication?view=awaiting',
