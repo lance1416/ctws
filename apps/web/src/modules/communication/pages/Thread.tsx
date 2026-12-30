@@ -56,6 +56,7 @@ import { PartyMark, partyName, StateChip } from '../components/Parties'
 import {
   FoldedMessage,
   MessageSheet,
+  changesOf,
   MoreMessages,
   OpenMessage,
   useDay,
@@ -158,11 +159,11 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
   const actions: MessageActions = {
     latest: latest.id,
     asked,
-    people: (m, row) => {
+    ask: (m, box, row = null) => {
       open([m.id])
-      setAsked({ id: m.id, row })
+      setAsked({ id: m.id, box, row })
     },
-    closePeople: () => setAsked(null),
+    close: () => setAsked(null),
     reply: (m) => setWriting({ kind: 'reply', to: m, threadTitle: title }),
     edit: (m) => setWriting({ kind: 'edit', message: m }),
     addTo: setAdding,
@@ -196,12 +197,9 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
         keys: 'E',
         run: () => actions.edit(latest),
       },
-      {
-        id: 'message.people',
-        label: 'Change who is on it…',
-        icon: KIND_ICON.person,
-        run: () => actions.people(latest, null),
-      },
+      ...changesOf(latest, actions)
+        .flat()
+        .map(({ id, label, Icon, run }) => ({ id: `message.${id}`, label, icon: Icon, run })),
       {
         id: 'message.addTo',
         label: 'Add to another thread…',

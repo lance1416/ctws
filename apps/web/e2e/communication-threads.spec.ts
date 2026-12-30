@@ -1212,3 +1212,75 @@ test('who a message was with is changed at its To and Cc, and which way it went'
   await box.getByRole('button', { name: 'Set' }).click()
   await expect.poll(async () => (await read()).direction).toBe('received')
 })
+
+test('each value of a message is changed from its menu, one at a time', async ({ page }) => {
+  await registerFreshUser(page)
+  const { james } = await world(page)
+  const lease = await apiPost<CommunicationResponse>(page, '/communication', {
+    direction: 'sent',
+    channel: 'email',
+    subject: 'Lease',
+    body: 'Here it is.',
+    occurredAt: daysAgoAt(2, 9),
+    parties: [{ type: 'person', id: james.id, role: 'to' }],
+  })
+  const house = await apiPost<{ id: string }>(page, '/projects', { name: 'House' })
+  const read = async () =>
+    (
+      await page.request.get(`/api/v1/communication/${lease.id}`)
+    ).json() as Promise<CommunicationResponse>
+  await page.goto(`/communication/threads/${lease.threadId}`)
+  const choose = async (item: RegExp) => {
+    await main(page)
+      .getByRole('button', { name: /^More for / })
+      .click()
+    await page.getByRole('menuitem', { name: item }).click()
+  }
+  const box = (name: string) => page.getByRole('dialog', { name })
+  const set = (name: string) => box(name).getByRole('button', { name: 'Set' }).click()
+
+  await choose(/^Change the subject/)
+  await box('Subject').getByRole('textbox', { name: 'Subject' }).fill('Lease for Mare Street')
+  await set('Subject')
+  await expect(page.getByRole('heading', { name: 'Lease for Mare Street' })).toBeVisible()
+  await expect.poll(async () => (await read()).subject).toBe('Lease for Mare Street')
+
+  await choose(/^Add to a project/)
+  await box('Project').getByRole('combobox').click()
+  await page.getByRole('option', { name: 'House' }).click()
+  await set('Project')
+  await expect.poll(async () => (await read()).projectId).toBe(house.id)
+
+  await choose(/^Add a web link/)
+  await box('Add a web link').getByRole('textbox', { name: 'Web link' }).fill('example.com/draft')
+  await set('Add a web link')
+  await expect.poll(async () => (await read()).attachments).toEqual(['https://example.com/draft'])
+  await main(page)
+    .getByRole('button', { name: /^Remove / })
+    .click()
+  await expect.poll(async () => (await read()).attachments).toEqual([])
+
+  await choose(/^Change what is next/)
+  await box('What is next').getByRole('switch', { name: 'Waiting for a reply' }).check()
+  await set('What is next')
+  await expect.poll(async () => (await read()).turn).toBe('them')
+  await choose(/^Change what is next/)
+  await box('What is next').getByRole('switch', { name: 'Waiting for a reply' }).uncheck()
+  await set('What is next')
+  await expect.poll(async () => (await read()).turn).toBeNull()
+
+  await main(page)
+    .getByRole('button', { name: /change the date and time$/ })
+    .click()
+  await box('Date and time').getByRole('textbox', { name: 'When, time' }).fill('07:45')
+  await box('Date and time').getByRole('textbox', { name: 'When, time' }).press('Tab')
+  await set('Date and time')
+  await expect.poll(async () => (await read()).occurredAt).toContain(':45:00')
+
+  await main(page)
+    .getByRole('button', { name: /^Channel: Email/ })
+    .click()
+  await box('Channel').getByRole('radio', { name: 'Call' }).click()
+  await set('Channel')
+  await expect.poll(async () => (await read()).channel).toBe('call')
+})

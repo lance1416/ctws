@@ -81,8 +81,8 @@ export function MessagePeople({
             const label = `${people.length ? 'Change' : 'Add'} ${word}`
             return (
               <div key={word} className="flex items-start gap-3">
-                <dt className="w-8 shrink-0 pt-0.75 text-meta text-muted">{word}</dt>
-                <dd className="flex min-w-0 flex-wrap items-center gap-1.5">
+                <dt className="flex h-6 w-8 shrink-0 items-center text-meta text-muted">{word}</dt>
+                <dd className="flex min-w-0 flex-wrap items-center gap-1.5 max-lg:flex-1">
                   {people.map((p) => (
                     <PartyTag key={p.type === 'address' ? p.address : p.id} party={p} />
                   ))}
@@ -94,6 +94,9 @@ export function MessagePeople({
                       <span className="text-meta text-muted">Only in your record</span>
                     </>
                   )}
+                </dd>
+                {/* On a phone in one column at the right, a finger’s size on a 24 line. */}
+                <dd className="flex shrink-0">
                   <button
                     type="button"
                     aria-label={label}
@@ -101,7 +104,7 @@ export function MessagePeople({
                     onClick={() => onAsked({ row: rowOf(word) })}
                     className={
                       people.length
-                        ? `${ICON_BUTTON} size-6`
+                        ? `${ICON_BUTTON} size-6 max-lg:-my-2.5`
                         : 'inline-flex h-6 items-center gap-1 rounded-control px-1.5 text-meta font-medium text-muted hover:bg-hover hover:text-ink max-lg:tap'
                     }
                   >
@@ -187,16 +190,18 @@ function PeopleWindow({
       className="w-96"
     >
       {m.channel !== 'in_person' && (
-        <Segmented
-          label="Direction"
-          picks
-          current={direction}
-          onPick={(id) => turned(id as Direction)}
-          segments={[
-            { id: 'sent', label: m.channel === 'call' ? 'I called' : 'Sent' },
-            { id: 'received', label: m.channel === 'call' ? 'They called' : 'Received' },
-          ]}
-        />
+        <span className="self-start">
+          <Segmented
+            label="Direction"
+            picks
+            current={direction}
+            onPick={(id) => turned(id as Direction)}
+            segments={[
+              { id: 'sent', label: m.channel === 'call' ? 'I called' : 'Sent' },
+              { id: 'received', label: m.channel === 'call' ? 'They called' : 'Received' },
+            ]}
+          />
+        </span>
       )}
       <PartyRows
         direction={direction}

@@ -42,7 +42,7 @@ for (const width of [1440, 390]) {
       if (r.method() === 'POST' && r.url().endsWith('/communications')) sent += 1
     })
     await page
-      .getByRole('button', { name: /^Log( message)?/ })
+      .getByRole('button', { name: 'Save', exact: true })
       .filter({ visible: true })
       .last()
       .click()
