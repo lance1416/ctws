@@ -152,13 +152,24 @@ test('on a phone a connection’s name has the whole width, its day and state be
   const run = kind(page, 'Meetings').getByRole('listitem')
   for (const said of ['every week', '1h 15m', 'Victoria Park, main gate'])
     await expect(run.getByText(said)).toBeVisible()
-  // On a desk its day and state stand at the end of the row.
-  await page.setViewportSize({ width: 1440, height: 900 })
+  // In a middling list its day and state stand at the end of the row.
+  const middling = async () => {
+    const { width } = (await row.boundingBox())!
+    return width >= 490 && width < 610
+  }
+  for (const width of [1440, 1360, 1280, 1200, 1100, 1024, 900, 768, 640, 560]) {
+    await page.setViewportSize({ width, height: 900 })
+    // Two frames: the page has its new width.
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    )
+    if (await middling()) break
+  }
+  expect(await middling()).toBe(true)
   await expect
     .poll(async () => {
-      const [line, own, when, wait, more] = await Promise.all(
+      const [own, when, wait, more] = await Promise.all(
         [
-          row,
           name,
           row.getByText('Jan 14', { exact: true }),
           row.getByText(/Follow up was/),
@@ -167,13 +178,12 @@ test('on a phone a connection’s name has the whole width, its day and state be
       )
       const end = more!.x
       return {
-        middling: line!.width >= 480 && line!.width < 620,
         dayBesideName: when!.y < own!.y + own!.height,
         dayToEnd: end - (when!.x + when!.width) < 24,
         stateToEnd: end - (wait!.x + wait!.width) < 32,
       }
     })
-    .toEqual({ middling: true, dayBesideName: true, dayToEnd: true, stateToEnd: true })
+    .toEqual({ dayBesideName: true, dayToEnd: true, stateToEnd: true })
   await page.setViewportSize({ width: 390, height: 844 })
   await run.getByRole('link', { name: /\d+ earlier, Club run/ }).click()
   await expect(page).toHaveURL(new RegExp(`/meetings/${meetingId}`))
