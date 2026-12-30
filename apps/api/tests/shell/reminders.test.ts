@@ -129,6 +129,24 @@ describe('a reminder on a task', () => {
   })
 })
 
+describe('every reminder', () => {
+  it('has the days still to come with those that have come, in order, and only its own', async () => {
+    const { ctx, onDay } = await setup()
+    const priya = await createPerson(ctx, { name: 'Priya Shah' })
+    const p = await createProject(ctx)
+    const task = await createTask(ctx, p, 'Renew the passport')
+    await put(ctx, 'person', priya.id, { onDay: '2026-12-24', why: 'Send a card' })
+    await put(ctx, 'task', task, { onDay: '2026-11-12' })
+    onDay('2026-11-13')
+    const all = async (as: Harness) => (await get(as, '/reminders?view=list')).json().reminders
+    expect(await all(ctx)).toMatchObject([
+      { object: { type: 'task', id: task }, onDay: '2026-11-12' },
+      { object: { type: 'person', id: priya.id }, onDay: '2026-12-24', why: 'Send a card' },
+    ])
+    expect(await all(await secondUser(ctx))).toEqual([])
+  })
+})
+
 describe('the calendar', () => {
   it('has each reminder on its day, inside the window asked for', async () => {
     const { ctx } = await setup()

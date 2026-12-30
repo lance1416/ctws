@@ -237,8 +237,11 @@ export type RelationContribution = {
   edit?: (id: string, at: string | undefined, params: URLSearchParams) => string
   /** The inspector's "…" for one of this kind, where a reminder is not all it offers. */
   More?: ComponentType<{ id: string; at?: string | undefined; className?: string | undefined }>
-  /** Its narrow page has a head of its own (a task's pane); the inspector's goes. */
-  ownHead?: boolean
+  /**
+   * Its narrow page puts its own open and "…" in the inspector's head (`InPanelHead`), as they act
+   * on what it holds open; the inspector's go.
+   */
+  ownButtons?: true
 }
 
 /**

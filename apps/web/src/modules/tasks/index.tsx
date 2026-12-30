@@ -211,9 +211,8 @@ export const taskModule: WorkspaceModule = {
       Fact: TaskFact,
       describeChange: describeTaskChange,
       finish: (id) => patchTask(id as TaskId, { status: 'done' }),
-      // Its own head, with Open full page, Edit and close: the pane's.
       Narrow: TaskNarrow,
-      ownHead: true,
+      ownButtons: true,
     },
   ],
   // A task row names its project, and search says whether that project is archived.

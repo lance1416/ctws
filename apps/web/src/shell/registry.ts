@@ -36,7 +36,7 @@ import { said } from './calendar/said'
 import { connectionKeys } from './connections/api'
 import { linkKeys } from './links/api'
 import { resourceKeys } from './resources/api'
-import { dueRemindersQuery, reminderEntriesQuery, reminderKeys } from './reminders/api'
+import { reminderEntriesQuery, reminderKeys, remindersQuery } from './reminders/api'
 import { useReminderEntries } from './reminders/entries'
 import { remindersList, RemindersPhone, RemindersToday } from './reminders/RemindersToday'
 import { weekCountKeys } from './review/api'
@@ -89,8 +89,8 @@ const REMINDERS_TODAY: TodayBlock = {
   order: 15,
   Block: RemindersToday,
   Phone: RemindersPhone,
-  prefetch: (qc, today) => void qc.prefetchQuery(dueRemindersQuery(today)),
-  key: (today) => dueRemindersQuery(today).queryKey,
+  prefetch: (qc) => void qc.prefetchQuery(remindersQuery),
+  key: () => remindersQuery.queryKey,
 }
 
 const SHELL_RELATIONS: RelationContribution[] = [

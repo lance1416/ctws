@@ -161,7 +161,7 @@ const PARTS: Record<
   },
   'reminders on a phone': {
     at: '/today',
-    read: /\/reminders\?view=due/,
+    read: /\/reminders\?view=list/,
     phone: true,
     says: 'Couldn’t load the reminders.',
   },

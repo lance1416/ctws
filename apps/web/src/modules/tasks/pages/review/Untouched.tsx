@@ -52,6 +52,7 @@ export function Untouched() {
           : null
       }
       list={list}
+      tasks={rows}
       foot={
         total !== undefined &&
         total > rows.length && (

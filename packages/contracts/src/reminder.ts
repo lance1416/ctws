@@ -32,4 +32,6 @@ export const reminderOfResponse = z.object({ reminder: reminderResponse.nullable
 
 /** Today's block: every reminder whose day has come, oldest day first. */
 export const remindersDueQuery = viewQuery('due')
+/** Every reminder there is, the days still to come too, in the order of their days. */
+export const remindersListQuery = viewQuery('list')
 export const remindersResponse = z.object({ reminders: z.array(reminderResponse) })
