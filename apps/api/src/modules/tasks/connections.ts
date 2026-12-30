@@ -1,4 +1,9 @@
-import { type TaskId, UNCOUNTED_TASK_STATUSES } from '@ctws/contracts'
+import {
+  type Connection,
+  OPEN_BELOW_SHOWN,
+  type TaskId,
+  UNCOUNTED_TASK_STATUSES,
+} from '@ctws/contracts'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Queryable } from '../../platform/db/client'
@@ -13,6 +18,7 @@ import {
   named,
 } from '../../shell/connections'
 import { visibleTasks } from './queries'
+import { isLeafSql } from './queries/rows'
 import { taskOpenSql } from './queries/scope'
 import { addDependency, removeDependency } from './service'
 import { taskDependencies } from './tables'
@@ -91,6 +97,52 @@ const waiting: ConnectionFieldSource = {
   },
 }
 
+/** Each of `ids` with itself and all under it. */
+const belowSql = (ids: readonly string[]) => sql`below(top, id) as (
+  select t.id, t.id from tasks t where t.id = ${anyOf(ids)}
+  union all
+  select b.top, t.id from below b join tasks t on t.parent_id = b.id
+  where t.deleted_at is null
+)`
+
+/** The open tasks at the ends of each one's tree, the soonest due first. */
+async function openBelow(
+  registry: Parameters<ConnectionSource['rows']>[0],
+  q: Queryable,
+  workspaceId: Parameters<ConnectionSource['edges']>[1],
+  ids: readonly string[],
+) {
+  const rows = rowsOf(
+    await q.execute(sql`
+      with recursive ${belowSql(ids)}
+      select * from (
+        select b.top::text as top, e.id::text as id,
+          (count(*) over (partition by b.top))::int as total,
+          (row_number() over (
+            partition by b.top order by e.due_at nulls last, e.created_at, e.id
+          ))::int as nth
+        from below b join tasks e on e.id = b.id
+        where e.id <> b.top and ${taskOpenSql('e')} and ${isLeafSql('e')}
+      ) x where x.nth <= ${OPEN_BELOW_SHOWN} order by x.top, x.nth`),
+    z.object({ top: z.string(), id: z.string(), total: z.number() }),
+  )
+  const tasks = new Map(
+    (rows.length === 0
+      ? []
+      : await named(registry, q, workspaceId, 'task', [...new Set(rows.map((r) => r.id))])
+    ).map((t) => [t.id as string, t]),
+  )
+  const byTop = new Map<string, Extract<Connection, { type: 'task' }>['openBelow']>()
+  for (const r of rows) {
+    const t = tasks.get(r.id)
+    if (!t) continue
+    const { id, title, status, dueAt } = t
+    const one = byTop.get(r.top) ?? { total: r.total, items: [] }
+    byTop.set(r.top, { ...one, items: [...one.items, { id, title, status, dueAt }] })
+  }
+  return byTop
+}
+
 export const taskConnections: ConnectionSource = {
   async edges(q, workspaceId, { type, ids }) {
     if (type === 'organisation') return byTasks(q, workspaceId, type, ids)
@@ -128,26 +180,26 @@ export const taskConnections: ConnectionSource = {
     ]
   },
 
-  // What is still to do first, the soonest due of it before the rest; then the newest.
+  // What is still to do first, the soonest due of it or of what is open under it before the rest;
+  // then the newest.
   order: async (q, workspaceId, ids) =>
     rowsOf(
       await q.execute(sql`
+        with recursive ${belowSql(ids)}
         select t.id::text as id from tasks t join projects p on p.id = t.project_id
         where ${visibleTasks(workspaceId, VISIBLE)} and t.id = ${anyOf(ids)}
-        order by ${taskOpenSql('t')} desc, t.due_at nulls last, t.created_at desc, t.id desc`),
+        order by ${taskOpenSql('t')} desc,
+          (select min(e.due_at) from below b join tasks e on e.id = b.id
+            where b.top = t.id and ${taskOpenSql('e')}) nulls last,
+          t.created_at desc, t.id desc`),
       z.object({ id: z.string() }),
     ).map((r) => r.id),
 
   async rows(registry, q, workspaceId, ids) {
-    const [things, facts] = await Promise.all([
+    const [things, facts, open] = await Promise.all([
       named(registry, q, workspaceId, 'task', ids),
       q.execute(sql`
-        with recursive below(top, id) as (
-          select t.id, t.id from tasks t where t.id = ${anyOf(ids)}
-          union all
-          select b.top, t.id from below b join tasks t on t.parent_id = b.id
-          where t.deleted_at is null
-        )
+        with recursive ${belowSql(ids)}
         select t.id::text as id, s.name as stage,
           exists (select 1 from tasks c where c.parent_id = t.id and c.deleted_at is null) as parent,
           (select count(*)::int from below b join tasks e on e.id = b.id
@@ -160,6 +212,7 @@ export const taskConnections: ConnectionSource = {
           ) as done
         from tasks t left join project_stages s on s.id = t.stage_id
         where t.id = ${anyOf(ids)}`),
+      openBelow(registry, q, workspaceId, ids),
     ])
     const byId = new Map(
       rowsOf(
@@ -176,7 +229,12 @@ export const taskConnections: ConnectionSource = {
     return things.map((t) => {
       const f = byId.get(t.id)
       const progress = f?.parent ? { done: f.done, total: f.total } : null
-      return { ...t, stage: f?.stage ?? null, progress }
+      return {
+        ...t,
+        stage: f?.stage ?? null,
+        progress,
+        openBelow: open.get(t.id) ?? { total: 0, items: [] },
+      }
     })
   },
 

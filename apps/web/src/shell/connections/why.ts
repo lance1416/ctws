@@ -133,6 +133,12 @@ export function peopleLine(row: Connection): string | null {
   return stood(role, names) + (more > 0 ? ` and ${more} ${more === 1 ? 'other' : 'others'}` : '')
 }
 
+/** Whether all that joins them by a field is over: a job there has ended. */
+export function isPast(row: Pick<Connection, 'reasons'>): boolean {
+  const fields = row.reasons.filter((r) => r.how === 'field')
+  return fields.length > 0 && fields.every((r) => r.past)
+}
+
 /** The third things a row is there through, to open: it has no Disconnect of its own. */
 export const viasOf = (row: Pick<Connection, 'reasons'>) =>
   row.reasons.flatMap((r) => (r.how === 'through' ? [r.via] : []))

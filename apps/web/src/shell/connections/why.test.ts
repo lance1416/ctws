@@ -1,6 +1,6 @@
 import type { Connection, ConnectionReason } from '@ctws/contracts'
 import { describe, expect, it } from 'vitest'
-import { peopleLine, whyLines } from './why'
+import { isPast, peopleLine, whyLines } from './why'
 
 const MONZO = { type: 'organisation', title: 'Monzo' } as const
 const job = (over: object) =>
@@ -101,5 +101,17 @@ describe('who a meeting or a message was with', () => {
   it('is not said twice, nor of nobody', () => {
     expect(peopleLine(message({ reasons: [via('person', 'Chloe Byrne')] }))).toBeNull()
     expect(peopleLine(message({ parties: [] }))).toBeNull()
+  })
+})
+
+describe('whether it is over', () => {
+  it('is, once every job there has ended', () => {
+    expect(isPast({ reasons: [job({ past: true })] })).toBe(true)
+    expect(isPast({ reasons: [job({ past: true }), job({})] })).toBe(false)
+  })
+
+  it('is not, for what is there another way', () => {
+    expect(isPast({ reasons: [linked(null)] })).toBe(false)
+    expect(isPast({ reasons: [via('person', 'Ada', { past: true })] })).toBe(false)
   })
 })

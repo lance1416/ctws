@@ -149,6 +149,16 @@ export function middleFact(thing: Connection, clock: Clock): ReactNode {
 const CHIP =
   'inline-flex h-5.5 max-w-full items-center gap-1 rounded-control px-2 text-meta font-medium whitespace-nowrap'
 
+export function DueChip({ due }: { due: NonNullable<ReturnType<typeof dueOf>> }) {
+  return (
+    <span className={`shrink-0 ${CHIP} ${due.tone}`}>
+      <FlagIcon size={12} aria-hidden="true" className="shrink-0" />
+      <span className="sr-only">Due </span>
+      {due.text}
+    </span>
+  )
+}
+
 /** What stands at the end: a stage, a deadline, whose turn it is. */
 export function endChips(thing: Connection, { today, timeZone }: Clock): ReactNode {
   if (thing.type === 'project' || thing.type === 'organisation')
@@ -159,13 +169,7 @@ export function endChips(thing: Connection, { today, timeZone }: Clock): ReactNo
     return (
       <>
         {thing.stage && <StageLabel name={thing.stage} quiet={false} />}
-        {due && (
-          <span className={`${CHIP} ${due.tone}`}>
-            <FlagIcon size={12} aria-hidden="true" className="shrink-0" />
-            <span className="sr-only">Due </span>
-            {due.text}
-          </span>
-        )}
+        {due && <DueChip due={due} />}
       </>
     )
   }

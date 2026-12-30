@@ -8,12 +8,21 @@ import { DisconnectIcon, EditIcon, OpenFullIcon, OpenPageIcon } from '../../plat
 import { UNDERLINE } from '../../platform/ui/buttonStyles'
 import { LAYER } from '../../platform/ui/layers'
 import { usePhone } from '../../platform/ui/phone'
+import { StatusMark } from '../../platform/ui/StatusMark'
 import { type Inspectable, OpensBeside, useIsOpen } from '../inspector/narrow'
 import type { Subject } from '../layout/subject'
 import { useRegistry } from '../registry'
 import type { AskedJob } from './askedJob'
 import { useConnect } from './ConnectProvider'
-import { type Clock, ConnectionMark, endChips, middleFact, underLine } from './facts'
+import {
+  type Clock,
+  ConnectionMark,
+  DueChip,
+  dueOf,
+  endChips,
+  middleFact,
+  underLine,
+} from './facts'
 import { useDisconnect } from './useDisconnect'
 import { peopleLine, viasOf, whyLines } from './why'
 
@@ -132,7 +141,58 @@ export function ConnectionRow({ row, of, clock }: { row: Connection; of: Subject
         )}
         <RowMenu row={row} of={of} to={to} why={why} li={li} />
       </span>
+      {row.type === 'task' && row.openBelow.total > 0 && (
+        <OpenBelow row={row} to={to} clock={clock} />
+      )}
     </li>
+  )
+}
+
+/** The open tasks under a task, the soonest due first: what is left of it, and late, is in sight. */
+function OpenBelow({
+  row: { title, openBelow },
+  to,
+  clock,
+}: {
+  row: Extract<Connection, { type: 'task' }>
+  to: string
+  clock: Clock
+}) {
+  const relation = useRegistry().relationFor('task')
+  const { total, items } = openBelow
+  return (
+    <ul
+      aria-label={`Open in ${title}`}
+      className="col-span-full mt-1 flex flex-col pr-9 pl-10 max-lg:pr-0"
+    >
+      {items.map((t) => {
+        const due = dueOf(t, clock.today, clock.timeZone)
+        return (
+          <li
+            key={t.id}
+            data-open-below={t.id}
+            className={`relative ${LAYER.raised} flex min-h-7 items-center gap-2 max-lg:min-h-11`}
+          >
+            <StatusMark status={t.status} size={14} />
+            <OpensBeside
+              thing={{ type: 'task', id: t.id }}
+              to={relation.to(t.id)}
+              className="line-clamp-2 min-w-0 flex-1 wrap-anywhere text-ui text-ink after:absolute after:inset-0 after:content-[''] hover:underline"
+            >
+              {t.title}
+            </OpensBeside>
+            {due && <DueChip due={due} />}
+          </li>
+        )
+      })}
+      {total > items.length && (
+        <li className={`relative ${LAYER.raised} flex min-h-7 items-center max-lg:min-h-11`}>
+          <Link to={to} className={`text-meta ${UNDERLINE} max-lg:tap`}>
+            All {total} open
+          </Link>
+        </li>
+      )}
+    </ul>
   )
 }
 

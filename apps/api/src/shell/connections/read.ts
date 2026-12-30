@@ -204,14 +204,14 @@ export async function connectionsOf(
       // Who worked there before comes after who does now.
       const isOver = (x: string) => isPast(mine.get(x)!.reasons)
       const ids = [...inOrder.filter((x) => !isOver(x)), ...inOrder.filter(isOver)]
-      return { type: far, mine, ids }
+      return { type: far, mine, ids, isOver }
     }),
   )
   const span = spanOf(asked)
   const groups = await Promise.all(
     kinds
       .filter((k) => k.ids.length > 0 && (kind === undefined || k.type === kind))
-      .map(async ({ type: far, mine, ids }) => {
+      .map(async ({ type: far, mine, ids, isOver }) => {
         let found = ids
         if (text) {
           const byName = await registry
@@ -240,7 +240,8 @@ export async function connectionsOf(
             ? [{ ...row, ...both, stage }]
             : [{ ...row, ...both }]
         })
-        return { type: far, total: found.length, all: ids.length, items, found }
+        const past = found.filter(isOver).length
+        return { type: far, total: found.length, all: ids.length, past, items, found }
       }),
   )
   const shown = groups.map(({ found: _, ...g }) => g)
