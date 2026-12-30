@@ -45,7 +45,7 @@ export function OtherTask({
         type="task"
         id={task.id}
         title={task.title}
-        className={`truncate ${UNDERLINE} max-lg:tap max-lg:wrap-anywhere max-lg:whitespace-normal ${task.done ? 'text-muted line-through' : 'text-ink'}`}
+        className={`${UNDERLINE} wrap-anywhere max-lg:tap ${task.done ? 'text-muted line-through' : 'text-ink'}`}
       >
         {task.title}
       </ThingName>

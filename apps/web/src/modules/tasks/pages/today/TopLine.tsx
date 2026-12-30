@@ -29,7 +29,7 @@ export function TopLine({
   return (
     <div
       data-today-line
-      className="flex min-h-7 min-w-0 items-center gap-4 text-ui max-lg:min-h-11"
+      className="flex min-h-7 min-w-0 items-center gap-4 text-ui max-lg:min-h-11 max-lg:flex-wrap max-lg:gap-y-0"
     >
       {late !== null && late > 0 && (
         <button
