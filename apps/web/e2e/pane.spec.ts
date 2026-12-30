@@ -708,6 +708,9 @@ test('the page does not move when a task opens: not the list, not the board', as
     ] as const) {
       await page.goto(`/projects/${pid}${view}`)
       const list = page.locator(what).first()
+      // Measured once its task is drawn: before that the list has no box.
+      await expect(page.getByRole('main').getByText('Open me').first()).toBeVisible()
+      await expect(list).toBeVisible()
       const before = await list.boundingBox()
       if (view) await page.locator('[data-board-card]').first().click()
       else await openRow(page, 'Open me')

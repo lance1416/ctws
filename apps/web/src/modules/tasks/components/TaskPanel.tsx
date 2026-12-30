@@ -21,7 +21,7 @@ import { STATUS_LABEL, StatusMark } from '../../../platform/ui/StatusMark'
 import { type Action, useActions } from '../../../shell/actions'
 import { useTimeZone } from '../../../shell/auth'
 import { DAY_MEANS, DayMenu } from '../../../shell/dates'
-import { ConnectedChips } from '../../../shell/links'
+import { Connections } from '../../../shell/connections'
 import { ProjectSquare } from '../../../shell/projects'
 import { useCopyLink } from '../../../shell/thing'
 import { ReminderChip, useRemind } from '../../../shell/reminders'
@@ -294,7 +294,12 @@ export function TaskPanel({
           />
 
           {/* Who or what it is about, after its own fields. */}
-          <ConnectedChips of={{ type: 'task', id: task.id }} />
+          <div className="-mx-5 [--pane-edge:1.25rem]">
+            <Connections
+              of={{ type: 'task', id: task.id, title: task.title, projectId: task.projectId }}
+              inPane
+            />
+          </div>
 
           <Timeline of={{ type: 'task', id: task.id }} />
         </>

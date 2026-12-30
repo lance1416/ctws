@@ -1,12 +1,13 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { FORMAT_ICON, KIND_ICON, DeleteIcon } from '../ui/icons'
 import { keyLabel } from '../keyboard/keys'
 import { Grip } from '../ui/Grip'
 import { KEY } from '../ui/buttonStyles'
 import { MenuContent } from '../ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../ui/menuSurface'
-import { TASK_KEYS } from './noteKeys'
+import type { LineLink } from './focused'
+import { LINK_KEYS, TASK_KEYS } from './noteKeys'
 
 /**
  * The grip to the left of the line being written in, and what can be done with that line. Not on a
@@ -16,6 +17,7 @@ export function LineGrip({
   at,
   canMake,
   onMake,
+  link,
   onHeading,
   onList,
   onDelete,
@@ -25,6 +27,7 @@ export function LineGrip({
   at: { top: number; height: number } | null
   canMake: () => boolean
   onMake: () => void
+  link: () => LineLink | null
   onHeading: () => void
   onList: () => void
   onDelete: () => void
@@ -33,6 +36,8 @@ export function LineGrip({
 }) {
   const [open, setOpen] = useState(false)
   // Its menu takes the focus from the text: the grip stays where it was while it is open.
+  /** Done once the focus is back in the text: a window it opens hands it back there in turn. */
+  const next = useRef<(() => void) | null>(null)
   const [last, setLast] = useState(at)
   useEffect(() => {
     if (at) setLast(at)
@@ -40,6 +45,7 @@ export function LineGrip({
   const place = at ?? (open ? last : null)
   if (!place) return null
   const makes = open && canMake()
+  const links = open ? link() : null
   const row = (label: string, Icon: typeof DeleteIcon, run: () => void, keys?: string) => (
     <DropdownMenu.Item onSelect={run} className={MENU_ITEM}>
       <Icon size={14} aria-hidden="true" className="shrink-0 text-muted" />
@@ -68,10 +74,13 @@ export function LineGrip({
           onCloseAutoFocus={(e) => {
             e.preventDefault()
             onClosed()
+            next.current?.()
+            next.current = null
           }}
           className={MENU_SURFACE}
         >
           {makes && row('Make a task', KIND_ICON.task, onMake, TASK_KEYS)}
+          {links && row(links.label, FORMAT_ICON.link, () => (next.current = links.run), LINK_KEYS)}
           {row('Turn into heading', FORMAT_ICON.heading, onHeading)}
           {row('Turn into list', FORMAT_ICON.list, onList)}
           {row('Delete line', DeleteIcon, onDelete)}

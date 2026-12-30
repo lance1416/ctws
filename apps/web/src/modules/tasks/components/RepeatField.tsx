@@ -1,5 +1,5 @@
 import type { TaskResponse } from '@ctws/contracts'
-import { ExpandIcon, InfoIcon, RepeatIcon } from '../../../platform/ui/icons'
+import { EditIcon, InfoIcon, RepeatIcon } from '../../../platform/ui/icons'
 import { repeatBase, repeatName } from '../logic/repeat'
 import { Field } from './InspectorField'
 import { RepeatEditor } from './RepeatEditor'
@@ -55,10 +55,10 @@ export function RepeatField({
           aria-label={`Repeat: ${said}`}
           aria-haspopup="dialog"
           onClick={() => onEditing(true)}
-          className="-mx-1.5 flex h-8 min-w-0 items-center gap-2 rounded-control px-1.5 text-ui text-ink hover:bg-hover max-lg:tap"
+          className="-mx-1.5 flex h-8 min-w-0 flex-1 items-center gap-2 rounded-control px-1.5 text-ui text-ink hover:bg-hover max-lg:tap"
         >
           <span className={`truncate ${task.repeat ? '' : 'text-muted'}`}>{said}</span>
-          <ExpandIcon size={16} aria-hidden="true" className="h-3 w-3 shrink-0 text-muted" />
+          <EditIcon size={14} aria-hidden="true" className="ml-auto shrink-0 text-muted" />
         </button>
       )}
       {editing && base && (

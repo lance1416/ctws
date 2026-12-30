@@ -64,7 +64,7 @@ test('a note is the one editor at 16/24, and the row over the keyboard writes it
   await expect(row).toHaveCount(0)
   await page.locator('[data-markdown-editor] .cm-line').first().click()
   await expect(row).toBeVisible()
-  await expect(row.getByRole('button')).toHaveText(['', '', '', '', '', ''])
+  await expect(row.getByRole('button')).toHaveText(['', '', '', '', '', 'Task', ''])
   await row.getByRole('button', { name: 'Heading' }).click()
   await expect.poll(async () => (await serverNote(page, note.id)).body).toBe('## Plan')
   await row.getByRole('button', { name: 'Check box' }).click()
@@ -131,6 +131,67 @@ test('a tap on the row writes and keeps the editor’s focus, the keyboard up', 
   await row.getByRole('button', { name: 'List' }).tap()
   await page.keyboard.type('milk')
   await expect.poll(async () => (await serverNote(page, note.id)).body).toBe('## Plan\n- milk')
+})
+
+for (const where of ['page', 'full screen'])
+  test(`Task over the keyboard makes a task of the line, on the ${where}`, async ({ page }) => {
+    await registerFreshUser(page)
+    const at = '2026-09-11T10:30'
+    const { meetingId } = await apiPost<{ meetingId: string }>(page, '/meetings', {
+      title: 'Weekly sync',
+      startsLocal: at,
+      timeZone: 'Europe/London',
+      durationMinutes: 30,
+    })
+    const note = await apiPost<{ id: string }>(page, '/notes', {
+      title: null,
+      body: '- [ ] Draft the brief\n',
+      anchor: { type: 'meeting', id: meetingId, occurrenceId: at },
+    })
+    await page.goto(`/meetings/${meetingId}?at=${at}`)
+    await expect(page.locator('[data-markdown-editor] .cm-content')).toBeVisible()
+    if (where === 'full screen')
+      await page.getByRole('button', { name: 'Full screen', exact: true }).tap()
+    const text = page.locator(`${where === 'full screen' ? '[data-full-screen] ' : ''}.cm-content`)
+    await text.locator('.cm-line').first().tap()
+    const make = page
+      .getByRole('toolbar', { name: 'Formatting' })
+      .getByRole('button', { name: 'Make a task' })
+    await expect(make).toBeEnabled()
+    // Nothing to make of an empty line, and a tap there leaves the keyboard up.
+    await page.keyboard.press('ControlOrMeta+End')
+    await expect(make).toBeDisabled()
+    await make.tap({ force: true })
+    await expect(text).toBeFocused()
+    await page.keyboard.type('Book a room')
+    await expect(make).toBeEnabled()
+    await make.tap()
+    await expect(page.getByText('Task added to Inbox')).toBeVisible()
+    await expect(text).toBeFocused()
+    await expect
+      .poll(async () => (await serverNote(page, note.id)).body)
+      .toMatch(
+        /^- \[ \] Draft the brief\nBook a room \[@Book a room\]\(ctws:\/\/task\/[0-9a-f-]{36}\)$/,
+      )
+    // It has its task now.
+    await expect(make).toBeDisabled()
+  })
+
+test('the row over the keyboard fits a phone 320 wide', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await registerFreshUser(page)
+  const note = await apiPost<{ id: string }>(page, '/notes', { title: 'Prep', body: 'Plan' })
+  await page.goto(`/notes/${note.id}`)
+  await page.locator('[data-markdown-editor] .cm-line').first().tap()
+  const row = page.getByRole('toolbar', { name: 'Formatting' })
+  const widths = await row
+    .getByRole('button')
+    .evaluateAll((all) => all.map((el) => Math.round(el.getBoundingClientRect().width)))
+  expect(widths.slice(0, 5)).toEqual([36, 36, 36, 36, 36])
+  const undo = (await row.getByRole('button', { name: 'Undo' }).boundingBox())!
+  const task = (await row.getByRole('button', { name: 'Make a task' }).boundingBox())!
+  expect(undo.x + undo.width).toBeLessThanOrEqual(320)
+  expect(task.x + task.width).toBeLessThanOrEqual(undo.x)
 })
 
 test('a button pressed while an IME composes waits for the words, then acts', async ({ page }) => {

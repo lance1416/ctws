@@ -49,7 +49,7 @@ test('in the task pane Connections follows the notes, its head lined up with the
   const region = pane.getByRole('region', { name: 'Connections' })
   const linked = (await region.boundingBox())!
   expect(linked.y).toBeGreaterThan(notes.y + notes.height)
-  await expect(region.getByRole('button', { name: 'Connect', exact: true })).toBeVisible()
+  await expect(region.getByRole('button', { name: /^Connect/ })).toBeVisible()
   expect(await textLeft(region.getByText('Connections', { exact: true }))).toBe(
     await textLeft(pane.getByText('Notes', { exact: true }).first()),
   )

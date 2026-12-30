@@ -7,11 +7,12 @@ import { useInspector } from '../layout/inspectorAddress'
 import type { Subject } from '../layout/subject'
 import { remindersList } from '../reminders/RemindersToday'
 import { KIND_WORDS } from '../search/view'
-import { lineTaskNow } from '../../platform/editor/focused'
-import { TASK_KEYS } from '../../platform/editor/noteKeys'
+import { lineLinkNow, lineTaskNow } from '../../platform/editor/focused'
+import { LINK_KEYS, TASK_KEYS } from '../../platform/editor/noteKeys'
 import { usePhone } from '../../platform/ui/phone'
 import {
   FlagIcon,
+  FORMAT_ICON,
   KeyboardIcon,
   KIND_ICON,
   LinkIcon,
@@ -143,14 +144,27 @@ export function Shortcuts({
     }
   })
   useActions(() => {
-    const run = lineTaskNow()
-    if (!run) return null
+    const make = lineTaskNow()
+    const link = lineLinkNow()
+    if (!link) return null
     const on = 'This line'
     return {
       at: 'page',
       title: 'On this line',
       actions: [
-        { id: 'line.task', label: 'Make a task', icon: KIND_ICON.task, on, keys: TASK_KEYS, run },
+        ...(make
+          ? [
+              {
+                id: 'line.task',
+                label: 'Make a task',
+                icon: KIND_ICON.task,
+                on,
+                keys: TASK_KEYS,
+                run: make,
+              },
+            ]
+          : []),
+        { id: 'line.link', ...link, icon: FORMAT_ICON.link, on, keys: LINK_KEYS },
       ],
     }
   })

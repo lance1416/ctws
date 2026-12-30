@@ -297,10 +297,6 @@ function RemindMeRow() {
                       key={t}
                       value={t}
                       className={`${MENU_ITEM} justify-between tabular-nums`}
-                      // The menu opens at the time there is, not at midnight.
-                      ref={(el) => {
-                        if (el && t === at) el.scrollIntoView({ block: 'center' })
-                      }}
                     >
                       {t}
                       <DropdownMenu.ItemIndicator>

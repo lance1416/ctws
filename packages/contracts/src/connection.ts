@@ -315,6 +315,8 @@ export type UndoStep = z.infer<typeof undoStep>
 const undo = z.array(undoStep).max(200)
 
 export const connectResponse = pair.extend({
+  /** The name of the one connected to. */
+  title: z.string(),
   /** They were connected, by a field or a link, before this. */
   already: z.boolean(),
   undo,
