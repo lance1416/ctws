@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { apiPost, logOut, makeProject, registerFreshUser } from './helpers'
+import { apiPost, logOut, makeProject, registerFreshUser, headMore } from './helpers'
 import { dayOffset } from './days'
 
 /**
@@ -32,12 +32,15 @@ const said = (page: Page) => page.getByRole('alert').filter({ hasText: SAID })
 test('a project delete the server refuses says so, and the page stays', async ({ page }) => {
   await registerFreshUser(page)
   const pid = await makeProject(page, '删不掉')
-  await page.goto(`/projects/${pid}/edit`)
+  await page.goto(`/projects/${pid}`)
   await refuse(page, `**/api/v1/projects/${pid}`, 'DELETE')
-  await page.getByRole('button', { name: /^Delete / }).click()
-  await page.getByRole('button', { name: /^Delete/ }).click()
+  await headMore(page, /^Delete /)
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: /^Delete/ })
+    .click()
   await expect(said(page)).toBeVisible()
-  await expect(page).toHaveURL(new RegExp(`/projects/${pid}/edit$`))
+  await expect(page).toHaveURL(new RegExp(`/projects/${pid}$`))
 })
 
 test('a meeting cancel the server refuses says so, and the page stays', async ({ page }) => {
@@ -142,14 +145,19 @@ test('an unlink the server refuses says so, and the link stays', async ({ page }
 test('a project rename or recolour the server refuses says so', async ({ page }) => {
   await registerFreshUser(page)
   const pid = await makeProject(page, '改版')
-  // Renamed and recoloured on its edit page.
-  await page.goto(`/projects/${pid}/edit`)
+  await page.goto(`/projects/${pid}`)
   await refuse(page, `**/api/v1/projects/${pid}`, 'PATCH')
+  const name = page.getByRole('heading', { level: 1 })
+  await name.getByRole('button').click()
   await page.getByRole('textbox', { name: 'Name', exact: true }).fill('改版二期')
-  await page.getByRole('radio', { name: 'Pink' }).check({ force: true })
-  await page.getByRole('button', { name: /^Save/ }).click()
-  await expect(said(page)).toBeVisible()
-  await expect(page).toHaveURL(new RegExp(`/projects/${pid}/edit$`))
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('alert').filter({ hasText: 'Not saved: 改版二期' })).toBeVisible()
+  await expect(name).toHaveText('改版')
+  await page.getByRole('button', { name: /^Change the colour/ }).click()
+  const form = page.getByRole('dialog', { name: 'Colour and initials' })
+  await form.getByRole('radio', { name: 'Pink' }).check({ force: true })
+  await form.getByRole('button', { name: 'Set' }).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'Not saved: Pink' })).toBeVisible()
 })
 
 test('a sign-out the server refuses says so', async ({ page }) => {

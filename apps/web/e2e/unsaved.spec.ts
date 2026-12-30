@@ -1,5 +1,14 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { apiPost, fillSignUp, freshEmail, makeProject, openNewTask, PASSWORD, registerFreshUser, WEB } from './helpers'
+import {
+  apiPost,
+  fillSignUp,
+  freshEmail,
+  makeProject,
+  openNewTask,
+  PASSWORD,
+  registerFreshUser,
+  WEB,
+} from './helpers'
 
 /**
  * An edit is not thrown away by a stray key. Escape, the scrim, the close button and leaving the

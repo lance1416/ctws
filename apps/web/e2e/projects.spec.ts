@@ -11,6 +11,7 @@ import {
   WEB,
   openNewTask,
   openRow,
+  headMore,
 } from './helpers'
 
 /**
@@ -151,7 +152,7 @@ test('a project is archived from its own page, and brought back the same way', a
         r.request().postDataJSON()?.archived === archived,
     )
   // In the head's More.
-  const more = page.getByRole('button', { name: 'More' })
+  const more = page.getByRole('button', { name: 'More', exact: true })
   const archiving = patched(true)
   await more.click()
   await page.getByRole('menuitem', { name: 'Archive', exact: true }).click()
@@ -200,8 +201,7 @@ for (const width of [1440, 390])
     await expect(line).toHaveCount(0)
 
     const archive = async () => {
-      await page.getByRole('button', { name: 'More', exact: true }).first().click()
-      await page.getByRole('menuitem', { name: 'Archive', exact: true }).click()
+      await headMore(page, 'Archive')
       await expect(line).toContainText(/^Archived on /)
     }
     await archive()
@@ -248,8 +248,8 @@ test('the inbox has no Archive', async ({ page }) => {
   await page.goto(`/projects/${inbox}`)
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Archive', exact: true })).toHaveCount(0)
-  // Its More edits it, and has no Archive.
-  await page.getByRole('button', { name: 'More' }).click()
+  await page.getByRole('button', { name: 'More', exact: true }).click()
+  await expect(page.getByRole('menuitem', { name: 'Copy link' })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: /Archive/ })).toHaveCount(0)
 })
 
@@ -307,32 +307,6 @@ test('a new project takes its initials from its name and a colour nobody has, bo
       .getByRole('navigation', { name: 'Projects' })
       .getByRole('link', { name: /Find a lawyer now/ }),
   ).toContainText('LW')
-})
-
-test('a project is edited from its More menu, and the change shows everywhere', async ({
-  page,
-}) => {
-  await registerFreshUser(page)
-  const pid = await makeProject(page, 'Job hunt')
-  await page.goto(`/projects/${pid}`)
-  await page.getByRole('button', { name: 'More' }).click()
-  await page.getByRole('menuitem', { name: 'Edit project' }).click()
-  await expect(page).toHaveURL(new RegExp(`/projects/${pid}/edit$`))
-
-  const name = page.getByRole('textbox', { name: 'Name', exact: true })
-  const initials = page.getByRole('textbox', { name: 'Initials' })
-  await expect(initials).toHaveValue('JH')
-  // A rename leaves the initials as they are.
-  await name.fill('Job search')
-  await expect(initials).toHaveValue('JH')
-  await initials.fill('JS')
-  await page.getByRole('button', { name: /^Save/ }).click()
-
-  await expect(page).toHaveURL(new RegExp(`/projects/${pid}$`))
-  await expect(page.getByRole('heading', { level: 1, name: 'Job search' })).toBeVisible()
-  await expect(
-    page.getByRole('navigation', { name: 'Projects' }).getByRole('link', { name: /Job search/ }),
-  ).toContainText('JS')
 })
 
 test('a task in an archived project names that project', async ({ page }) => {

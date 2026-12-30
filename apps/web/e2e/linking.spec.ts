@@ -370,49 +370,6 @@ test('the task pages still answer on their own addresses', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1, name: /^Week of / })).toBeVisible()
 })
 
-test('a project’s Organisations + writes a new one down on it, and Remove takes it off', async ({
-  page,
-}) => {
-  await registerFreshUser(page)
-  const pid = await makeProject(page, 'Job hunt')
-  await page.goto(`/projects/${pid}`)
-  const block = page.getByRole('region', { name: 'Organisations' })
-
-  // The list ends with a row that writes one down under the words typed, and links it.
-  await block.getByRole('button', { name: 'Add an organisation' }).click()
-  await picker(page).getByRole('combobox').fill('Stripe')
-  await picker(page).getByRole('option', { name: 'New organisation “Stripe”' }).click()
-  await expect(picker(page)).toHaveCount(0)
-  // Written down on its own form, the name typed already there; made, it is linked and we are
-  // back on the project.
-  await expect(page).toHaveURL(new RegExp(`/organisations/new\\?project=${pid}$`))
-  await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('Stripe')
-  await page.getByRole('button', { name: /^Create organisation/ }).click()
-  await expect(page).toHaveURL(new RegExp(`/projects/${pid}$`))
-  await expect(block).toContainText('Stripe')
-
-  await block.getByRole('button', { name: 'Remove Stripe from project' }).click()
-  await expect(block).not.toContainText('Stripe')
-})
-
-test('choosing an organisation in the block puts it on the project, with no why', async ({
-  page,
-}) => {
-  await registerFreshUser(page)
-  await apiPost(page, '/organisations', { name: 'Morrow Legal' })
-  const pid = await makeProject(page, 'Find a lawyer')
-  await page.goto(`/projects/${pid}`)
-  const block = page.getByRole('region', { name: 'Organisations' })
-  await block.getByRole('button', { name: 'Add an organisation' }).click()
-  await picker(page).getByRole('combobox').fill('Morrow')
-  await picker(page)
-    .getByRole('option', { name: /Morrow Legal/ })
-    .click()
-  await expect(picker(page)).toHaveCount(0)
-  await expect(page.getByRole('textbox', { name: 'Why' })).toHaveCount(0)
-  await expect(block).toContainText('Morrow Legal')
-})
-
 for (const width of [1440, 390]) {
   test(`at ${width}, a task shows each kind it is linked to, and says what was linked`, async ({
     page,

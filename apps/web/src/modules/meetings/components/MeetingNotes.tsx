@@ -2,12 +2,13 @@ import type { MeetingOccurrence, NoteResponse } from '@ctws/contracts'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { weekdayDay } from '../../../platform/time/dates'
+import { shortDay, weekdayDay } from '../../../platform/time/dates'
 import { BlockFailed } from '../../../platform/ui/Block'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
 import { OpenPageIcon, TreeIcon } from '../../../platform/ui/icons'
 import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
+import { usePhone } from '../../../platform/ui/phone'
 import { Waiting } from '../../../platform/ui/Waiting'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { useIsInPanel } from '../../../shell/inspector'
@@ -58,7 +59,10 @@ function Held({
 }) {
   const qc = useQueryClient()
   const today = useAccountToday()
-  const day = weekdayDay(dayOf(m, useTimeZone()), today)
+  const on = dayOf(m, useTimeZone())
+  const day = weekdayDay(on, today)
+  // Four buttons share the line there; the weekday is at the top of the page.
+  const phone = usePhone()
   const registry = useRegistry()
   const held = useHeldNotes(note, `${m.meetingId}@${m.recurrenceId}`, {
     create: (first, how) => writeOccurrenceNote(m.meetingId, m.recurrenceId, first, how),
@@ -73,7 +77,7 @@ function Held({
     <NotesInPlace
       title={`${m.title}, ${day}`}
       notes={held}
-      about={day}
+      about={phone ? shortDay(on, today) : day}
       placeholder="Write what was said"
       autoFocus={writing}
       actions={(goTo) => (

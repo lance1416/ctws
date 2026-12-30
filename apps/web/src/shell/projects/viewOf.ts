@@ -1,7 +1,7 @@
 /** What a project's page is showing, in its address: the view, the board's columns and its Done. */
 const VIEW = ['view', 'columns', 'done'] as const
 
-/** That part of an address as a query, for a page that goes back to it (Edit project). */
+/** That part of an address as a query, for an old address of the page. */
 export function viewOf(params: URLSearchParams): string {
   const kept = new URLSearchParams()
   for (const key of VIEW) {

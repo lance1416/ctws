@@ -294,6 +294,15 @@ export async function taskMore(page: Page, action: string): Promise<void> {
 /** A project page's New: "New N" on a desk, a "+" named New on a phone. */
 export const headNew = (page: Page): Locator => page.getByRole('button', { name: /^New( N)?$/ })
 
+/** Opens the "…" of the page's head and presses one of its actions: a sheet's on a phone. */
+export async function headMore(page: Page, action: string | RegExp): Promise<void> {
+  await page.getByRole('button', { name: 'More', exact: true }).first().click()
+  await page
+    .getByRole('menuitem', { name: action })
+    .or(page.getByRole('dialog').getByRole('button', { name: action }))
+    .click()
+}
+
 /** Opens the new-task dialog from a project's page, through its head's New. */
 export async function openNewTask(page: Page): Promise<void> {
   await headNew(page).click()

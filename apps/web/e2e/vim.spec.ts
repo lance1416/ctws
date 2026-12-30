@@ -1,5 +1,17 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { apiPost, gate, editorText, makeProject, makeTask, registerFreshUser, WEB, openRow, taskNotes, TASK_NOTES, meetingNotes } from './helpers'
+import {
+  apiPost,
+  gate,
+  editorText,
+  makeProject,
+  makeTask,
+  registerFreshUser,
+  WEB,
+  openRow,
+  taskNotes,
+  TASK_NOTES,
+  meetingNotes,
+} from './helpers'
 
 /**
  * Vim's keys in the editor: off unless the account turns them on; then every editor on a desk

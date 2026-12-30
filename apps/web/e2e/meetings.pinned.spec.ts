@@ -1,5 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
-import { apiPost, registerFreshUser, WEB, changeWhich, meetingNotes, meetingValue, setMeetingTime } from './helpers'
+import {
+  apiPost,
+  registerFreshUser,
+  WEB,
+  changeWhich,
+  meetingNotes,
+  meetingValue,
+  setMeetingTime,
+} from './helpers'
 import { PHONE } from './targets'
 
 /**
@@ -39,29 +47,6 @@ async function heldOn(page: Page, day: string) {
     .map((m) => [m.title, m.startsLocal])
     .sort()
 }
-
-test('a project’s meetings say a day in the week by its name, and one further off by its date', async ({
-  page,
-}) => {
-  await registerFreshUser(page)
-  const project = await apiPost(page, '/projects', { name: 'Job hunt' })
-  // Saturday the 24th, this week; Friday, November 20, four weeks on.
-  await meet(page, {
-    title: 'Phone screen',
-    startsLocal: '2026-10-24T10:00',
-    projectId: project.id,
-  })
-  await meet(page, { title: 'Onsite', startsLocal: '2026-11-20T10:00', projectId: project.id })
-  await page.goto(`/projects/${project.id}`)
-  const block = page.getByRole('region', { name: 'Meetings' })
-  await expect(block.locator('[data-linked]').filter({ hasText: 'Phone screen' })).toContainText(
-    'Sat 10:00',
-  )
-  // Not "Fri 10:00", which would read as this week's Friday.
-  await expect(block.locator('[data-linked]').filter({ hasText: 'Onsite' })).toContainText(
-    'Nov 20 10:00',
-  )
-})
 
 test('a past occurrence opens as itself, not as the next one', async ({ page }) => {
   await registerFreshUser(page)
@@ -510,7 +495,7 @@ test('a big meeting is a row of faces counted by organisation, and All opens eve
     startsLocal: '2026-10-23T16:00',
     attendeeIds: ids,
   })
-  await meet(page, { title: 'Intro', startsLocal: '2026-10-15T10:00', attendeeIds: [ids[0]!] })
+  await meet(page, { title: 'Intro', startsLocal: '2026-10-15T10:00', attendeeIds: [ids[1]!] })
   await page.goto(`/meetings/${m.meetingId}`)
   const attending = meetingValue(page, 'Attending')
   // Fourteen and you: seven faces, and the rest counted.

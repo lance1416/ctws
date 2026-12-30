@@ -1,5 +1,20 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { accountZone, apiPost, cutLine, editorText, comeBack, hideTab, LEAVINGS, makeProject, makeTask, type Ending, registerFreshUser, TASK_NOTES, WEB, meetingNotes } from './helpers'
+import {
+  accountZone,
+  apiPost,
+  cutLine,
+  editorText,
+  comeBack,
+  hideTab,
+  LEAVINGS,
+  makeProject,
+  makeTask,
+  type Ending,
+  registerFreshUser,
+  TASK_NOTES,
+  WEB,
+  meetingNotes,
+} from './helpers'
 
 /**
  * Tabs that each began the note of one meeting occurrence, of one day, or a task's: it is one note, with the

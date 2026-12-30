@@ -1,6 +1,16 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { dayOffset } from './days'
-import { apiPost, makeProject, makeTask, openNewTask, registerFreshUser, openRow, taskNotes, taskMore, renameThing } from './helpers'
+import {
+  apiPost,
+  makeProject,
+  makeTask,
+  openNewTask,
+  registerFreshUser,
+  openRow,
+  taskNotes,
+  taskMore,
+  renameThing,
+} from './helpers'
 
 /** The same thing in the same place, drawn the same way, across the panes and dialogs. */
 

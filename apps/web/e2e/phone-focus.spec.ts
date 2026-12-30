@@ -459,15 +459,24 @@ test('a tap beside an open small panel closes it, and presses nothing that is be
   await expect(day).toHaveValue('Mar 5, 2030')
 
   // The form that pins a resource, a button of the page behind it.
+  const { id: cv } = await apiPost(page, '/resources', {
+    owner: { type: 'project', id: project },
+    url: 'https://docs.example.com/cv',
+  })
+  const pinned = await page.request.patch(`/api/v1/resources/${cv}`, {
+    headers: WEB,
+    data: { pinnedRank: 1 },
+  })
+  expect(pinned.ok()).toBe(true)
   await page.goto(`/projects/${project}`)
   await named(main, 'Pin a resource').tap()
   const pin = page.getByRole('textbox', { name: 'Address' })
   await expect(pin).toBeFocused()
-  await tapOn(named(main, 'New communication'), 'quick')
+  await tapOn(main.getByRole('button', { name: 'Connect', exact: true }), 'quick')
   await expect(pin).toHaveCount(0)
   await expect(page.getByRole('dialog')).toHaveCount(0)
 
-  // The "+" of a project's page on a phone.
+  // The New of a project's page on a phone.
   await named(main, 'New').tap()
   await expect(page.getByRole('menu')).toHaveCount(1)
   const url = page.url()
