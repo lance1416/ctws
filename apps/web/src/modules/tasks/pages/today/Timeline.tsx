@@ -24,9 +24,9 @@ import {
 const pad = (n: number) => String(n).padStart(2, '0')
 const pct = (share: number) => `${(share * 100).toFixed(3)}%`
 
-/** Where the first line of names begins under the track, and how high each is. */
+/** Where the first line of names begins under the track, and from one to the next: 24 and a gap. */
 const NAMES_TOP = 44
-const LANE_PX = 22
+const LANE_PX = 26
 /** How wide "+12 more" is. */
 const MORE_PX = 72
 
@@ -73,7 +73,7 @@ export function Timeline({
     across,
     MORE_PX,
   )
-  const axis = NAMES_TOP + Math.max(lanes, 0) * LANE_PX + 4
+  const axis = NAMES_TOP + (lanes > 0 ? lanes * LANE_PX : 4)
   return (
     <section
       aria-label="Timeline of the day"
@@ -101,6 +101,23 @@ export function Timeline({
             </span>
           </div>
         )}
+        {/* The hairs before every name: one to a lower line passes behind the names above it. */}
+        {line.nodes.map(({ key, item, at }) => {
+          const place = placed.get(key)
+          return (
+            place && (
+              <span
+                key={key}
+                aria-hidden="true"
+                className={`absolute top-10 w-px ${item.kind === 'meeting' ? 'bg-line-strong' : 'bg-warn'}`}
+                style={{
+                  left: `calc(${pct(at)} + 4px)`,
+                  height: NAMES_TOP + place.lane * LANE_PX - 40,
+                }}
+              />
+            )
+          )
+        })}
         {line.nodes.map(({ key, item, at, until }) => (
           <Thing
             key={key}
@@ -164,8 +181,8 @@ export function Timeline({
 }
 
 /**
- * One thing: its mark on the line, and under it its time and name, on the line given with a hair
- * back to the mark. A press on either opens it.
+ * One thing: its mark on the line, and under it its time and name, on the line given. A press on
+ * either opens it.
  */
 function Thing({
   item,
@@ -207,13 +224,6 @@ function Thing({
           <FlagIcon size={14} aria-hidden="true" />
         )}
       </Mark>
-      {place && (
-        <span
-          aria-hidden="true"
-          className={`absolute top-10 w-px ${meeting ? 'bg-line-strong' : 'bg-warn'}`}
-          style={{ left: `calc(${pct(at)} + 4px)`, height: top - 40 }}
-        />
-      )}
       <div
         ref={nameRef}
         className={`absolute flex h-6 w-max max-w-full items-center gap-1.5 bg-panel pr-0.5 whitespace-nowrap ${place ? '' : 'invisible'}`}
@@ -234,7 +244,8 @@ function Thing({
             href={item.joinUrl!}
             target="_blank"
             rel="noreferrer noopener"
-            className={`${BUTTON.small} h-6 shrink-0 px-1.5 text-meta`}
+            // As high as the line of names, which the usual small button is not.
+            className="inline-flex h-6 shrink-0 items-center gap-1 rounded-control border border-line-strong px-1.5 text-meta font-medium text-ink hover:bg-hover"
           >
             <JoinIcon size={12} aria-hidden="true" />
             Join
