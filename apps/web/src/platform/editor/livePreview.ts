@@ -477,11 +477,12 @@ function fence(state: EditorState, node: SyntaxNode, touches: Touches, out: Rang
   const last = doc.lineAt(node.to)
   const entered = touches(node.from, node.to)
   for (const l of linesOf(state, node.from, node.to)) out.push(line('cm-md-codeline').range(l))
-  out.push(line('cm-md-codefirst').range(first.from))
+  const edge = (which: string) => line(entered ? `${which} cm-md-entered` : which)
+  out.push(edge('cm-md-codefirst').range(first.from))
   // The closing fence goes, line and all, until the block is entered; the block ends above it.
   const closed = last.number > first.number && /^\s*(```|~~~)/.test(last.text)
   const end = closed && !entered ? doc.line(last.number - 1) : last
-  out.push(line('cm-md-codelast').range(end.from))
+  out.push(edge('cm-md-codelast').range(end.from))
   if (entered) return
   const info = node.getChild('CodeInfo')
   const lang = info ? doc.sliceString(info.from, info.to) : ''

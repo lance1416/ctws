@@ -42,11 +42,9 @@ export default function MermaidDiagram({ source }: { source: string }) {
         </div>
       )}
       {/* Empty to React: the effect fills it, so the two never fight over it. */}
-      <div
-        ref={host}
-        data-note-diagram={state}
-        className={`overflow-x-auto ${state === 'ready' ? 'my-3' : 'hidden'}`}
-      />
+      <div data-note-diagram={state} className={state === 'ready' ? 'my-3' : 'hidden'}>
+        <div ref={host} />
+      </div>
     </>
   )
 }

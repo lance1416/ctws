@@ -248,13 +248,45 @@ test('a diagram with a fault leaves its source, and says so quietly', async ({ p
   await seedWritten(page, '```mermaid\ngraph TD;\n  A[Ask --> B;\n```\n\nAfter.')
   const box = notesEditor(page).locator('[data-note-diagram="failed"]')
   await expect(box).toContainText('A[Ask --> B;')
-  await expect(box.getByText(/^Couldn’t draw the diagram: Parse error on line \d+$/)).toBeVisible()
+  await expect(
+    box.getByText('Couldn’t draw the diagram: there is a mistake in its text', { exact: true }),
+  ).toBeVisible()
   await expect(box.locator('svg')).toHaveCount(0)
   // Nothing of mermaid's own is left on the page, its drawing of a fault among it.
   await expect(page.locator('body > [id*="ctws-diagram"]')).toHaveCount(0)
   await box.click()
   await expect(notesEditor(page).locator('.cm-line', { hasText: 'A[Ask' })).toBeVisible()
 })
+
+for (const { where, seed, block } of VIEWS)
+  test(`a diagram too wide to read is moved sideways in its own box, ${where}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const steps = 'ABCDEFGH'.split('').map((id) => `${id}[Step ${id}]`)
+    await seed(page, `Before.\n\n\`\`\`mermaid\ngraph LR;\n  ${steps.join(' --> ')};\n\`\`\``)
+    const box = block(page).getByRole('group', { name: 'Diagram' })
+    await expect(box.locator('svg')).toBeVisible()
+    // Its words are 14px as it was drawn, and no smaller than 12 here.
+    const word = box.locator('text', { hasText: 'Step A' }).first()
+    const scale = await word.evaluate((el) => (el as SVGTextElement).getScreenCTM()!.a)
+    expect(scale * 14).toBeGreaterThanOrEqual(11.9)
+    await expect(word).toBeInViewport()
+    expect(await sidewaysScroll(page)).toEqual({ doc: 0, body: 0 })
+
+    const along = () => box.evaluate((el) => el.scrollLeft)
+    expect(await along()).toBe(0)
+    if (where !== 'read') await block(page).getByText('Before.').click()
+    await expect(async () => {
+      if (!(await box.evaluate((el) => el === document.activeElement)))
+        await page.keyboard.press('Tab')
+      await expect(box).toBeFocused({ timeout: 100 })
+    }).toPass()
+    await page.keyboard.press('ArrowRight')
+    await expect.poll(along).toBeGreaterThan(0)
+    // Its keys are its own: the source stays closed.
+    await expect(box).toBeVisible()
+  })
 
 test('a node with a click goes nowhere from the editor either', async ({ page }) => {
   await seedWritten(

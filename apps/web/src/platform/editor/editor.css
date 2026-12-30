@@ -377,6 +377,15 @@
   padding-bottom: 0.5rem !important;
 }
 
+/* Entered, its fences are words, with room between them and the block's edge. */
+.cm-md-codefirst.cm-md-entered {
+  padding-top: 0.75rem !important;
+}
+
+.cm-md-codelast.cm-md-entered {
+  padding-bottom: 0.75rem !important;
+}
+
 .cm-md-codefirst::before,
 .cm-md-codelast::before {
   content: '';
@@ -470,7 +479,6 @@
    a diagram's labels would be more than mermaid measured. */
 .cm-md-diagram {
   padding-block: 0.5rem;
-  overflow-x: auto;
   white-space: normal;
   cursor: text;
 }

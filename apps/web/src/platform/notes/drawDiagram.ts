@@ -4,6 +4,10 @@ import { purifyDiagram, scopeDiagramStyles, sizeDiagram } from './mermaidSvg'
 /** A counter: mermaid builds CSS selectors from the id. */
 let seq = 0
 
+/** How big a diagram's words are, and how small they may get to fit a narrow place. */
+const WORDS = 14
+const SMALLEST = 12
+
 /** The app's theme, read off its custom properties; only mermaid's `base` theme takes these. */
 function themeVariables(): Record<string, string> {
   const css = getComputedStyle(document.documentElement)
@@ -23,7 +27,8 @@ function themeVariables(): Record<string, string> {
     clusterBorder: token('--color-line'),
     edgeLabelBackground: token('--color-ground'),
     fontFamily: token('--font-sans'),
-    fontSize: '14px',
+    fontSize: `${WORDS}px`,
+    dropShadow: 'none',
   }
 }
 
@@ -43,7 +48,7 @@ const keyOf = (source: string) => `${shownScheme()}\n${source}`
 
 export const drawnBefore = (source: string): Drawing | undefined => drawings.get(keyOf(source))
 
-/** `source` drawn by mermaid in the scheme shown. For a fault in it, throws mermaid's words. */
+/** `source` drawn by mermaid in the scheme shown. Throws a `SourceFault` for a mistake in it. */
 export async function drawDiagram(source: string): Promise<Drawing> {
   const key = keyOf(source)
   const before = drawings.get(key)
@@ -82,7 +87,9 @@ export async function drawDiagram(source: string): Promise<Drawing> {
   })
   const id = `ctws-diagram-${++seq}`
   // `bindFunctions` is never called: it turns a diagram's `click` directives into listeners.
-  const { svg } = await mermaid.render(id, source)
+  const { svg } = await mermaid.render(id, source).catch((cause: unknown) => {
+    throw new SourceFault(undefined, { cause })
+  })
   const drawing: Drawing = { id, svg }
   drawings.set(key, drawing)
   const oldest = drawings.keys().next().value
@@ -97,11 +104,34 @@ export async function drawDiagram(source: string): Promise<Drawing> {
 export function placeDiagram(host: Element, { id, svg }: Drawing): void {
   host.replaceChildren(purifyDiagram(svg))
   scopeDiagramStyles(host, id)
-  sizeDiagram(host)
+  sizeDiagram(host, SMALLEST / WORDS)
+  fit(host)
+  places.observe(host)
 }
 
-/** What to say of a diagram that could not be drawn: what mermaid says first, not what it expected. */
-export function diagramFault(err: unknown): string {
-  const why = err instanceof Error ? err.message.split('\n')[0]!.replace(/[:.\s]+$/, '') : ''
-  return why ? `Couldn’t draw the diagram: ${why}` : 'Couldn’t draw the diagram'
+/** A mistake in a diagram's source. Mermaid's own line for it is often not the one it is on. */
+class SourceFault extends Error {}
+
+/** What to say of a diagram that could not be drawn. */
+export const diagramFault = (err: unknown) =>
+  err instanceof SourceFault
+    ? 'Couldn’t draw the diagram: there is a mistake in its text'
+    : 'Couldn’t draw the diagram'
+
+const places = new ResizeObserver((all) => all.forEach(({ target }) => fit(target)))
+
+/** A diagram wider than its place is moved sideways in a box, by its keys too. */
+function fit(host: Element): void {
+  const least = Number.parseFloat(host.querySelector('svg')?.style.minWidth ?? '')
+  const { width } = host.getBoundingClientRect()
+  const wide = least > width
+  // Not shown yet: fitted when it is.
+  if (width === 0 || wide === host.hasAttribute('tabindex')) return
+  for (const name of ['overflow-x-auto', 'rounded-container', 'border', 'border-line'])
+    host.classList.toggle(name, wide)
+  if (wide) {
+    host.setAttribute('tabindex', '0')
+    host.setAttribute('role', 'group')
+    host.setAttribute('aria-label', 'Diagram')
+  } else for (const name of ['tabindex', 'role', 'aria-label']) host.removeAttribute(name)
 }

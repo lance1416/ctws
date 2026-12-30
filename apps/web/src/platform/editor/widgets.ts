@@ -250,8 +250,8 @@ export class DiagramWidget extends WidgetType {
       says.hidden = state !== 'failed'
     }
     const place = (by: Diagrams, made: Drawing) => {
-      by.placeDiagram(drawing, made)
       show('ready')
+      by.placeDiagram(drawing, made)
       made.height = box.offsetHeight
       view.requestMeasure()
     }
@@ -288,7 +288,9 @@ export class DiagramWidget extends WidgetType {
       off()
     })
     box.addEventListener('mousedown', (e) => {
-      if (e.button !== 0) return
+      // The bar a wide one is moved by is no press on it.
+      const onBar = e.target === drawing && e.offsetY > drawing.clientHeight
+      if (e.button !== 0 || onBar) return
       e.preventDefault()
       const { doc } = view.state
       const fence = doc.lineAt(view.posAtDOM(box))
