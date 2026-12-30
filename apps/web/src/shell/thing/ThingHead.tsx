@@ -218,6 +218,8 @@ function useWidth(of: RefObject<HTMLElement | null>): number {
 
 function Name({ name, small = false }: { name: ValueInPlace<string>; small?: boolean }) {
   const why = useId()
+  // Over the room a chip under it takes for a finger.
+  const phone = usePhone()
   const [editing, setEditing] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
   const back = useRef(false)
@@ -255,7 +257,7 @@ function Name({ name, small = false }: { name: ValueInPlace<string>; small?: boo
             onClick={() => setEditing(true)}
             title="Rename"
             aria-describedby={describedBy}
-            className={`${place} cursor-text border-transparent text-left wrap-anywhere text-ink max-lg:tap hover:not-focus-visible:border-line-strong`}
+            className={`${place} ${phone ? LAYER.raised : ''} cursor-text border-transparent text-left wrap-anywhere text-ink max-lg:tap hover:not-focus-visible:border-line-strong`}
           >
             {name.shown}
           </button>

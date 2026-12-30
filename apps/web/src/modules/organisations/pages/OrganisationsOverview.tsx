@@ -220,8 +220,8 @@ function Chip({
  */
 /** On a phone the project keeps 56 beside the 36 the lines stand in: its square and some letters. */
 const COLS =
-  'grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_7.5rem_8.5rem_5rem] max-lg:grid-cols-[minmax(5.75rem,1fr)_minmax(0,auto)] lg:@max-[820px]/table:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_7.5rem_8.5rem_5rem]'
-const STAGE = 'lg:@max-[820px]/table:hidden'
+  'grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_7.5rem_8.5rem_5rem] max-lg:grid-cols-[minmax(5.75rem,1fr)_minmax(0,auto)] lg:@max-[760px]/table:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_7.5rem_8.5rem_5rem]'
+const STAGE = 'lg:@max-[760px]/table:hidden'
 const HEADS = [
   ['Organisation'],
   ['Project'],

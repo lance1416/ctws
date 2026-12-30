@@ -428,9 +428,9 @@ test('who recommended it is picked on the edit page, shown with their face, and 
   await page.getByRole('button', { name: /^Save/ }).click()
   await expect(page).toHaveURL(new RegExp(`/reading/${id}$`))
   await expect(by).toHaveCount(0)
-  await expect(page.locator('[data-timeline-entry="change"]').first()).toContainText(
-    'No longer recommended by Mira Chen',
-  )
+  // Taken back at once, it is no change.
+  await expect(page.getByRole('region', { name: 'Timeline' })).toContainText('Added')
+  await expect(page.getByRole('region', { name: 'Timeline' })).not.toContainText('Mira Chen')
 })
 
 for (const [where, viewport] of [
