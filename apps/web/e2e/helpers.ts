@@ -857,12 +857,14 @@ export async function lunarYear(page: Page, year: string) {
 }
 
 /**
- * A key as the help names it in this browser: an Apple keyboard says ⌘ where others say Ctrl.
+ * Keys as the help names them in this browser: a space between keys pressed together, and an Apple
+ * keyboard says ⌘ where others say Ctrl.
  * Asked of the page, so the expectation follows the machine the suite runs on.
  */
 export async function keyAsShown(page: Page, keys: string): Promise<string> {
   const mac = await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.platform))
-  return mac ? keys.replace(/\bCtrl\b/g, '⌘').replace(/\bAlt\b/g, '⌥') : keys
+  const said = keys.replaceAll('+', ' ')
+  return mac ? said.replace(/\bCtrl\b/g, '⌘').replace(/\bAlt\b/g, '⌥') : said
 }
 
 /**
