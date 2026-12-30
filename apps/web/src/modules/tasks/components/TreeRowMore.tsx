@@ -1,6 +1,6 @@
 import type { TaskResponse } from '@ctws/contracts'
 import { useRef, useState } from 'react'
-import { type Action, ActionMenu } from '../../../platform/ui/ActionMenu'
+import { type Action, ActionMenu, type HeldMenu } from '../../../platform/ui/ActionMenu'
 import {
   CopyLinkIcon,
   KIND_ICON,
@@ -30,6 +30,7 @@ export function TreeRowMore({
   onAddChild,
   onMove,
   onDelete,
+  held,
 }: {
   task: TaskResponse
   isParent: boolean
@@ -41,6 +42,7 @@ export function TreeRowMore({
   onAddChild?: () => void
   onMove: () => void
   onDelete: () => void
+  held?: HeldMenu | undefined
 }) {
   const box = useRef<HTMLSpanElement>(null)
   const [planning, setPlanning] = useState(false)
@@ -57,6 +59,8 @@ export function TreeRowMore({
       onPointerDown={(e) => e.stopPropagation()}
     >
       <ActionMenu
+        inTree
+        held={held}
         label={`More for “${t.title}”`}
         about={{ mark: <StatusMark status={t.status} size={20} />, title: t.title }}
         groups={[

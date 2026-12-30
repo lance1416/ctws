@@ -13,7 +13,7 @@ import type { ComponentProps } from 'react'
 import { ChoiceBox } from '../../../platform/forms/ChoiceBox'
 import type { ValueInPlace } from '../../../platform/forms/useValueInPlace'
 import type { CallOptions } from '../../../platform/http/api'
-import { dueLine, shortDay, weekdayDay, weekdayOf } from '../../../platform/time/dates'
+import { dueLine, weekdayDay } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { BlockFailed } from '../../../platform/ui/Block'
 import { LINK } from '../../../platform/ui/buttonStyles'
@@ -221,7 +221,6 @@ export function usePersonValues(p: PersonResponse): Field[] {
       box: (box) => (
         <WayWindow
           box={box}
-          says={says}
           way={its.start}
           person={p.id}
           onSave={(next) => (next ? ways.put(next) : ways.remove(c))}
@@ -252,7 +251,6 @@ export function usePersonValues(p: PersonResponse): Field[] {
       box: (box) => (
         <JobWindow
           box={box}
-          says={jobWords(j)}
           job={its.start}
           onSave={(next) => (next ? jobs.put(next) : jobs.remove(j))}
         />
@@ -297,6 +295,7 @@ export function usePersonValues(p: PersonResponse): Field[] {
       label: 'Circles',
       icon: CirclesIcon,
       says: circles.shown.length > 0 ? inCircles.map((c) => c.name).join(', ') : null,
+      chips: inCircles.map((c) => c.name),
       saving: circles.saving,
       notSaved: inWords(
         circles,
@@ -306,14 +305,7 @@ export function usePersonValues(p: PersonResponse): Field[] {
             .map((c) => c.name)
             .join(', ') || 'no circles',
       ),
-      box: (box) => (
-        <CirclesWindow
-          box={box}
-          says={inCircles.map((c) => c.name).join(', ') || null}
-          start={circles.start}
-          onSave={circles.save}
-        />
-      ),
+      box: (box) => <CirclesWindow box={box} start={circles.start} onSave={circles.save} />,
     },
     {
       id: 'touch-every',
@@ -349,19 +341,12 @@ export function usePersonValues(p: PersonResponse): Field[] {
         ? [
             whenWords(b.next, today),
             b.next.turns === null ? 'Year not known' : `Turns ${b.next.turns}`,
-            LEAD_LABELS[b.remindLead],
+            `Reminder ${LEAD_LABELS[b.remindLead].toLocaleLowerCase()}`,
           ]
         : [],
       saving: birthday.saving,
       notSaved: inWords(birthday, (v) => (v ? birthdayText(v) : 'no birthday')),
-      box: (box) => (
-        <BirthdayWindow
-          box={box}
-          says={birthday.shown && birthdayText(birthday.shown)}
-          start={birthday.start}
-          onSave={birthday.save}
-        />
-      ),
+      box: (box) => <BirthdayWindow box={box} start={birthday.start} onSave={birthday.save} />,
     },
     cityField('city', 'Lives in', city, 'no city'),
     cityField('hometown', 'Hometown', hometown, 'no hometown'),
@@ -373,13 +358,7 @@ export function usePersonValues(p: PersonResponse): Field[] {
       saving: false,
       notSaved: null,
       box: (box) => (
-        <WayWindow
-          box={box}
-          says={null}
-          way={null}
-          person={p.id}
-          onSave={(next) => next && ways.put(next)}
-        />
+        <WayWindow box={box} way={null} person={p.id} onSave={(next) => next && ways.put(next)} />
       ),
     },
     {
@@ -392,7 +371,6 @@ export function usePersonValues(p: PersonResponse): Field[] {
       box: (box) => (
         <JobWindow
           box={box}
-          says={typed}
           job={null}
           named={typed ?? ''}
           onSave={(next) => next && jobs.put(next)}
@@ -416,14 +394,7 @@ export function usePersonValues(p: PersonResponse): Field[] {
       says: aliasWords(others.shown),
       saving: others.saving,
       notSaved: inWords(others, (v) => aliasWords(v) ?? 'no other names'),
-      box: (box) => (
-        <OtherNamesWindow
-          box={box}
-          says={aliasWords(others.shown)}
-          start={others.start}
-          onSave={others.save}
-        />
-      ),
+      box: (box) => <OtherNamesWindow box={box} start={others.start} onSave={others.save} />,
     },
     {
       id: 'gender',
@@ -465,7 +436,7 @@ async function named(qc: QueryClient, id: OrganisationId, name: string): Promise
 function whenWords({ day, inDays }: { day: string; inDays: number }, today: string): string {
   if (inDays === 0) return 'Today'
   if (inDays === 1) return 'Tomorrow'
-  return `${weekdayOf(day)}, ${shortDay(day, today)}, in ${inDays} days`
+  return `${weekdayDay(day, today)}, in ${inDays} days`
 }
 
 const genderWords = (g: Gender) => GENDER_CHOICES.find((c) => c.value === g)!.label

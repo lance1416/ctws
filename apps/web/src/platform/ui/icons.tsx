@@ -202,13 +202,13 @@ export const PinIcon = Pin
 export const UnpinIcon = PinOff
 /** A folder of notes; a closed one is a project's. */
 export const NoteFolderIcon = FolderOpen
-/** Following an outside address, in a new tab. */
 /** A thing's own page, out of a row. */
 export const OpenPageIcon = ArrowUpRight
 /** Its address, to the clipboard. */
 export const CopyLinkIcon = Copy
 /** A connection taken away; both things stay. */
 export const DisconnectIcon = Unlink
+/** Following an outside address, in a new tab. */
 export const OpenLinkIcon = ExternalLink
 /** Find's places: the one before, the next. */
 export const FindPreviousIcon = ChevronUp

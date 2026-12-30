@@ -3,7 +3,9 @@ import { type EditorState, Facet } from '@codemirror/state'
 import { type EditorView, WidgetType } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import { OPEN_ARROW } from '../notes/openArrow'
+import type { Drawing } from '../notes/drawDiagram'
 import { isLetter } from '../notes/webAddress'
+import { onSchemeChange } from '../ui/theme'
 import { linkOf, linkParts, pressLink, releaseLink } from './links'
 
 /**
@@ -205,6 +207,103 @@ export class MathWidget extends WidgetType {
       }),
     )
     return el
+  }
+}
+
+/** What draws a diagram, fetched (and mermaid with it) the first time a note has one. */
+type Diagrams = typeof import('../notes/drawDiagram')
+let diagrams: Diagrams | null = null
+const loadDiagrams = async () => (diagrams ??= await import('../notes/drawDiagram'))
+
+/** What a diagram taken down has to stop. */
+const stops = new WeakMap<HTMLElement, () => void>()
+
+/**
+ * A mermaid fence drawn as its diagram: its source until that is ready, and with what is wrong when
+ * it cannot be. A press on it puts the cursor in the source.
+ */
+export class DiagramWidget extends WidgetType {
+  constructor(readonly source: string) {
+    super()
+  }
+  override eq(other: DiagramWidget) {
+    return other.source === this.source
+  }
+  override get estimatedHeight() {
+    return diagrams?.drawnBefore(this.source)?.height ?? -1
+  }
+  toDOM(view: EditorView) {
+    const box = document.createElement('div')
+    box.className = 'cm-md-diagram'
+    const source = document.createElement('div')
+    source.className = 'cm-md-diagram-source'
+    const drawing = document.createElement('div')
+    const says = document.createElement('p')
+    says.className = 'cm-md-diagram-fault'
+    box.append(source, drawing, says)
+
+    const show = (state: 'drawing' | 'ready' | 'failed') => {
+      box.dataset.noteDiagram = state
+      source.hidden = state === 'ready'
+      source.textContent = state === 'ready' ? '' : this.source
+      drawing.hidden = state !== 'ready'
+      says.hidden = state !== 'failed'
+    }
+    const place = (by: Diagrams, made: Drawing) => {
+      show('ready')
+      by.placeDiagram(drawing, made)
+      made.height = box.offsetHeight
+      view.requestMeasure()
+    }
+    let turn = 0
+    const draw = async () => {
+      const mine = ++turn
+      try {
+        const by = await loadDiagrams()
+        const made = await by.drawDiagram(this.source)
+        if (mine === turn) place(by, made)
+      } catch (err) {
+        if (mine !== turn) return
+        says.textContent = diagrams?.diagramFault(err) ?? 'Couldn’t draw the diagram'
+        show('failed')
+        view.requestMeasure()
+      }
+    }
+
+    show('drawing')
+    const by = diagrams
+    const before = by?.drawnBefore(this.source)
+    // Drawn before: in place before the page is painted, but not until the box is in the document,
+    // where its styles can be narrowed to it.
+    if (by && before)
+      queueMicrotask(() => {
+        if (turn === 0 && box.isConnected) place(by, before)
+        else if (turn === 0) void draw()
+      })
+    else void draw()
+
+    const off = onSchemeChange(() => void draw())
+    stops.set(box, () => {
+      turn = -1
+      off()
+    })
+    box.addEventListener('mousedown', (e) => {
+      // The bar a wide one is moved by is no press on it.
+      const onBar = e.target === drawing && e.offsetY > drawing.clientHeight
+      if (e.button !== 0 || onBar) return
+      e.preventDefault()
+      const { doc } = view.state
+      const fence = doc.lineAt(view.posAtDOM(box))
+      view.dispatch({ selection: { anchor: Math.min(fence.to + 1, doc.length) } })
+      view.focus()
+    })
+    return box
+  }
+  override destroy(box: HTMLElement) {
+    stops.get(box)?.()
+  }
+  override ignoreEvent() {
+    return true
   }
 }
 

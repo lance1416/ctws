@@ -11,7 +11,7 @@ const lit = (page: Page) =>
 const heading = (page: Page, name: string) =>
   page.getByRole('main').getByRole('heading', { level: 1, name })
 
-/** A meeting today with Priya, opened from the calendar, then Priya from it. */
+/** A meeting today with Priya, opened from the calendar, then Priya's page from her sheet over it. */
 async function calendarMeetingPerson(page: Page) {
   await registerFreshUser(page, '/today')
   const priya = await apiPost(page, '/people', { givenName: 'Priya', familyName: 'Nair' })
@@ -30,6 +30,9 @@ async function calendarMeetingPerson(page: Page) {
   await page.locator('[data-day-entry="occurrence"]').click()
   await expect(heading(page, 'Recruiter call')).toBeVisible()
   await page.getByRole('main').getByRole('link', { name: 'Priya Nair' }).first().click()
+  const sheet = page.getByRole('complementary', { name: 'Inspector' })
+  await sheet.getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Open full page' }).click()
   await expect(page).toHaveURL(/\/people\//)
   await expect(heading(page, 'Priya Nair')).toBeVisible()
 }

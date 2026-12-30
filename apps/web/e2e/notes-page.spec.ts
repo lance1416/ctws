@@ -62,7 +62,7 @@ test('a note deleted from its page is gone from the list, and the rest stay', as
   await page.getByRole('menuitem', { name: 'Delete Delete me…' }).click()
   const ask = page.getByRole('alertdialog', { name: 'Delete Delete me' })
   await expect(ask).toContainText(
-    'Delete Delete me? The note goes, with everything written in it. The people and things it mentions stay.',
+    'Delete Delete me? The note goes, with everything written in it. The people and things it mentions stay. This cannot be undone.',
   )
   await ask.getByRole('button', { name: 'Delete Delete me' }).click()
 
