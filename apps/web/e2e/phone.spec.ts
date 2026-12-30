@@ -685,6 +685,8 @@ test('Today keeps each block to five on a phone, the rest behind All N', async (
   await expect(sheet.getByRole('listitem')).toHaveCount(7)
   await sheet.getByRole('button', { name: 'Late 7', exact: true }).click()
   await expect(sheet.getByRole('button', { name: /^Back to Overdue/ })).toBeVisible()
+  // Where it is in the list is said on the desk, beside the ways along it.
+  await expect(sheet.getByText('7 of 7')).toHaveCount(0)
 })
 
 test('the capture sheet: Enter adds, and the way to the Inbox puts the sheet away', async ({

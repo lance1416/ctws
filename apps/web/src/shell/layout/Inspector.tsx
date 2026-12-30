@@ -246,7 +246,6 @@ export function Inspector() {
                 <BackIcon size={20} aria-hidden="true" className="shrink-0" />
                 <span className="truncate">{last.title || last.thing.type}</span>
               </button>
-              {where}
             </span>
           ) : (
             <>
@@ -269,7 +268,6 @@ export function Inspector() {
                 <span className="truncate">
                   {(view.isNamedInBar && title) || (relation?.kind ?? view.label)}
                 </span>
-                {where}
               </span>
             </>
           )}

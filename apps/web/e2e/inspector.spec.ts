@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { dayOffset, dueAgo } from './days'
 import { apiPost, makeProject, makeTask, openDay, registerFreshUser, taskMore } from './helpers'
 
@@ -142,6 +142,13 @@ test('/meetings/new names no meeting, and goes to the meetings', async ({ page }
 })
 
 /** Opens the fourth of seven overdue tasks from Today's list of them, in the inspector. */
+/** On the row at `n` of seven, the latest first: its name, and on the desk its place. */
+async function isAt(inspector: Locator, n: number) {
+  await expect(inspector.getByLabel('Title', { exact: true })).toHaveValue(`Late ${8 - n}`)
+  if ((inspector.page().viewportSize()?.width ?? 0) >= 1024)
+    await expect(inspector.getByText(`${n} of 7`)).toBeVisible()
+}
+
 async function fourthOverdue(page: Page) {
   await registerFreshUser(page)
   const pid = await makeProject(page, 'Job hunt')
@@ -151,7 +158,7 @@ async function fourthOverdue(page: Page) {
   await block.getByRole('button', { name: 'All 7' }).click()
   const inspector = page.getByRole('complementary', { name: 'Inspector' })
   await inspector.getByRole('button', { name: 'Late 4', exact: true }).click()
-  await expect(inspector.getByText('4 of 7')).toBeVisible()
+  await isAt(inspector, 4)
   return inspector
 }
 
@@ -198,20 +205,20 @@ for (const width of [1440, 390])
         await page.keyboard.press(key)
         if (name.endsWith('menu'))
           await expect(layer.getByRole('menuitem').nth(item), key).toBeFocused()
-        await expect(inspector.getByText('4 of 7'), key).toBeVisible()
+        await isAt(inspector, 4)
         await expect(layer, key).toBeVisible()
       }
       // Esc closes it alone, and the arrows are the inspector's again.
       await page.keyboard.press('Escape')
       await expect(layer).toHaveCount(0)
-      await expect(inspector.getByText('4 of 7')).toBeVisible()
+      await isAt(inspector, 4)
       // From a menu's button too, which ↓ does not open here; and again, without a press in between.
       await inspector.getByRole('button', { name: 'More', exact: true }).focus()
       await page.keyboard.press('ArrowDown')
-      await expect(inspector.getByText('5 of 7')).toBeVisible()
+      await isAt(inspector, 5)
       await expect(layer).toHaveCount(0)
       await page.keyboard.press('ArrowUp')
-      await expect(inspector.getByText('4 of 7')).toBeVisible()
+      await isAt(inspector, 4)
       await page.keyboard.press('Alt+ArrowLeft')
       await expect(inspector.getByRole('heading', { name: 'Overdue' })).toBeVisible()
     })
@@ -221,7 +228,7 @@ test('in a field of the inspector the arrows move in its text', async ({ page })
   await inspector.getByRole('textbox', { name: 'Title' }).click()
   for (const key of ['ArrowDown', 'ArrowUp', 'Alt+ArrowLeft']) {
     await page.keyboard.press(key)
-    await expect(inspector.getByText('4 of 7'), key).toBeVisible()
+    await isAt(inspector, 4)
     await expect(inspector.getByRole('textbox', { name: 'Title' }), key).toBeFocused()
   }
 })
