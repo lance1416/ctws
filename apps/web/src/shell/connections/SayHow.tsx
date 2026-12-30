@@ -99,6 +99,7 @@ function HowForm({
   const linked = pair?.reasons.find((r) => r.how === 'linked') ?? null
   // Said already by a field or a link; a mention or a third thing is no connection of its own.
   const isThere = pair?.reasons.some((r) => r.how === 'field' || r.how === 'linked') ?? false
+  const words = pair ? whyLines({ ...chosen, reasons: pair.reasons }, of).join(', ') : ''
   // One made here has no job yet, so there is nothing to ask.
   const field =
     pair?.field ??
@@ -228,8 +229,8 @@ function HowForm({
             role="status"
             className="mx-5 rounded-control bg-hover px-3 py-2 text-ui text-ink max-lg:mx-4"
           >
-            {of.title} and {chosen.title} are connected already:{' '}
-            {whyLines({ ...chosen, reasons: pair.reasons }, of).join(', ') || 'Connected'}
+            {of.title} and {chosen.title} are connected already
+            {words ? `: ${words}` : '.'}
           </p>
         )}
         {!isThere && isTaken && field.holds && (
