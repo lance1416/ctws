@@ -28,13 +28,15 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1024, height: 768
     const form = page.getByRole('dialog', { name: 'Log a message' })
     const to = form.getByRole('combobox', { name: 'To' })
     await to.fill('Nina')
-    await expect(page.getByRole('option')).toHaveCount(8)
+    // Eight there are, and the row that makes a new one.
+    await expect(page.getByRole('option')).toHaveCount(9)
+    await expect(page.getByRole('option').last()).toHaveText('New person “Nina”')
     await expect(last(page)).toHaveText('4 more. Type more letters.')
     await last(page).click()
     await expect(to).toBeFocused()
     await expect(form.getByRole('button', { name: /^Remove Nina/ })).toHaveCount(0)
     await to.fill('Nina L')
-    await expect(page.getByRole('option')).toHaveText([/Nina Lstone/])
+    await expect(page.getByRole('option')).toHaveText([/Nina Lstone/, 'New person “Nina L”'])
     await expect(last(page)).toHaveCount(0)
 
     await to.fill('nobody@harbour.example')

@@ -96,7 +96,8 @@ export const earlierQuery = (meetingId: MeetingId, day: string) =>
 
 /**
  * Where a series ends as a whole, for a part of one changed from a date on: its last part's last
- * day, null for never. A part's own rule ends where the next one starts.
+ * day, null for never. A part's own rule ends where the next one starts: `next` is that date, null
+ * for the last part, whose end it is.
  */
 export const seriesEndQuery = (meetingId: MeetingId) =>
   queryOptions({
@@ -104,9 +105,16 @@ export const seriesEndQuery = (meetingId: MeetingId) =>
     queryFn: async ({ signal }) => {
       const read = (id: MeetingId) => call(api.meetings.series, { params: { id } }, { signal })
       const own = await read(meetingId)
-      const id = own.parts.at(-1)
-      const last = id && id !== meetingId ? await read(id) : own
-      return last.rrule ? ruleEndDay(last.rrule) : last.startsLocal.slice(0, 10)
+      const [next, last] = await Promise.all(
+        [own.parts[own.parts.indexOf(meetingId) + 1], own.parts.at(-1)].map((id) =>
+          id && id !== meetingId ? read(id) : null,
+        ),
+      )
+      const { rrule, startsLocal } = last ?? own
+      return {
+        day: rrule ? ruleEndDay(rrule) : startsLocal.slice(0, 10),
+        next: next?.startsLocal.slice(0, 10) ?? null,
+      }
     },
   })
 

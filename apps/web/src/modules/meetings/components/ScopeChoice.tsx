@@ -7,7 +7,7 @@ import { Button } from '../../../platform/ui/Button'
 import { Modal } from '../../../platform/ui/Modal'
 import { usePhone } from '../../../platform/ui/phone'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
-import { earlierQuery, type EditScope, lostQuery } from '../api'
+import { earlierQuery, type EditScope, lostQuery, seriesEndQuery } from '../api'
 import { meetingValues } from '../hooks/useMeetingForm'
 import { type FieldsChange, lostBodyOf } from '../logic/changeMeeting'
 import { dayOf } from '../logic/dayOf'
@@ -36,6 +36,9 @@ export function ScopeChoice({
   const earlier = useQuery(earlierQuery(m.meetingId, day))
   // "The whole series" changes this part of it: earlier parts stay as they were.
   const first = earlier.data?.findLast((o) => o.meetingId === m.meetingId) ?? m
+  // Nor does either change reach the parts that take over later.
+  const next = useQuery(seriesEndQuery(m.meetingId)).data?.next
+  const until = next && shortDay(next, today)
   const choices: { value: EditScope; label: string; note: string }[] = [
     ...(canBeOne
       ? [{ value: 'one' as const, label: 'Only this one', note: weekdayDay(day, today) }]
@@ -43,13 +46,13 @@ export function ScopeChoice({
     {
       value: 'following',
       label: 'This one and every one after',
-      note: 'Earlier ones stay as they were',
+      note: until ? `Before ${until}` : 'Earlier ones stay as they were',
     },
     {
       value: 'all',
       label: 'The whole series',
       note: earlier.isSuccess
-        ? `Since ${shortDay(dayOf(first, zone), today)}`
+        ? `Since ${shortDay(dayOf(first, zone), today)}${until ? `, before ${until}` : ''}`
         : 'Every one of them',
     },
   ]
