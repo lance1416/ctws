@@ -252,6 +252,8 @@ test('a task whose notes mention someone shows them by name, never the mentionâ€
   await expect(
     page.getByRole('dialog', { name: 'Task details' }).locator('[contenteditable="true"]'),
   ).toBeFocused()
+  // Its line is Markdown only while the cursor is on it.
+  await page.keyboard.press('Escape')
   // In the notes, the mention is the person's chip, not a link; it opens them beside.
   const chip = page.getByRole('dialog', { name: 'Task details' }).locator('[data-mention="person"]')
   await expect(chip).toHaveText('Ying Chen')
