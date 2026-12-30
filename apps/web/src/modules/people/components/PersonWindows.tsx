@@ -7,14 +7,14 @@ import {
   type PersonId,
   roleId,
 } from '@ctws/contracts'
-import { type ComponentProps, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { newUuid } from '../../../platform/http/saveEditor'
 import type { InBox } from '../../../platform/forms/ValueBox'
+import { ValueWindow } from '../../../platform/forms/ValueWindow'
 import { useUndo } from '../../../platform/ui/undo'
 import { BUTTON } from '../../../platform/ui/buttonStyles'
 import { boxed, label as labelLook } from '../../../platform/ui/formStyles'
 import { AlertIcon, NewIcon } from '../../../platform/ui/icons'
-import { SetWindow } from '../../../platform/ui/SetWindow'
 import { ZoneBox, zoneFrom } from '../../../platform/ui/ZoneBox'
 import { useAccountToday } from '../../../shell/auth'
 import type { BirthdayDraft } from '../api'
@@ -28,29 +28,6 @@ import { Circles, type TypedCircle } from './Circles'
 import { CountryPick } from './CountryPick'
 import { Remove } from './Remove'
 import { RoleRow } from './RoleRow'
-
-/** A window over the page, under the value it changes, which reads as it did. */
-function ValueWindow({
-  box: { label, describedBy, reads },
-  ...window
-}: { box: InBox } & Omit<ComponentProps<typeof SetWindow>, 'trigger'>) {
-  return (
-    <span className="relative flex min-h-8 min-w-0 flex-1 items-center px-2.5 py-1 text-ui text-ink max-lg:min-h-11">
-      {reads}
-      <SetWindow
-        {...window}
-        trigger={
-          <button
-            type="button"
-            aria-label={label}
-            aria-describedby={describedBy}
-            className="absolute inset-0"
-          />
-        }
-      />
-    </span>
-  )
-}
 
 /** Takes the value away, beside Set and Cancel, which leave it. */
 function TakeAway({ children, onPress }: { children: string; onPress: () => void }) {

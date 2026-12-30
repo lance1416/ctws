@@ -1,6 +1,7 @@
 import type { TaskResponse } from '@ctws/contracts'
-import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { useFitText } from '../../../platform/forms/useFitText'
 import { useValueInPlace } from '../../../platform/forms/useValueInPlace'
 import { useLeaving } from '../../../platform/http/leaving'
 import { useComposing } from '../../../platform/keyboard/composition'
@@ -50,17 +51,7 @@ export function TaskTitle({
   const [text, setText] = useState<string | null>(null)
   const box = useRef<HTMLTextAreaElement>(null)
   const shown = text ?? title
-  // As tall as what it says.
-  useLayoutEffect(() => {
-    const el = box.current
-    if (!el) return
-    const fit = () => {
-      el.style.height = '0'
-      el.style.height = `${el.scrollHeight}px`
-    }
-    fit()
-    void document.fonts?.ready.then(fit)
-  }, [shown])
+  useFitText(box, shown)
   const dropped = useRef(false)
   /** `going`: the page is, with whatever is on its way. */
   const commit = (going = false) => {

@@ -16,6 +16,7 @@ export function useThingValue<V>({
   is,
   says,
   send,
+  undo = (was) => send(was, {}),
   changes = [],
   awaits,
 }: {
@@ -27,6 +28,8 @@ export function useThingValue<V>({
   says: (was: V, next: V) => string
   /** Writes it, and shows it in what is read already. `keepalive`: the page is going. */
   send: (next: V, init: { keepalive?: true }) => Promise<unknown>
+  /** Takes a change back, where that is more than sending what it was. */
+  undo?: (was: V, next: V) => Promise<unknown>
   /** The kinds a change of it is seen on, besides the thing's own. */
   changes?: readonly ObjectType[]
   /** The reads that show it, waited for before it is no longer said to be on its way. */
@@ -35,7 +38,7 @@ export function useThingValue<V>({
   const say = useUndo()
   const meta = { changes: [thing.type, ...changes], awaits }
   const takeBack = useMutation({
-    mutationFn: (was: V) => send(was, {}),
+    mutationFn: ({ was, next }: { was: V; next: V }) => undo(was, next),
     meta: { changes: meta.changes, awaits, ownsError: true },
   })
   return useValueInPlace<V>({
@@ -44,7 +47,7 @@ export function useThingValue<V>({
     is,
     write: async (next, going, was) => {
       await send(next, going ? { keepalive: true } : {})
-      say.offer({ said: says(was, next), undo: () => takeBack.mutateAsync(was) })
+      say.offer({ said: says(was, next), undo: () => takeBack.mutateAsync({ was, next }) })
     },
     meta,
   })

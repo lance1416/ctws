@@ -198,7 +198,7 @@ export function useReadingValues(item: ReadingItemResponse): Field[] {
       icon: KIND_ICON.project,
       says: project.shown && nameOfProject(project.shown),
       shows: of && (
-        <span className="flex min-w-0 items-center gap-2">
+        <span className="flex min-w-0 items-start gap-2">
           <ProjectSquare project={of} />
           <ThingName type="project" id={of.id}>
             {of.name}

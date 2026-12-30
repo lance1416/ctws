@@ -6,6 +6,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import { inTurn } from '../../../platform/http/inTurn'
+import { shortDay } from '../../../platform/time/dates'
 import { problemText } from '../../../platform/http/api'
 import { KIND_ICON, MoreIcon, WrapUpIcon } from '../../../platform/ui/icons'
 import { KIND_TEXT } from '../../../platform/ui/kinds'
@@ -54,6 +55,11 @@ export function NoteRow({
   const [menu, setMenu] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const title = titleOf(note)
+  const today = useAccountToday()
+  const a = note.anchor
+  // One of a meeting says the meeting's day at the row's end, where a long name cannot cut it.
+  const day =
+    a?.type === 'meeting' && a.occurrenceId ? shortDay(a.occurrenceId.slice(0, 10), today) : null
 
   if (renaming)
     return (
@@ -88,9 +94,24 @@ export function NoteRow({
         }}
         className="group relative"
       >
-        <NavLink to={`/${NOTES_ID}/${note.id}`} className={NOTE_ROW}>
+        <NavLink
+          to={`/${NOTES_ID}/${note.id}`}
+          aria-label={day ? (note.title ? `${title}, ${day}` : title) : undefined}
+          className={NOTE_ROW}
+        >
           <Icon size={14} aria-hidden="true" className={`shrink-0 ${KIND_TEXT[type]}`} />
-          <span className="truncate pr-6">{title}</span>
+          <span className={`truncate ${day ? 'flex-1' : 'pr-6'}`}>
+            {day ? note.title || a?.title || title : title}
+          </span>
+          {day && (
+            <span
+              className={`shrink-0 font-mono text-meta font-normal whitespace-nowrap text-muted tabular-nums group-focus-within:invisible group-hover:invisible ${
+                menu ? 'invisible' : ''
+              }`}
+            >
+              {day}
+            </span>
+          )}
         </NavLink>
         <DropdownMenu.Root open={menu} onOpenChange={setMenu} modal={false}>
           <DropdownMenu.Trigger

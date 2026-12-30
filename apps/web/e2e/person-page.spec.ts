@@ -129,6 +129,39 @@ for (const width of [1440, 1100, 390]) {
         .toEqual([1, '1m', 'female'])
     })
 
+    test('Undo of circles and of other names leaves a change made after', async ({ page }) => {
+      const { id } = await priya(page)
+      const [climbing] = (await (await page.request.get('/api/v1/people/circles')).json()).circles
+      await add(page, 'Circles')
+      await box(page, 'Circles').getByRole('button', { name: 'Climbing' }).click()
+      await box(page, 'Circles').getByRole('button', { name: 'Set', exact: true }).click()
+      await expect(undo(page)).toBeVisible()
+      // Another page puts them in one more.
+      const change = async (data: object) => {
+        const res = await page.request.patch(`/api/v1/people/${id}`, { headers: WEB, data })
+        expect(res.ok(), await res.text()).toBe(true)
+      }
+      const put = await page.request.put('/api/v1/people/circles', {
+        headers: WEB,
+        data: { circles: [climbing, { name: 'Choir' }].map(({ id, name }) => ({ id, name })) },
+      })
+      const choir = (await put.json()).circles[1].id
+      await change({ circleIds: [climbing.id, choir] })
+      await undo(page).click()
+      await expect.poll(async () => (await read(page, id)).circleIds).toEqual([choir])
+      await expect(row(page, 'Circles')).toContainText('Choir')
+
+      await add(page, 'Other names')
+      await page.getByRole('textbox', { name: 'Other name 1', exact: true }).fill('Pri')
+      await page.keyboard.press('Enter')
+      await expect(undo(page)).toBeVisible()
+      await change({ aliases: [{ name: 'Pri' }, { name: 'Nana', label: 'Family' }] })
+      await undo(page).click()
+      await expect
+        .poll(async () => (await read(page, id)).aliases.map((a: { name: string }) => a.name))
+        .toEqual(['Nana'])
+    })
+
     test('a birthday, a city, a time zone and other names are written in place', async ({
       page,
     }) => {

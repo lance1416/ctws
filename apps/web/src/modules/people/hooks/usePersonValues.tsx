@@ -11,8 +11,10 @@ import { displayName, splitName, workplaceOf } from '@ctws/core'
 import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ComponentProps } from 'react'
 import { ChoiceBox } from '../../../platform/forms/ChoiceBox'
+import { withDifference } from '../../../platform/forms/listChange'
 import type { ValueInPlace } from '../../../platform/forms/useValueInPlace'
 import type { CallOptions } from '../../../platform/http/api'
+import { inTurn } from '../../../platform/http/inTurn'
 import { dueLine, weekdayDay } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { BlockFailed } from '../../../platform/ui/Block'
@@ -49,6 +51,7 @@ import {
   patchPerson,
   peopleKeys,
   personTouchQuery,
+  readPerson,
 } from '../api'
 import {
   BirthdayWindow,
@@ -60,7 +63,7 @@ import {
   ZoneInPlace,
 } from '../components/PersonWindows'
 import { byKind, channelHref, channelLabel, channelName } from '../logic/channels'
-import { heldWords, type Job, jobsOf } from '../logic/jobs'
+import { heldWords, inOrder, type Job, jobsOf } from '../logic/jobs'
 import { GENDER_CHOICES, LEAD_LABELS } from '../logic/labels'
 import { theirTime } from '../logic/localTime'
 import { birthdayText, draftOf } from '../logic/personForm'
@@ -137,10 +140,10 @@ export function usePersonValues(p: PersonResponse): Field[] {
       listed(qc, await changeRole(p.id, sent, how))
     },
   })
-  const circles = useOne<CircleId[]>(
+  const circles = useSet<CircleId>(
     p,
     'circles',
-    p.circleIds,
+    (of) => of.circleIds,
     (circleIds, how) => patchPerson(p.id, { circleIds }, how),
     () => 'Circles changed',
   )
@@ -179,12 +182,13 @@ export function usePersonValues(p: PersonResponse): Field[] {
     (timeZone, how) => patchPerson(p.id, { timeZone }, how),
     saidOf('Time zone'),
   )
-  const others = useOne<PersonAlias[]>(
+  const others = useSet<PersonAlias>(
     p,
     'aliases',
-    p.aliases,
+    (of) => of.aliases,
     (aliases, how) => patchPerson(p.id, { aliases }, how),
     () => 'Other names changed',
+    (a) => JSON.stringify([a.name, a.label ?? null]),
   )
   const gender = useOne<Gender | null>(
     p,
@@ -257,7 +261,6 @@ export function usePersonValues(p: PersonResponse): Field[] {
       ),
     }
   }
-  const isNow = (j: Job) => j.to === null
   // Written on them before there were jobs: a name, with no page of its own.
   const typed = jobs.items.length === 0 ? workplaceOf(p) : null
 
@@ -287,8 +290,7 @@ export function usePersonValues(p: PersonResponse): Field[] {
     // By kind, email first, as written within a kind.
     ...byKind(ways.items).map(wayField),
     ...ways.unsaved.map((c) => notThere(wayField(c))),
-    ...jobs.items.filter(isNow).map(jobField),
-    ...jobs.items.filter((j) => !isNow(j)).map(jobField),
+    ...inOrder(jobs.items).map(jobField),
     ...jobs.unsaved.map((j) => notThere(jobField(j))),
     {
       id: 'circles',
@@ -451,6 +453,7 @@ function useOne<V>(
   is: V,
   send: (value: V, how: CallOptions) => Promise<PersonResponse>,
   says: (was: V, next: V) => string,
+  undo?: (was: V, next: V) => Promise<PersonResponse>,
 ): ValueInPlace<V> {
   const qc = useQueryClient()
   return useThingValue<V>({
@@ -459,5 +462,31 @@ function useOne<V>(
     is,
     says,
     send: async (next, how) => listed(qc, await send(next, how)),
+    ...(undo ? { undo: async (was: V, next: V) => listed(qc, await undo(was, next)) } : {}),
   })
+}
+
+/**
+ * A value that is several, picked and saved as one. Its Undo takes back its own change alone, from
+ * what they are by then: one made after it stays.
+ */
+function useSet<T>(
+  p: PersonResponse,
+  id: string,
+  of: (p: PersonResponse) => T[],
+  send: (all: T[], how?: CallOptions) => Promise<PersonResponse>,
+  says: () => string,
+  keyOf?: (item: T) => unknown,
+): ValueInPlace<T[]> {
+  const turn = `${id}:${p.id}`
+  return useOne<T[]>(
+    p,
+    id,
+    of(p),
+    // A page that is going cannot wait.
+    (all, how) => (how.keepalive ? send(all, how) : inTurn(turn, () => send(all, how))),
+    says,
+    (was, next) =>
+      inTurn(turn, async () => send(withDifference(of(await readPerson(p.id)), next, was, keyOf))),
+  )
 }
