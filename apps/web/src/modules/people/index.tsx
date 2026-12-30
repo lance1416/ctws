@@ -4,13 +4,11 @@ import { PersonNarrow } from './components/PersonNarrow'
 import { KIND_ICON } from '../../platform/ui/icons'
 import { thingPage, topPage } from '../../shell/layout'
 import type { WorkspaceModule } from '../../shell/contract'
-import { useProjectPeople } from './hooks/projectThings'
 import {
   birthdayCalendarQuery,
   birthdaysQuery,
   getInTouchQuery,
   peopleKeys,
-  peopleQuery,
   quickPerson,
 } from './api'
 import { UpcomingBirthdays } from './widgets/UpcomingBirthdays'
@@ -114,14 +112,6 @@ export const peopleModule: WorkspaceModule = {
       key: () => birthdaysQuery().queryKey,
     },
   ],
-  // A project's page lists the people on it.
-  project: {
-    Things: {
-      kind: 'person',
-      useThings: useProjectPeople,
-      prefetch: (qc) => void qc.prefetchQuery(peopleQuery()),
-    },
-  },
   lists: [getInTouchList, personProjectsList],
   relations: [
     {

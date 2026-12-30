@@ -99,18 +99,6 @@ export type ProjectContribution = {
     prefetch?: (qc: QueryClient, projectId: ProjectId) => void
   }
   /**
-   * This module's own things in a project, for their block on its page: the meetings
-   * coming up, the people on it, its reading. The shell puts them with what is linked to the
-   * project by hand, and the block's + makes a new one in the project.
-   */
-  Things?: {
-    kind: ObjectType
-    /** A hook: called once per page, in registry order. */
-    useThings: (projectId: ProjectId) => OwnThings
-    /** Starts what `useThings` will read, when the project's page is opened. */
-    prefetch?: (qc: QueryClient, projectId: ProjectId, today: string) => void
-  }
-  /**
    * A project's card on the overview, at most one module's: `Moved` beside
    * its name, `Facts` under it, and `useOrder`, a hook called once a page, the cards' order.
    */

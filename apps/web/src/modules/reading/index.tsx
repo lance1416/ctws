@@ -8,7 +8,6 @@ import { FinishedThatDay } from './components/FinishedThatDay'
 import type { WorkspaceModule } from '../../shell/contract'
 import { openCapture, openCaptureIn } from '../../shell/capture'
 import { useRecommendedBy } from './hooks/personThings'
-import { useProjectReading } from './hooks/projectThings'
 import { quickReading, readingCalendarQuery, readingKeys, readingQuery } from './api'
 import { UnfiledLine } from './components/ReadingKind'
 import { ReadingNow } from './widgets/ReadingNow'
@@ -92,14 +91,6 @@ export const readingModule: WorkspaceModule = {
     },
   ],
   widgets: [{ place: 'reading', Component: ReadingNow }],
-  // A project's page lists its reading.
-  project: {
-    Things: {
-      kind: 'reading',
-      useThings: useProjectReading,
-      prefetch: (qc) => void qc.prefetchQuery(readingQuery()),
-    },
-  },
   person: {
     Things: {
       kind: 'reading',

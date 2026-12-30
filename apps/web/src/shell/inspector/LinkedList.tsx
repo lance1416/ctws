@@ -1,4 +1,4 @@
-import { idFrom, OBJECT_TYPES, personId, projectId, type ObjectType } from '@ctws/contracts'
+import { idFrom, OBJECT_TYPES, personId, type ObjectType } from '@ctws/contracts'
 import { KIND_ICON, type Kind } from '../../platform/ui/icons'
 import { KIND_TEXT, KIND_TINT } from '../../platform/ui/kinds'
 import { useRegistry } from '../registry'
@@ -30,8 +30,8 @@ export function LinkedList({ arg }: { arg: string }) {
 
 function Listed({ kind, of }: { kind: ObjectType; of: { type: ObjectType; id: string } }) {
   const registry = useRegistry()
-  // The same sources as the full page's block: a person's and a project's own things, and the
-  // rows a person's linked things are drawn by. The kind is fixed for the address, so are hooks.
+  // The same sources as the full page's block: a person's own things, and the
+  // rows their linked things are drawn by. The kind is fixed for the address, so are hooks.
   const mine = <T extends { kind: ObjectType }>(things: readonly T[]) =>
     things.filter((t) => t.kind === kind)
   const owned =
@@ -40,12 +40,7 @@ function Listed({ kind, of }: { kind: ObjectType; of: { type: ObjectType; id: st
           kind: t.kind,
           ...t.useThings(idFrom(personId, of.id)),
         }))
-      : of.type === 'project'
-        ? mine(registry.projectThings).map((t) => ({
-            kind: t.kind,
-            ...t.useThings(idFrom(projectId, of.id)),
-          }))
-        : []
+      : []
   const [block] = useNarrowKindBlocks({
     of,
     kinds: [kind],
