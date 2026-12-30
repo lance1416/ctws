@@ -10,7 +10,7 @@ import { CakeIcon, CameraIcon, InTouchIcon, KIND_ICON } from '../../../platform/
 import { OneLine } from '../../../platform/ui/OneLine'
 import { usePhone } from '../../../platform/ui/phone'
 import { useAccountToday } from '../../../shell/auth'
-import { Connections, prefetchConnections } from '../../../shell/connections'
+import { Connections, prefetchConnections, useAskedJob } from '../../../shell/connections'
 import { NewContext } from '../../../shell/creates'
 import { ThingName, useIsInPanel } from '../../../shell/inspector'
 import type { PrefetchAt } from '../../../shell/layout'
@@ -62,11 +62,15 @@ export function PersonPage({ person: p }: { person: PersonResponse }) {
   const fields = usePersonValues(p)
   const notes = usePersonNotes(p)
   const photo = usePersonPhoto(p)
+  const asked = useAskedJob(p.id)
+  const job = inOrder(p.roles).find((r) => r.organisationId === asked.at)
   const head = <PersonHead person={p} photo={photo} />
   const values = (
     <Values
       of={p.name}
       fields={fields}
+      opens={job ? `job-${job.id}` : null}
+      onOpened={asked.onOpened}
       adds={
         photo && p.avatarId === null
           ? [{ id: 'photo', label: 'Photo', icon: CameraIcon, run: photo.choose }]

@@ -11,6 +11,7 @@ import { usePhone } from '../../platform/ui/phone'
 import { type Inspectable, OpensBeside, useIsOpen } from '../inspector/narrow'
 import type { Subject } from '../layout/subject'
 import { useRegistry } from '../registry'
+import { useAskForJob } from './askedJob'
 import { useConnect } from './ConnectProvider'
 import { type Clock, ConnectionMark, endChips, middleFact, underLine } from './facts'
 import { useDisconnect } from './useDisconnect'
@@ -152,10 +153,10 @@ function RowMenu({
   const registry = useRegistry()
   const connect = useConnect()
   const disconnect = useDisconnect(of)
+  const askForJob = useAskForJob()
   const { gate } = useSaveGate()
   const vias = viasOf(row)
   const isThrough = vias.length === row.reasons.length
-  const person = row.type === 'person' ? row.id : of.type === 'person' ? of.id : null
   const works = row.reasons.some((r) => r.how === 'field' && r.field === 'works-at')
   const mentionedHere = row.reasons.some((r) => r.how === 'mentioned' && r.outgoing)
   const opens: Action[] = [
@@ -174,8 +175,17 @@ function RowMenu({
           },
         ]
       : []),
-    ...(works && person
-      ? [{ label: 'Change the role…', icon: EditIcon, to: `/people/${person}/edit` }]
+    ...(works
+      ? [
+          {
+            label: 'Change the role…',
+            icon: EditIcon,
+            run: () =>
+              of.type === 'person'
+                ? askForJob({ person: of.id, organisation: row.id }, null)
+                : askForJob({ person: row.id, organisation: of.id }, to),
+          },
+        ]
       : []),
     ...(isThrough
       ? []

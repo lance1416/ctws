@@ -106,6 +106,52 @@ for (const width of [1440, 1100, 390]) {
         .toEqual(expect.arrayContaining(['Monzo', 'Ozone']))
     })
 
+    test('Change the role… opens the job, from their page and from the organisation’s', async ({
+      page,
+    }) => {
+      const { id, monzo } = await priya(page)
+      await page.goto('/people')
+      await page.goto(`/organisations/${monzo}`)
+      const change = async (title: string) => {
+        await main(page)
+          .getByRole('region', { name: 'Connections' })
+          .getByRole('button', { name: `More for ${title}` })
+          .click()
+        await page
+          .getByRole('menuitem', { name: 'Change the role…' })
+          .or(page.getByRole('dialog').getByRole('button', { name: 'Change the role…' }))
+          .click()
+      }
+      const role = box(page, 'Job').getByRole('textbox', { name: 'Role 1', exact: true })
+      const job = row(page, 'Works at')
+
+      await change('Priya Nair')
+      await expect(page).toHaveURL(new RegExp(`/people/${id}$`))
+      await expect(role).toHaveValue('Engineer')
+      await expect(box(page, 'Job').locator(':focus')).toHaveCount(1)
+      await role.fill('Head of engineering')
+      await page.keyboard.press('Enter')
+      await expect(job).toContainText('Head of engineering')
+      await expect(job.getByRole('button', { name: 'Change works at' })).toBeFocused()
+
+      // Asked for on the page it is on: the same box, and no page more to go back over.
+      await change('Monzo')
+      await expect(role).toHaveValue('Head of engineering')
+      await page.keyboard.press('Escape')
+      await expect(role).toHaveCount(0)
+      await expect(job.getByRole('button', { name: 'Change works at' })).toBeFocused()
+
+      // Neither a reload nor the way back opens it again.
+      await page.reload()
+      await expect(job).toBeVisible()
+      await expect(role).toHaveCount(0)
+      await page.goBack()
+      await expect(page).toHaveURL(new RegExp(`/organisations/${monzo}$`))
+      await page.goForward()
+      await expect(job).toBeVisible()
+      await expect(role).toHaveCount(0)
+    })
+
     test('circles, keeping in touch and gender are picked in place', async ({ page }) => {
       const { id } = await priya(page)
       await add(page, 'Circles')
@@ -181,6 +227,9 @@ for (const width of [1440, 1100, 390]) {
         .click()
       const parts = page.getByRole('dialog', { name: 'Name in parts' })
       await parts.getByRole('textbox', { name: 'Given name' }).fill('Priya Anjali')
+      await expect(parts.locator('[data-name-preview]')).toHaveText(
+        'Shown as Priya Anjali Nair. Sorted under N.',
+      )
       await page.keyboard.press('Enter')
       await expect(main(page).getByRole('heading', { level: 1 })).toHaveText('Priya Anjali Nair')
       await expect.poll(async () => (await read(page, id)).givenName).toBe('Priya Anjali')
@@ -318,4 +367,28 @@ test('the panel has the whole of them, and changes it there', async ({ page }) =
   await expect(panel.getByRole('link', { name: 'nair@example.com' })).toBeVisible()
   await expect(panel.getByRole('region', { name: 'Connections' })).toBeVisible()
   await expect(panel.getByRole('group', { name: 'Works at' })).toContainText('Monzo')
+})
+
+test('in the panel, Change the role… opens the job there', async ({ page }) => {
+  const { id } = await priya(page)
+  await page.goto(`/people?inspect=person:${id}`)
+  const panel = page.getByRole('complementary', { name: 'Inspector' })
+  await panel.getByRole('button', { name: 'More for Monzo' }).click()
+  await page.getByRole('menuitem', { name: 'Change the role…' }).click()
+  await expect(box(page, 'Job').getByRole('textbox', { name: 'Role 1', exact: true })).toHaveValue(
+    'Engineer',
+  )
+  await expect(page).toHaveURL(new RegExp(`/people\\?inspect=person(:|%3A)${id}$`))
+})
+
+test('the old address of an edit is the page, and Back goes over nothing', async ({ page }) => {
+  const { id } = await priya(page)
+  const book = await apiPost(page, '/reading', { kind: 'book', title: 'Dune' })
+  for (const at of [`/people/${id}`, `/reading/${book.id}`]) {
+    await page.goto('/today')
+    await page.goto(`${at}/edit`)
+    await expect(page).toHaveURL(new RegExp(`${at}$`))
+    await page.goBack()
+    await expect(page).toHaveURL(/\/today$/)
+  }
 })
