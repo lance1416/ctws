@@ -27,7 +27,6 @@ import { storedRange } from '../../platform/notes/mention'
 import { caretPoint, lineAtHeight } from '../../platform/ui/caretPoint'
 import { isFocusFree } from '../../platform/ui/focusFree'
 import { KIND_ICON } from '../../platform/ui/icons'
-import { HoldsBelow } from '../../platform/ui/InOrder'
 import { KIND_TEXT } from '../../platform/ui/kinds'
 import { moreOffersWords } from '../../platform/ui/MoreOffers'
 import { useMe } from '../auth/useMe'
@@ -94,14 +93,7 @@ export function MarkdownField({ fallback, value, lineTasks = TO_INBOX, ...rest }
   return (
     <>
       <StandInOnFailure standIn={standIn}>
-        <Suspense
-          fallback={
-            <>
-              <HoldsBelow />
-              {standIn}
-            </>
-          }
-        >
+        <Suspense fallback={standIn}>
           <MarkdownEditor
             {...field}
             mentions={mentions.editor}
