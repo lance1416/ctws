@@ -237,7 +237,6 @@ export class DiagramWidget extends WidgetType {
     box.className = 'cm-md-diagram'
     const source = document.createElement('div')
     source.className = 'cm-md-diagram-source'
-    source.textContent = this.source
     const drawing = document.createElement('div')
     const says = document.createElement('p')
     says.className = 'cm-md-diagram-fault'
@@ -246,6 +245,7 @@ export class DiagramWidget extends WidgetType {
     const show = (state: 'drawing' | 'ready' | 'failed') => {
       box.dataset.noteDiagram = state
       source.hidden = state === 'ready'
+      source.textContent = state === 'ready' ? '' : this.source
       drawing.hidden = state !== 'ready'
       says.hidden = state !== 'failed'
     }

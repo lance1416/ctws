@@ -53,6 +53,8 @@ export async function drawDiagram(source: string): Promise<Drawing> {
     // Mermaid's default, written out so it cannot drift.
     securityLevel: 'strict',
     startOnLoad: false,
+    // Else its own drawing of a fault stays at the end of the page.
+    suppressErrorRendering: true,
     // An HTML label is a `<foreignObject>`, which the sanitiser drops; SVG `<text>` survives.
     htmlLabels: false,
     flowchart: { htmlLabels: false },
