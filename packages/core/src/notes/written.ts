@@ -46,13 +46,17 @@ const LINK = '!?\\[(?:[^\\[\\]\\n]|\\[[^\\[\\]\\n]*\\])*\\]\\((?:[^()\\n]|\\([^(
 /** An address, without the marks that end the sentence it is in. */
 const ADDRESS =
   '(?:https?://|ctws://|mailto:|www\\.)(?:[^\\s()<>\\[\\]]|\\([^\\s()<>\\[\\]]*\\))+(?<![.,;:!?\'"*_~])'
+/** Of email, the part before the @ as long as one may be: longer runs are not gone over again. */
+const EMAIL =
+  `(?:(?![${LONE}])[\\p{L}\\p{N}._%+-]){1,64}@` +
+  `(?:(?:(?![${LONE}])[\\p{L}\\p{N}-]){1,63}\\.){1,8}(?:(?![${LONE}])\\p{L}){2,63}`
 const ID = '[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}'
 // A word, and with it what is between two figures (a date, a time, a sum, a version) or a share.
 const WORD = `(?:(?![${LONE}])[\\p{L}\\p{N}\\p{M}_]|(?<=\\p{N})(?:[.,:/-](?=\\p{N})|%))+`
 // Then a run of letters written with no spaces, a flag, and a character with what is joined on to
 // it: an accent, a skin tone, another emoji.
 const WORDS = new RegExp(
-  `${LINK}|${ADDRESS}|${ID}|${WORD}|(?:[${LONE}]\\p{M}*){2,1000}|\\p{Regional_Indicator}{2}|` +
+  `${LINK}|${ADDRESS}|${EMAIL}|${ID}|${WORD}|(?:[${LONE}]\\p{M}*){2,1000}|\\p{Regional_Indicator}{2}|` +
     `[\\s\\S](?:[\\p{M}\\u{1F3FB}-\\u{1F3FF}]|\\u200D[\\s\\S])*`,
   'gu',
 )

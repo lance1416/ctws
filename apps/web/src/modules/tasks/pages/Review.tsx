@@ -167,7 +167,7 @@ function Week() {
               className="flex flex-col gap-2 rounded-phone border border-line bg-panel p-3.5"
             >
               <h2 className="text-ui font-medium text-muted">No movement</h2>
-              <ul className="flex flex-col gap-2">
+              <ul className="taps flex flex-col gap-2">
                 {still.map((p) => (
                   <Still key={p.id} project={p} week={monday} line={lineOf(p.id)} />
                 ))}
@@ -249,7 +249,7 @@ function PhoneLane({ project: p, week, line }: LaneProps) {
       data-review-lane={p.projectName}
       className="flex flex-col gap-3 rounded-phone border border-line bg-panel p-3.5"
     >
-      <div className="group flex flex-col">
+      <div className="group taps flex flex-col">
         <h2 className="flex items-center gap-2 text-prose font-medium text-ink">
           {project && <ProjectSquare project={project} />}
           <ThingName
