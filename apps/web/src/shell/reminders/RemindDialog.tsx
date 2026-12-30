@@ -91,7 +91,12 @@ function RemindForm({
     if (writes.set(thing, { onDay: day, why: why.trim() || null })) onClose()
   }
   return (
-    <form onSubmit={submit} noValidate aria-label={heading} className="flex flex-col gap-3 p-3.5">
+    <form
+      onSubmit={submit}
+      noValidate
+      aria-label={heading}
+      className="flex flex-col gap-3 p-3.5 [--foot:--spacing(3.5)]"
+    >
       <p aria-hidden="true" className="flex items-center gap-2 text-ui font-medium text-ink">
         <RemindIcon size={14} className="shrink-0" />
         <OneLine>{heading}</OneLine>

@@ -4,7 +4,10 @@ import { problemText } from '../http/api'
 import { Button } from './Button'
 import { useCancel } from './Modal'
 
-/** How a “new thing” dialog ends: the failure, then Cancel and the action, primary at the edge. */
+/**
+ * How a “new thing” dialog ends: the failure, then Cancel and the action, primary at the edge. The
+ * fields scroll behind it. `--foot` is the padding of a form that has not the usual 4 under it.
+ */
 export function DialogFooter({
   submit,
   error = null,
@@ -28,7 +31,10 @@ export function DialogFooter({
 }) {
   const cancel = useCancel()
   return (
-    <>
+    <div
+      data-window-foot
+      className="flex flex-col gap-3 max-lg:contents lg:sticky lg:bottom-0 lg:z-1 lg:last:-mb-(--foot,--spacing(4)) lg:bg-float lg:last:pb-(--foot,--spacing(4)) lg:shadow-[-4px_0_var(--color-float),4px_0_var(--color-float)]"
+    >
       {error != null && (
         <p role="alert" className="text-ui text-stop-t">
           {problemText(error) ?? 'Couldn’t create it. Your answers are still here — try again.'}
@@ -55,6 +61,6 @@ export function DialogFooter({
           </Button>
         </span>
       </div>
-    </>
+    </div>
   )
 }
