@@ -296,6 +296,9 @@ test('Edit stages renames, merges, folds, removes, adds and reorders, as the who
 
   // Esc undoes a rename before it is kept.
   await sheet.getByRole('button', { name: 'Rename Offer' }).click()
+  await sheet.getByRole('textbox', { name: 'Name of Offer' }).fill('')
+  await sheet.getByRole('textbox', { name: 'Name of Offer' }).press('Enter')
+  await expect(sheet.getByRole('alert')).toHaveText('A stage needs a name.')
   await sheet.getByRole('textbox', { name: 'Name of Offer' }).fill('Offered')
   await sheet.getByRole('textbox', { name: 'Name of Offer' }).press('Escape')
   await expect(sheet.getByRole('button', { name: 'Rename Offer' })).toBeVisible()

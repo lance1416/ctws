@@ -299,6 +299,7 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
         smallMark={<Mark size={24} />}
         state={state && <StateChip state={state} />}
         name={name}
+        needsName={null}
         main={{
           // It writes down an answer, it sends nothing; a phone’s bar has no room for the words.
           label: next.label === 'Reply' ? 'Log a reply' : next.label,

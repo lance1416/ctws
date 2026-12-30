@@ -74,6 +74,7 @@ test('the title is written where it is: Enter saves, Esc puts it back, Undo take
   await title.fill('  ')
   await title.press('Enter')
   await expect(title).toHaveValue('Pick a mover')
+  await expect(title).toHaveAccessibleDescription('Title is required')
   expect(writes).toEqual([])
 })
 

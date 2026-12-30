@@ -190,6 +190,7 @@ function MeetingHead({
       smallMark={<Mark size={24} />}
       state={when}
       name={name}
+      needsName="Title is required"
       main={join ? { label: 'Join', short: 'Join', icon: JoinIcon, href: join } : undefined}
       menu={
         <MeetingMore

@@ -133,6 +133,7 @@ function OrganisationHead({
       smallMark={<OrganisationMark name={name.shown} />}
       state={type}
       name={name}
+      needsName="An organisation needs a name."
       main={
         log && {
           label: 'Log a message',
