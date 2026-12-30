@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { useComposing } from '../keyboard/composition'
 import { boxed } from '../ui/formStyles'
 import { LAYER } from '../ui/layers'
@@ -10,6 +10,8 @@ export type InBox = {
   label: string
   /** The line under it that says it is not saved. */
   describedBy: string | undefined
+  /** The value as the page reads it, for a box that opens over the page; none while there is none. */
+  reads?: ReactNode
   done: (refocus: boolean) => void
 }
 

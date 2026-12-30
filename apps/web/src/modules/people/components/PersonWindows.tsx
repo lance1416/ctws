@@ -7,7 +7,7 @@ import {
   type PersonId,
   roleId,
 } from '@ctws/contracts'
-import { type ReactElement, useRef, useState } from 'react'
+import { type ComponentProps, useRef, useState } from 'react'
 import { newUuid } from '../../../platform/http/saveEditor'
 import type { InBox } from '../../../platform/forms/ValueBox'
 import { useUndo } from '../../../platform/ui/undo'
@@ -29,16 +29,28 @@ import { CountryPick } from './CountryPick'
 import { Remove } from './Remove'
 import { RoleRow } from './RoleRow'
 
-/** What a window stands under: the value as it reads, or its name while there is none. */
-const under = ({ label, describedBy }: InBox, says: string | null): ReactElement => (
-  <button
-    type="button"
-    aria-describedby={describedBy}
-    className="flex min-h-8 min-w-0 items-center px-2.5 py-1 text-left text-ui wrap-anywhere text-ink max-lg:min-h-11"
-  >
-    {says ?? label}
-  </button>
-)
+/** A window over the page, under the value it changes, which reads as it did. */
+function ValueWindow({
+  box: { label, describedBy, reads },
+  ...window
+}: { box: InBox } & Omit<ComponentProps<typeof SetWindow>, 'trigger'>) {
+  return (
+    <span className="relative flex min-h-8 min-w-0 flex-1 items-center px-2.5 py-1 text-ui text-ink max-lg:min-h-11">
+      {reads}
+      <SetWindow
+        {...window}
+        trigger={
+          <button
+            type="button"
+            aria-label={label}
+            aria-describedby={describedBy}
+            className="absolute inset-0"
+          />
+        }
+      />
+    </span>
+  )
+}
 
 /** Takes the value away, beside Set and Cancel, which leave it. */
 function TakeAway({ children, onPress }: { children: string; onPress: () => void }) {
@@ -52,7 +64,6 @@ function TakeAway({ children, onPress }: { children: string; onPress: () => void
 /** One job: where, as what, and between which months. */
 export function JobWindow({
   box,
-  says,
   job,
   named = '',
   onSave,
@@ -79,9 +90,9 @@ export function JobWindow({
   const name = role.organisationName.trim()
   const close = () => box.done(true)
   return (
-    <SetWindow
+    <ValueWindow
+      box={box}
       title={job ? 'Job' : box.label}
-      trigger={under(box, says)}
       canSet={name !== '' && wrong === null}
       first={job ? 'input' : '[role="combobox"]'}
       onSet={() =>
@@ -117,7 +128,7 @@ export function JobWindow({
           Remove the job
         </TakeAway>
       )}
-    </SetWindow>
+    </ValueWindow>
   )
 }
 
@@ -127,7 +138,6 @@ export type Way = PersonChannel & { id: string }
 /** One way to reach someone: what it is, the address or number, and a label. */
 export function WayWindow({
   box,
-  says,
   way,
   person,
   onSave,
@@ -146,9 +156,9 @@ export function WayWindow({
   const why = row.touched ? problem : null
   const close = () => box.done(true)
   return (
-    <SetWindow
+    <ValueWindow
+      box={box}
       title={way ? KIND_LABEL[row.kind] : box.label}
-      trigger={under(box, says)}
       canSet={ready !== undefined && problem === null}
       first="input"
       onSet={() => ready && onSave({ ...ready, id: way?.id ?? newUuid() })}
@@ -210,14 +220,13 @@ export function WayWindow({
           {`Remove the ${KIND_LABEL[way.kind].toLowerCase()}`}
         </TakeAway>
       )}
-    </SetWindow>
+    </ValueWindow>
   )
 }
 
 /** The circles they are in, a new one among them. */
 export function CirclesWindow({
   box,
-  says,
   start,
   onSave,
 }: {
@@ -236,21 +245,20 @@ export function CirclesWindow({
     else say.failed(() => void set(make), null, 'Couldn’t add the circle.')
   }
   return (
-    <SetWindow
+    <ValueWindow
+      box={box}
       title="Circles"
-      trigger={under(box, says)}
       onSet={() => void set(typed.current)}
       onClose={() => box.done(true)}
     >
       <Circles picked={picked} onPick={setPicked} typedRef={typed} />
-    </SetWindow>
+    </ValueWindow>
   )
 }
 
 /** A birthday, in either calendar, and when to be told of it. */
 export function BirthdayWindow({
   box,
-  says,
   start,
   onSave,
 }: {
@@ -263,9 +271,9 @@ export function BirthdayWindow({
   const [isRefused, setRefused] = useState(false)
   const close = () => box.done(true)
   return (
-    <SetWindow
+    <ValueWindow
+      box={box}
       title="Birthday"
-      trigger={under(box, says)}
       canSet={draft !== null && !isRefused}
       onSet={() => onSave(draft)}
       onClose={close}
@@ -288,14 +296,13 @@ export function BirthdayWindow({
           Remove the birthday
         </TakeAway>
       )}
-    </SetWindow>
+    </ValueWindow>
   )
 }
 
 /** The other names they go by, each with a label of its own. */
 export function OtherNamesWindow({
   box,
-  says,
   start,
   onSave,
 }: {
@@ -316,9 +323,9 @@ export function OtherNamesWindow({
   const change = (key: number, patch: { name?: string; label?: string }) =>
     setRows((all) => all.map((r) => (r.key === key ? { ...r, ...patch } : r)))
   return (
-    <SetWindow
+    <ValueWindow
+      box={box}
       title="Other names"
-      trigger={under(box, says)}
       first="input"
       onSet={() =>
         onSave(
@@ -371,7 +378,7 @@ export function OtherNamesWindow({
           Another name
         </button>
       )}
-    </SetWindow>
+    </ValueWindow>
   )
 }
 

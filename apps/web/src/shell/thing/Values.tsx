@@ -235,6 +235,31 @@ function ValueRow({
   const why = useId()
   const change = `Change ${label.toLocaleLowerCase()}`
   const describedBy = notSaved ? why : undefined
+  const opens = href || shows
+  const reads =
+    says === null
+      ? null
+      : (shows ??
+        (href ? (
+          <a
+            href={href}
+            target="_blank"
+            rel="noreferrer"
+            title={href}
+            className={`wrap-anywhere max-lg:tap ${LINK}`}
+          >
+            {says}
+          </a>
+        ) : (
+          <span className="flex min-w-0 flex-col wrap-anywhere">
+            {says}
+            {under.map((line) => (
+              <span key={line} className="text-meta text-muted">
+                {line}
+              </span>
+            ))}
+          </span>
+        )))
   return (
     <div
       role="group"
@@ -250,22 +275,12 @@ function ValueRow({
         </span>
       ) : isEditing ? (
         <span className="flex min-h-8 min-w-0 items-center pr-1.5 max-lg:min-h-11">
-          {box({ label, describedBy, done: onDone })}
+          {box({ label, describedBy, reads, done: onDone })}
         </span>
-      ) : says !== null && (href || shows) ? (
+      ) : says !== null && opens ? (
         <span className="flex min-w-0 items-start gap-1">
           <span className="flex min-h-8 min-w-0 flex-1 items-center gap-2 px-2.5 py-1 text-ui max-lg:min-h-11">
-            {shows ?? (
-              <a
-                href={href!}
-                target="_blank"
-                rel="noreferrer"
-                title={href!}
-                className={`wrap-anywhere max-lg:tap ${LINK}`}
-              >
-                {says}
-              </a>
-            )}
+            {reads}
             <Saving shown={saving} />
           </span>
           <button
@@ -294,18 +309,7 @@ function ValueRow({
           onClick={onEdit}
           className="mr-1.5 flex min-h-8 min-w-0 cursor-text items-center gap-2 rounded-control border border-transparent px-2.5 py-1 text-left text-ui text-ink hover:not-focus-visible:border-line-strong max-lg:min-h-11"
         >
-          {says === null ? (
-            <span className="text-muted">None</span>
-          ) : (
-            <span className="flex min-w-0 flex-col wrap-anywhere">
-              {says}
-              {under.map((line) => (
-                <span key={line} className="text-meta text-muted">
-                  {line}
-                </span>
-              ))}
-            </span>
-          )}
+          {reads ?? <span className="text-muted">None</span>}
           <Saving shown={saving} />
         </button>
       )}
