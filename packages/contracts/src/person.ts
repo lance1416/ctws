@@ -372,9 +372,12 @@ const birthdayListRow = z.object({
   timeZone: z.string(),
 })
 
-/** The latest exchange with someone: a message sent or received, or a meeting together. */
+/**
+ * The latest exchange with someone: a message sent or received, a contact in person ("met"), or a
+ * meeting together.
+ */
 const lastExchange = z.object({
-  kind: z.enum(['sent', 'received', 'meeting']),
+  kind: z.enum(['sent', 'received', 'met', 'meeting']),
   at: instant,
 })
 export type LastExchange = z.infer<typeof lastExchange>

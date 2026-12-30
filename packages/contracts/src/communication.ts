@@ -639,9 +639,9 @@ export type CommunicationOverviewResponse = z.infer<typeof communicationOverview
 /** An organisation's last exchange, however long ago, and what comes next with it. */
 const lastContact = z.object({
   organisationId,
-  /** A message either way, or a meeting that took place: the same rule as for a person. */
+  /** A message either way, one in person, or a meeting that took place: as for a person. */
   lastContact: z.discriminatedUnion('kind', [
-    z.object({ kind: z.enum(DIRECTIONS), occurredAt: instant, communicationId }),
+    z.object({ kind: z.enum([...DIRECTIONS, 'met']), occurredAt: instant, communicationId }),
     z.object({
       kind: z.literal('meeting'),
       occurredAt: instant,

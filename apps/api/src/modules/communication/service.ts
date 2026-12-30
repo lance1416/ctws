@@ -32,7 +32,7 @@ import { assertProjectsVisible } from '../../shell/projects'
 import { syncMentions } from '../../shell/relations'
 import { partyNamer } from './names'
 import { getCommunication, lockCommunication, stillSaid, type CommunicationRow } from './queries'
-import { type Said, saidBy, storing } from './last'
+import { cameIn, type Said, saidBy, storing, wentOut } from './last'
 import {
   type Communication,
   communicationParties,
@@ -314,7 +314,7 @@ export async function replyTo(
     if (made) return made
     const answered = await lockCommunication(tx, ctx.workspaceId, id)
     await lockThread(tx, ctx.workspaceId, answered.threadId)
-    const direction = body.direction ?? (answered.direction === 'sent' ? 'received' : 'sent')
+    const direction = body.direction ?? (wentOut(answered) ? 'received' : 'sent')
     const channel = body.channel ?? answered.channel
     const parties =
       body.parties ??
@@ -339,7 +339,7 @@ export async function replyTo(
       subject: body.subject === undefined ? answered.subject : body.subject,
       projectId: project,
     })
-    if (answered.direction === 'sent' && direction === 'received') {
+    if (wentOut(answered) && cameIn({ direction, channel })) {
       await eventLog(tx, ctx).append(subject(answered.id), 'replied', { by: row.id })
     }
     return getCommunication(tx, ctx.workspaceId, row.id)

@@ -1,16 +1,27 @@
 import type { LastExchange } from '@ctws/contracts'
 import { nearDay, shortDay, ymd } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
-import { KIND_ICON, ReceivedIcon, SentIcon, type IconComponent } from '../../../platform/ui/icons'
+import {
+  CHANNEL_ICON,
+  type IconComponent,
+  KIND_ICON,
+  ReceivedIcon,
+  SentIcon,
+} from '../../../platform/ui/icons'
 import { useTimeZone } from '../../../shell/auth'
 
-/** How you were last in touch: a message either way, or a meeting. */
+/** How you were last in touch: a message either way, one in person, or a meeting. */
 const HOW: Record<LastExchange['kind'], { icon: IconComponent; tint: string; word: string }> = {
   sent: { icon: SentIcon, tint: 'bg-communication-bg text-communication-t', word: 'Message sent' },
   received: {
     icon: ReceivedIcon,
     tint: 'bg-communication-bg text-communication-t',
     word: 'Message received',
+  },
+  met: {
+    icon: CHANNEL_ICON.in_person,
+    tint: 'bg-communication-bg text-communication-t',
+    word: 'Met',
   },
   meeting: { icon: KIND_ICON.meeting, tint: 'bg-meeting-bg text-meeting-t', word: 'Met' },
 }

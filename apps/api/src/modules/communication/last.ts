@@ -1,4 +1,4 @@
-import type { Direction, Turn } from '@ctws/contracts'
+import type { Channel, Direction, Turn } from '@ctws/contracts'
 import { sql, type SQL } from 'drizzle-orm'
 import { ident } from '../../platform/db/sql'
 import type { Communication } from './tables'
@@ -40,6 +40,34 @@ export const owed = (alias: string): SQL => says(alias, sql`in ('them', 'me')`)
 export const dueOn = (alias: string): SQL => {
   const row = ident(alias)
   return sql`(case when ${row}.awaiting_reply then ${row}.follow_up_on else ${row}.turn_on end)`
+}
+
+/*
+ * Which way a message went. Ask these, not `direction`: a contact in person went neither way,
+ * whatever its row keeps, and earlier versions kept either, and still do.
+ */
+type Way = { direction: Direction; channel: Channel }
+
+export const cameIn = ({ direction, channel }: Way): boolean =>
+  channel !== 'in_person' && direction === 'received'
+
+export const wentOut = ({ direction, channel }: Way): boolean =>
+  channel !== 'in_person' && direction === 'sent'
+
+/** `cameIn` and `wentOut` of a row. */
+export const rowCameIn = (alias: string): SQL => {
+  const row = ident(alias)
+  return sql`(${row}.channel <> 'in_person' and ${row}.direction = 'received')`
+}
+export const rowWentOut = (alias: string): SQL => {
+  const row = ident(alias)
+  return sql`(${row}.channel <> 'in_person' and ${row}.direction = 'sent')`
+}
+
+/** The row is word from them, which ends a wait for it: it came in, or we met. */
+export const heardIn = (alias: string): SQL => {
+  const row = ident(alias)
+  return sql`(${row}.direction = 'received' or ${row}.channel = 'in_person')`
 }
 
 type Stored = Pick<Communication, 'awaitingReply' | 'followUpOn' | 'turn' | 'turnOn'>
