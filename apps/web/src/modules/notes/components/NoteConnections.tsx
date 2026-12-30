@@ -45,7 +45,7 @@ function NoteConnectionsList({ arg }: { arg: string }) {
     ) : null
   return (
     <>
-      {/* A phone's sheet has a bar of its own, with close in it. */}
+      {/* A phone's sheet has the name, and close, in its bar. */}
       {!phone && (
         <ListHead badge={{ icon: KIND_ICON.note, tint: 'bg-note-bg text-note' }} title={title} />
       )}
@@ -61,5 +61,6 @@ export const noteConnectionsList: InspectorList = {
   name: NOTE_CONNECTIONS,
   label: 'Note',
   icon: KIND_ICON.note,
+  isNamedInBar: true,
   Body: NoteConnectionsList,
 }

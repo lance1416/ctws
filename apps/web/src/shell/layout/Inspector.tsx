@@ -264,7 +264,9 @@ export function Inspector() {
                     className={KIND_TEXT[open.type as keyof typeof KIND_TEXT] ?? 'text-muted'}
                   />
                 )}
-                <span className="truncate">{relation?.kind ?? view.label}</span>
+                <span className="truncate">
+                  {(view.isNamedInBar && title) || (relation?.kind ?? view.label)}
+                </span>
                 {where}
               </span>
             </>
@@ -472,6 +474,7 @@ function viewOf(
   list: ReactNode
   /** Its page draws its own head; the inspector keeps only the way back. */
   ownHead: boolean
+  isNamedInBar?: true | undefined
 } {
   if (open.type !== 'list') {
     const relation = registry.relationFor(open.type)
@@ -493,5 +496,11 @@ function viewOf(
     return { ...none, label: 'Linked', Icon: undefined, list: <LinkedList arg={arg} /> }
   const list = registry.listFor(name)
   if (!list) return { ...none, label: 'Not here any more', Icon: undefined, list: null }
-  return { ...none, label: list.label, Icon: list.icon, list: <list.Body arg={arg} /> }
+  return {
+    ...none,
+    label: list.label,
+    Icon: list.icon,
+    isNamedInBar: list.isNamedInBar,
+    list: <list.Body arg={arg} />,
+  }
 }

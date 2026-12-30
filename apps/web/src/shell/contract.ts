@@ -626,5 +626,7 @@ export type InspectorList = {
   /** The inspector's eyebrow while it is open: where the list is from ("Today"). */
   label: string
   icon: IconComponent
+  /** On a phone the sheet's bar has its name, in place of a head of its own. */
+  isNamedInBar?: true
   Body: ComponentType<{ arg: string }>
 }

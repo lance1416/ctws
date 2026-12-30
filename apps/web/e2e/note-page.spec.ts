@@ -360,6 +360,7 @@ for (const at of ['desk', 'phone'] as const)
     await main.getByRole('button', { name: '2 connections' }).click()
 
     const panel = page.getByRole('complementary', { name: 'Inspector' })
+    await expect(panel).toContainText('Referral plan')
     const list = panel.getByRole('region', { name: 'Connections' })
     await expect(list.getByRole('group', { name: 'Projects' })).toContainText('Job hunt')
     await expect(list.getByRole('group', { name: 'People' })).toContainText('Lena Fischer')
