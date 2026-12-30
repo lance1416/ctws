@@ -403,7 +403,7 @@ for (const width of [1440, 390]) {
       await window.getByRole('button', { name: /^Connect/ }).click()
       await expect(window).toHaveCount(0)
       await expect(page.locator('[data-toast]')).toContainText(`Connected to “${title}”`)
-      await expect(linked.getByRole('link', { name: title })).toBeVisible()
+      await expect(linked.getByRole('listitem').filter({ hasText: title })).toBeVisible()
     }
     await expect(linked).not.toContainText('Nothing yet')
   })

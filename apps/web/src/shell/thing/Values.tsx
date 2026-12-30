@@ -151,7 +151,6 @@ export function Values({
       )}
       {section && showsSection && (
         <div
-          data-thing-notes
           onFocus={() => {
             isIn.current = true
             setWriting(true)
