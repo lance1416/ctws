@@ -41,7 +41,9 @@ export function NotSaved({
         </p>
         {why && <p className="wrap-anywhere">{why}</p>}
         {elsewhere && (
-          <p>This was also changed somewhere else. Save again to keep what you typed.</p>
+          <p className="mt-1">
+            This was also changed somewhere else. Save again to keep what you typed.
+          </p>
         )}
       </div>
       <span className="-ml-2 flex shrink-0 items-center gap-1">
