@@ -1,7 +1,13 @@
 import { idFrom, meetingId, type MeetingOccurrence } from '@ctws/contracts'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../api'
-import { changeAtOnce, changeInTurn, changeMeeting, type FieldsChange } from './changeMeeting'
+import {
+  changeAtOnce,
+  changeInTurn,
+  changeMeeting,
+  type FieldsChange,
+  takeBackInTurn,
+} from './changeMeeting'
 
 vi.mock(import('../api'), async (original) => ({
   ...(await original()),
@@ -166,6 +172,29 @@ describe('two changes of one meeting', () => {
     expect((await day).now).toBeNull()
     await expect(time).rejects.toThrow()
     expect(patchSeries).toHaveBeenCalledOnce()
+  })
+
+  const toThe20th: FieldsChange = (now) => ({
+    startsLocal: `2026-10-20${now.startsLocal.slice(10)}`,
+  })
+
+  it('stay apart as one is taken back while the other is on its way', async () => {
+    const { go, now } = server('saved')
+    go()
+    const day = await changeInTurn(dentist, 'day', toThe22nd, 'all')
+    const time = changeInTurn(day.now!, 'time', atTwo, 'all')
+    const undone = await takeBackInTurn(day, 'day', toThe20th)
+    await time
+    expect(now().startsLocal).toBe('2026-10-20T14:00')
+    expect(undone.now!.startsLocal).toBe('2026-10-20T14:00')
+  })
+
+  it('are taken back whole when nothing was changed since', async () => {
+    const { go } = server('saved')
+    go()
+    const day = await changeInTurn(dentist, 'day', toThe22nd, 'all')
+    await takeBackInTurn(day, 'day', toThe20th)
+    expect(patchSeries).toHaveBeenLastCalledWith(SERIES, { startsLocal: dentist.startsLocal })
   })
 
   it('go together when the page does', async () => {
