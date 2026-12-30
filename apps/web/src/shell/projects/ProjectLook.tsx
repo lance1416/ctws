@@ -35,7 +35,7 @@ export function ProjectLook({
       type="button"
       title={`Change the ${TITLE.toLocaleLowerCase()}`}
       aria-label={`Change the ${TITLE.toLocaleLowerCase()} of ${project.name}`}
-      onClick={() => setDraft(look.shown)}
+      onClick={() => setDraft(look.start)}
       className="flex rounded-container hover:ring-2 hover:ring-line-strong"
     >
       <ProjectSquare

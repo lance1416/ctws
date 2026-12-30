@@ -445,7 +445,7 @@ test('"Change which?" says what the change takes from the dates changed on their
   await page.route('**/api/v1/meetings/*/lost', (r) => r.fulfill({ status: 503, body: '' }))
   await setMeetingTime(page, '11:00')
   await ask.getByRole('radio', { name: 'The whole series' }).check()
-  await expect(ask.getByText(/could not be counted/)).toBeVisible({ timeout: 15_000 })
+  await expect(ask.getByText(/Couldn’t check the dates/)).toBeVisible({ timeout: 15_000 })
   await expect(ask.getByRole('button', { name: 'Change', exact: true })).toBeEnabled()
   await ask.getByRole('button', { name: 'Cancel', exact: true }).click()
   await page.unroute('**/api/v1/meetings/*/lost')

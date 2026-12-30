@@ -740,10 +740,11 @@ export default function MarkdownEditor({
 function gripPlace(view: EditorView): { top: number; height: number } | null {
   if (!view.hasFocus) return null
   const { head } = view.state.selection.main
-  const height = view.coordsAtPos(head)
-  if (!height) return null
+  // From the top of its box, room over the text and all.
+  const box = view.dom.parentElement?.getBoundingClientRect()
+  if (!box || !view.coordsAtPos(head)) return null
   return {
-    top: Math.round(lineTop(view, head) - view.dom.getBoundingClientRect().top),
+    top: Math.round(lineTop(view, head) - box.top),
     height: Math.round(view.defaultLineHeight),
   }
 }

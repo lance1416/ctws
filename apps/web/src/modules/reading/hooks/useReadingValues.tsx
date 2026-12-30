@@ -43,10 +43,12 @@ export function useReadingTitle(item: ReadingItemResponse): {
     save: title.save,
     name: {
       shown: label(title.shown),
+      start: label(title.start),
       saving: title.saving,
       save: (typed, going) => {
         // Left as it was, a page's own title is not one that was typed.
-        if (typed !== label(title.shown)) title.save(typed, going)
+        if (typed === label(title.shown)) title.notSaved?.onClose()
+        else title.save(typed, going)
       },
       notSaved: inWords(title, label),
     },
@@ -120,7 +122,7 @@ export function useReadingValues(item: ReadingItemResponse): Field[] {
           box: (box) => (
             <ValueBox
               {...box}
-              start={author.shown ?? ''}
+              start={author.start ?? ''}
               onSave={(typed, going) => author.save(textOrNone(typed), going)}
             />
           ),
@@ -136,7 +138,7 @@ export function useReadingValues(item: ReadingItemResponse): Field[] {
           box: (box) => (
             <ValueBox
               {...box}
-              start={url.shown}
+              start={url.start}
               inputMode="url"
               placeholder="example.com/page"
               // Emptied, it keeps the address it had.

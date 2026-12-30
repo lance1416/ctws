@@ -8,8 +8,8 @@ import { Modal } from '../../../platform/ui/Modal'
 import { usePhone } from '../../../platform/ui/phone'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { earlierQuery, type EditScope, lostQuery } from '../api'
-import type { MeetingForm } from '../hooks/useMeetingForm'
-import { lostBodyOf } from '../logic/changeMeeting'
+import { meetingValues } from '../hooks/useMeetingForm'
+import { type FieldsChange, lostBodyOf } from '../logic/changeMeeting'
 import { dayOf } from '../logic/dayOf'
 import { lostWords } from '../logic/lostWords'
 
@@ -25,7 +25,7 @@ export function ScopeChoice({
 }: {
   meeting: MeetingOccurrence
   canBeOne: boolean
-  change: Partial<MeetingForm>
+  change: FieldsChange
   onPick: (scope: EditScope) => void
   onCancel: () => void
 }) {
@@ -55,10 +55,11 @@ export function ScopeChoice({
   ]
   const [scope, setScope] = useState<EditScope>(canBeOne ? 'one' : 'following')
   const chosen = useRef<HTMLInputElement>(null)
-  const lost = useQuery(lostQuery(m.meetingId, lostBodyOf(m, change, scope)))
-  const words = lost.isError
-    ? 'Dates moved or cancelled on their own could not be counted. The change may undo some.'
-    : lost.data && lostWords(lost.data)
+  const lost = useQuery(lostQuery(m.meetingId, lostBodyOf(m, change(meetingValues(m)), scope)))
+  const words =
+    lost.isError || lost.isPaused
+      ? 'Couldn’t check the dates moved or cancelled on their own. The change may undo them.'
+      : lost.data && lostWords(lost.data)
   const form = (
     <form
       onSubmit={(e) => {

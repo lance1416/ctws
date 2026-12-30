@@ -212,6 +212,29 @@ describe('a value written in place', () => {
       expect(sent).toEqual(['Yan', 'Yan Chen'])
       expect(unsavedValues('f')).toBeNull()
     })
+
+  it('is a change of what the one before it left', async () => {
+    formShown('f', () => {})
+    const sent: [string, string][] = []
+    const land: (() => void)[] = []
+    const write: FormSave<V, string>['write'] = async ({ values, opened }) => {
+      sent.push([opened.name, values.name])
+      await new Promise<void>((done) => land.push(done))
+      return 'saved'
+    }
+    const one = save({ write, ...written('Yan') })
+    void save({ write, ...written('Yan Chen') })
+    await vi.waitFor(() => expect(land).toHaveLength(1))
+    land[0]!()
+    await one
+    await vi.waitFor(() => expect(land).toHaveLength(2))
+    expect(sent).toEqual([
+      ['Ying', 'Yan'],
+      ['Yan', 'Yan Chen'],
+    ])
+    land[1]!()
+    await vi.waitFor(() => expect(formState('f').busy).toBe(false))
+  })
 })
 
 describe('a thing that is deleted', () => {

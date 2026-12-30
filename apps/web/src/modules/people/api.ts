@@ -22,7 +22,7 @@ import { queryOptions } from '@tanstack/react-query'
 import type { z } from 'zod'
 import type { MakeOnce } from '../../platform/forms/saves'
 import { call, type CallOptions, everyPage } from '../../platform/http/api'
-import type { ListChange } from './logic/lists'
+import type { ListChange } from '../../platform/forms/listChange'
 import { listPages } from '../../shell/lists'
 
 /** A birthday as the form holds it, before the server works out what it means. */
