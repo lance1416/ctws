@@ -521,7 +521,7 @@ function useTurnDay(data: ThreadResponse, title: string) {
     id: 'follow-up',
     is: waits?.followUpOn ?? null,
     says: () => `${STEP_NAME[step]} day changed`,
-    send: (followUpOn) => patchMessage(waiting!.id, { followUpOn }),
+    send: (followUpOn, how) => patchMessage(waiting!.id, { followUpOn }, how),
     awaits: [communicationKeys.all],
   })
   if (!waits || !waiting) return null

@@ -42,7 +42,7 @@ export function MessageBoxes({
   const at = (v: string) => toDayTimeInput(v, zone).replace('T', ' ')
   const all = [
     ['Subject', subject.saving, inWords(subject, (v) => v ?? 'none')],
-    ['Channel', channel.saving, inWords(channel, (v) => CHANNEL_NAME[v])],
+    ['Channel', channel.saving, inWords(channel, (v) => CHANNEL_NAME[v.channel])],
     ['Project', project.saving, inWords(project, () => 'another project')],
     ['Date', when.saving, inWords(when, at)],
     ['Web links', links.saving, inWords(links, (v) => v.join(', ') || 'none')],
@@ -86,7 +86,11 @@ export function MessageBoxes({
         />
       )}
       {asked === 'channel' && (
-        <ChannelWindow start={channel.start} onSet={channel.save} onClose={onClose} />
+        <ChannelWindow
+          start={channel.start.channel}
+          onSet={(to) => channel.save({ ...channel.start, channel: to })}
+          onClose={onClose}
+        />
       )}
       {asked === 'project' && (
         <Choice title="Project" start={project.start} onSet={project.save} onClose={onClose}>

@@ -17,6 +17,24 @@ async function get<T>(page: Page, path: string): Promise<T> {
  * seven messages, Cc James and an address; "Portfolio review" is one from Lena; one is from an
  * address no one has.
  */
+/** What of a message a change of channel can lose. */
+async function placesOf(page: Page, id: string) {
+  const m = (await (await page.request.get(`/api/v1/communication/${id}`)).json()) as {
+    channel: string
+    meAs: string | null
+    turn: string | null
+    followUpOn: string | null
+    parties: { id: string; role: string | null }[]
+  }
+  return {
+    channel: m.channel,
+    meAs: m.meAs,
+    turn: m.turn,
+    followUpOn: m.followUpOn,
+    places: m.parties.map((p) => `${p.role} ${p.id}`).sort(),
+  }
+}
+
 async function world(page: Page) {
   await registerFreshUser(page)
   const acme = await apiPost(page, '/organisations', { name: 'Acme' })
@@ -1326,10 +1344,114 @@ test('each value of a message is changed from its menu, one at a time', async ({
   await set('Date and time')
   await expect.poll(async () => (await read()).occurredAt).toContain(':45:00')
 
-  await main(page)
-    .getByRole('button', { name: /^Channel: Email/ })
-    .click()
+  await choose(/^Change the channel/)
   await box('Channel').getByRole('radio', { name: 'Call' }).click()
   await set('Channel')
   await expect.poll(async () => (await read()).channel).toBe('call')
+})
+
+test('Undo of a change of channel brings back the places, the turn and the day', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const { james } = await world(page)
+  const on = [{ type: 'person', id: james.id }]
+  const other = await apiPost<{ id: string }>(page, '/people', { givenName: 'Cora' })
+  const received = await apiPost<Message>(page, '/communication', {
+    direction: 'received',
+    channel: 'email',
+    subject: 'Keys',
+    occurredAt: '2026-10-05T09:00:00.000Z',
+    meAs: 'cc',
+    turn: 'me',
+    followUpOn: '2027-03-01',
+    parties: [
+      { type: 'person', id: james.id, role: 'from' },
+      { type: 'person', id: other.id, role: 'cc' },
+    ],
+  })
+  const sent = await apiPost<Message>(page, '/communication', {
+    direction: 'sent',
+    channel: 'email',
+    subject: 'Lease',
+    occurredAt: '2026-10-05T09:00:00.000Z',
+    parties: [
+      { ...on[0], role: 'to' },
+      { type: 'person', id: other.id, role: 'bcc' },
+    ],
+  })
+  for (const message of [received, sent]) {
+    const before = await placesOf(page, message.id)
+    await page.goto(`/communication/threads/${message.threadId}`)
+    await main(page)
+      .getByRole('button', { name: /^More for / })
+      .click()
+    await page.getByRole('menuitem', { name: /^Change the channel/ }).click()
+    const box = page.getByRole('dialog', { name: 'Channel' })
+    await box.getByRole('radio', { name: 'Call' }).click()
+    await box.getByRole('button', { name: 'Set' }).click()
+    await expect.poll(async () => (await placesOf(page, message.id)).channel).toBe('call')
+    await page.getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(() => placesOf(page, message.id)).toEqual(before)
+  }
+})
+
+test('Undo of who was on it, and of a web link, leaves what was added since', async ({ page }) => {
+  await registerFreshUser(page)
+  const { james } = await world(page)
+  const person = async (givenName: string) =>
+    (await apiPost<{ id: string }>(page, '/people', { givenName })).id
+  const [cora, dan] = [await person('Cora'), await person('Dan')]
+  const m = await apiPost<Message>(page, '/communication', {
+    direction: 'sent',
+    channel: 'email',
+    subject: 'Lease',
+    occurredAt: '2026-10-05T09:00:00.000Z',
+    parties: [{ type: 'person', id: james.id, role: 'to' }],
+  })
+  const change = (data: object) =>
+    page.request.patch(`/api/v1/communication/${m.id}`, { headers: WEB, data })
+  const ids = async () =>
+    (
+      (await (await page.request.get(`/api/v1/communication/${m.id}`)).json()) as {
+        parties: { id: string }[]
+      }
+    ).parties
+      .map((p) => p.id)
+      .sort()
+  await page.goto(`/communication/threads/${m.threadId}`)
+
+  await main(page).getByRole('button', { name: 'Add Cc' }).click()
+  const box = page.getByRole('dialog', { name: 'People' })
+  await box.getByRole('combobox', { name: 'Cc' }).fill('Cora')
+  await page.getByRole('option', { name: /Cora/ }).first().click()
+  await box.getByRole('button', { name: 'Set' }).click()
+  await expect.poll(ids).toEqual([james.id, cora].sort())
+  await change({
+    parties: [
+      { type: 'person', id: james.id, role: 'to' },
+      { type: 'person', id: cora, role: 'cc' },
+      { type: 'person', id: dan, role: 'cc' },
+    ],
+  })
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(ids).toEqual([james.id, dan].sort())
+
+  const links = async () =>
+    (
+      (await (await page.request.get(`/api/v1/communication/${m.id}`)).json()) as {
+        attachments: string[]
+      }
+    ).attachments
+  await main(page)
+    .getByRole('button', { name: /^More for / })
+    .click()
+  await page.getByRole('menuitem', { name: /^Add a web link/ }).click()
+  const add = page.getByRole('dialog', { name: 'Add a web link' })
+  await add.getByRole('textbox', { name: 'Web link' }).fill('example.com/one')
+  await add.getByRole('button', { name: 'Set' }).click()
+  await expect.poll(links).toEqual(['https://example.com/one'])
+  await change({ attachments: ['https://example.com/one', 'https://example.com/two'] })
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(links).toEqual(['https://example.com/two'])
 })

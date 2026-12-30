@@ -4,9 +4,11 @@ import {
   type Direction,
   type MeAs,
   type NamedParty,
+  type Turn,
 } from '@ctws/contracts'
 import { messageName } from '@ctws/core'
 import { useState } from 'react'
+import { withDifference } from '../../../platform/forms/listChange'
 import { NotSaved } from '../../../platform/ui/NotSaved'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
 import { EditIcon, NewIcon } from '../../../platform/ui/icons'
@@ -15,7 +17,8 @@ import { SetWindow } from '../../../platform/ui/SetWindow'
 import { inWords, Saving, useThingValue } from '../../../shell/thing'
 import { useOrganisations } from '../../organisations'
 import { usePeople } from '../../people'
-import { communicationKeys, patchMessage } from '../api'
+import { communicationKeys, patchMessage, readMessage } from '../api'
+import { asTheyStood } from '../logic/asTheyStood'
 import { sentMeAs } from '../logic/draft'
 import {
   formPartyName,
@@ -31,7 +34,16 @@ import { messageParties } from '../../../shell/timeline'
 import { PartyTag } from './Parties'
 import { PartyRows } from './PartyRows'
 
-type Who = { direction: Direction; parties: FormParty[]; meAs: MeAs }
+type Who = {
+  direction: Direction
+  parties: FormParty[]
+  meAs: MeAs
+  turn: Turn | null
+  followUpOn: string | null
+}
+
+const inPlace = (p: FormParty) =>
+  JSON.stringify([p.type, p.type === 'address' ? p.address : p.id, p.role])
 
 /** The row the cursor goes to in the window; none for the first. */
 export type PeopleAsked = { row: 'from' | 'to' | 'cc' | 'bcc' | null }
@@ -54,14 +66,44 @@ export function MessagePeople({
   const value = useThingValue<Who>({
     thing: { type: 'communication', id: m.id, title: messageName(m) },
     id: 'people',
-    is: { direction: m.direction, parties: m.parties.map(fromNamed), meAs: m.meAs ?? 'to' },
+    is: {
+      direction: m.direction,
+      parties: m.parties.map(fromNamed),
+      meAs: m.meAs ?? 'to',
+      turn: m.turn,
+      followUpOn: m.followUpOn,
+    },
     says: () => 'People changed',
-    send: ({ direction, parties, meAs }) =>
-      patchMessage(m.id, {
-        direction,
-        parties: parties.map(toBody),
-        meAs: sentMeAs({ direction, channel: m.channel, meAs }),
-      }),
+    send: ({ direction, parties, meAs }, how) =>
+      patchMessage(
+        m.id,
+        {
+          direction,
+          parties: parties.map(toBody),
+          meAs: sentMeAs({ direction, channel: m.channel, meAs }),
+        },
+        how,
+      ),
+    // Its own change alone, from who is on it by then: one added after it stays.
+    undo: async (was, next) => {
+      const now = await readMessage(m.id)
+      const turned = was.direction !== next.direction
+      const parties = withDifference(now.parties.map(fromNamed), next.parties, was.parties, inPlace)
+      return patchMessage(m.id, {
+        parties: (turned
+          ? asTheyStood(parties, was.parties, was.direction, m.channel)
+          : parties
+        ).map(toBody),
+        ...(turned && {
+          direction: was.direction,
+          turn: was.turn,
+          followUpOn: was.followUpOn,
+        }),
+        ...((turned || was.meAs !== next.meAs) && {
+          meAs: sentMeAs({ ...was, channel: m.channel }),
+        }),
+      })
+    },
     changes: ['person', 'organisation'],
     awaits: [communicationKeys.all],
   })
@@ -175,7 +217,7 @@ function PeopleWindow({
           meAs: sentMeAs({ direction, channel: m.channel, meAs }),
         })?.message ?? null)
   const turned = (next: Direction) => {
-    setWho({ direction: next, meAs, parties: reRole(who.parties, next, m.channel) })
+    setWho({ ...who, direction: next, parties: reRole(who.parties, next, m.channel) })
     setTyped((was) => reRow(was, next, m.channel))
   }
   return (
@@ -185,7 +227,7 @@ function PeopleWindow({
       trigger={<span aria-hidden="true" className="block h-0" />}
       canSet={problem === null}
       {...(row ? { first: `[data-party-row="${row}"] input` } : {})}
-      onSet={() => onSet({ direction, parties, meAs })}
+      onSet={() => onSet({ ...who, parties })}
       onClose={onClose}
       className="w-96"
     >
