@@ -645,9 +645,10 @@ test('the review on a phone: ‹ Weeks to the list of weeks, a week back to it; 
   await expect(page.getByRole('heading', { level: 1, name: /^Week of / })).toBeVisible()
 
   // Or back in the browser without choosing one, to the week that was open.
-  await page.getByRole('button', { name: 'Previous week' }).click()
-  await page.getByRole('button', { name: 'Previous week' }).click()
   const week = page.getByRole('heading', { level: 1, name: /^Week of / })
+  const chosen = await week.innerText()
+  await page.getByRole('button', { name: 'Previous week' }).click()
+  await expect(week).not.toHaveText(chosen)
   const before = await week.innerText()
   await page.getByRole('link', { name: 'Weeks' }).click()
   await page.goBack()
