@@ -1,12 +1,17 @@
 import type { MouseEvent } from 'react'
 import { shortDay } from '../../../platform/time/dates'
 import { KIND_ICON, LockIcon, RemindIcon } from '../../../platform/ui/icons'
+import { isOwnPress } from '../../../platform/ui/ownPress'
 import { ThingName } from '../../../shell/inspector'
 
 /** The row parts only the task lists use; the shared anatomy is `shell/rows/RowParts`. */
 
-/** A click on a row opens it unless it landed on one of the row's own buttons. */
-export const opensOnClick = (e: MouseEvent) => !(e.target as HTMLElement).closest('button')
+/**
+ * A click on a row opens it unless it landed on one of the row's own buttons, or in a menu one of
+ * them opened, which React tells the row of too.
+ */
+export const opensOnClick = (e: MouseEvent) =>
+  isOwnPress(e) && !(e.target as HTMLElement).closest('button')
 
 /**
  * The tree's columns: name, status, stage, progress, planned, due, the due day flush with the tree's
