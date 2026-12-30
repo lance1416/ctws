@@ -1072,9 +1072,13 @@ for (const width of [1440, 390])
     await expect(panel).toContainText('2 of 8 done')
     expect((await serverTask(page, pid, 'Step 1')).status).toBe('done')
 
-    await rows.getByRole('link', { name: 'Step 2' }).click()
+    await rows.getByRole('button', { name: 'Step 2', exact: true }).click()
     await expect(page.locator('[data-detail-title]')).toHaveValue('Step 2')
     await expect(page).toHaveURL(/\/today\?inspect=/)
-    await panel.getByRole('button', { name: /^Back to Book the van/ }).click()
+    // The way back, in the panel's head; under the title the parent is named too.
+    await panel
+      .getByRole('button', { name: /^(Back to )?Book the van/ })
+      .first()
+      .click()
     await expect(page.locator('[data-detail-title]')).toHaveValue('Book the van')
   })
