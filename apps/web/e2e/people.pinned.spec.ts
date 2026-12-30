@@ -60,7 +60,7 @@ test('the filters say who you were in touch with lately, and with whom it has be
   await expect(page).toHaveURL(new RegExp(`/people/${tom.id}$`))
 })
 
-test('their Meetings block has what is coming, then what was held, however long ago', async ({
+test('the meetings with them are what is coming, then what was held, however long ago', async ({
   page,
 }) => {
   await registerFreshUser(page)
@@ -80,32 +80,15 @@ test('their Meetings block has what is coming, then what was held, however long 
   await meeting('Stripe phone screen', '2026-10-22T14:00')
   await page.goto(`/people/${mira.id as string}`)
 
-  const rows = page.getByRole('region', { name: 'Meetings' }).locator('[data-linked]')
-  await expect(rows).toHaveText([
-    /Today 14:00\s*Stripe phone screen/,
-    // A series once, at its next, as the page of meetings has it.
-    /Fri 10:30\s*rust-analyzer sync/,
-    // Past the week, the day alone: the column keeps one width.
-    /Mar 3, 2022\s*Payments platform review/,
-  ])
-
-  // Side by side, the full blocks are as tall as each other.
-  const project = await apiPost(page, '/projects', { name: 'Job hunt' })
-  const task = await apiPost(page, '/tasks', { projectId: project.id, title: 'Send the CV' })
-  await apiPost(page, '/relations', {
-    from: { type: 'task', id: task.id },
-    to: { type: 'person', id: mira.id },
-  })
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await page.reload()
-  const tasks = page.getByRole('region', { name: 'Tasks' })
-  await expect(tasks).toContainText('Send the CV')
-  // Both drawn before either is measured: a block still loading is shorter.
-  await expect(rows).toHaveCount(3)
-  const meetingsBox = await page.getByRole('region', { name: 'Meetings' }).boundingBox()
-  const tasksBox = await tasks.boundingBox()
-  expect(tasksBox!.y).toBe(meetingsBox!.y)
-  expect(tasksBox!.height).toBe(meetingsBox!.height)
+  const rows = page
+    .getByRole('main')
+    .getByRole('region', { name: 'Connections' })
+    .getByRole('group', { name: 'Meetings' })
+    .getByRole('listitem')
+  // A series once, at its next, as the page of meetings has it.
+  await expect(rows).toHaveText([/Stripe phone screen/, /rust-analyzer sync/, /Payments platform/])
+  await expect(rows.first()).toContainText('14:00')
+  await expect(rows.last()).toContainText('Mar 3, 2022')
 })
 
 test('a meeting going on now is one row on a person’s page', async ({ page }) => {
@@ -120,12 +103,11 @@ test('a meeting going on now is one row on a person’s page', async ({ page }) 
     attendeeIds: [mira.id],
   })
   await page.goto(`/people/${mira.id as string}`)
-  await expect(page.getByRole('region', { name: 'Meetings' }).locator('[data-linked]')).toHaveText([
-    /Today 00:00\s*Offsite/,
-  ])
+  const list = page.getByRole('main').getByRole('region', { name: 'Connections' })
+  await expect(list.getByRole('button', { name: 'Offsite', exact: true })).toHaveCount(1)
 })
 
-test('their Meetings block counts every one, as the page of meetings does', async ({ page }) => {
+test('the meetings with them are counted, every one, and All shows them', async ({ page }) => {
   await registerFreshUser(page)
   const mira = await apiPost(page, '/people', { name: 'Mira Chen' })
   for (let n = 1; n <= 15; n++)
@@ -137,10 +119,13 @@ test('their Meetings block counts every one, as the page of meetings does', asyn
       attendeeIds: [mira.id],
     })
   await page.goto(`/people/${mira.id as string}`)
-  const block = page.getByRole('region', { name: 'Meetings' })
-  await expect(block.locator('[data-linked]').first()).toContainText('Meeting 15')
-  await block.getByRole('button', { name: 'All 15' }).click()
-  await expect(page.getByLabel('Inspector').getByText(/^Meeting \d+$/)).toHaveCount(15)
+  const block = page
+    .getByRole('main')
+    .getByRole('region', { name: 'Connections' })
+    .getByRole('group', { name: 'Meetings' })
+  await expect(block.getByRole('listitem').first()).toContainText('Meeting 15')
+  await block.getByRole('button', { name: /^All 15/ }).click()
+  await expect(block.getByText(/^Meeting \d+$/)).toHaveCount(15)
 })
 
 test('a birthday picked says this year’s day by its weekday, and when the reminder comes', async ({

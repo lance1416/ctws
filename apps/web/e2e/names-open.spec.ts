@@ -42,7 +42,7 @@ test('a person’s work opens the organisation', async ({ page }) => {
     data: { roles: [{ organisationId: firm.id, title: 'Engineer' }] },
   })
   await page.goto(`/people/${priya.id as string}`)
-  await page.getByRole('region', { name: 'Work' }).getByRole('link', { name: 'Monzo' }).click()
+  await page.getByRole('group', { name: 'Works at' }).getByText('Monzo').click()
   await expect(panel(page, 'Monzo')).toBeVisible()
 })
 
