@@ -13,6 +13,7 @@ import {
   registerFreshUser,
   TASK_NOTES,
   WEB,
+  meetingNotes,
 } from './helpers'
 
 /**
@@ -37,8 +38,7 @@ const PLACES: Record<
     })
     return async (tab: Page, line = '') => {
       await tab.goto(`${line}/meetings/${meetingId}?at=${START}`)
-      await tab.getByRole('button', { name: 'Write the notes' }).click()
-      return tab.getByRole('textbox', { name: 'Notes for this meeting' })
+      return meetingNotes(tab)
     }
   },
   'a day’s note':

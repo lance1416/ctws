@@ -1,5 +1,15 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
-import { apiPost, captureBox, openCapture, registerFreshUser } from './helpers'
+import {
+  apiPost,
+  captureBox,
+  openCapture,
+  registerFreshUser,
+  headMore,
+  headNew,
+  meetingValue,
+  renameThing,
+  setMeetingTime,
+} from './helpers'
 
 const LONG_NAME = 'Featherstonehaugh, Cholmondeley and Marjoribanks Partnership International'
 const LONG_TITLE = 'Senior Associate, Regulatory Affairs and Public Policy'
@@ -118,21 +128,31 @@ test('Esc on the capture box gives the focus back to its button', async ({ page 
   await expect(button).toBeFocused()
 })
 
-test('Esc on a repeating meeting’s question gives the focus back to Edit', async ({ page }) => {
+test('Esc on a repeating meeting’s question gives the focus back to what was changed', async ({
+  page,
+}) => {
   await registerFreshUser(page)
   const made = await apiPost<{ meetingId: string }>(page, '/meetings', {
-    title: 'Weekly',
-    startsLocal: '2030-01-07T10:00',
+    title: 'Standup',
+    startsLocal: '2027-01-04T10:00',
     timeZone: 'Europe/London',
     durationMinutes: 30,
-    rrule: 'FREQ=WEEKLY',
+    rrule: 'FREQ=WEEKLY;BYDAY=MO',
   })
   await page.goto(`/meetings/${made.meetingId}`)
-  const edit = page.getByRole('main').getByRole('button', { name: 'Edit', exact: true })
-  await edit.click()
-  await expect(page.getByRole('radio', { name: /Only this one/ })).toBeFocused()
-  await page.keyboard.press('Escape')
-  await expect(edit).toBeFocused()
+  const name = page.getByRole('heading', { level: 1 }).getByRole('button')
+  const time = meetingValue(page, 'Time').getByRole('button')
+  const ask = page.getByRole('dialog', { name: 'This meeting repeats. Change which?' })
+  for (const [change, back] of [
+    [() => renameThing(page, 'Standup, renamed'), name],
+    [() => setMeetingTime(page, '11:00'), time],
+  ] as const) {
+    await change()
+    await expect(ask.getByRole('radio').first()).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(ask).toHaveCount(0)
+    await expect(back).toBeFocused()
+  }
 })
 
 test('Esc on a resource being edited gives the focus back to its "…"', async ({ page }) => {
@@ -274,14 +294,11 @@ test('deleting a project says how many links go, and how many say why', async ({
       ...(note ? { note } : {}),
     })
   await relate({ type: 'project', id: project.id }, 'They have an opening')
-  const asks = async (path: string, words: string) => {
-    await page.goto(path)
-    await page.getByRole('button', { name: /^Delete / }).click()
-    const ask = page.getByRole('alertdialog')
-    await expect(ask).toContainText(words)
-    await page.keyboard.press('Escape')
-  }
-  await asks(`/projects/${project.id}/edit`, 'Its 1 link goes, with its line of why. Its meetings')
+  await page.goto(`/projects/${project.id}`)
+  await headMore(page, /^Delete /)
+  await expect(page.getByRole('alertdialog')).toContainText(
+    'Its 1 link goes, with its line of why. Its meetings',
+  )
 })
 
 test('deleting a meeting says how many links go, one alone and a series', async ({ page }) => {
@@ -307,8 +324,9 @@ test('deleting a meeting says how many links go, one alone and a series', async 
   }
   const ask = page.getByRole('alertdialog')
   const one = await meeting('Kickoff', {})
-  await page.goto(`${one.path}/edit?${one.at}&scope=all`)
-  await page.getByRole('button', { name: 'Delete this meeting' }).click()
+  await page.goto(`${one.path}?${one.at}`)
+  await page.getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Delete Kickoff…' }).click()
   await expect(ask).toContainText('The meeting goes. Its 1 link goes, with its line of why.')
 
   const series = await meeting('Standup', { rrule: 'FREQ=WEEKLY;UNTIL=20200201T000000Z' })
@@ -318,7 +336,7 @@ test('deleting a meeting says how many links go, one alone and a series', async 
   await expect(ask).toContainText('Its 1 link goes, with its line of why.')
 })
 
-test('Add on a project’s Reading adds to the project, and keeps a line begun before', async ({
+test('New reading on a project adds to the project, and keeps a line begun before', async ({
   page,
 }) => {
   await registerFreshUser(page)
@@ -327,16 +345,15 @@ test('Add on a project’s Reading adds to the project, and keeps a line begun b
   await (await openCapture(page)).fill('om')
   await page.keyboard.press('Escape')
 
-  await page.getByRole('button', { name: 'New reading', exact: true }).click()
+  await headNew(page).click()
+  await page.getByRole('menuitem', { name: /^Reading/ }).click()
   const box = captureBox(page)
   await expect(box).toHaveValue('')
   await box.fill('https://example.com/interviews')
   await box.press('Enter')
   await expect(box).toHaveValue('')
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('region', { name: 'Reading' }).locator('[data-linked]')).toHaveCount(
-    1,
-  )
+  await expect(page.getByRole('group', { name: 'Reading' }).getByRole('listitem')).toHaveCount(1)
 
   await expect(await openCapture(page)).toHaveValue('om')
 })

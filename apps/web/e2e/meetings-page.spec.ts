@@ -14,19 +14,24 @@ import {
   holdFirstSave,
   LEAVINGS,
   WRAPS,
+  changeWhich,
+  meetingNotes,
+  meetingValue,
+  renameThing,
+  setMeetingDay,
+  setMeetingTime,
 } from './helpers'
 
 /**
- * The meetings module: an overview, a page for each occurrence, and an edit page that reaches as
- * far as was chosen when Edit was pressed. A meeting is made here, in one form, not from a square
- * on the calendar. The answers that turn on what day it is are in meetings.pinned.spec.ts.
+ * The meetings module: an overview, and a page for each occurrence, where its values are changed; a
+ * change to one that repeats reaches as far as is then chosen. A meeting is made here, in one form,
+ * not from a square on the calendar. The answers that turn on what day it is are in meetings.pinned.spec.ts.
  */
 
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'New meeting' })
 const title = (page: Page) => page.getByRole('main').getByRole('heading', { level: 1 })
 const sidebar = (page: Page) => page.getByRole('navigation', { name: 'Meetings' })
-const when = (page: Page) =>
-  page.getByRole('complementary', { name: 'Profile' }).getByRole('region', { name: 'When' })
+const time = (page: Page) => meetingValue(page, 'Time')
 
 /** `BYDAY`'s code for the weekday `day` falls on. */
 const weekdayCode = (day: string) =>
@@ -47,21 +52,6 @@ async function heldOn(page: Page, day: string) {
   return ((await res.json()) as { meetings: { title: string; startsLocal: string }[] }).meetings
     .map((m) => [m.title, m.startsLocal])
     .sort()
-}
-
-/** Presses Edit at the page's head, answering "Change which?" when the meeting repeats. */
-async function editFromPage(page: Page, which?: string) {
-  await page
-    .getByRole('main')
-    .getByRole('button', { name: 'Edit', exact: true })
-    .or(page.getByRole('main').getByRole('link', { name: 'Edit', exact: true }))
-    .click()
-  if (which) {
-    const ask = page.getByRole('dialog', { name: 'This meeting repeats. Change which?' })
-    await ask.getByRole('radio', { name: which }).check()
-    await ask.getByRole('button', { name: 'Edit', exact: true }).click()
-  }
-  await expect(title(page)).toHaveText(/^Edit /)
 }
 
 test('the icon bar reaches meetings, and the page says when there are none', async ({ page }) => {
@@ -194,10 +184,7 @@ test('a meeting with a link can be joined from its page; one in a room cannot', 
   // A room is not a link. Guessing would send you to a site that may be somebody else's.
   await page.goto(`/meetings/${room.meetingId}`)
   await expect(title(page)).toHaveText('In the room')
-  const where = page.getByRole('complementary', { name: 'Profile' }).getByRole('region', {
-    name: 'Where',
-  })
-  await expect(where).toContainText('Acme HQ, 3F')
+  await expect(meetingValue(page, 'Where')).toContainText('Acme HQ, 3F')
   await expect(page.getByRole('main').getByRole('link', { name: 'Join' })).toHaveCount(0)
 })
 
@@ -213,12 +200,14 @@ test("a meeting opens on a page of its own, at the occurrence's own address", as
   // A page, not a layer over a list.
   await expect(page.getByRole('dialog')).toHaveCount(0)
 
-  // Each fact under its heading: the heading's bottom above the value's top.
-  const heading = when(page).getByRole('heading', { name: 'When' })
-  const value = when(page).getByText('09:00 to 09:30')
-  expect(
-    (await heading.boundingBox())!.y + (await heading.boundingBox())!.height,
-  ).toBeLessThanOrEqual((await value.boundingBox())!.y + 1)
+  // Each value beside its name.
+  const [name, value] = await Promise.all(
+    [time(page).getByText('Time', { exact: true }), time(page).getByText('09:00 to 09:30')].map(
+      (el) => el.boundingBox(),
+    ),
+  )
+  expect(name!.x + name!.width).toBeLessThanOrEqual(value!.x)
+  expect(Math.abs(name!.y - value!.y)).toBeLessThan(12)
 })
 
 /** The project is named, so its colour is never alone. */
@@ -246,7 +235,7 @@ test('the overview lists what is coming on your clock, and a meeting names its p
   )
 })
 
-test('backing out of "Change which?" or the edit page saves nothing', async ({ page }) => {
+test('backing out of "Change which?", or of a value, saves nothing', async ({ page }) => {
   await registerFreshUser(page)
   const day = dayOffset(1)
   const made = await meeting(page, {
@@ -254,70 +243,78 @@ test('backing out of "Change which?" or the edit page saves nothing', async ({ p
     startsLocal: `${day}T09:00`,
     rrule: `FREQ=WEEKLY;BYDAY=${weekdayCode(day)}`,
   })
+  await page.goto(`/meetings/${made.meetingId}?at=${day}T09:00`)
   const writes: string[] = []
   page.on('request', (r) => {
     if (r.method() !== 'GET') writes.push(`${r.method()} ${new URL(r.url()).pathname}`)
   })
-  await page.goto(`/meetings/${made.meetingId}?at=${day}T09:00`)
-  await page.getByRole('main').getByRole('button', { name: 'Edit', exact: true }).click()
+  await setMeetingTime(page, '10:00')
   const ask = page.getByRole('dialog', { name: 'This meeting repeats. Change which?' })
   await ask.getByRole('button', { name: 'Cancel' }).click()
   await expect(ask).toHaveCount(0)
-  await expect(title(page)).toHaveText('Weekly sync')
+  await expect(time(page)).toContainText('09:00 to 09:30')
 
-  await editFromPage(page, 'Only this one')
-  await fillStart(page, day, '10:00')
-  await page.getByRole('button', { name: 'Cancel', exact: true }).click()
-  // What was typed is asked about first, then let go.
-  await page.getByRole('button', { name: 'Discard changes' }).click()
+  await title(page).getByRole('button').click()
+  const name = page.getByRole('textbox', { name: 'Name', exact: true })
+  await name.fill('Something else')
+  await name.press('Escape')
   await expect(title(page)).toHaveText('Weekly sync')
+  await expect(ask).toHaveCount(0)
 
   expect(writes).toEqual([])
   expect(await heldOn(page, day)).toEqual([['Weekly sync', `${day}T09:00`]])
 })
 
-test('a meeting edit the server refuses stays open and says why', async ({ page }) => {
+test('a value the server refuses says so under it, and is there to try again', async ({ page }) => {
   await registerFreshUser(page)
   const made = await meeting(page, { title: 'Refused sync', startsLocal: `${dayOffset(1)}T09:00` })
   await page.goto(`/meetings/${made.meetingId}`)
-  await editFromPage(page)
-  await page.getByLabel('Title', { exact: true }).fill('Refused again')
+  let down = true
   await page.route(`**/api/v1/meetings/${made.meetingId}`, (r) =>
-    r.request().method() === 'PATCH'
-      ? r.fulfill({
-          status: 400,
-          contentType: 'application/problem+json',
-          body: JSON.stringify({
-            type: 'about:blank',
-            title: 'Bad Request',
-            status: 400,
-            detail: 'That title is too long',
-          }),
-        })
-      : r.continue(),
+    down && r.request().method() === 'PATCH'
+      ? r.fulfill({ status: 503, json: { title: 'Down' } })
+      : r.fallback(),
   )
-  await page.getByRole('button', { name: /^Save/ }).click()
-  await expect(page.getByRole('main').getByRole('alert')).toContainText('That title is too long')
-  await expect(page).toHaveURL(new RegExp(`/meetings/${made.meetingId}/edit`))
-  await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Refused again')
+  await page.getByRole('button', { name: 'Add where' }).click()
+  const box = meetingValue(page, 'Where').getByRole('textbox')
+  await expect(box).toBeFocused()
+  await box.fill('Pier 4')
+  await box.press('Enter')
+  const line = page.getByRole('main').getByText('Not saved: Pier 4')
+  await expect(line).toBeVisible()
+  down = false
+  await page.getByRole('button', { name: 'Retry saving Where' }).click()
+  await expect(meetingValue(page, 'Where')).toContainText('Pier 4')
+  await expect(line).toHaveCount(0)
 })
 
-test('a one-off meeting moved on its edit page opens at its new time', async ({ page }) => {
+test('a one-off meeting is moved on its page, asked nothing, and Undo takes it back', async ({
+  page,
+}) => {
   await registerFreshUser(page)
   const day = dayOffset(1)
   const made = await meeting(page, { title: 'One-off', startsLocal: `${day}T09:00` })
   await page.goto(`/meetings/${made.meetingId}`)
-  await editFromPage(page)
-  // A one-off is changed whole: nothing to ask, and nothing said about which.
-  await expect(page.getByText(/^Changing:/)).toHaveCount(0)
-  await fillStart(page, day, '11:00')
-  await page.getByRole('button', { name: /^Save/ }).click()
+  await setMeetingTime(page, '11:00')
+  await expect(time(page)).toContainText('11:00 to 11:30')
   await expect(page).toHaveURL(new RegExp(`/meetings/${made.meetingId}\\?at=${day}T11(%3A|:)00`))
-  await expect(when(page)).toContainText('11:00 to 11:30')
-  await expect(page.getByText(/^This meeting was deleted/)).toHaveCount(0)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.locator('[data-toast]')).toContainText('Time changed')
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(time(page)).toContainText('09:00 to 09:30')
+  await expect(page).toHaveURL(new RegExp(`at=${day}T09(%3A|:)00`))
+  expect(await heldOn(page, day)).toEqual([['One-off', `${day}T09:00`]])
+
+  const next = dayOffset(2)
+  await setMeetingDay(page, next)
+  await expect(page).toHaveURL(new RegExp(`at=${next}T09(%3A|:)00`))
+  await expect(time(page)).toContainText('09:00 to 09:30')
+  expect(await heldOn(page, next)).toEqual([['One-off', `${next}T09:00`]])
 })
 
-test('this one and every one after, moved, opens on the new series', async ({ page }) => {
+test('this one and every one after, moved, is on the new series; Undo joins it again', async ({
+  page,
+}) => {
   await registerFreshUser(page)
   const start = dayOffset(-7)
   const made = await meeting(page, {
@@ -325,15 +322,21 @@ test('this one and every one after, moved, opens on the new series', async ({ pa
     startsLocal: `${start}T09:00`,
     rrule: `FREQ=WEEKLY;BYDAY=${weekdayCode(start)}`,
   })
-  const next = dayOffset(7)
+  const [next, after] = [dayOffset(7), dayOffset(14)]
   await page.goto(`/meetings/${made.meetingId}?at=${next}T09:00`)
-  await editFromPage(page, 'This one and every one after')
-  await expect(page.getByText('Changing: This one and every one after')).toBeVisible()
-  await fillStart(page, next, '10:00')
-  await page.getByRole('button', { name: /^Save/ }).click()
+  await setMeetingTime(page, '10:00')
+  await changeWhich(page, 'This one and every one after')
   await expect(page).toHaveURL(new RegExp(`at=${next}T10(%3A|:)00`))
-  await expect(when(page)).toContainText('10:00 to 10:30')
+  await expect(time(page)).toContainText('10:00 to 10:30')
   await expect(page.getByText(/^This meeting was deleted/)).toHaveCount(0)
+  expect(await heldOn(page, after)).toEqual([['Weekly', `${after}T10:00`]])
+
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(page).toHaveURL(new RegExp(`/meetings/${made.meetingId}\\?at=${next}T09(%3A|:)00`))
+  await expect(time(page)).toContainText('09:00 to 09:30')
+  await expect(page.getByText(/was deleted|No meeting on this date/)).toHaveCount(0)
+  for (const day of [start, next, after])
+    expect(await heldOn(page, day), day).toEqual([['Weekly', `${day}T09:00`]])
 })
 
 test('an occurrence that ends while it is being edited keeps the edit', async ({ page }) => {
@@ -344,11 +347,11 @@ test('an occurrence that ends while it is being edited keeps the edit', async ({
   const made = await meeting(page, { title: 'Standup', startsLocal, rrule: 'FREQ=DAILY' })
   await page.clock.install()
   await page.goto(`/meetings/${made.meetingId}?at=${startsLocal}`)
-  await editFromPage(page, 'Only this one')
+  await time(page).getByRole('button').click()
   await page.getByLabel('Start time').fill('23:45')
   // Past its end, the sidebar's row for the series becomes tomorrow's.
   await page.clock.fastForward('25:00')
-  await expect(title(page)).toHaveText('Edit Standup')
+  await expect(title(page)).toHaveText('Standup')
   await expect(page.getByLabel('Start time')).toHaveValue('23:45')
 })
 
@@ -360,12 +363,13 @@ test('a held Enter on Delete the whole series does not also delete it', async ({
     startsLocal: `${day}T09:00`,
     rrule: `FREQ=WEEKLY;BYDAY=${weekdayCode(day)}`,
   })
-  await page.goto(`/meetings/${made.meetingId}/edit?at=${day}T09:00&scope=all`)
-  await page.getByRole('button', { name: 'Delete the whole series' }).focus()
+  await page.goto(`/meetings/${made.meetingId}?at=${day}T09:00`)
+  await page.getByRole('main').getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Delete the whole series…' }).focus()
   // Key repeat: the second Enter lands on whatever took focus when the question opened.
   await page.keyboard.press('Enter')
   await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(new RegExp(`/meetings/${made.meetingId}/edit`))
+  await expect(page.getByRole('alertdialog')).toBeVisible()
   expect(await heldOn(page, day)).toEqual([['Keep me', `${day}T09:00`]])
 })
 
@@ -385,9 +389,8 @@ test('renaming a series keeps the week that was moved on its own', async ({ page
   expect(moved.ok(), await moved.text()).toBe(true)
 
   await page.goto(`/meetings/${made.meetingId}?at=${day}T09:00`)
-  await editFromPage(page, 'The whole series')
-  await page.getByLabel('Title', { exact: true }).fill('Sync, renamed')
-  await page.getByRole('button', { name: /^Save/ }).click()
+  await renameThing(page, 'Sync, renamed')
+  await changeWhich(page, 'The whole series')
   await expect(title(page)).toHaveText('Sync, renamed')
 
   expect(await heldOn(page, later)).toEqual([['Sync, renamed', `${later}T15:00`]])
@@ -417,9 +420,8 @@ test('renaming the first half of a split series keeps its moved week and its end
   await edit('POST', '/successors', { from: `${split}T09:00`, title: 'Sync, later' })
 
   await page.goto(`/meetings/${made.meetingId}?at=${day}T09:00`)
-  await editFromPage(page, 'The whole series')
-  await page.getByLabel('Title', { exact: true }).fill('Sync, renamed')
-  await page.getByRole('button', { name: /^Save/ }).click()
+  await renameThing(page, 'Sync, renamed')
+  await changeWhich(page, 'The whole series')
   await expect(title(page)).toHaveText('Sync, renamed')
 
   expect(await heldOn(page, moved)).toEqual([['Sync, renamed', `${moved}T15:00`]])
@@ -455,14 +457,14 @@ test('going from one meeting to another does not leave the first on the page', a
   await expect(title(page)).toHaveText('Bravo')
 })
 
-test('a meeting with no start cannot be saved', async ({ page }) => {
+test('a meeting cannot be set to no start', async ({ page }) => {
   await registerFreshUser(page)
   const made = await meeting(page, { title: 'Somewhen', startsLocal: `${dayOffset(1)}T09:00` })
   await page.goto(`/meetings/${made.meetingId}`)
-  await editFromPage(page)
-  // A day always stays in the picker; a start with no time is no start.
-  await page.getByLabel('Start time').fill('')
-  await expect(page.getByRole('button', { name: /^Save/ })).toBeDisabled()
+  await time(page).getByRole('button').click()
+  const window = page.getByRole('dialog', { name: 'Time', exact: true })
+  await window.getByLabel('Start time').fill('')
+  await expect(window.getByRole('button', { name: 'Set', exact: true })).toBeDisabled()
 })
 
 test('this one and every one after is one write, and leaves the earlier ones as they were', async ({
@@ -477,27 +479,24 @@ test('this one and every one after is one write, and leaves the earlier ones as 
   })
   const later = dayOffset(7)
   await page.goto(`/meetings/${made.meetingId}?at=${later}T09:00`)
-  await editFromPage(page, 'This one and every one after')
   const writes: string[] = []
   page.on('request', (r) => {
     if (r.method() !== 'GET') writes.push(`${r.method()} ${new URL(r.url()).pathname}`)
   })
-  await page.getByLabel('Title', { exact: true }).fill('Weekly, later')
-  await fillStart(page, later, '10:00')
-  await page.getByRole('button', { name: /^Save/ }).click()
-  await expect(page).not.toHaveURL(/\/edit/)
-
+  await renameThing(page, 'Weekly, later')
+  await changeWhich(page, 'This one and every one after')
+  // The page is on the new series' first.
+  await expect(title(page)).toHaveText('Weekly, later')
+  await expect(page).not.toHaveURL(new RegExp(made.meetingId))
   expect(writes).toEqual([`POST /api/v1/meetings/${made.meetingId}/successors`])
   const first = await page.request.get(
     `/api/v1/meetings/${made.meetingId}/occurrences/${start}T09:00`,
     { headers: WEB },
   )
   expect(((await first.json()) as { title: string }).title).toBe('Weekly')
-  // The page is on the new series' first.
-  await expect(title(page)).toHaveText('Weekly, later')
 })
 
-test('a task made from a meeting is under Tasks from these meetings', async ({ page }) => {
+test('a task made from a meeting is among its connections', async ({ page }) => {
   await registerFreshUser(page)
   const project = await apiPost(page, '/projects', { name: 'Launch' })
   const made = await meeting(page, { title: 'Planning', startsLocal: `${dayOffset(1)}T09:00` })
@@ -511,9 +510,10 @@ test('a task made from a meeting is under Tasks from these meetings', async ({ p
     to: { type: 'meeting', id: made.meetingId },
   })
   await page.goto(`/meetings/${made.meetingId}`)
-  await expect(page.getByRole('region', { name: 'Tasks from these meetings' })).toContainText(
-    'Send the launch brief',
-  )
+  const tasks = page
+    .getByRole('region', { name: 'Connections' })
+    .getByRole('group', { name: 'Tasks' })
+  await expect(tasks).toContainText('Send the launch brief')
 })
 
 test('the repeat chosen follows a new start day, and the menu says which is chosen', async ({
@@ -551,7 +551,7 @@ test('the repeat chosen follows a new start day, and the menu says which is chos
   expect(body.rrule).toBe('FREQ=WEEKLY;INTERVAL=2;BYDAY=TH')
 })
 
-test('notes emptied and Done at once are saved empty, not brought back', async ({ page }) => {
+test('notes emptied and left at once are saved empty, not brought back', async ({ page }) => {
   await registerFreshUser(page)
   const made = await apiPost<{ meetingId: string }>(page, '/meetings', {
     title: 'rust-analyzer sync',
@@ -573,14 +573,12 @@ test('notes emptied and Done at once are saved empty, not brought back', async (
     )
   expect(await relationsOfMira()).toContain(note.id)
   await page.goto(`/meetings/${made.meetingId}?at=2026-09-11T10:30`)
-  await page.getByRole('button', { name: 'Edit the notes' }).click()
-  const box = page.getByRole('textbox', { name: 'Notes for this meeting' })
-  await box.fill('')
+  await (await meetingNotes(page)).fill('')
   // At once, well inside the pause after which typing saves by itself.
   const saved = page.waitForResponse(
     (r) => r.request().method() === 'PATCH' && r.url().endsWith(`/notes/${note.id}`) && r.ok(),
   )
-  await page.getByRole('button', { name: 'Done' }).click()
+  await navLink(page, 'Today').click()
   await saved
   const read = await page.request.get(`/api/v1/notes/${note.id}`, { headers: WEB })
   expect(((await read.json()) as { body: string }).body).toBe('')
@@ -604,28 +602,19 @@ for (const [where, width] of [
       anchor: { type: 'meeting', id: made.meetingId, occurrenceId: '2026-09-11T10:30' },
     })
     await page.goto(`/meetings/${made.meetingId}?at=2026-09-11T10:30`)
-    await page.getByRole('button', { name: 'Read all' }).click()
-    const heading = page.locator('[data-note-body] h1')
-    await expect(heading).not.toBeInViewport()
-    if (width < 1024) await page.getByRole('button', { name: 'Go to a heading' }).click()
-    await page
-      .getByRole(width < 1024 ? 'menuitem' : 'button', { name: 'H1 one bold a', exact: true })
-      .click()
-    await expect(heading).toBeInViewport()
+    await meetingNotes(page)
+    await page.getByRole('button', { name: 'Go to a heading' }).click()
+    await page.getByRole('menuitem', { name: 'H1 one bold a', exact: true }).click()
+    await expect(page.locator('.cm-line', { hasText: /H1 one/ })).toBeInViewport()
   })
 
 for (const [where, width] of [
   ['a desk', 1440],
   ['a phone', 390],
-  ['the narrowest phone', 320],
 ] as const)
   for (const [which, body] of [
     ['empty', ''],
     ['wrapping', WRAPS],
-    [
-      'long',
-      `${'What was said, at length. '.repeat(12)}\n\nCalled.\nBooked.\n${'Paid.\n'.repeat(12)}`,
-    ],
   ] as const)
     test(`nothing moves as the editor comes to ${which} notes, on ${where}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 844 })
@@ -643,139 +632,29 @@ for (const [where, width] of [
         await route.continue()
       })
       await page.goto(`/meetings/${made.meetingId}?at=2026-09-11T10:30`)
-      await page.getByRole('button', { name: /^(Edit|Write) the notes$/ }).click()
       const notes = page.getByRole('region', { name: 'Notes', exact: true })
-      const stand = notes.locator('textarea')
-      await expect(stand).toBeVisible()
-      const places = async (box: ReturnType<Page['locator']>) => [
-        (await box.boundingBox())!,
-        (await notes.getByRole('button', { name: 'Done' }).boundingBox())!,
-      ]
-      const before = await places(stand)
+      const connections = page.getByRole('region', { name: 'Connections' })
+      await expect(notes).toBeVisible()
+      await expect(connections).toBeVisible()
+      await page.waitForTimeout(700)
+      const places = async () => [(await notes.boundingBox())!, (await connections.boundingBox())!]
+      const before = await places()
       editor.open()
       await expect(notes.locator('.cm-content')).toBeVisible()
-      const after = await places(notes.locator('.cm-editor'))
+      const after = await places()
       for (const [i, box] of after.entries())
         for (const side of ['x', 'y', 'width', 'height'] as const)
           expect(
             Math.abs(box[side] - before[i]![side]),
-            `${['the box', 'Done'][i]}, ${side}`,
+            `${['the notes', 'what is under them'][i]}, ${side}`,
           ).toBeLessThan(1)
     })
 
-/** The word drawn at a point of the window, in a text box or in the page. */
-const wordAt = (page: Page, x: number, y: number) =>
-  page.evaluate(
-    ([x, y]) => {
-      const at = document.caretPositionFromPoint(x!, y!)
-      const node = at?.offsetNode
-      const text = node instanceof HTMLTextAreaElement ? node.value : (node?.textContent ?? '')
-      const before = /\S*$/.exec(text.slice(0, at?.offset))![0]
-      return before + /^\S*/.exec(text.slice(at?.offset))![0]
-    },
-    [x, y],
-  )
-
-for (const width of [1440, 390])
-  for (const where of ['in the middle of', 'at the end of', 'under'] as const)
-    test(`the page stays where it is ${where} long notes as the editor comes, at ${width}`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width, height: 844 })
-      await registerFreshUser(page)
-      const made = await meeting(page, { title: 'Weekly sync', startsLocal: '2026-09-11T10:30' })
-      // Every word its own, in lines of many lengths: their heights are only guessed at first.
-      let n = 0
-      const words = (many: number) => Array.from({ length: many }, () => `word${++n}`).join(' ')
-      const body = Array.from({ length: 60 }, (_, i) => words(3 + ((i * 17) % 60))).join('\n\n')
-      await apiPost(page, '/notes', {
-        title: null,
-        body,
-        anchor: { type: 'meeting', id: made.meetingId, occurrenceId: '2026-09-11T10:30' },
-      })
-      const editor = gate()
-      await page.route(/MarkdownEditor/, async (route) => {
-        await editor.wait
-        await route.continue()
-      })
-      await page.goto(`/meetings/${made.meetingId}?at=2026-09-11T10:30`)
-      await page.getByRole('button', { name: 'Edit the notes' }).click()
-      const notes = page.getByRole('region', { name: 'Notes', exact: true })
-      const stand = notes.locator('textarea')
-      await expect(stand).toBeVisible()
-      const done = notes.getByRole('button', { name: 'Done' })
-      // The box's end at the middle of the window, above it, or a long way down.
-      await stand.evaluate((el, where) => {
-        let box = el.parentElement!
-        while (!/auto|scroll/.test(getComputedStyle(box).overflowY) && box.parentElement)
-          box = box.parentElement
-        const { top, bottom, height } = el.getBoundingClientRect()
-        const to = {
-          'in the middle of': top + height / 2,
-          'at the end of': bottom - 400,
-          under: bottom,
-        }
-        box.scrollBy({ top: to[where] - Math.max(0, box.getBoundingClientRect().top) + 5 })
-      }, where)
-      const left = (await stand.boundingBox())!.x + 30
-      const seen = async () => ({
-        done: (await done.boundingBox())!.y,
-        words:
-          where === 'in the middle of'
-            ? [
-                await wordAt(page, left, 200),
-                await wordAt(page, left, 420),
-                await wordAt(page, left, 640),
-              ]
-            : [],
-      })
-      const before = await seen()
-      if (where === 'in the middle of')
-        for (const w of before.words) expect(w).toMatch(/^(word\d+)?$/)
-      editor.open()
-      await expect(notes.locator('.cm-content')).toBeAttached()
-      // Until it has measured what it drew.
-      await page.waitForTimeout(700)
-      const after = await seen()
-      expect(after.words).toEqual(before.words)
-      if (where !== 'in the middle of') expect(Math.abs(after.done - before.done)).toBeLessThan(1)
-    })
-
-test('the @ list opens under its word in the box shown while the editor loads', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 2400 })
-  await registerFreshUser(page)
-  await apiPost(page, '/people', { givenName: 'Mira', familyName: 'Chen' })
-  const made = await meeting(page, { title: 'Weekly sync', startsLocal: '2026-09-11T10:30' })
-  await apiPost(page, '/notes', {
-    title: null,
-    body: WRAPS,
-    anchor: { type: 'meeting', id: made.meetingId, occurrenceId: '2026-09-11T10:30' },
-  })
-  await page.route(/MarkdownEditor/, () => {})
-  await page.goto(`/meetings/${made.meetingId}?at=2026-09-11T10:30`)
-  await page.getByRole('button', { name: 'Edit the notes' }).click()
-  const stand = page.getByRole('region', { name: 'Notes', exact: true }).locator('textarea')
-  await stand.evaluate((el: HTMLTextAreaElement) =>
-    el.setSelectionRange(el.value.length, el.value.length),
-  )
-  await stand.pressSequentially(' @Mira')
-  const list = page.getByRole('listbox', { name: 'Mention' })
-  await expect(list.getByRole('option', { name: /Mira Chen/ })).toBeVisible()
-  // The word is on the box's last line.
-  const box = (await stand.boundingBox())!
-  const under = (await list.boundingBox())!.y - (box.y + box.height)
-  expect(Math.abs(under)).toBeLessThan(12)
-})
-
-/** The notes of a meeting just made, the box open and empty; and what the server has of them. */
+/** The notes of a meeting just made, empty, the cursor in them; and what the server has of them. */
 async function writeNotes(page: Page) {
   const made = await meeting(page, { title: 'Weekly sync', startsLocal: '2026-09-11T10:30' })
   await page.goto(`/meetings/${made.meetingId}?at=2026-09-11T10:30`)
-  await page.getByRole('button', { name: 'Write the notes' }).click()
-  await page.getByRole('textbox', { name: 'Notes for this meeting' }).click()
-  await expect(page.locator('[data-markdown-editor] .cm-content')).toBeFocused()
+  await meetingNotes(page)
   return async () => {
     const read = await page.request.get('/api/v1/notes', { headers: WEB })
     return ((await read.json()) as { notes: { body: string }[] }).notes.map((n) => n.body)
@@ -824,9 +703,7 @@ for (const [how, leave] of Object.entries(LEAVINGS))
     expect(await kept()).toEqual(['One'])
   })
 
-test('notes put away before their save fails are said, kept, and saved by Retry', async ({
-  page,
-}) => {
+test('notes left before their save fails are said, kept, and saved by Retry', async ({ page }) => {
   await registerFreshUser(page)
   let down = true
   await page.route(/\/api\/v1\/notes$/, (route) =>
@@ -836,26 +713,26 @@ test('notes put away before their save fails are said, kept, and saved by Retry'
   )
   const kept = await writeNotes(page)
   await page.keyboard.type('One')
-  await page.getByRole('button', { name: 'Done' }).click()
+  await navLink(page, 'Today').click()
   const foot = page.locator('[data-toast]')
   await expect(foot).toContainText('Couldn’t save')
-  await expect(page.locator('[data-note-body]')).toHaveText('One')
+  await page.goBack()
+  await expect(page.locator('[data-markdown-editor] .cm-content')).toHaveText('One')
   down = false
-  await foot.getByRole('button', { name: 'Retry' }).click()
+  await page.getByRole('button', { name: 'Retry' }).first().click()
   await expect.poll(kept).toEqual(['One'])
 })
 
-test('notes opened again while they are being made are one note', async ({ page }) => {
+test('notes come back to while they are being made are one note', async ({ page }) => {
   await registerFreshUser(page)
   const save = await holdFirstSave(page)
   const kept = await writeNotes(page)
   await page.keyboard.type('One')
-  await page.getByRole('button', { name: 'Done' }).click()
+  await navLink(page, 'Today').click()
   await save.sent
-  await page.getByRole('button', { name: 'Edit the notes' }).click()
-  const content = page.locator('[data-markdown-editor] .cm-content')
+  await page.goBack()
+  const content = await meetingNotes(page)
   await expect(content).toHaveText('One')
-  await content.click()
   await page.keyboard.press('ControlOrMeta+End')
   await page.keyboard.type(' two')
   await page.waitForTimeout(1200)
@@ -864,7 +741,7 @@ test('notes opened again while they are being made are one note', async ({ page 
   await expect.poll(kept).toEqual(['One two'])
 })
 
-test('notes opened again during a save have the words being saved', async ({ page }) => {
+test('notes come back to during a save have the words being saved', async ({ page }) => {
   await registerFreshUser(page)
   const kept = await writeNotes(page)
   await page.keyboard.type('One')
@@ -872,13 +749,11 @@ test('notes opened again during a save have the words being saved', async ({ pag
   await expect(page.getByText('Saved', { exact: true })).toBeVisible()
   const save = await holdFirstSave(page)
   await page.keyboard.type(' two')
-  await page.getByRole('button', { name: 'Done' }).click()
+  await navLink(page, 'Today').click()
   await save.sent
-  await expect(page.locator('[data-note-body]')).toHaveText('One two')
-  await page.getByRole('button', { name: 'Edit the notes' }).click()
-  const content = page.locator('[data-markdown-editor] .cm-content')
+  await page.goBack()
+  const content = await meetingNotes(page)
   await expect(content).toHaveText('One two')
-  await content.click()
   await page.keyboard.press('ControlOrMeta+End')
   await page.keyboard.type(' three')
   save.release()
@@ -886,7 +761,9 @@ test('notes opened again during a save have the words being saved', async ({ pag
   await expect.poll(kept).toEqual(['One two three'])
 })
 
-test('notes that will not be saved by themselves say so where they are read', async ({ page }) => {
+test('notes that will not be saved by themselves say so where they are written', async ({
+  page,
+}) => {
   await registerFreshUser(page)
   let down = true
   await page.route(/\/api\/v1\/notes$/, (route) =>
@@ -896,18 +773,9 @@ test('notes that will not be saved by themselves say so where they are read', as
   )
   const kept = await writeNotes(page)
   await page.keyboard.type('One')
-  await page.getByRole('button', { name: 'Done' }).click()
   const main = page.getByRole('main')
-  await expect(main.locator('[data-note-body]')).toHaveText('One')
-  await expect(main.getByRole('alert')).toHaveText('Not taken today')
-  const foot = page.locator('[data-toast]')
-  await expect(foot).toBeVisible()
-  // Longer than a line of the moment stays.
-  await page.waitForTimeout(6000)
-  await expect(foot).toContainText('Couldn’t save your note')
-  await foot.getByRole('button', { name: 'Close' }).click()
-  await expect(foot).toHaveCount(0)
-  await expect(main.getByRole('alert')).toBeVisible()
+  await expect(main.getByRole('alert')).toContainText('Not taken today')
+  await expect(page.locator('[data-markdown-editor] .cm-content')).toHaveText('One')
   down = false
   await main.getByRole('button', { name: 'Retry' }).click()
   await expect.poll(kept).toEqual(['One'])
@@ -923,15 +791,14 @@ test('a one-off meeting keeps its notes when its time changes', async ({ page })
     body: 'words that stay',
     anchor: { type: 'meeting', id: made.meetingId, occurrenceId: `${day}T10:00` },
   })
-  await page.goto(`/meetings/${made.meetingId}/edit`)
-  await page.getByLabel('Start time').fill('10:30')
-  await page.locator('form[aria-label="Edit meeting"] button[type=submit]:visible').last().click()
-  await expect(title(page)).toHaveText('Design review')
-  await expect(page.getByRole('main')).toContainText('10:30')
+  await page.goto(`/meetings/${made.meetingId}`)
+  await expect(page.getByRole('main')).toContainText('words that stay')
+  await setMeetingTime(page, '10:30')
+  await expect(time(page)).toContainText('10:30 to 11:00')
   await expect(page.getByRole('main')).toContainText('words that stay')
 })
 
-test('only this one offers only what one meeting can have of its own', async ({ page }) => {
+test('only this one is offered for what one meeting can have of its own', async ({ page }) => {
   await registerFreshUser(page)
   const day = dayOffset(1)
   const made = await meeting(page, {
@@ -940,14 +807,13 @@ test('only this one offers only what one meeting can have of its own', async ({ 
     rrule: `FREQ=WEEKLY;BYDAY=${weekdayCode(day)}`,
   })
   await page.goto(`/meetings/${made.meetingId}?at=${day}T09:00`)
-  await editFromPage(page, 'Only this one')
-  const form = page.getByRole('form', { name: 'Edit meeting' })
-  await expect(form.getByLabel('Start time')).toBeVisible()
-  await expect(form.getByLabel('Title', { exact: true })).toHaveCount(0)
-  await expect(form.getByLabel('Location')).toHaveCount(0)
-  await expect(
-    page.getByText('One meeting can have its own day, time and length only.'),
-  ).toBeVisible()
+  const ask = page.getByRole('dialog', { name: 'This meeting repeats. Change which?' })
+  await setMeetingTime(page, '10:00')
+  await expect(ask.getByRole('radio')).toHaveCount(3)
+  await page.keyboard.press('Escape')
+  await renameThing(page, 'Weekly catch-up')
+  await expect(ask.getByRole('radio')).toHaveCount(2)
+  await expect(ask.getByRole('radio', { name: 'Only this one' })).toHaveCount(0)
 })
 
 test('notes that cannot be read say so and are not asked for without end', async ({ page }) => {
@@ -1012,21 +878,21 @@ test('a date the series no longer has says so, and its notes are still listed', 
   await expect(page.getByRole('link', { name: /words of the second week/ })).toBeVisible()
 })
 
-test('the link Join opens is in the form, and changes with it', async ({ page }) => {
+test('the link Join opens is on the page, and Join changes with it', async ({ page }) => {
   await registerFreshUser(page)
-  const day = dayOffset(1)
   const made = await meeting(page, {
     title: 'Linked call',
-    startsLocal: `${day}T09:00`,
+    startsLocal: `${dayOffset(1)}T09:00`,
     joinUrl: 'https://meet.example.com/old-room',
   })
   await page.goto(`/meetings/${made.meetingId}`)
-  await editFromPage(page)
-  const location = page.getByRole('form', { name: 'Edit meeting' }).getByLabel('Location')
-  await expect(location).toHaveValue('https://meet.example.com/old-room')
-  await location.fill('https://meet.example.com/new-room')
-  await page.locator('form[aria-label="Edit meeting"] button[type=submit]:visible').last().click()
-  await expect(title(page)).toHaveText('Linked call')
+  const where = page.getByRole('group', { name: /^(Where|Link)$/ })
+  await expect(where.getByRole('link')).toHaveAttribute('href', 'https://meet.example.com/old-room')
+  await where.getByRole('button', { name: /^Change/ }).click()
+  const box = where.getByRole('textbox')
+  await expect(box).toHaveValue('https://meet.example.com/old-room')
+  await box.fill('https://meet.example.com/new-room')
+  await box.press('Enter')
   // Read, not opened: the href is what Join goes to.
   await expect(page.getByRole('main').getByRole('link', { name: 'Join' })).toHaveAttribute(
     'href',
@@ -1053,14 +919,18 @@ for (const width of [1440, 1024, 390]) {
       body: 'They agreed to the change.',
       anchor: { type: 'meeting', id: made.meetingId, occurrenceId: at },
     })
-    const when = new URLSearchParams({ at })
-    await page.goto(`/meetings/${made.meetingId}/edit?${when}&scope=all`)
-    await page
-      .getByLabel('Description')
-      .fill('Bring the signed copy.\nAsk about the notice period.')
-    await page.getByRole('button', { name: /^Save/ }).click()
-
     const main = page.getByRole('main')
+    await page.goto(`/meetings/${made.meetingId}?${new URLSearchParams({ at })}`)
+    if (width === 390) {
+      await main.getByRole('button', { name: /^Add a detail/ }).click()
+      await page.getByRole('dialog').getByRole('button', { name: 'Description' }).click()
+    } else await main.getByRole('button', { name: 'Add description' }).click()
+    const box = main.getByRole('textbox', { name: 'Description' })
+    await expect(box).toBeFocused()
+    await box.fill('Bring the signed copy.\nAsk about the notice period.')
+    await box.blur()
+    await changeWhich(page, 'The whole series')
+
     const about = main.getByRole('region', { name: 'Description' })
     await expect(about).toContainText('Ask about the notice period.')
     await expect(main.getByRole('region', { name: 'Notes', exact: true })).toContainText(

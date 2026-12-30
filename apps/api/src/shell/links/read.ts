@@ -17,24 +17,40 @@ export async function idsOf(
 }
 
 /**
- * Things by name among the kinds asked; given the thing being related from, anything but itself.
+ * Things by name among the kinds asked, a few of each; given the thing being related from, anything
+ * but itself and `but`.
  */
 export async function candidatesFor(
   registry: LinkRegistry,
   q: Queryable,
   workspaceId: WorkspaceId,
   of: Endpoint | null,
-  text: string,
-  perType: number,
-  kinds: readonly ObjectType[] = registry.order,
+  ask: { text: string; perType: number; kinds?: readonly ObjectType[] | undefined },
+  but: readonly Endpoint[] = [],
 ): Promise<LinkCandidate[]> {
+  const { text, perType, kinds = registry.order } = ask
   const own = of ? await idsOf(registry, q, workspaceId, of) : []
   const found = await Promise.all(
     registry.order
       .filter((type) => kinds.includes(type))
       .map(async (type) => {
-        const rows = await registry.of(type).rows(q, workspaceId, { text, limit: perType })
-        return rows.filter((r) => !(type === of?.type && own.includes(r.id)))
+        const out = new Set(but.filter((e) => e.type === type).map((e) => e.id))
+        if (type === of?.type) for (const id of own) out.add(id)
+        const rows = await registry
+          .of(type)
+          .rows(q, workspaceId, { text, limit: perType + out.size })
+        const few: LinkCandidate[] = []
+        for (const row of rows) {
+          if (few.length === perType) break
+          if (out.has(row.id)) continue
+          // Another row of a thing left out is left out too.
+          if (out.size > 0 && registry.of(type).same) {
+            const all = await idsOf(registry, q, workspaceId, row)
+            if (all.some((id) => out.has(id))) continue
+          }
+          few.push(row)
+        }
+        return few
       }),
   )
   return found.flat()

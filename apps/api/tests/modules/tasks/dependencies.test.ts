@@ -19,6 +19,11 @@ import { createProject, createTask } from '../../helpers/builders'
 const cleanups: (() => Promise<void>)[] = []
 
 const setup = () => setupWith(cleanups)
+/** Each time it is asked, five minutes later: nothing was taken back at once. */
+const slowly = () => {
+  let now = Date.parse('2026-10-01T09:00:00Z')
+  return setupWith(cleanups, undefined, { clock: () => new Date((now += 300_000)) })
+}
 afterEach(async () => {
   for (const stop of cleanups.splice(0)) await stop()
 })
@@ -177,7 +182,7 @@ describe('task dependencies', () => {
   })
 
   it('logs a repeated add or remove once', async () => {
-    const ctx = await setup()
+    const ctx = await slowly()
     const pid = await createProject(ctx, '改版')
     const a = await createTask(ctx, pid, 'A')
     const b = await createTask(ctx, pid, 'B')
@@ -252,7 +257,7 @@ describe('task dependencies', () => {
   })
 
   it('writes the arrival and the departure into the task history', async () => {
-    const ctx = await setup()
+    const ctx = await slowly()
     const pid = await createProject(ctx, '改版')
     const a = await createTask(ctx, pid, 'A')
     const b = await createTask(ctx, pid, 'B')

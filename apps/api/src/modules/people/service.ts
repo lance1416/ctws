@@ -16,7 +16,7 @@ import { lockMessages } from '../../platform/db/locks'
 import { eq, sql } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
 import type { Db, Tx } from '../../platform/db/client'
-import { replaceRows } from '../../platform/db/replace'
+import { idsToKeep, replaceRows } from '../../platform/db/replace'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { cityTimeZone } from '../../shell/cities'
 import { eventLog } from '../../shell/events'
@@ -116,13 +116,21 @@ function zoneColumns(
 }
 
 /** Replaces a person's other names as a set, in their given order. */
-async function putAliases(
+export async function putAliases(
   q: Tx,
   personId: PersonId,
+  current: readonly (PersonAlias & { id: string })[],
   aliases: readonly PersonAlias[],
 ): Promise<void> {
+  const ids = await idsToKeep<PersonAlias>(
+    q,
+    personAliases,
+    current,
+    aliases,
+    (a, b) => a.name === b.name && (a.label ?? null) === (b.label ?? null),
+  )
   const rows = aliases.map((a, rank) => ({
-    id: uuidv7(),
+    id: ids[rank]!,
     personId,
     name: a.name,
     label: a.label ?? null,
@@ -142,13 +150,21 @@ async function putCircleMemberships(
 }
 
 /** Replaces a person's channels as a set, in their given order. */
-async function putChannels(
+export async function putChannels(
   q: Tx,
   personId: PersonId,
+  current: readonly (PersonChannel & { id: string })[],
   channels: readonly PersonChannel[],
 ): Promise<void> {
+  const ids = await idsToKeep<PersonChannel>(
+    q,
+    personChannels,
+    current,
+    channels,
+    (a, b) => a.kind === b.kind && a.value === b.value && (a.label ?? null) === (b.label ?? null),
+  )
   const rows = channels.map((c, rank) => ({
-    id: uuidv7(),
+    id: ids[rank]!,
     personId,
     kind: c.kind,
     value: c.value,
@@ -224,8 +240,8 @@ export async function createPerson(
       updatedAt: now,
     })
     await putProjects(tx, workspaceId, id, body.projectIds ?? [])
-    await putChannels(tx, id, body.channels ?? [])
-    await putAliases(tx, id, body.aliases ?? [])
+    await putChannels(tx, id, [], body.channels ?? [])
+    await putAliases(tx, id, [], body.aliases ?? [])
     await putCircleMemberships(tx, id, body.circleIds ?? [])
     await eventLog(tx, { workspaceId, now }).append({ type: 'person', id }, 'created', {
       to: { name: named.name },
@@ -276,8 +292,8 @@ export async function updatePerson(
       })
       .where(within(scoped(people, workspaceId), eq(people.id, id)))
     if (projectIds) await putProjects(tx, workspaceId, id, projectIds)
-    if (channels) await putChannels(tx, id, channels)
-    if (aliases) await putAliases(tx, id, aliases)
+    if (channels) await putChannels(tx, id, current.channels, channels)
+    if (aliases) await putAliases(tx, id, current.aliases, aliases)
     if (circleIds) await putCircleMemberships(tx, id, circleIds)
     const log = eventLog(tx, { workspaceId, now })
     const named2 = nameColumns(patch, current)

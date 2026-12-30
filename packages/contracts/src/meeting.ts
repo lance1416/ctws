@@ -162,8 +162,13 @@ export type SuccessorBody = z.infer<typeof successorBody>
 /** One occurrence, by its series and the local time the rule gave it. */
 export const occurrenceParams = z.object({ id: meetingId, recurrenceId: localTime }).strict()
 
-/** Every occurrence from one on: cancelling them ends the series there. */
-export const occurrencesFromQuery = z.object({ from: localTime }).strict()
+/**
+ * Every occurrence from one on: cancelling them ends the series there. `held` is how many of them
+ * have begun already, as the person was told: without the right number none is cancelled.
+ */
+export const occurrencesFromQuery = z
+  .object({ from: localTime, held: z.coerce.number().int().nonnegative().optional() })
+  .strict()
 
 /** The last message or meeting with someone before one occurrence. */
 const contactBefore = z.discriminatedUnion('type', [

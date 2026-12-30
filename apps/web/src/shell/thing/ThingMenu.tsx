@@ -4,7 +4,6 @@ import { useState } from 'react'
 import { forgetForms } from '../../platform/forms/saves'
 import { refusalText } from '../../platform/http/retry'
 import { ActionMenu, type Action } from '../../platform/ui/ActionMenu'
-import { copyText } from '../../platform/ui/copyText'
 import { DeleteConfirm } from '../../platform/ui/DeleteConfirm'
 import { CopyLinkIcon, OpenFullIcon, RemindIcon, RemoveIcon } from '../../platform/ui/icons'
 import { useUndo } from '../../platform/ui/undo'
@@ -13,6 +12,7 @@ import type { Subject } from '../layout/subject'
 import { useRegistry } from '../registry'
 import { useRemind } from '../reminders'
 import { useForgetRecent } from '../search'
+import { useCopyLink } from './useCopyLink'
 
 /**
  * The "…" of a thing's page, the same on every kind: a reminder, its link, what the kind has of its
@@ -20,28 +20,37 @@ import { useForgetRecent } from '../search'
  */
 export function ThingMenu({
   thing,
+  to: address,
   own = [],
+  ends = [],
   className = '',
   remove,
 }: {
   thing: Subject
+  /** Its address, where it is not its kind's own: one date of a meeting. */
+  to?: string
   own?: readonly Action[]
+  /** Groups of the kind's own ways to end it, each under a line, before Delete. */
+  ends?: readonly (readonly Action[])[]
   className?: string | undefined
-  remove: {
-    /** What goes and what stays: "Delete Monzo? …". */
-    question: string
+  /** Left out where it cannot be deleted, or `ends` has how. */
+  remove?: {
+    /** What goes and what stays: "Delete Monzo? …"; read as it is asked for where it takes that. */
+    question: string | (() => Promise<string>)
     run: () => Promise<unknown>
     onDeleted: () => void
   }
 }) {
   const remind = useRemind()
   const openFull = useOpenFull()
+  const copyLink = useCopyLink()
   const say = useUndo()
   const forget = useForgetRecent()
-  const to = useRegistry().relationFor(thing.type).to(thing.id)
-  const [asking, setAsking] = useState(false)
+  const relation = useRegistry().relationFor(thing.type)
+  const to = address ?? relation.to(thing.id)
+  const [asking, setAsking] = useState<string | null>(null)
   const drop = useMutation({
-    mutationFn: remove.run,
+    mutationFn: async () => remove?.run(),
     // Whatever was connected to it shows it no more.
     meta: { changes: OBJECT_TYPES, ownsError: true },
     onSuccess: () => {
@@ -49,18 +58,21 @@ export function ThingMenu({
       // Not said to be unsaved once there is nothing to save it on.
       forgetForms(`${thing.type}:${thing.id}`)
       forgetForms(`connect:${thing.id}`)
-      setAsking(false)
-      remove.onDeleted()
+      setAsking(null)
+      remove?.onDeleted()
       say.note(`Deleted ${thing.title}`)
     },
     onError: (e) => {
-      setAsking(false)
+      setAsking(null)
       say.failed(() => drop.mutate(), refusalText(e))
     },
   })
-  const copy = async () => {
-    const copied = await copyText(new URL(to, window.location.origin).href)
-    say.note(copied ? 'Link copied' : 'Couldn’t copy the link')
+  const ask = async (question: string | (() => Promise<string>)) => {
+    try {
+      setAsking(typeof question === 'string' ? question : await question())
+    } catch (e) {
+      say.failed(() => void ask(question), refusalText(e), 'Couldn’t read what goes with it.')
+    }
   }
   return (
     <>
@@ -72,27 +84,30 @@ export function ThingMenu({
           [
             ...(openFull ? [{ label: 'Open full page', icon: OpenFullIcon, run: openFull }] : []),
             { label: 'Remind me…', icon: RemindIcon, keys: 'R', run: () => remind(thing) },
-            { label: 'Copy link', icon: CopyLinkIcon, run: () => void copy() },
+            { label: 'Copy link', icon: CopyLinkIcon, run: () => void copyLink(thing, to) },
             ...own,
           ],
-          [
-            {
-              label: `Delete ${thing.title}…`,
-              icon: RemoveIcon,
-              danger: true,
-              run: () => setAsking(true),
-            },
-          ],
+          ...ends,
+          remove
+            ? [
+                {
+                  label: `Delete ${thing.title}…`,
+                  icon: RemoveIcon,
+                  danger: true,
+                  run: () => void ask(remove.question),
+                },
+              ]
+            : [],
         ]}
       />
-      {asking && (
+      {asking !== null && (
         <DeleteConfirm
           label={`Delete ${thing.title}`}
-          message={remove.question}
+          message={asking}
           confirm={`Delete ${thing.title}`}
           busy={drop.isPending}
           onConfirm={() => drop.mutate()}
-          onCancel={() => setAsking(false)}
+          onCancel={() => setAsking(null)}
         />
       )}
     </>
