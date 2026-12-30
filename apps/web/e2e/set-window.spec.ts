@@ -89,3 +89,27 @@ test('Tab stays in who attends a meeting', async ({ page }) => {
   await window.getByRole('button', { name: 'Set', exact: true }).click()
   await expect(window).toHaveCount(0)
 })
+
+test('Esc closes the calendar first, and the window it is in at the next press', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const wise = await apiPost<{ id: string }>(page, '/organisations', { name: 'Wise' })
+  const { id } = await apiPost<{ id: string }>(page, '/people', { givenName: 'Femi' })
+  await page.request.put(`/api/v1/people/${id}/roles`, {
+    headers: WEB,
+    data: { roles: [{ organisationId: wise.id, title: 'Engineer', from: '2024-02' }] },
+  })
+  await page.goto(`/people/${id}`)
+  await page.getByRole('button', { name: 'Change works at' }).click()
+  const job = box(page, 'Job')
+  const from = job.getByRole('textbox', { name: 'Job 1 from' })
+  await from.click()
+  await from.fill('Apr 2025')
+  await expect(job.locator('[data-calendar-open]')).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await expect(job.locator('[data-calendar-open]')).toHaveCount(0)
+  await expect(from).toHaveValue('Apr 2025')
+  await page.keyboard.press('Escape')
+  await expect(job).toHaveCount(0)
+})

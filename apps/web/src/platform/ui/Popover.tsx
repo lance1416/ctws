@@ -158,6 +158,11 @@ function Panel({
         e.preventDefault()
         to.focus()
       }}
+      onEscapeKeyDown={(e) => {
+        // A date field's open calendar closes first, by its own Esc.
+        const el = e.target instanceof Element ? e.target : null
+        if (el?.closest('[data-calendar-open]')) e.preventDefault()
+      }}
       onFocusOutside={(e) => {
         if (tab.current === null) return
         e.preventDefault()
