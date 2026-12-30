@@ -6,6 +6,7 @@ import {
   useRef,
   type ReactNode,
 } from 'react'
+import type { ObjectType } from '@ctws/contracts'
 import type { IconComponent } from '../../platform/ui/icons'
 
 /** Something search can do, not find: what a key or a "…" menu does, by its name. */
@@ -21,6 +22,18 @@ export type Action = {
   /** It takes something away. */
   stop?: boolean
   run: () => void
+}
+
+/** A kind inside a sentence: "This note". */
+export const ABOUT: Record<ObjectType, string> = {
+  task: 'task',
+  reading: 'reading',
+  person: 'person',
+  meeting: 'meeting',
+  project: 'project',
+  organisation: 'organisation',
+  communication: 'message',
+  note: 'note',
 }
 
 /** Where a group's actions are done: to the row or pane in hand, on this page, or anywhere. */
