@@ -554,9 +554,7 @@ test('offline, a tap on the greyed Save says why from the foot', async ({ page }
   await page.context().setOffline(false)
 })
 
-test('a job on a phone: where with its ×, as what under it, then from and to', async ({
-  page,
-}) => {
+test('a job on a phone: where with its ×, as what under it, then from and to', async ({ page }) => {
   await registerFreshUser(page)
   await page.goto('/people/new')
   await page.getByRole('button', { name: 'Add a job' }).click()
