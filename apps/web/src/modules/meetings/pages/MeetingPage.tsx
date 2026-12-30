@@ -29,6 +29,7 @@ import { Timeline } from '../../../shell/timeline'
 import { everyWords } from '../api'
 import { Description } from '../components/Description'
 import { EarlierInSeries, occurrenceTo } from '../components/EarlierInSeries'
+import { FromEarlier } from '../components/FromEarlier'
 import { MeetingMore } from '../components/MeetingMore'
 import { MeetingNotes } from '../components/MeetingNotes'
 import { useMeetingValues } from '../hooks/useMeetingValues'
@@ -76,7 +77,12 @@ export function MeetingPage({
     },
   }
   const head = <MeetingHead meeting={m} name={name} />
-  const notes = <MeetingNotes meeting={m} writing={writing} />
+  const notes = (
+    <>
+      <FromEarlier meeting={m} />
+      <MeetingNotes meeting={m} writing={writing} />
+    </>
+  )
   const connections = <Connections of={thing} also={<NewTask meeting={m} />} />
   const resources = (hasResources || adding > 0) && (
     <ResourcesBlock
