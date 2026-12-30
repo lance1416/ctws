@@ -94,13 +94,15 @@ export function ConnectionRow({ row, of, clock }: { row: Connection; of: Subject
           </span>
         ))}
       </span>
-      <span className="justify-self-end text-meta text-muted tabular-nums [grid-area:fact] @min-[620px]/connections:justify-self-start">
+      <span
+        className={`justify-self-end text-meta text-muted tabular-nums [grid-area:fact] ${under || chips || why.length > 0 ? '' : '@max-[619px]/connections:[grid-row-end:under-end]'} @min-[620px]/connections:justify-self-start`}
+      >
         {fact}
         {held > 0 && at && relation.earlierTo && (
           <Link
             to={relation.earlierTo(row.id, at)}
             aria-label={`${held} earlier, ${row.title}`}
-            className={`relative ${LAYER.raised} ml-2 whitespace-nowrap ${UNDERLINE} max-lg:tap @min-[620px]/connections:ml-0 @min-[620px]/connections:block @min-[620px]/connections:w-max`}
+            className={`relative ${LAYER.raised} ml-2 whitespace-nowrap ${UNDERLINE} max-lg:tap @max-[420px]/connections:ml-auto @max-[420px]/connections:block @max-[420px]/connections:w-max @min-[620px]/connections:ml-0 @min-[620px]/connections:block @min-[620px]/connections:w-max`}
           >
             {held} earlier
           </Link>

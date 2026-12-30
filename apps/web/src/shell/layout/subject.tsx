@@ -1,5 +1,5 @@
 import type { ObjectType, ProjectId } from '@ctws/contracts'
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 
 /** The thing a page is about: what `L` links from, and what a New in its head belongs to. */
 export type Subject = {
@@ -10,38 +10,60 @@ export type Subject = {
   projectId?: ProjectId | null
 }
 
+/** Who says it, and what; null once there is nothing to say. */
+type Say = (who: symbol, thing: Subject | null) => void
+
 type Held = {
   subject: Subject | null
-  setSubject: (s: Subject | null) => void
+  saySubject: Say
   /** What the inspector shows, by name once its page has said it. */
   inspected: Subject | null
-  setInspected: (s: Subject | null) => void
+  sayInspected: Say
 }
 const SubjectContext = createContext<Held | null>(null)
 
+/**
+ * The last thing said that still is: the inspector opens over a list's pane, and closed, the pane's
+ * is the one shown again.
+ */
+function useLastSaid(): [Subject | null, Say] {
+  const [said, setSaid] = useState<ReadonlyMap<symbol, Subject>>(new Map())
+  const say = useCallback<Say>((who, thing) => {
+    setSaid((all) => {
+      if (!thing && !all.has(who)) return all
+      const next = new Map(all)
+      if (thing) next.set(who, thing)
+      else next.delete(who)
+      return next
+    })
+  }, [])
+  return [[...said.values()].at(-1) ?? null, say]
+}
+
 export function SubjectProvider({ children }: { children: ReactNode }) {
-  const [subject, setSubject] = useState<Subject | null>(null)
-  const [inspected, setInspected] = useState<Subject | null>(null)
+  const [subject, saySubject] = useLastSaid()
+  const [inspected, sayInspected] = useLastSaid()
   return (
-    <SubjectContext.Provider value={{ subject, setSubject, inspected, setInspected }}>
+    <SubjectContext.Provider value={{ subject, saySubject, inspected, sayInspected }}>
       {children}
     </SubjectContext.Provider>
   )
 }
 
-/** A page says what it is about while it is shown; leaving it, or losing the thing, clears it. */
-export function useSubjectOf(subject: Subject | null): void {
-  const held = useContext(SubjectContext)
-  const set = held?.setSubject
-  const key = subject
-    ? `${subject.type}:${subject.id}:${subject.title}:${subject.projectId ?? ''}`
-    : null
+/** Says `thing` while it is shown; leaving, or losing the thing, takes it back. */
+function useSaid(say: Say | undefined, thing: Subject | null): void {
+  const [who] = useState(() => Symbol())
+  const key = thing ? `${thing.type}:${thing.id}:${thing.title}:${thing.projectId ?? ''}` : null
   useEffect(() => {
-    if (!set) return
-    set(subject)
-    return () => set(null)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` stands for the subject's parts.
-  }, [set, key])
+    say?.(who, thing)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` stands for the thing's parts.
+  }, [say, who, key])
+  useEffect(() => () => say?.(who, null), [say, who])
+}
+
+/** A page says what it is about while it is shown. */
+export function useSubjectOf(subject: Subject | null): void {
+  useSaid(useContext(SubjectContext)?.saySubject, subject)
 }
 
 /** The current page's subject, for the frame. */
@@ -51,14 +73,7 @@ export function useSubject(): Subject | null {
 
 /** The inspector says what it shows while it shows it. */
 export function useInspectedOf(thing: Subject | null): void {
-  const set = useContext(SubjectContext)?.setInspected
-  const key = thing ? `${thing.type}:${thing.id}:${thing.title}` : null
-  useEffect(() => {
-    if (!set) return
-    set(thing)
-    return () => set(null)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` stands for the thing's parts.
-  }, [set, key])
+  useSaid(useContext(SubjectContext)?.sayInspected, thing)
 }
 
 /**

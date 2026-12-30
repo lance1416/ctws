@@ -53,6 +53,7 @@ export const meetingKeys = {
   before: (meetingId: MeetingId, day: string) => ['meetings', 'before', meetingId, day] as const,
   end: (meetingId: MeetingId) => ['meetings', 'end', meetingId] as const,
   notes: (meetingId: MeetingId) => ['meetings', 'notes', meetingId] as const,
+  note: (id: NoteId) => ['meetings', 'note', id] as const,
   /** Apart from `all`: a message changes these too, and nothing else of meetings. */
   contacts: ['meeting-contacts'] as const,
   wholeNotes: (meetingId: MeetingId) => ['meetings', 'notes', meetingId, 'whole'] as const,
@@ -122,6 +123,14 @@ export const seriesNotesQuery = (meetingId: MeetingId) =>
   queryOptions({
     queryKey: meetingKeys.notes(meetingId),
     queryFn: ({ signal }) => notesOn(meetingId, signal),
+  })
+
+/** An occurrence's note that has left its list: deleted (404), or only hung elsewhere. */
+export const stillThereQuery = (id: NoteId) =>
+  queryOptions({
+    queryKey: meetingKeys.note(id),
+    queryFn: ({ signal }) => call(api.notes.get, { params: { id } }, { signal }),
+    staleTime: 0,
   })
 
 /** The notes of every part of the series. */

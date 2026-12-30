@@ -8,6 +8,8 @@ export type HeldNotes = {
   state: DraftState
   change: (next: string) => void
   retry: () => void
+  /** They were a note of its own, which is not there any more. */
+  deletedElsewhere: () => void
   /** Written over the whole window, or no longer. */
   fills: (full: boolean) => void
 }
@@ -29,6 +31,7 @@ export function useHeldNotes<T extends Written>(
     state,
     change: (next) => drafts.write(draft, { body: next }),
     retry: () => drafts.flush(draft, { again: true }),
+    deletedElsewhere: () => drafts.deletedElsewhere(draft),
     fills: (full) => drafts.fills(draft, full),
   }
 }

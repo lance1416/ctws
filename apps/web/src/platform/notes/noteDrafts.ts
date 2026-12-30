@@ -179,6 +179,9 @@ export const NOTE_MOST = documentText.maxLength ?? Infinity
 /** Why a text was not sent: it is longer than a note may be. By how much is asked of the text. */
 export class TooLongError extends Error {}
 
+/** The note it was written in was deleted elsewhere: no save can put the words in it. */
+export class NoteDeletedError extends Error {}
+
 /** How many characters too many are written; none where the server has the text so already. */
 export const overBy = ({ text, kept }: DraftState): number =>
   kept && sameBody(text, kept) ? 0 : Math.max(0, text.body.length - NOTE_MOST)
@@ -340,6 +343,12 @@ export class NoteDrafts {
     if (d.gone || note.updatedAt < d.updatedAt) return
     // Deleted and made again elsewhere, it is another note, which these words are not in.
     if (!('patch' in d.host) && id !== null && id !== note.id) return
+    // It is back, as it was.
+    if (d.state.error instanceof NoteDeletedError) {
+      d.refused = null
+      this.#set(d, { error: null })
+      if (isUnsaved(d.state)) d.cancel ??= this.#io.after(0, () => this.flush(d))
+    }
     const wait = () => {
       if (!d.read || d.read.updatedAt <= note.updatedAt) d.read = note
     }
@@ -415,6 +424,15 @@ export class NoteDrafts {
     this.#set(d, { id: null, kept: null, ...(stays ? {} : { text: BLANK }) })
   }
 
+  /**
+   * Its note is not there any more, and is not one that is made again by writing. What is written
+   * here stays, and is said not to be saved.
+   */
+  deletedElsewhere(d: NoteDraft): void {
+    if (d.gone || d.state.sending || d.state.id === null) return
+    this.#set(d, { error: new NoteDeletedError() })
+  }
+
   /** Its note has gone: the next one made by name is another, under an id of its own. */
   #another(d: NoteDraft): void {
     d.newId = idFrom(noteId, newUuid())
@@ -466,7 +484,8 @@ export class NoteDrafts {
     this.#drafts.add(d)
     d.dismissed = false
     d.met = null
-    this.#set(d, { sending, ...(quiet ? {} : { error: null }) })
+    const isDeleted = d.state.error instanceof NoteDeletedError
+    this.#set(d, { sending, ...(quiet || isDeleted ? {} : { error: null }) })
     const offline = this.#io.isOffline()
     const { host } = d
     const change = changeTo(text, kept ?? BLANK, ...also)
@@ -509,9 +528,10 @@ export class NoteDrafts {
       if (landed) this.#doubt(d, text, n)
       if (!refused)
         d.cancel ??= this.#io.after(RETRY_AFTER_MS, () => this.flush(d, { quiet: true }))
+      const isDeleted = id !== null && !('patch' in host) && this.#io.isMissing(error)
       this.#set(d, {
         sending: null,
-        error,
+        error: isDeleted ? new NoteDeletedError() : error,
         ...(landed ? { kept: doubted(d.state.kept ?? BLANK, change) } : {}),
       })
       this.#takeMissed(d)
@@ -664,7 +684,8 @@ export class NoteDrafts {
     const isOffline = this.#io.isOffline()
     return [...this.#drafts].some((d) => {
       const { error } = d.state
-      if (!isUnsaved(d.state) || (d.dismissed && !d.open && this.#io.isMissing(error))) return false
+      const isDeleted = error instanceof NoteDeletedError || this.#io.isMissing(error)
+      if (!isUnsaved(d.state) || (d.dismissed && !d.open && isDeleted)) return false
       return isOffline || Boolean(error) || overBy(d.state) > 0
     })
   }

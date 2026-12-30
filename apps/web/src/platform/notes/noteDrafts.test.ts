@@ -6,6 +6,7 @@ import {
   NOTE_MOST,
   overBy,
   type NoteDraft,
+  NoteDeletedError,
   NoteDrafts,
   type NoteHost,
   RETRY_AFTER_MS,
@@ -713,6 +714,40 @@ describe('whether words would be lost with the page', () => {
     expect(drafts.wouldLose()).toBe(true)
     drafts.dismiss(d)
     expect(drafts.wouldLose()).toBe(false)
+  })
+})
+
+describe('a note deleted elsewhere', () => {
+  it('is said to be, before anything more is written, and its words stay', async () => {
+    const { drafts, asked, open, type } = setUp()
+    const d = open(noteOf(A, 'One'))
+    expect(savingWords(d.state)).toBe('Saved')
+    drafts.deletedElsewhere(d)
+    expect([d.state.error instanceof NoteDeletedError, savingWords(d.state)]).toEqual([true, ''])
+    expect([d.state.text.body, drafts.wouldLose()]).toEqual(['One', false])
+    type(d, 'One two')
+    // Not "Saving…" while it is asked again: it may be back.
+    expect([d.state.error instanceof NoteDeletedError, savingWords(d.state)]).toEqual([true, ''])
+    await asked[0]!.answer(GONE)
+    expect(d.state.error instanceof NoteDeletedError).toBe(true)
+    expect([d.state.text.body, drafts.wouldLose()]).toEqual(['One two', true])
+  })
+
+  it('is saved again once it is read again', async () => {
+    const { drafts, asked, open, type, wait } = setUp()
+    const d = open(noteOf(A, 'One'))
+    drafts.deletedElsewhere(d)
+    type(d, 'One two')
+    await asked[0]!.answer(GONE)
+    drafts.reread(d, noteOf(A, 'One', null, 1))
+    wait(0)
+    expect(asked).toHaveLength(2)
+    await asked[1]!.answer()
+    expect([d.state.error, savingWords(d.state), drafts.hasUnsaved()]).toEqual([
+      null,
+      'Saved',
+      false,
+    ])
   })
 })
 

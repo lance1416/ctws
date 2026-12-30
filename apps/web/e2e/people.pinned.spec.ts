@@ -104,7 +104,7 @@ test('a meeting going on now is one row on a person’s page', async ({ page }) 
   })
   await page.goto(`/people/${mira.id as string}`)
   const list = page.getByRole('main').getByRole('region', { name: 'Connections' })
-  await expect(list.getByRole('button', { name: 'Offsite', exact: true })).toHaveCount(1)
+  await expect(list.getByRole('link', { name: 'Offsite', exact: true })).toHaveCount(1)
 })
 
 test('the meetings with them are counted, every one, and All shows them', async ({ page }) => {
