@@ -11,7 +11,7 @@ import { endWords } from './endWords'
 
 /** A value of the head reads as text; a press changes it, as it does the name and the purpose. */
 const VALUE =
-  '-mx-1.5 flex min-h-8 max-w-full items-center gap-2 rounded-control px-1.5 text-left text-ui text-ink hover:bg-hover aria-expanded:bg-hover max-lg:tap'
+  '-mx-1.5 flex min-h-8 max-w-full flex-wrap items-center gap-x-2 rounded-control px-1.5 text-left text-ui text-ink hover:bg-hover aria-expanded:bg-hover max-lg:tap'
 
 /** The day a project should end by, and how long that is; a press changes it. */
 export function ProjectEnd({
