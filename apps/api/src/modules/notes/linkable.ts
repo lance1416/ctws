@@ -106,6 +106,17 @@ export const meetingNamed = (text: string, workspaceId: WorkspaceId): SQL =>
     where m.id = ${notes.anchorId} and m.workspace_id = ${workspaceId} and m.deleted_at is null
       and concat_ws(', ', m.title, ${occurrenceDay}) ilike ${likePattern(text)} escape ${LIKE_ESCAPE}))`
 
+/** Whether a note says `text`: as it is stored, an address too, or as it is read. */
+const says = (text: string): SQL =>
+  // One plain word reads as it is stored.
+  /^[a-z0-9]*$/i.test(text)
+    ? textMatches(['notes.body'], text)
+    : wordsMatch(sql`${notes.body}`, text, true)
+
+/** What a picker finds by `text`; every note for none. */
+const picked = (text: string, also: readonly string[] = []): SQL | undefined =>
+  text === '' ? undefined : or(matchingOr(['notes.title'], text, notes.id, also), says(text))
+
 export const noteLinkable: Linkable = {
   type: 'note',
   count: (q, workspaceId, text, also, search) =>
@@ -119,7 +130,7 @@ export const noteLinkable: Linkable = {
               matchingOr(SEARCHED.text, text, notes.id, also),
               writtenMatches(SEARCHED.written, text),
             )
-          : matchingOr(TEXT, text, notes.id, also),
+          : picked(text, also),
       ),
     ),
   // A day's note is called by its date, and an untitled note on a meeting by the meeting's name
@@ -155,11 +166,11 @@ export const noteLinkable: Linkable = {
       {
         id: notes.id,
         title: byWords ? name : sql`coalesce(${dayName}, ${name})`,
-        ...(deep ? { ...SEARCHED, named: byName } : { text: TEXT }),
+        ...(deep ? { ...SEARCHED, named: byName } : { text: TEXT, called: picked(text, also) }),
       },
       [desc(notes.updatedAt), desc(notes.id)],
     )
-    const nameOnly = sql`(${notes.day} is not null and not ${textMatches(['notes.body'], text)})`
+    const nameOnly = sql`(${notes.day} is not null and not ${says(text)})`
     const found = await q
       .select({
         id: notes.id,
