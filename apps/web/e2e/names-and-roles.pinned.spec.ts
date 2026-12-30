@@ -130,6 +130,78 @@ test('a phone’s day with more kinds than it has room for says that there are m
   // Two kinds, then the plus in the third place.
   await expect(day.locator('svg')).toHaveCount(3)
   await expect(day.locator('svg').nth(2)).toHaveAttribute('data-more')
+
+  // The day's rows start with the signs themselves, the one the plus stands for as well.
+  await makeTask(page, pid, 'Print the plan', { scheduledOn: '2026-10-27' })
+  await page.reload()
+  await day.click()
+  const list = page.getByRole('main').getByRole('listitem')
+  const signOf = (title: string) =>
+    list
+      .filter({ hasText: title })
+      .locator('[data-sign]')
+      .evaluateAll((all) => all.map((s) => s.getAttribute('data-sign')))
+  await expect(list.filter({ hasText: 'Weekly' })).toBeVisible()
+  expect(await signOf('Weekly')).toEqual(['occurrence'])
+  expect(await signOf('Send the plan')).toEqual(['due'])
+  expect(await signOf('Mira Holt')).toEqual(['birthday'])
+  expect(await signOf('Lena Fischer')).toEqual(['reminder'])
+  expect(await signOf('Print the plan')).toEqual([])
+})
+
+test('a phone’s signs say what is late, near and further off, in the month and in the day', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await registerFreshUser(page, '/')
+  const pid = await makeProject(page, 'Atlas')
+  const at = (day: string) => ({ dueAt: `2026-10-${day}T12:00:00Z` })
+  await makeTask(page, pid, 'Late one', at('20'))
+  await makeTask(page, pid, 'Met late', { ...at('20'), status: 'done' })
+  await makeTask(page, pid, 'Met', { ...at('21'), status: 'done' })
+  await makeTask(page, pid, 'Today’s', at('22'))
+  await makeTask(page, pid, 'Tomorrow’s', at('23'))
+  await makeTask(page, pid, 'Later', at('24'))
+  const ana = await apiPost(page, '/people', { name: 'Ana' })
+  for (const day of ['19', '26'])
+    await apiPost(page, '/communication', {
+      direction: 'sent',
+      channel: 'email',
+      parties: [{ type: 'person', id: ana.id, role: 'to' }],
+      subject: `Asked for the ${day}th`,
+      awaitingReply: true,
+      followUpOn: `2026-10-${day}`,
+    })
+  await page.goto('/calendar')
+  const day = (n: string) => page.locator(`[data-day="2026-10-${n}"]`)
+  const fill = (of: Locator) => of.evaluate((el) => getComputedStyle(el).fill)
+  const colour = (token: string) =>
+    page.evaluate((name) => {
+      const probe = document.createElement('i')
+      probe.style.color = `var(--color-${name})`
+      document.body.append(probe)
+      const said = getComputedStyle(probe).color
+      probe.remove()
+      return said
+    }, token)
+  await expect(day('20').locator('[data-sign]')).toHaveCount(1)
+  for (const [n, sign, token] of [
+    ['20', 'due', 'stop'],
+    ['21', 'due', 'muted'],
+    ['22', 'due', 'warn'],
+    ['23', 'due', 'warn'],
+    ['24', 'due', 'muted'],
+    ['19', 'follow-up', 'stop'],
+    ['26', 'follow-up', 'communication'],
+  ] as const) {
+    expect(await fill(day(n).locator(`[data-sign="${sign}"]`)), n).toBe(await colour(token))
+  }
+  await day('20').click()
+  const row = (title: string) =>
+    page.getByRole('main').getByRole('listitem').filter({ hasText: title }).locator('[data-sign]')
+  await expect(row('Late one')).toBeVisible()
+  expect(await fill(row('Late one'))).toBe(await colour('stop'))
+  expect(await fill(row('Met late'))).toBe(await colour('muted'))
 })
 
 for (const colorScheme of ['light', 'dark'] as const)

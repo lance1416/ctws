@@ -116,7 +116,7 @@ test('Today on a phone: sections, the circle finishes, the swipes move and finis
   await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible()
   const planned = page.getByRole('region', { name: 'Planned for today' })
   await expect(planned.locator('[data-phone-row]')).toHaveCount(4)
-  await expect(page.getByRole('region', { name: 'Overdue' })).toContainText('3 days late')
+  await expect(page.getByRole('region', { name: 'Late', exact: true })).toContainText('3 days late')
   // Nothing of the desk's: no timeline, no Ready to start.
   await expect(page.getByRole('region', { name: 'Ready to start' })).toHaveCount(0)
 
@@ -643,14 +643,19 @@ test('the review on a phone: ‹ Weeks to the list of weeks, a week back to it; 
   await page.getByRole('navigation', { name: 'Weeks' }).getByRole('button').first().click()
   await expect(page.getByRole('heading', { level: 1, name: /^Week of / })).toBeVisible()
 
-  // Or back without choosing one, to the week that was open.
-  await page.getByRole('button', { name: 'Previous week' }).click()
-  await page.getByRole('button', { name: 'Previous week' }).click()
+  // Or back in the browser without choosing one, to the week that was open.
   const week = page.getByRole('heading', { level: 1, name: /^Week of / })
+  const chosen = await week.innerText()
+  await page.getByRole('button', { name: 'Previous week' }).click()
+  await expect(week).not.toHaveText(chosen)
   const before = await week.innerText()
   await page.getByRole('link', { name: 'Weeks' }).click()
-  await page.getByRole('main').getByRole('link', { name: 'Review' }).click()
+  await page.goBack()
   await expect(week).toHaveText(before)
+  // The page over the weeks is More.
+  await page.getByRole('link', { name: 'Weeks' }).click()
+  await page.getByRole('main').getByRole('link', { name: 'More' }).click()
+  await expect(page).toHaveURL(/\/more$/)
 })
 
 test('the report of the move on a phone goes back to Data, where it is opened', async ({
@@ -692,16 +697,16 @@ test('Today keeps each block to five on a phone, the rest behind All N', async (
 
   const block = (name: string) => page.getByRole('region', { name })
   await expect(block('In progress').getByRole('listitem')).toHaveCount(5)
-  await expect(block('Overdue').getByRole('listitem')).toHaveCount(5)
-  await expect(block('Overdue').getByRole('button', { name: 'All 7' })).toBeVisible()
+  await expect(block('Late').getByRole('listitem')).toHaveCount(5)
+  await expect(block('Late').getByRole('button', { name: 'All 7' })).toBeVisible()
 
   // All of them, from the foot, in the sheet; one opened there has the way back to the list.
-  await block('Overdue').getByRole('button', { name: 'All 7' }).click()
+  await block('Late').getByRole('button', { name: 'All 7' }).click()
   const sheet = page.getByRole('complementary', { name: 'Inspector' })
-  await expect(sheet.getByRole('heading', { name: 'Overdue' })).toBeVisible()
+  await expect(sheet.getByRole('heading', { name: 'Late', exact: true })).toBeVisible()
   await expect(sheet.getByRole('listitem')).toHaveCount(7)
   await sheet.getByRole('button', { name: 'Late 7', exact: true }).click()
-  await expect(sheet.getByRole('button', { name: /^Back to Overdue/ })).toBeVisible()
+  await expect(sheet.getByRole('button', { name: /^Back to Late/ })).toBeVisible()
   // Where it is in the list is said on the desk, beside the ways along it.
   await expect(sheet.getByText('7 of 7')).toHaveCount(0)
 })

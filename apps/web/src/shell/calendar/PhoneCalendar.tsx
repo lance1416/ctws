@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { type KeyboardEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { longDay, ymd } from '../../platform/time/dates'
+import { DUE_MARK, dueTone } from '../../platform/time/dueTone'
 import { useNow } from '../../platform/time/useNow'
 import { CHOSEN, ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import { Waiting } from '../../platform/ui/Waiting'
@@ -83,6 +84,35 @@ const MORE = {
   shape: 'M3.25 0.5h1.5v2.75h2.75v1.5h-2.75v2.75h-1.5v-2.75h-2.75v-1.5h2.75z',
 } as const
 
+/**
+ * A sign's colour: its kind's own, but a deadline's says how near it is, and a follow-up's when it
+ * is late. `over` when none of them asks for anything any more.
+ */
+function signTone(of: { kind: string; tone: string }, day: string, today: string, over: boolean) {
+  const due = dueTone(day, today, over)
+  if (of.kind === 'due') return DUE_MARK[due]
+  return of.kind === 'follow-up' && due === 'late' ? DUE_MARK.late : of.tone
+}
+
+function Sign({
+  of,
+  tone = of.tone,
+}: {
+  of: (typeof DOTS)[number] | typeof NOTED | typeof MORE
+  tone?: string
+}) {
+  return (
+    <svg
+      data-sign={of.kind}
+      data-more={of === MORE || undefined}
+      viewBox="0 0 8 8"
+      className={`size-2 ${tone}`}
+    >
+      <path d={of.shape} />
+    </svg>
+  )
+}
+
 /** Calls are named by their service, as a person says them; anything else by its host. */
 const CALLS: [RegExp, string][] = [
   [/(^|\.)meet\.google\.com$/, 'Google Meet'],
@@ -122,6 +152,7 @@ export function PhoneCalendar() {
     timeZone: 'UTC',
   }).format(new Date(Date.UTC(y, m - 1, 1)))
   const parts = dayParts(byDay.get(chosen) ?? [])
+  const hasNote = (byDay.get(chosen) ?? []).some((e) => e.kind === NOTED.kind)
   // The chosen day's lunar name in full, its month too.
   const chosenLunar = useLunarName(chosen)
 
@@ -222,14 +253,16 @@ export function PhoneCalendar() {
                   </span>
                   <span aria-hidden="true" className="flex h-2 gap-0.5">
                     {dots.map((d) => (
-                      <svg
+                      <Sign
                         key={d.kind}
-                        data-more={d === MORE || undefined}
-                        viewBox="0 0 8 8"
-                        className={`size-2 ${d.tone}`}
-                      >
-                        <path d={d.shape} />
-                      </svg>
+                        of={d}
+                        tone={signTone(
+                          d,
+                          day,
+                          today,
+                          entries.every((e) => e.kind !== d.kind || e.done),
+                        )}
+                      />
                     ))}
                   </span>
                 </button>
@@ -251,12 +284,18 @@ export function PhoneCalendar() {
         </h2>
         {registry.wrapUp && chosen <= today && (
           <div className="overflow-hidden rounded-phone border border-line bg-panel px-3.5">
-            <WrapUpOf day={chosen} wrapUp={registry.wrapUp} named />
+            <WrapUpOf
+              day={chosen}
+              wrapUp={registry.wrapUp}
+              named
+              sign={hasNote && <Sign of={NOTED} />}
+            />
           </div>
         )}
         <CalendarFailed sources={results} />
         <DayList
           parts={parts}
+          today={today}
           isReading={results.some((r) => r.isPending)}
           failed={results.some((r) => r.isError)}
         />
@@ -265,13 +304,15 @@ export function PhoneCalendar() {
   )
 }
 
-/** The chosen day's things, as a card of rows: a coloured edge for the kind, then what it is. */
+/** The chosen day's things, as a card of rows: the kind's sign in the month, then what it is. */
 function DayList({
   parts,
+  today,
   isReading,
   failed,
 }: {
   parts: ReturnType<typeof dayParts>
+  today: string
   isReading: boolean
   failed: boolean
 }) {
@@ -292,22 +333,14 @@ function DayList({
     <ul className="overflow-hidden rounded-phone border border-line bg-panel py-1">
       {rows.map((e) => {
         const project = e.projectId ? projects.data?.find((p) => p.id === e.projectId) : undefined
-        const edge =
-          e.kind === 'occurrence'
-            ? 'bg-meeting'
-            : e.kind === 'due'
-              ? 'bg-warn'
-              : e.kind === 'follow-up'
-                ? 'bg-communication'
-                : e.kind === 'reminder'
-                  ? 'bg-warn'
-                  : e.kind === 'planned'
-                    ? 'bg-task'
-                    : 'bg-person'
+        // As the month has it, so the list says what each sign is; what has none leaves its place.
+        const sign = DOTS.find((d) => d.kind === e.kind)
         return (
           <li key={e.key}>
             <Opens entry={e} className="flex min-h-14 items-center gap-3 px-3.5 py-2">
-              <span aria-hidden="true" className={`w-1 self-stretch rounded-full ${edge}`} />
+              <span aria-hidden="true" className="w-2 shrink-0">
+                {sign && <Sign of={sign} tone={signTone(sign, e.day, today, e.done)} />}
+              </span>
               {/* Due and Reminder share a colour; their marks tell them apart. */}
               <EntryIcon entry={e} />
               <span className="flex w-18 shrink-0 flex-col font-mono text-ui">

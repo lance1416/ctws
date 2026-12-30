@@ -14,6 +14,8 @@ export type Action = {
   /** What the ones used lately are kept by. The same one on two things has the same id. */
   id: string
   label: string
+  /** Other words it is found by: "overdue" for the late tasks. */
+  also?: string
   icon: IconComponent
   /** What it is done to, when its group does not say: "This note". */
   on?: string
@@ -98,7 +100,7 @@ export function arranged(groups: readonly ActionGroup[]): ActionGroup[] {
 
 /** Whether every word typed starts a word of the action's name: "source" is not in "resource". */
 export function named(action: Action, typed: string): boolean {
-  const words = action.label.toLocaleLowerCase().split(/[^\p{L}\p{N}]+/u)
+  const words = `${action.label} ${action.also ?? ''}`.toLocaleLowerCase().split(/[^\p{L}\p{N}]+/u)
   return typed
     .toLocaleLowerCase()
     .split(/\s+/)

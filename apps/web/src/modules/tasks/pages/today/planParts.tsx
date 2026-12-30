@@ -99,7 +99,7 @@ export function ReadyActions({
   )
 }
 
-/** Overdue's head, past five: every one planned for the same day at once. */
+/** Late's head, past five: every one planned for the same day at once. */
 export function MoveAllMenu({
   overdue,
   day,

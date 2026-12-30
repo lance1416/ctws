@@ -215,7 +215,7 @@ test('a Today row is finished by its mark, by x, and focus moves to the next row
 
 // ---------------------------------------------------------------------------------- overdue exits
 
-test('a late task given a day leaves Overdue, its deadline kept; moving the deadline does too', async ({
+test('a late task given a day leaves Late, its deadline kept; moving the deadline does too', async ({
   page,
 }) => {
   await registerFreshUser(page)
@@ -242,9 +242,9 @@ test('a late task given a day leaves Overdue, its deadline kept; moving the dead
   expect((await serverTask(page, pid, '过期了')).dueAt).toBe(due)
   expect(await segmentOf()).toBe('absent')
   await page.goto('/today')
-  await expect(page.getByRole('region', { name: 'Overdue' })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Late', exact: true })).toHaveCount(0)
 
-  // Unplanned again, it is overdue again; then moving the deadline itself takes it out.
+  // Unplanned again, it is late again; then moving the deadline itself takes it out.
   const back = await page.request.patch(`/api/v1/tasks/${id}`, {
     headers: WEB,
     data: { scheduledOn: null },
@@ -259,7 +259,7 @@ test('a late task given a day leaves Overdue, its deadline kept; moving the dead
   expect(await segmentOf()).not.toBe('overdue')
 })
 
-test('an overdue row is finished with its mark, and only overdue rows have the days to move to', async ({
+test('a late row is finished with its mark, and only late rows have the days to move to', async ({
   page,
 }) => {
   await registerFreshUser(page)
@@ -267,7 +267,7 @@ test('an overdue row is finished with its mark, and only overdue rows have the d
   await makeTask(page, pid, '逾期的', { dueAt: dueAgo(2) })
   await makeTask(page, pid, '在做的', { status: 'in_progress' })
   await page.goto('/today')
-  // The overdue row offers Today, Tomorrow, Mon and a day picked; the in-progress row none of it.
+  // The late row offers Today, Tomorrow, Mon and a day picked; the in-progress row none of it.
   await expect(page.getByRole('button', { name: /^Plan “逾期的” for/ })).toHaveCount(4)
   await expect(page.getByRole('button', { name: /^Plan “在做的”/ })).toHaveCount(0)
 
@@ -277,7 +277,7 @@ test('an overdue row is finished with its mark, and only overdue rows have the d
     .and(page.locator('[data-status-button]'))
     .click()
   expect((await res).request().postDataJSON()).toEqual({ status: 'done' })
-  await expect(page.getByRole('region', { name: 'Overdue' })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Late', exact: true })).toHaveCount(0)
   expect((await serverTask(page, pid, '逾期的')).status).toBe('done')
 })
 
@@ -452,7 +452,7 @@ test('a plan carried over from days ago says where from; a plan for today does n
   // Today's own plan carries no mark.
   await expect(rowOf(page, '今天的计划').locator('[data-date-hint]')).toHaveCount(0)
   await expect(page.locator('[data-date-hint="carried"]')).toHaveCount(2)
-  // Not an overdue deadline: no overdue block, no overdue wording.
-  await expect(page.getByRole('region', { name: 'Overdue' })).toHaveCount(0)
+  // Not a late deadline: no Late block, no late wording.
+  await expect(page.getByRole('region', { name: 'Late', exact: true })).toHaveCount(0)
   await expect(section).not.toContainText('late')
 })

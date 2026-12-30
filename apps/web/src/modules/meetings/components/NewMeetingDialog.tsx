@@ -165,6 +165,9 @@ export function NewMeetingDialog({
             onPick={(id) => form.setValue('projectId', id, dirty)}
             none="No project"
           />
+          <label htmlFor={TITLE_ID} className={`${label} mt-3 block`}>
+            Title
+          </label>
           <input
             {...title}
             ref={(el) => {
@@ -172,7 +175,6 @@ export function NewMeetingDialog({
               titleField.current = el
             }}
             id={TITLE_ID}
-            aria-label="Title"
             aria-invalid={problem || undefined}
             aria-describedby={problem ? `${TITLE_ID}-why` : undefined}
             placeholder="What is this meeting?"

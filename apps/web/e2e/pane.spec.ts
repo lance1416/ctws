@@ -1050,3 +1050,38 @@ test('on a phone the form for a subtask lies over the task it is for', async ({ 
   await expect(form).toHaveCount(0)
   expect((await serverTask(page, pid, 'Compare three prices')).parentId).toBe(van)
 })
+
+for (const width of [1440, 390])
+  test(`a task’s subtasks are listed on it, each finished and opened there, at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await registerFreshUser(page)
+    const pid = await makeProject(page, 'Moving')
+    const van = await makeTask(page, pid, 'Book the van')
+    await makeTask(page, pid, 'Call Ben', { status: 'done' }, van)
+    for (let n = 1; n <= 7; n++) await makeTask(page, pid, `Step ${n}`, {}, van)
+    await page.goto(`/today?inspect=task:${van}`)
+    const panel = page.getByRole('complementary', { name: 'Inspector' })
+    const rows = panel.locator('[data-subtasks] > li')
+    await expect(panel).toContainText('1 of 8 done')
+    await expect(rows).toHaveCount(5)
+    await panel.getByRole('button', { name: 'All 8', exact: true }).click()
+    // The finished one is last.
+    await expect(rows).toHaveCount(8)
+    await expect(rows.last()).toContainText('Call Ben')
+
+    await panel.getByRole('button', { name: 'Mark “Step 1” done' }).click()
+    await expect(panel).toContainText('2 of 8 done')
+    expect((await serverTask(page, pid, 'Step 1')).status).toBe('done')
+
+    await rows.getByRole('button', { name: 'Step 2', exact: true }).click()
+    await expect(page.locator('[data-detail-title]')).toHaveValue('Step 2')
+    await expect(page).toHaveURL(/\/today\?inspect=/)
+    // The way back, in the panel's head; under the title the parent is named too.
+    await panel
+      .getByRole('button', { name: /^(Back to )?Book the van/ })
+      .first()
+      .click()
+    await expect(page.locator('[data-detail-title]')).toHaveValue('Book the van')
+  })

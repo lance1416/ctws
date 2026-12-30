@@ -21,7 +21,7 @@ import { addDaysYmd, dayOffset } from './days'
 /** A plan on a fixed day in a past year: said with its year whenever the suite runs. */
 const PLAN = '2019-03-14'
 const PLAN_SAID = 'Mar 14, 2019'
-/** A deadline a few days ahead, so it does not read as overdue. */
+/** A deadline a few days ahead, so it does not read as late. */
 const DUE = dayOffset(3)
 
 const row = (page: Page, title: string) => page.getByRole('listitem').filter({ hasText: title })

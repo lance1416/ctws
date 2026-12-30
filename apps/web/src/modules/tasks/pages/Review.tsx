@@ -68,18 +68,14 @@ const weekTitle = (monday: string, today: string) =>
 export function Review() {
   const [params] = useSearchParams()
   const phone = usePhone()
-  // A phone has no sidebar: the weeks are a page of their own, "‹ Weeks" from the week.
-  if (phone && params.get('list') === 'weeks') {
-    // To the week it was opened from.
-    const week = params.get('week')
-    const to = week ? `/review?${new URLSearchParams({ week })}` : '/review'
+  // A phone has no sidebar: the weeks are a page of their own, over the week: More, Weeks, a week.
+  if (phone && params.get('list') === 'weeks')
     return (
       <>
-        <PhoneHead title="Weeks" back={{ to, label: 'Review' }} />
+        <PhoneHead title="Weeks" back={{ to: '/more', label: 'More' }} />
         <ReviewWeeks />
       </>
     )
-  }
   // The Done view is gone: its address is the review, as the retired pages' are.
   if (params.has('view')) return <Navigate to="/review" replace />
   return <Week />

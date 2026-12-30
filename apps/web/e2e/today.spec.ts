@@ -16,7 +16,7 @@ import {
 import { addDaysYmd, dayOffset, dueAgo, nextMondayYmd } from './days'
 
 /**
- * Today: the timeline across the top; In progress, Planned for today and Overdue on the left in
+ * Today: the timeline across the top; In progress, Planned for today and Late on the left in
  * one set of columns; Ready to start, This week and Birthdays on the right.
  */
 
@@ -37,7 +37,7 @@ test('a new account sees its day with nothing planned, not an error', async ({ p
   await expect(block(page, 'Planned for today')).toContainText('Nothing yet')
   // The left column's blocks stand in a fixed order and are not drawn empty.
   await expect(block(page, 'In progress')).toHaveCount(0)
-  await expect(block(page, 'Overdue')).toHaveCount(0)
+  await expect(block(page, 'Late')).toHaveCount(0)
   // On the right, one line has the names of all that have nothing.
   await expect(page.locator('[data-nothing-today]')).toHaveText(
     'Nothing in Follow up, Reminders, Get in touch, Ready to start, This week or Birthdays.',
@@ -82,7 +82,7 @@ test('each task is in one block, and the blocks stand in the board’s order', a
     'Timeline of the day',
     'In progress',
     'Planned for today',
-    'Overdue',
+    'Late',
     // On the right, only what holds something.
     'This week',
   ])
@@ -92,8 +92,8 @@ test('each task is in one block, and the blocks stand in the board’s order', a
   for (const [title, name] of [
     ['甲在做', 'In progress'],
     ['乙今天', 'Planned for today'],
-    ['丙逾期', 'Overdue'],
-    ['丁又逾期又在做', 'Overdue'],
+    ['丙逾期', 'Late'],
+    ['丁又逾期又在做', 'Late'],
   ] as const) {
     await expect(rowOf(block(page, name), title)).toHaveCount(1)
     await expect(page.locator('[data-today-row]').filter({ hasText: title })).toHaveCount(1)
@@ -132,7 +132,7 @@ test('the three lists share one set of columns', async ({ page }) => {
   await expect(page.locator('main [data-row-lead]')).toHaveCount(0)
 })
 
-test('an overdue row becomes a plan with one press: Today, Tomorrow, Mon or a day picked', async ({
+test('a late row becomes a plan with one press: Today, Tomorrow, Mon or a day picked', async ({
   page,
 }) => {
   await registerFreshUser(page)
@@ -141,7 +141,7 @@ test('an overdue row becomes a plan with one press: Today, Tomorrow, Mon or a da
   for (const t of ['改到今天', '改到明天', '改到周一', '另选一天'])
     await makeTask(page, pid, t, { dueAt: due })
   await page.reload()
-  const overdue = block(page, 'Overdue')
+  const overdue = block(page, 'Late')
 
   await overdue.getByRole('button', { name: 'Plan “改到明天” for tomorrow' }).click()
   await expect(rowOf(overdue, '改到明天')).toHaveCount(0)
@@ -170,17 +170,17 @@ test('an overdue row becomes a plan with one press: Today, Tomorrow, Mon or a da
   expect((await serverTask(page, pid, '另选一天')).scheduledOn).toBe(later)
 })
 
-test('past five overdue, the head moves them all, and All N shows the rest', async ({ page }) => {
+test('past five late, the head moves them all, and All N shows the rest', async ({ page }) => {
   await registerFreshUser(page)
   const pid = await makeProject(page, '一堆')
   for (let i = 1; i <= 7; i++) await makeTask(page, pid, `逾期${i}`, { dueAt: dueAgo(i) })
   await page.reload()
-  const overdue = block(page, 'Overdue')
+  const overdue = block(page, 'Late')
   await expect(overdue.locator('[data-today-row]')).toHaveCount(5)
   // The rest beside the page, which stays put.
   await overdue.getByRole('button', { name: 'All 7' }).click()
   const inspector = page.getByRole('complementary', { name: 'Inspector' })
-  await expect(inspector.getByRole('heading', { name: 'Overdue' })).toBeVisible()
+  await expect(inspector.getByRole('heading', { name: 'Late', exact: true })).toBeVisible()
   await expect(inspector.getByRole('listitem')).toHaveCount(7)
   await expect(page).toHaveURL(/\/today\?inspect=list/)
   await page.keyboard.press('Escape')
@@ -586,7 +586,7 @@ test('offline, what would save on Today is greyed and says why', async ({ page }
   await makeTask(page, pid, '晚了的', { dueAt: dueAgo(2) })
   await makeTask(page, pid, '可以开始的')
   await page.reload()
-  const overdue = block(page, 'Overdue')
+  const overdue = block(page, 'Late')
   await expect(overdue.locator('[data-today-row]')).toHaveCount(1)
   await page.context().setOffline(true)
   await page.evaluate(() => window.dispatchEvent(new Event('offline')))
@@ -613,15 +613,15 @@ test('a row opened from the full list has the list’s action, and using it goes
   const pid = await makeProject(page, '很晚')
   for (let i = 1; i <= 7; i++) await makeTask(page, pid, `晚${i}`, { dueAt: dueAgo(i) })
   await page.reload()
-  await block(page, 'Overdue').getByRole('button', { name: 'All 7' }).click()
+  await block(page, 'Late').getByRole('button', { name: 'All 7' }).click()
   const inspector = page.getByRole('complementary', { name: 'Inspector' })
   await inspector.getByRole('button', { name: '晚3', exact: true }).click()
-  // The task's own page, with Overdue's plan buttons under its facts.
+  // The task's own page, with Late's plan buttons under its facts.
   const plan = inspector.getByRole('button', { name: 'Plan “晚3” for today' })
   await expect(plan).toBeVisible()
   await plan.click()
   // Off the list, and back on it.
-  await expect(inspector.getByRole('heading', { name: 'Overdue' })).toBeVisible()
+  await expect(inspector.getByRole('heading', { name: 'Late', exact: true })).toBeVisible()
   await expect(inspector.getByRole('listitem')).toHaveCount(6)
 })
 

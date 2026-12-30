@@ -23,6 +23,8 @@ import { openHref } from '../logic/crumb'
 import { offeredReady, todaySegments } from '../logic/today'
 import { DoneButton, LINE, TaskLine, TaskPath, TitleOver } from './today/TaskLine'
 import { Timeline } from './today/Timeline'
+import { LateLater } from '../components/LateLater'
+import { useLatePlannedLater } from '../hooks/useLate'
 import { TopLine } from './today/TopLine'
 import { MoveAllMenu, PlanButtons } from './today/planParts'
 import { minutesInto, minutesOf, type TimedItem } from './today/dayLine'
@@ -71,6 +73,7 @@ function DeskToday() {
   })
   const { openTask } = pane
   const { inProgress, planned, overdue } = todaySegments(shown(rows))
+  const later = useLatePlannedLater(today.data)
 
   // Not held to a width: the page's columns are what its width gives.
   const page = useRef<HTMLDivElement>(null)
@@ -148,7 +151,7 @@ function DeskToday() {
           {nowClock}
         </span>
       </header>
-      <TopLine late={today.data ? overdue.length : null} now={now} zone={timeZone} />
+      <TopLine late={today.data ? overdue.length : null} later={later} now={now} zone={timeZone} />
       <WrapUpLine now={nowClock} />
 
       <Timeline
@@ -214,8 +217,9 @@ function DeskToday() {
               />
 
               {overdue.length > 0 && (
-                <OverdueBlock
+                <LateBlock
                   overdue={overdue}
+                  later={later}
                   day={day}
                   line={line}
                   // A plan, not a new deadline: the deadline stays, and so does how late it is.
@@ -360,20 +364,23 @@ function PlannedBlock({
 }
 
 /**
- * Overdue: what is late, how late, and the days it can move to, which make it a plan. The deadline
- * stays: the row leaves Overdue for that day, comes back on it in Planned for today, still "N days
- * late", and is overdue again the day after if it is still open. Past five, the head moves them all
+ * Late: what is late, how late, and the days it can move to, which make it a plan. The deadline
+ * stays: the row leaves Late for that day, comes back on it in Planned for today, still "N days
+ * late", and is here again the day after if it is still open. Past five, the head moves them all
  * at once. A parent has no plan of its own: its row offers no day, and moving them all passes it
  * by.
  */
-function OverdueBlock({
+function LateBlock({
   overdue,
+  later,
   day,
   line,
   onMove,
   onMoveAll,
 }: {
   overdue: TodayTaskResponse[]
+  /** Late too, and not here: planned for a later day. */
+  later: number | null
   day: string
   line: Line
   onMove: (id: TaskId, to: string) => void
@@ -383,7 +390,7 @@ function OverdueBlock({
   return (
     <Block
       badge={{ icon: FlagIcon, tint: 'bg-stop-bg text-stop' }}
-      title="Overdue"
+      title="Late"
       count={overdue.length}
       actions={
         overdue.length > SHOWN && <MoveAllMenu overdue={overdue} day={day} onMoveAll={onMoveAll} />
@@ -393,8 +400,9 @@ function OverdueBlock({
         {shown.map((t) => line(t, <PlanButtons task={t} day={day} onMove={onMove} />))}
       </ul>
       {overdue.length > SHOWN && (
-        <AllInInspector list={TODAY_LISTS.overdue} count={overdue.length} className={ALL_ROW} />
+        <AllInInspector list={TODAY_LISTS.late} count={overdue.length} className={ALL_ROW} />
       )}
+      {later !== null && later > 0 && <LateLater count={later} />}
     </Block>
   )
 }

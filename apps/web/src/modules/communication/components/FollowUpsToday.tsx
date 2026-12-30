@@ -135,7 +135,7 @@ const ALL_ROW =
   'flex h-9 max-lg:h-11 w-full items-center border-t border-line px-4 text-ui text-muted hover:bg-hover hover:text-ink'
 
 /**
- * Follow up on a phone's Today: the same rows as a section after Overdue, drawn only when
+ * Follow up on a phone's Today: the same rows as a section after Late, drawn only when
  * something is to be chased.
  */
 export function FollowUpsPhone({ today }: { today: string }) {

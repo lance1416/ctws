@@ -38,6 +38,8 @@ import { notDoneOn, dueMark } from '../../logic/todayMarks'
 import { todaySegments } from '../../logic/today'
 import { keyOf, NothingIn, Telling, useEmpties } from './emptyBlocks'
 import { WrapUpLine } from '../wrapUp/WrapUpEntry'
+import { LateLater } from '../../components/LateLater'
+import { useLatePlannedLater } from '../../hooks/useLate'
 import { TopLine } from './TopLine'
 
 /** How far a row slides left to show its buttons: two of 84, or a late one's three of 72. */
@@ -71,6 +73,7 @@ export function PhoneToday() {
   const inspect = useShowInInspector()
   const rows = today.data ?? []
   const { inProgress, planned, overdue } = todaySegments(rows)
+  const later = useLatePlannedLater(today.data)
 
   const row = (t: TodayTaskResponse) => (
     <PhoneTaskRow
@@ -112,7 +115,7 @@ export function PhoneToday() {
           )}
         </p>
       </PhoneHead>
-      <TopLine late={today.data ? overdue.length : null} now={now} zone={timeZone} />
+      <TopLine late={today.data ? overdue.length : null} later={later} now={now} zone={timeZone} />
       <WrapUpLine now={clockTime(now, timeZone)} />
 
       {isUnread(today) ? (
@@ -152,16 +155,19 @@ export function PhoneToday() {
             <PhoneSection
               icon={<FlagIcon size={14} />}
               tone="text-stop-t"
-              title="Overdue"
+              title="Late"
               count={overdue.length}
               foot={
-                overdue.length > SHOWN && (
-                  <AllInInspector
-                    list={TODAY_LISTS.overdue}
-                    count={overdue.length}
-                    className={ALL_ROW}
-                  />
-                )
+                <>
+                  {overdue.length > SHOWN && (
+                    <AllInInspector
+                      list={TODAY_LISTS.late}
+                      count={overdue.length}
+                      className={ALL_ROW}
+                    />
+                  )}
+                  {later !== null && later > 0 && <LateLater count={later} />}
+                </>
               }
             >
               {overdue.slice(0, SHOWN).map(row)}
