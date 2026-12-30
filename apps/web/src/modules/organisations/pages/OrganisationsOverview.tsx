@@ -137,11 +137,14 @@ export function OrganisationsOverview() {
         </>
       }
       sort={
-        <SortMenu
-          current={sort}
-          choices={SORTS}
-          onPick={(id) => change({ sort: id === 'name' ? null : id })}
-        />
+        // After the types on a phone's one line, which would push it from under the finger.
+        isIn(overview) && (
+          <SortMenu
+            current={sort}
+            choices={SORTS}
+            onPick={(id) => change({ sort: id === 'name' ? null : id })}
+          />
+        )
       }
       narrowed={
         filtered || text.text !== ''
