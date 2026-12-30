@@ -37,6 +37,6 @@
     "testcontainers": "12.2.1",
     "tsup": "8.5.1",
     "tsx": "4.23.15",
-    "vitest": "5.0.5"
+    "vitest": "5.1.2"
   }
 }
