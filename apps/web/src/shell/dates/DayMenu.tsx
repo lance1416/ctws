@@ -256,6 +256,8 @@ function Menu({
         onChange={(e) => {
           setText(e.target.value)
           setRefused(false)
+          const day = parseDay(e.target.value.trim(), today, 'coming')
+          if (day) setMonth(monthOf(day))
         }}
         {...composing.bind}
         onKeyDown={(e) => {

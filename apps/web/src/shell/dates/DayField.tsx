@@ -110,6 +110,8 @@ export function DayField({
     return () => document.removeEventListener('mousedown', onDown)
   }, [open])
 
+  const parse = (typed: string) =>
+    mode === 'month' ? parseMonth(typed, today, toward) : parseDay(typed, today, toward)
   const read = () => {
     const typed = text.trim()
     // The day it holds, in the field's own words, is not news. Read again it could be another
@@ -123,8 +125,7 @@ export function DayField({
       if (value !== null) onChange(null)
       return
     }
-    const parsed =
-      mode === 'month' ? parseMonth(typed, today, toward) : parseDay(typed, today, toward)
+    const parsed = parse(typed)
     if (parsed === null) {
       setRefused(true)
       return
@@ -142,6 +143,9 @@ export function DayField({
     } else if (e.key === 'ArrowDown' && !open) {
       e.preventDefault()
       setOpen(true)
+    } else if (e.key === 'Tab' && text.trim() !== say(value)) {
+      // Typed, the day needs no pointing at: Tab goes on. With nothing typed it goes into the calendar.
+      setOpen(false)
     }
   }
   const pick = (next: string) => {
@@ -155,6 +159,11 @@ export function DayField({
       className={`relative ${className}`}
       // Marked, so a dialog around it leaves Esc to it.
       data-calendar-open={open || undefined}
+      onBlur={(e) => {
+        // Gone to another field. Safari gives a pressed button's focus to what is around it.
+        const to = e.relatedTarget
+        if (to && !e.currentTarget.contains(to) && !to.contains(e.currentTarget)) setOpen(false)
+      }}
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || !open) return
         // The calendar alone: the edit or the pane around it stays.
@@ -172,7 +181,11 @@ export function DayField({
           ref={input}
           id={id}
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            setText(e.target.value)
+            const typed = parse(e.target.value.trim())
+            if (typed) setShown(typed.slice(0, mode === 'month' ? 4 : 7))
+          }}
           onBlur={read}
           {...composing.bind}
           onKeyDown={onKeyDown}
