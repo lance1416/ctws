@@ -165,14 +165,6 @@ describe('the fields', () => {
         ],
       }),
     }
-    const res = await ctx.app.inject({
-      method: 'POST',
-      url: `/api/v1/communication/${first.id}/reply`,
-      headers: ctx.authed,
-      payload: {},
-    })
-    expect(res.statusCode, res.body).toBe(201)
-    const reply: End = { type: 'communication', id: (res.json() as { id: string }).id }
     const hung: End = { type: 'note', id: await note(ctx, { anchor: mira }) }
 
     const seen: [End, End, string, string][] = [
@@ -188,7 +180,6 @@ describe('the fields', () => {
       [first, mira, 'party', 'party'],
       [first, org, 'party', 'party'],
       [mira, org, 'works-at', 'works-at'],
-      [reply, first, 'thread', 'thread'],
       [hung, mira, 'note-on', 'note-on'],
     ]
     for (const [of, far, there, back] of seen) {
@@ -214,7 +205,7 @@ describe('the fields', () => {
     })
     expect(await rowOf(ctx, mira, first)).toMatchObject({
       party: { name: 'Mira' },
-      yourTurn: false,
+      yourTurn: true,
       projectName: 'Move',
     })
 
@@ -504,6 +495,37 @@ describe('mentions in the notes of a person and an organisation', () => {
     const { rows } = await ctx.db.execute(sql`select note from people where id = ${chloe.id}`)
     expect(rows[0]).toEqual({ note: at(kept) })
   })
+})
+
+it('a thread is one thing: a task connected to an earlier message shows on the latest', async () => {
+  const ctx = await setup()
+  const home = await createProject(ctx, 'Home')
+  const first = await message(ctx, { subject: 'Lease' })
+  const { threadId } = (
+    await ctx.app.inject({
+      method: 'GET',
+      url: `/api/v1/communication/${first}`,
+      headers: ctx.authed,
+    })
+  ).json() as { threadId: string }
+  const later = await message(ctx, { threadId, occurredAt: '2026-06-10T09:00:00Z' })
+  const task: End = { type: 'task', id: await createTask(ctx, home as never, 'Sign') }
+  await connect(ctx, { from: { type: 'communication', id: first }, to: task })
+  expect(how((await rowOf(ctx, { type: 'communication', id: later }, task))?.reasons)).toEqual([
+    'linked',
+  ])
+  // A delete takes one message: only what is on it is counted as going.
+  const goes = async (id: string) =>
+    (
+      (
+        await ctx.app.inject({
+          method: 'GET',
+          url: `/api/v1/relations?type=communication&id=${id}&goes=true`,
+          headers: ctx.authed,
+        })
+      ).json() as { goes: { connections: number } }
+    ).goes.connections
+  expect([await goes(first), await goes(later)]).toEqual([1, 0])
 })
 
 it('is not found for another account, and never holds what another has', async () => {

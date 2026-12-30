@@ -301,10 +301,12 @@ test('on a phone, a page ends above the tab bar, so its last control can be pres
   await page.setViewportSize(PHONE)
   await registerFreshUser(page, '/people')
   const { id } = await apiPost(page, '/people', { name: '要删的人' })
-  await page.goto(`/people/${id}/edit`)
-  const remove = page.getByRole('button', { name: /^Delete / })
-  await remove.scrollIntoViewIfNeeded()
-  expect(await topmostAt(page, (await remove.boundingBox())!)).toContain('Delete 要删的人')
+  await page.goto(`/people/${id}`)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('要删的人')
+  const last = page.getByRole('main').getByRole('button').last()
+  const words = (await last.textContent())!
+  await last.scrollIntoViewIfNeeded()
+  expect(await topmostAt(page, (await last.boundingBox())!)).toBe(words)
 })
 
 test('on a phone, a dialog ends above the tab bar too', async ({ page }) => {

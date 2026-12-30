@@ -78,7 +78,7 @@ const count = z.number().int().min(0)
 
 /**
  * What goes when the thing is deleted, besides the thing itself. A project's counts its tasks'
- * too and a repeating meeting's all its parts'; a task's subtasks are not counted.
+ * too, a task's its subtasks', and a repeating meeting's all its parts'.
  */
 const deletionCounts = z.object({
   /** Links saved on it; an address that shows as a connection counts there. */

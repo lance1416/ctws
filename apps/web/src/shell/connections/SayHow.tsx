@@ -419,7 +419,5 @@ function fieldChoice(field: ConnectionField, of: Side, chosen: Side): string {
     case 'waiting-on':
     case 'waited-on-by':
       return 'One waits for the other'
-    case 'thread':
-      return 'In the same thread'
   }
 }

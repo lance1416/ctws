@@ -1282,6 +1282,20 @@ export async function renameThing(page: Page, name: string): Promise<void> {
   await box.press('Enter')
 }
 
+/** Opens the box of one value on a thing's page: where it is read, or where it is added. */
+export async function openValue(page: Page, label: string): Promise<void> {
+  const details = page.getByRole('main').getByRole('region', { name: 'Details' })
+  const row = details.getByRole('group', { name: label, exact: true })
+  const add = details.getByRole('button', { name: `Add ${label.toLowerCase()}`, exact: true })
+  // On a phone what has no value yet is behind one row.
+  const list = details.getByRole('button', { name: /^Add a detail/ })
+  await row.or(add).or(list).first().waitFor()
+  if ((await row.count()) > 0) return row.getByRole('button').last().click()
+  if ((await add.count()) > 0) return add.click()
+  await list.click()
+  await page.getByRole('dialog').getByRole('button', { name: label, exact: true }).click()
+}
+
 /** Sets when the meeting on the page starts, on its own clock. */
 export async function setMeetingTime(scope: Page | Locator, clock: string): Promise<void> {
   await meetingValue(scope, 'Time').getByRole('button').click()
