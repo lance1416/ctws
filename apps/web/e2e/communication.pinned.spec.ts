@@ -80,7 +80,7 @@ test('on its day it is on Today; Follow up Mon moves it, and the reply closes it
   const block = page.getByRole('region', { name: 'Follow up', exact: true })
   const onsite = block.locator('[data-follow-up]').filter({ hasText: 'Onsite dates' })
   await expect(onsite).toContainText('Sent Oct 16')
-  await expect(onsite).toContainText('Due yesterday')
+  await expect(onsite).toContainText('Was due yesterday')
   await expect(
     block.locator('[data-follow-up]').filter({ hasText: 'Referral form' }),
   ).toContainText('Due today')
@@ -296,7 +296,7 @@ test('a call says who calls next, one of the two at a time', async ({ page }) =>
   await expect(row).toContainText('Call back Oct 29')
   await row.click()
   await expect(page.getByRole('region', { name: 'Details' })).toContainText('Call backThu, Oct 29')
-  await expect(page.getByText(/^Your turn since Oct 22/)).toBeVisible()
+  await expect(page.getByText(/^Your turn since today/)).toBeVisible()
   // It waits on me, not on them.
   await page.goto('/')
   await expect(page.getByRole('region', { name: 'Awaiting reply' })).not.toContainText('Wise')
