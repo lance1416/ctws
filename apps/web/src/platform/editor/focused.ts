@@ -3,6 +3,9 @@ import { useSyncExternalStore } from 'react'
 /** What the phone's row over the keyboard does: marks, `@`, a link, a task of the line, and undo. */
 export type EditorAction = 'heading' | 'list' | 'task' | 'mention' | 'link' | 'makeTask' | 'undo'
 
+/** The link's window from a menu: "Add a link…", or "Edit link…" with the cursor on one. */
+export type LineLink = { label: string; run: () => void }
+
 /** The editor with the focus, as the page around it reaches it. */
 export type FocusedEditor = {
   /** Its Esc, done: true when it was the editor's (its `@` list, vim back to NORMAL). */
@@ -13,6 +16,8 @@ export type FocusedEditor = {
   clearOfRow: (shows: boolean) => void
   /** What makes the cursor's line a task, as the line is now; null where nothing can. */
   lineTask: () => (() => void) | null
+  /** Asks for a link where the cursor is, and what that is called there. */
+  link: () => LineLink | null
 }
 
 /**
@@ -57,6 +62,9 @@ export const useLineTaskable = (editor: FocusedEditor | null): boolean =>
 
 /** What makes the line being written a task; null where nothing can. */
 export const lineTaskNow = (): (() => void) | null => focused?.lineTask() ?? null
+
+/** What asks for a link in the text being written; null while none is. */
+export const lineLinkNow = (): LineLink | null => focused?.link() ?? null
 
 /** The focused editor's Esc, done: true when it was the editor's, and the layer stays. */
 export function escapeInEditor(): boolean {

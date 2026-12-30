@@ -54,6 +54,7 @@ import {
   type EditorAction,
   type FocusedEditor,
   holdFocus,
+  type LineLink,
   lineChanged,
   passOn,
   releaseFocus,
@@ -378,6 +379,10 @@ export default function MarkdownEditor({
     })
     return true
   }
+  const linkOf = (v: EditorView): LineLink => ({
+    label: linkPlace(v.state).address ? 'Edit link…' : 'Add a link…',
+    run: () => void linkHere(v),
+  })
   const latest = useRef(value)
   latest.current = value
   const lineIsTask = (v: EditorView) =>
@@ -422,6 +427,7 @@ export default function MarkdownEditor({
       if (!v || !makes.current || taskOfLine(v.state) === null) return null
       return () => void lineIsTask(v)
     },
+    link: () => view.current && linkOf(view.current),
     act: function act(action) {
       const v = view.current
       if (!v) return
@@ -786,6 +792,7 @@ export default function MarkdownEditor({
           !!makeTask && view.current !== null && taskOfLine(view.current.state) !== null
         }
         onMake={on(lineIsTask)}
+        link={() => view.current && linkOf(view.current)}
         onHeading={on(LINE_ACTIONS.heading)}
         onList={on(LINE_ACTIONS.list)}
         onDelete={on(deleteLine)}

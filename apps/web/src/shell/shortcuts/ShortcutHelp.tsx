@@ -18,7 +18,13 @@ import { Modal } from '../../platform/ui/Modal'
 import { PROJECT_KEYS, WORKBENCH_KEYS } from '../projects/keys'
 import { useSetSingleKeys } from '../auth'
 import { useRegistry } from '../registry'
-import { OUTLINE_KEYS, SOURCE_KEYS, OPEN_KEYS, TASK_KEYS } from '../../platform/editor/noteKeys'
+import {
+  OUTLINE_KEYS,
+  SOURCE_KEYS,
+  OPEN_KEYS,
+  TASK_KEYS,
+  LINK_KEYS,
+} from '../../platform/editor/noteKeys'
 import { SEARCH_KEYS } from '../search/SearchDialog'
 import { JUMP_PREFIX, NEW_PREFIX } from './chords'
 
@@ -127,6 +133,7 @@ export function useKeyGroups(filter: string) {
         { keys: SOURCE_KEYS, does: 'Show the source, or the note drawn', presses: {} },
         { keys: 'Ctrl+Click', does: 'Open the link while you write', presses: {} },
         { keys: OPEN_KEYS, does: 'Open the link or mention at the cursor', presses: {} },
+        { keys: LINK_KEYS, does: 'Add or edit a link', presses: {} },
         { keys: TASK_KEYS, does: 'Make the line a task', presses: {} },
       ],
     },
