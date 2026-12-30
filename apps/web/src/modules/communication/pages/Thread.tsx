@@ -456,7 +456,12 @@ function ThreadValues({
               {p.type === 'address' ? (
                 <span className="truncate font-mono">{partyName(p)}</span>
               ) : (
-                <ThingName type={p.type} id={p.id} title={partyName(p)} className={UNDERLINE}>
+                <ThingName
+                  type={p.type}
+                  id={p.id}
+                  title={partyName(p)}
+                  className={`${UNDERLINE} max-lg:tap`}
+                >
                   {partyName(p)}
                 </ThingName>
               )}
@@ -476,7 +481,7 @@ function ThreadValues({
               type="project"
               id={project.id}
               title={project.name}
-              className="inline-flex min-w-0 items-center gap-2"
+              className="inline-flex min-w-0 items-center gap-2 max-lg:tap"
             >
               <ProjectSquare project={project} />
               <span className={`truncate ${UNDERLINE}`}>{project.name}</span>

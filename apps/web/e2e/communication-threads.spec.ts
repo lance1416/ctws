@@ -1216,19 +1216,25 @@ test('who a message was with is changed at its To and Cc, and which way it went'
 test('each value of a message is changed from its menu, one at a time', async ({ page }) => {
   await registerFreshUser(page)
   const { james } = await world(page)
-  const lease = await apiPost<CommunicationResponse>(page, '/communication', {
+  const lease = await apiPost<Message>(page, '/communication', {
     direction: 'sent',
     channel: 'email',
     subject: 'Lease',
     body: 'Here it is.',
-    occurredAt: daysAgoAt(2, 9),
+    occurredAt: '2026-10-05T09:00:00.000Z',
     parties: [{ type: 'person', id: james.id, role: 'to' }],
   })
   const house = await apiPost<{ id: string }>(page, '/projects', { name: 'House' })
+  type Read = {
+    subject: string | null
+    projectId: string | null
+    attachments: string[]
+    turn: string | null
+    occurredAt: string
+    channel: string
+  }
   const read = async () =>
-    (
-      await page.request.get(`/api/v1/communication/${lease.id}`)
-    ).json() as Promise<CommunicationResponse>
+    (await page.request.get(`/api/v1/communication/${lease.id}`)).json() as Promise<Read>
   await page.goto(`/communication/threads/${lease.threadId}`)
   const choose = async (item: RegExp) => {
     await main(page)
@@ -1246,8 +1252,10 @@ test('each value of a message is changed from its menu, one at a time', async ({
   await expect.poll(async () => (await read()).subject).toBe('Lease for Mare Street')
 
   await choose(/^Add to a project/)
-  await box('Project').getByRole('combobox').click()
-  await page.getByRole('option', { name: 'House' }).click()
+  await box('Project')
+    .getByRole('button', { name: /^Projects: / })
+    .click()
+  await page.getByRole('menuitemradio', { name: 'House' }).click()
   await set('Project')
   await expect.poll(async () => (await read()).projectId).toBe(house.id)
 
