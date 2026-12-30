@@ -125,9 +125,11 @@ export function peopleLine(row: Connection): string | null {
   const role =
     row.type === 'meeting' || row.channel === 'call' || row.channel === 'in_person'
       ? null
-      : row.direction === 'received'
-        ? 'from'
-        : 'to'
+      : row.direction === 'sent'
+        ? 'to'
+        : row.type === 'communication' && row.parties.some((p) => p.from)
+          ? 'from'
+          : null
   const more = all.length - NAMED
   const names = all.slice(0, NAMED).map((p) => p.name)
   return stood(role, names) + (more > 0 ? ` and ${more} ${more === 1 ? 'other' : 'others'}` : '')

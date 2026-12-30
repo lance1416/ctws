@@ -1654,3 +1654,19 @@ test('on a phone, "Edit" leaves the text ready for typing: by the menu and a lon
   await page.getByRole('dialog').getByRole('button', { name: 'Change the text…' }).click()
   await expect(text).toBeFocused()
 })
+
+test('turning a message there and back makes nobody its sender', async ({ page }) => {
+  await registerFreshUser(page)
+  const { james } = await world(page)
+  const made = await apiPost<Message>(page, '/communication', {
+    direction: 'received',
+    channel: 'call',
+    parties: [{ type: 'person', id: james.id }],
+  })
+  await patch(page, `/communication/${made.id}`, { channel: 'email' })
+  await choose(page, made, /^Change who is on it/)
+  const box = page.getByRole('dialog', { name: 'People' })
+  await box.getByRole('radio', { name: 'Sent', exact: true }).click()
+  await box.getByRole('radio', { name: 'Received', exact: true }).click()
+  await expect(box.getByRole('button', { name: 'Set' })).toBeDisabled()
+})

@@ -27,11 +27,14 @@ test('a purpose is added, changed and taken away under the name', async ({ page 
   await expect(purpose).toBeFocused()
   await expect.poll(() => saved(page, id)).toMatchObject({ purpose: 'A job near home' })
 
-  // Esc keeps what it was; leaving the box saves.
+  // Esc saves, as Enter and leaving the box do.
   await purpose.click()
   await box.fill('Something else')
   await box.press('Escape')
-  await expect(purpose).toBeFocused()
+  const other = page.getByRole('button', { name: 'Purpose: Something else' })
+  await expect(other).toBeFocused()
+  await page.getByRole('status').getByRole('button', { name: 'Undo' }).click()
+  await expect(purpose).toBeVisible()
   await purpose.click()
   await box.fill('')
   await page.keyboard.press('Tab')

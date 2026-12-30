@@ -219,7 +219,13 @@ function PeopleWindow({
           meAs: sentMeAs({ direction, channel: m.channel, meAs }),
         })?.message ?? null)
   const turned = (next: Direction) => {
-    setWho({ ...who, direction: next, parties: reRole(who.parties, next, m.channel) })
+    // Turned back to what it was, those who were on it stand as they did: nobody is made the
+    // sender of one that named none.
+    const parties =
+      next === start.direction
+        ? asTheyStood(who.parties, start.parties, next, m.channel)
+        : reRole(who.parties, next, m.channel)
+    setWho({ ...who, direction: next, parties })
     setTyped((was) => reRow(was, next, m.channel))
   }
   return (

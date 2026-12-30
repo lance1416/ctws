@@ -115,7 +115,7 @@ export function ProjectPurpose({ value }: { value: ValueInPlace<string | null> }
   )
 }
 
-/** It while it is written: Enter or leaving it saves, Esc puts back what it was. */
+/** It while it is written: Enter, Esc or leaving it saves, with Undo. */
 export function PurposeBox({
   label,
   describedBy,
@@ -162,7 +162,7 @@ export function PurposeBox({
         } else if (e.key === 'Escape') {
           e.preventDefault()
           e.stopPropagation()
-          finish(null)
+          finish(text)
           done(true)
         }
       }}

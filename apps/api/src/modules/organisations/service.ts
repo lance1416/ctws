@@ -179,7 +179,8 @@ export async function mergeOrganisation(
     await fold(tx, ctx, 'organisation', gone.id, kept.id)
     await bringDetails(tx, ctx, gone.id, kept.id, leftOut)
     // The exchanges it was party to are the kept one's now; one that already named both keeps
-    // the one row, with the stronger of the two roles so that no email loses its From.
+    // the one row, with the stronger of the two roles so that no email loses its From: of the
+    // roles said, and of those kept while it is no email.
     const strength = (role: SQL) =>
       sql`coalesce(array_position(array['bcc', 'cc', 'to', 'from'], ${role}), 0)`
     await tx.execute(sql`
@@ -190,12 +191,15 @@ export async function mergeOrganisation(
             select 1 from communication_parties k
             where k.communication_id = p.communication_id
               and k.party_type = 'organisation' and k.party_id = ${kept.id})
-        returning p.communication_id, p.role)
-      update communication_parties k set role = d.role
+        returning p.communication_id, p.role, p.kept_role)
+      update communication_parties k set
+        role = case when ${strength(sql`d.role`)} > ${strength(sql`k.role`)}
+          then d.role else k.role end,
+        kept_role = case when ${strength(sql`d.kept_role`)} > ${strength(sql`k.kept_role`)}
+          then d.kept_role else k.kept_role end
       from dropped d
       where k.communication_id = d.communication_id
-        and k.party_type = 'organisation' and k.party_id = ${kept.id}
-        and ${strength(sql`d.role`)} > ${strength(sql`k.role`)}`)
+        and k.party_type = 'organisation' and k.party_id = ${kept.id}`)
     await tx.execute(sql`
       update communication_parties set party_id = ${kept.id}
       where party_type = 'organisation' and party_id = ${gone.id}`)
