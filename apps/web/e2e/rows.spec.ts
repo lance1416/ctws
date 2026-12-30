@@ -407,3 +407,23 @@ test.describe('motion', () => {
     })
   })
 })
+
+test('beside its status, not on it, a press opens the task as the rest of the row does', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1366, height: 900 })
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Atlas')
+  await makeTask(page, pid, 'Book the room')
+  await page.goto(`/projects/${pid}`)
+  const cell = page.locator('[data-task-tree] [data-row-status]')
+  const [all, chip] = await Promise.all([
+    cell.boundingBox(),
+    cell.getByRole('button').boundingBox(),
+  ])
+  const beside = chip!.x + chip!.width + 4
+  expect(beside).toBeLessThan(all!.x + all!.width)
+  await page.mouse.click(beside, chip!.y + chip!.height / 2)
+  await expect(page.locator('[data-detail-title]')).toHaveValue('Book the room')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+})

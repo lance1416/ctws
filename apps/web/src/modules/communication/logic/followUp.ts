@@ -82,3 +82,24 @@ export function nextMonday(today: string): string {
   while (weekdayOf(day, true) !== 'Mon') day = addDays(day, 1)
   return day
 }
+
+export type Owed = Exclude<Turn, 'nobody'>
+export const owes = (turn: Turn | null): turn is Owed => turn === 'them' || turn === 'me'
+
+/** A turn's switch, and the words before its day. */
+export function turnWords(turn: Owed, channel: Channel): { name: string; day: string } {
+  if (turn === 'them')
+    return {
+      name:
+        channel === 'call'
+          ? 'Waiting for them to call'
+          : channel === 'in_person'
+            ? 'Waiting to hear from them'
+            : 'Waiting for a reply',
+      day: 'Follow up on',
+    }
+  if (channel === 'call') return { name: 'I must call back', day: 'Call back on' }
+  if (channel === 'in_person')
+    return { name: 'I must get back to them', day: 'Get back to them by' }
+  return { name: 'I must answer', day: 'Answer by' }
+}

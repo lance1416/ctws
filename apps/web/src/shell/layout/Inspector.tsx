@@ -6,7 +6,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { keyDone } from '../../platform/editor/focused'
 import { BUTTON, ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import {
@@ -145,6 +145,8 @@ export function Inspector() {
   if (!open) return null
   const view = viewOf(registry, open)
   const { relation, Narrow, Icon } = view
+  // A kind with no narrow page, in an address kept from before or typed: its page is what is meant.
+  if (relation && !Narrow) return <Navigate to={relation.to(open.id, params)} replace />
   // Opened from a list: where it is in it, and the ones either side.
   const among = last ? last.among : openedAmong(open)
   const place = among ? among.findIndex((t) => formatInspect(t) === shown) : -1
@@ -210,9 +212,9 @@ export function Inspector() {
         </InspectorContext.Provider>
       ) : (
         <div className="flex flex-col gap-4 p-4">
-          <h2 className="text-subject text-ink">{relation?.kind ?? view.label}</h2>
-          <button type="button" onClick={openFull} className={`self-start ${BUTTON.secondary}`}>
-            Open full page
+          <h2 className="text-subject text-ink">{view.label}</h2>
+          <button type="button" onClick={close} className={`self-start ${BUTTON.secondary}`}>
+            Close
           </button>
         </div>
       )}
