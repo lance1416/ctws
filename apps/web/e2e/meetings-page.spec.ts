@@ -963,9 +963,11 @@ test('notes that cannot be read say so and are not asked for without end', async
   await expect(page.getByRole('button', { name: 'Try again' }).first()).toBeVisible({
     timeout: 15_000,
   })
-  const settled = asked
+  // This date's notes and the whole series' are read apart, each asked for once more. The series'
+  // may still be on its way: it asks for the parts of the series first.
+  await expect.poll(() => asked, { timeout: 15_000 }).toBe(4)
   await page.waitForTimeout(3_000)
-  expect(asked).toBe(settled)
+  expect(asked).toBe(4)
 })
 
 test('a meeting of another zone is on the day it is for the reader', async ({ page }) => {
@@ -1067,7 +1069,8 @@ for (const width of [1440, 1024, 390]) {
     const box = main.getByRole('textbox', { name: 'Description' })
     await expect(box).toBeFocused()
     await box.fill('Bring the signed copy.\nAsk about the notice period.')
-    await box.blur()
+    // Esc saves it, as leaving it does.
+    await box.press('Escape')
     await changeWhich(page, 'The whole series')
 
     const about = main.getByRole('region', { name: 'Description' })

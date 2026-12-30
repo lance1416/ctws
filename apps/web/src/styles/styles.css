@@ -493,6 +493,11 @@ kbd {
   body:has([data-keyboard-row='keyboard']) [data-bottom-bar] {
     display: none;
   }
+  /* Safari can move the page up past its end, where nothing of it is drawn and only this colour
+     shows: the row's own, so its ground still runs on to the keyboard. */
+  body:has([data-keyboard-row='keyboard']) {
+    background: var(--color-chrome);
+  }
 }
 
 /* A note is written at 16px on a phone, and its smaller headings are larger to match. */

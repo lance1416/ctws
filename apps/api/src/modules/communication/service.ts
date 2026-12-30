@@ -6,6 +6,7 @@ import {
   type CreateCommunicationBody,
   type Channel,
   type Direction,
+  type PartyRole,
   type Party,
   partyKey,
   partyProblem,
@@ -31,7 +32,7 @@ import { assertProjectsVisible } from '../../shell/projects'
 import { syncMentions } from '../../shell/relations'
 import { partyNamer } from './names'
 import { getCommunication, lockCommunication, stillSaid, type CommunicationRow } from './queries'
-import { type Said, saidBy, storing } from './last'
+import { cameIn, type Said, saidBy, storing, wentOut } from './last'
 import {
   type Communication,
   communicationParties,
@@ -99,7 +100,14 @@ function assertRoles(message: Parameters<typeof partyProblem>[0]): void {
   if (problem) throw new DomainError('unprocessable', { detail: problem.message })
 }
 
-async function putParties(tx: Tx, id: CommunicationId, parties: readonly Party[]): Promise<void> {
+type Kept = ReadonlyMap<string, PartyRole>
+
+async function putParties(
+  tx: Tx,
+  id: CommunicationId,
+  parties: readonly Party[],
+  kept?: Kept,
+): Promise<void> {
   const rows = parties.map((p, position) => ({
     communicationId: id,
     position,
@@ -108,6 +116,7 @@ async function putParties(tx: Tx, id: CommunicationId, parties: readonly Party[]
     address: p.type === 'organisation' ? null : (p.address ?? null),
     label: p.type === 'address' ? (p.label ?? null) : null,
     role: p.role ?? null,
+    keptRole: kept?.get(partyKey(p)) ?? null,
   }))
   await replaceRows(tx, communicationParties, eq(communicationParties.communicationId, id), rows)
 }
@@ -124,6 +133,36 @@ async function partiesOf(tx: Tx, id: CommunicationId): Promise<Party[]> {
     if (r.partyType === 'person')
       return { type: 'person', id: r.partyId!, address: r.address, role: r.role }
     return { type: 'organisation', id: r.partyId!, role: r.role }
+  })
+}
+
+/** Each one's role as an email: what it has on one, what was kept of it off one. */
+async function emailRoles(tx: Tx, id: CommunicationId): Promise<Kept> {
+  const rows = await tx
+    .select()
+    .from(communicationParties)
+    .where(eq(communicationParties.communicationId, id))
+  const roles = new Map<string, PartyRole>()
+  for (const r of rows) {
+    const role = r.role ?? r.keptRole
+    const key = partyKey({ type: r.partyType, id: r.partyId ?? undefined, address: r.address })
+    if (role) roles.set(key, role)
+  }
+  return roles
+}
+
+/**
+ * Those on a message that becomes an email again, each in the place kept for them. One with none
+ * is in To: a sender is never made up, the person says who it was. A related organisation keeps
+ * none, and a way turned meanwhile leaves no From on a sent one and no Bcc on a received one.
+ */
+function asAnEmail(parties: readonly Party[], kept: Kept, direction: Direction): Party[] {
+  const person = parties.some((p) => p.type === 'person')
+  return parties.map((p) => {
+    const was = kept.get(partyKey(p))
+    if (!was && p.type === 'organisation' && person) return p
+    if (direction === 'sent') return { ...p, role: !was || was === 'from' ? 'to' : was }
+    return { ...p, role: was === 'bcc' ? 'cc' : (was ?? 'to') }
   })
 }
 
@@ -275,7 +314,7 @@ export async function replyTo(
     if (made) return made
     const answered = await lockCommunication(tx, ctx.workspaceId, id)
     await lockThread(tx, ctx.workspaceId, answered.threadId)
-    const direction = body.direction ?? (answered.direction === 'sent' ? 'received' : 'sent')
+    const direction = body.direction ?? (wentOut(answered) ? 'received' : 'sent')
     const channel = body.channel ?? answered.channel
     const parties =
       body.parties ??
@@ -300,7 +339,7 @@ export async function replyTo(
       subject: body.subject === undefined ? answered.subject : body.subject,
       projectId: project,
     })
-    if (answered.direction === 'sent' && direction === 'received') {
+    if (wentOut(answered) && cameIn({ direction, channel })) {
       await eventLog(tx, ctx).append(subject(answered.id), 'replied', { by: row.id })
     }
     return getCommunication(tx, ctx.workspaceId, row.id)
@@ -378,9 +417,14 @@ export async function updateCommunication(
           : null
     if (meAs !== row.meAs) set.meAs = meAs
     let parties = patch.parties ? once(patch.parties) : null
-    // Only an email has roles: they go when it stops being one.
-    if (!parties && set.channel && channel !== 'email') {
-      parties = (await partiesOf(tx, id)).map((p) => ({ ...p, role: null }))
+    const roles = parties || set.channel ? await emailRoles(tx, id) : undefined
+    // Only an email has roles. Off one they are kept unsaid, and said again as it becomes one.
+    const restored = !parties && set.channel === 'email'
+    if (!parties && set.channel) {
+      const current = await partiesOf(tx, id)
+      parties = restored
+        ? asAnEmail(current, roles!, direction)
+        : current.map((p) => ({ ...p, role: null }))
     }
     // A change that sends no parties, and leaves the message what it was, never trips over one
     // recorded before roles were: only where you stood on it is judged.
@@ -391,7 +435,21 @@ export async function updateCommunication(
         meAs,
         parties: parties ?? (await partiesOf(tx, id)),
       })
-      if (problem && (problem.path === 'meAs' || parties || set.direction || set.channel)) {
+      // A received email with everyone placed and nobody in From stays sendable, as one that
+      // was a call with no roles kept is left.
+      const noSender =
+        patch.parties &&
+        channel === 'email' &&
+        direction === 'received' &&
+        parties!.every(
+          (p) =>
+            p.role === 'to' ||
+            p.role === 'cc' ||
+            (!p.role && p.type === 'organisation' && parties!.some((o) => o.type === 'person')),
+        )
+      const judged = problem?.path === 'parties' ? !noSender && !restored : true
+      const asks = parties || set.direction || set.channel
+      if (problem && judged && (problem.path === 'meAs' || asks)) {
         throw new DomainError('unprocessable', { detail: problem.message })
       }
     }
@@ -450,7 +508,7 @@ export async function updateCommunication(
         .where(eq(communications.id, id))
     }
     if (parties) {
-      await putParties(tx, id, parties)
+      await putParties(tx, id, parties, channel === 'email' ? undefined : roles)
       await leaveMessages(tx, ctx, subject(id))
     }
     if (to !== from) {

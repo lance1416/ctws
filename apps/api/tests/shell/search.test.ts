@@ -267,6 +267,7 @@ describe('a search of what is written (`notes=true`)', () => {
       ['ask olga about', 'Ask Olga about the plan with @Mira Chen'],
       ['about the plan', 'Ask Olga about the plan with @Mira Chen'],
       ['with @mira chen', '…the plan with @Mira Chen'],
+      ['the plan with mira chen', '…Olga about the plan with @Mira Chen'],
       ['olga', 'Ask Olga about the plan with @Mira Chen'],
     ] as const) {
       const { groups } = await search(ctx, `q=${encodeURIComponent(q)}&notes=true`)

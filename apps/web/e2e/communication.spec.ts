@@ -264,3 +264,58 @@ test('a message logged for no one yet opens with the caret in To', async ({ page
   await expect(page.getByRole('combobox', { name: 'From' })).toBeVisible()
   await expect(received).toBeFocused()
 })
+
+test('a call asks who called, and someone met in person only who', async ({ page }) => {
+  await registerFreshUser(page)
+  await apiPost(page, '/people', { name: 'Mira Chen' })
+  type Logged = { direction: string; channel: string }
+  const log = async (channel: string, way: string | null) => {
+    await page.goto('/communication')
+    await page.getByRole('main').getByRole('button', { name: 'Log a message' }).first().click()
+    const form = pane(page)
+    // First how it was, then which way it went.
+    await expect(form.getByRole('radiogroup').first()).toHaveAccessibleName('Channel')
+    // Picked for an email, it does not go on unseen where there is no way to pick.
+    await form.getByRole('radio', { name: 'Received' }).click()
+    await form.getByRole('radio', { name: channel }).click()
+    const ways = form.getByRole('radiogroup', { name: 'Direction' })
+    if (way) {
+      await expect(ways.getByRole('radio')).toHaveText(['I called', 'They called'])
+      await ways.getByRole('radio', { name: way }).click()
+    } else await expect(ways).toHaveCount(0)
+    await form.getByRole('combobox', { name: 'With' }).fill('Mira')
+    await form.getByRole('option', { name: 'Mira Chen' }).click()
+    const sent = page.waitForResponse(
+      (r) => r.request().method() === 'POST' && r.url().endsWith('/api/v1/communication'),
+    )
+    await form.getByRole('textbox', { name: 'What was said' }).press('Control+Enter')
+    const logged = (await (await sent).json()) as Logged & { id: string }
+    await expect(form).toHaveCount(0)
+    await page.goto(`/communication/${logged.id}`)
+    return logged
+  }
+  const message = page.getByRole('article')
+  expect(await log('Call', 'I called')).toMatchObject({ channel: 'call', direction: 'sent' })
+  await expect(message).toContainText(/I called[A-Z]/)
+  expect(await log('Call', 'They called')).toMatchObject({ channel: 'call', direction: 'received' })
+  await expect(message).toContainText(/They called[A-Z]/)
+  expect(await log('In person', null)).toMatchObject({ channel: 'in_person', direction: 'sent' })
+  await expect(message).toContainText(/Met[A-Z]/)
+  await expect(message.getByTitle(/^(Sent|Received)$/)).toHaveCount(0)
+
+  // The list says the same, the cup of the one met only once, and the days in one column.
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/communication')
+  const rows = page.locator('[data-thread]')
+  const marks = rows
+    .getByTitle(/^(Sent|Received|I called|They called|Met)$/)
+    .filter({ visible: true })
+  await expect(marks).toHaveCount(2)
+  await expect(marks.filter({ hasText: 'I called' })).toHaveCount(1)
+  await expect(marks.filter({ hasText: 'They called' })).toHaveCount(1)
+  const days = await rows
+    .locator('.font-mono:visible')
+    .evaluateAll((all) => all.map((el) => el.getBoundingClientRect().x))
+  expect(days).toHaveLength(3)
+  expect(new Set(days).size).toBe(1)
+})

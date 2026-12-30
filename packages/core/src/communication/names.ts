@@ -25,6 +25,18 @@ const WITH: Record<Channel, readonly [string, string]> = {
 const said = ([together, alone]: readonly [string, string], party: Named | null) =>
   party ? `${together} ${shortName(party)}` : alone
 
+/** Which way a message went, in the words of its channel: before its day, "I called Dec 29". */
+export const messageWay = (channel: Channel, direction: Direction): string =>
+  channel === 'in_person'
+    ? 'Met'
+    : channel === 'call'
+      ? direction === 'sent'
+        ? 'I called'
+        : 'They called'
+      : direction === 'sent'
+        ? 'Sent'
+        : 'Received'
+
 /** What a message without a subject is called: what it was and who with, "Call with Lena". */
 export const untitledMessage = (channel: Channel, party: Named | null): string =>
   said(WITH[channel], party)

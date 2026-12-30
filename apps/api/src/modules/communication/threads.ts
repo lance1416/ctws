@@ -29,7 +29,7 @@ import { scoped, within } from '../../platform/db/scope'
 import { z } from 'zod'
 import { rowsOf } from '../../platform/db/raw'
 import { daysBetween } from './days'
-import { dueOn, isLast, type Said, waits } from './last'
+import { cameIn, dueOn, isLast, rowCameIn, rowWentOut, type Said, waits } from './last'
 import type { Namer } from './names'
 import { isParty, type CommunicationRow, type StoredParty, type ThreadSummary } from './queries'
 import { communications, communicationThreads } from './tables'
@@ -95,7 +95,7 @@ function matching(
     filter.with && isParty(filter.with),
     filter.as && sql`p.role = ${filter.as}`,
     filter.channel && sql`m.channel = ${filter.channel}`,
-    filter.direction && sql`m.direction = ${filter.direction}`,
+    filter.direction && (filter.direction === 'sent' ? rowWentOut('m') : rowCameIn('m')),
     filter.projectId && sql`m.project_id = ${filter.projectId}`,
     filter.from && sql`m.occurred_at >= ${dayStarts(filter.from)}`,
     filter.to && sql`m.occurred_at < ${dayStarts(addDays(filter.to, 1))}`,
@@ -304,11 +304,11 @@ export function waitingOn(
 
 /** Whether the last message of a thread makes it my turn: said so, or by how lately it came in. */
 export const isMyTurn = (
-  last: { direction: Direction; said: Said },
+  last: { direction: Direction; channel: Channel; said: Said },
   waitingDays: number,
 ): boolean =>
   last.said.turn === 'me' ||
-  (last.said.turn === null && last.direction === 'received' && waitingDays <= YOUR_TURN_DAYS)
+  (last.said.turn === null && cameIn(last) && waitingDays <= YOUR_TURN_DAYS)
 
 /** Where one party stood the last time they were on the thread. */
 function standingIn(roles: ThreadSummary['roles']): ThreadRow['partyRole'] {

@@ -5,7 +5,7 @@ import {
   type TimelineEntry,
   type TimelineKind,
 } from '@ctws/contracts'
-import { firstLine, fromLinkWords, linkWords, messageName } from '@ctws/core'
+import { firstLine, fromLinkWords, linkWords, messageName, messageWay } from '@ctws/core'
 import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query'
 import { Fragment, useId, useState, type ReactNode } from 'react'
 import { isFirstRead, isUnread } from '../../platform/http/gone'
@@ -320,7 +320,7 @@ function lineOf(
         text: (
           <span className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
             <span className="min-w-0">
-              <span className="sr-only">{m.direction === 'sent' ? 'Sent: ' : 'Received: '}</span>
+              <span className="sr-only">{`${messageWay(m.channel, m.direction)}: `}</span>
               <EntryTitle type="communication" id={m.id}>
                 {what}
               </EntryTitle>

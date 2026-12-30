@@ -34,11 +34,14 @@ export function useSidebarFilter({ ofPage = true } = {}) {
  */
 export function SidebarFilter({
   what,
+  words = 'Filter',
   value,
   onChange,
 }: {
   /** The list's kind, for the box's name: "projects". */
   what: string
+  /** What the empty box says; the kind too, where the page beside it has a box of its own. */
+  words?: string
   value: string
   onChange: (next: string) => void
 }) {
@@ -59,7 +62,7 @@ export function SidebarFilter({
             onChange('')
           }
         }}
-        placeholder="Filter"
+        placeholder={words}
         aria-label={`Filter ${what}`}
         className="min-w-0 flex-1 bg-transparent text-ui text-ink placeholder:text-muted [&::-webkit-search-cancel-button]:hidden"
       />

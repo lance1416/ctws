@@ -233,6 +233,7 @@ test('a folder goes into another, and out again, from the "…" of its list', as
     await page.getByRole('button', { name: 'More for Talks' }).tap()
     await page.getByRole('button', { name: 'Move to…' }).tap()
     await expect(page.getByRole('button', { name: 'Talks', exact: true })).toBeDisabled()
+    await expect(page.getByRole('dialog').getByRole('listitem').first()).toContainText('No folder')
     await page.getByRole('dialog').getByRole('button', { name }).tap()
   }
   await page.goto(`/notes?folder=${talks.id}`)

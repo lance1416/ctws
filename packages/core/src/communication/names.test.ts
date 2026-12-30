@@ -1,9 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { messageName, untitledMessage, untitledThread } from './names'
+import { messageName, messageWay, untitledMessage, untitledThread } from './names'
 
 const lena = { type: 'person', name: 'Lena Fischer', role: 'to' } as const
 
 describe('what a message is called', () => {
+  it('says which way it went in the words of its channel', () => {
+    expect(messageWay('email', 'sent')).toBe('Sent')
+    expect(messageWay('message', 'received')).toBe('Received')
+    expect(messageWay('call', 'sent')).toBe('I called')
+    expect(messageWay('call', 'received')).toBe('They called')
+    // Met in person, nobody sent the other anything, whatever was kept of it.
+    expect(messageWay('in_person', 'received')).toBe('Met')
+  })
+
   it('is its subject when it has one', () => {
     const m = { channel: 'email', direction: 'sent', parties: [lena] } as const
     expect(messageName({ ...m, subject: 'Onsite dates' })).toBe('Onsite dates')

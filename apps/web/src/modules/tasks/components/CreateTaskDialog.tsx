@@ -333,6 +333,7 @@ export function CreateTaskDialog({
           exact={
             <DayField
               label="Planned"
+              toward="coming"
               means={DAY_MEANS.planned}
               value={scheduledOn ?? null}
               onChange={(day) => setValue('scheduledOn', day)}
@@ -360,6 +361,7 @@ export function CreateTaskDialog({
               <DayField
                 key={decided}
                 label="Due, day"
+                toward="coming"
                 means={DAY_MEANS.due}
                 value={dueDay || null}
                 onChange={(day) => {

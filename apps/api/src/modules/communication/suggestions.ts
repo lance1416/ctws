@@ -317,7 +317,8 @@ export async function assignAddress(
     if (found.length === 0) throw new DomainError('not-found', { detail: 'person not found' })
     await person.addEmail!(tx, ctx, personId, address)
     const result = await tx.execute(sql`
-      select p.communication_id::text as "communicationId", p.position, p.role
+      select p.communication_id::text as "communicationId", p.position, p.role,
+        p.kept_role as "keptRole"
       from communication_parties p
       join communications c on c.id = p.communication_id
       where ${scoped(communications, ctx.workspaceId, 'c')}
@@ -329,26 +330,30 @@ export async function assignAddress(
         communicationId: z.string(),
         position: z.number(),
         role: z.enum(['from', 'to', 'cc', 'bcc']).nullable(),
+        keptRole: z.enum(['from', 'to', 'cc', 'bcc']).nullable(),
       }),
     )
     for (const row of rows) {
       const id = row.communicationId as CommunicationId
       const [known] = (
         await tx.execute(sql`
-          select position, role from communication_parties
+          select position, role, kept_role as "keptRole" from communication_parties
           where communication_id = ${id} and party_type = 'person' and party_id = ${personId}`)
-      ).rows as { position: number; role: PartyRole | null }[]
+      ).rows as { position: number; role: PartyRole | null; keptRole: PartyRole | null }[]
       const at = (position: number) =>
         sql`${communicationParties.communicationId} = ${id}
           and ${communicationParties.position} = ${position}`
       if (known) {
         await tx.delete(communicationParties).where(at(row.position))
         const rank = [null, 'bcc', 'cc', 'to', 'from']
+        const stronger = (a: PartyRole | null, b: PartyRole | null) =>
+          rank.indexOf(a) > rank.indexOf(b)
         await tx
           .update(communicationParties)
           .set({
             address: sql`coalesce(${communicationParties.address}, ${address})`,
-            ...(rank.indexOf(row.role) > rank.indexOf(known.role) ? { role: row.role } : {}),
+            ...(stronger(row.role, known.role) && { role: row.role }),
+            ...(stronger(row.keptRole, known.keptRole) && { keptRole: row.keptRole }),
           })
           .where(at(known.position))
       } else {

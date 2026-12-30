@@ -114,7 +114,8 @@ export async function lastMessageWith(
       : sql``
   const rows = rowsOf(
     await q.execute(sql`
-      select distinct on (s.id) s.id::text as "subjectId", c.direction as kind, c.occurred_at as at,
+      select distinct on (s.id) s.id::text as "subjectId", c.occurred_at as at,
+             case when c.channel = 'in_person' then 'met' else c.direction end as kind,
              c.id::text as id, c.thread_id::text as "threadId"
       -- From their side, once: asked message by message, each reads the relations twice.
       from (
@@ -139,7 +140,7 @@ export async function lastMessageWith(
       order by s.id, c.occurred_at desc, c.id desc`),
     z.object({
       subjectId: z.string(),
-      kind: z.enum(['sent', 'received']),
+      kind: z.enum(['sent', 'received', 'met']),
       at: z.coerce.date(),
       id: communicationId,
       threadId: communicationThreadId,

@@ -130,6 +130,7 @@ export function RepeatEditor({
                 {ends === 'date' && (
                   <DayField
                     label="Last day"
+                    toward="coming"
                     value={until}
                     onChange={setUntil}
                     today={today}

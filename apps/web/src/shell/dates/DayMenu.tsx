@@ -19,7 +19,7 @@ import { useUnder } from '../../platform/ui/useUnder'
 export type DayAndTime = { day: string; time: string | null }
 
 /**
- * A day read as words, changed where it is read: pressed, it opens the calendar with a box to type a
+ * A day to come read as words, changed where it is read: pressed, it opens the calendar with a box to type a
  * day in, the days most often meant, and Clear. A day picked is given at once. With `time`, the day's
  * time of day is set under it. Closed by a press outside, what was typed counts, as in any field;
  * by Esc it does not. Words that are no day keep it open, to say so, until the next press outside.
@@ -207,7 +207,8 @@ function Menu({
   const given = (day: string): DayAndTime | undefined =>
     day === value && clock === (time ?? '') ? undefined : { day, time: clock || null }
   /** What the box says: the day it holds if it was not changed, null when it is no day. */
-  const typed = (): string | null => (text.trim() === said ? value : parseDay(text.trim(), today))
+  const typed = (): string | null =>
+    text.trim() === said ? value : parseDay(text.trim(), today, 'coming')
   const pick = (day: string) => {
     if (!badTime()) onDone(given(day))
   }
@@ -267,7 +268,7 @@ function Menu({
       {refused && (
         <p id={why} role="alert" className="mt-1 flex items-start gap-1 text-meta text-stop-t">
           <AlertIcon size={12} aria-hidden="true" className="mt-0.5 shrink-0" />
-          {whyNotADay(text.trim(), today)}
+          {whyNotADay(text.trim(), today, 'coming')}
         </p>
       )}
       <div className="my-2 flex gap-1 max-lg:mb-4">

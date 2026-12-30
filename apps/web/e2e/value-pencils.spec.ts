@@ -80,6 +80,69 @@ for (const width of [1440, 1100, 390])
       }
     })
 
+    test('the way and the time of a message have a pencil, and the name keeps its room', async ({
+      page,
+    }) => {
+      await registerFreshUser(page)
+      const tom = await apiPost(page, '/people', {
+        givenName: 'Aleksandra',
+        familyName: 'Whitfield',
+      })
+      const { id } = await apiPost(page, '/communication', {
+        direction: 'received',
+        channel: 'call',
+        occurredAt: '2025-10-07T10:00:00.000Z',
+        parties: [{ type: 'person', id: tom.id, role: null }],
+      })
+      await page.goto(`/communication/${id}`)
+      const message = page.getByRole('main').getByRole('article').first()
+      const channel = message.getByRole('button', { name: 'Channel: Call, change' })
+      const time = message.getByRole('button', { name: /change the date and time$/ })
+      await expect(channel.locator('svg')).toHaveCount(2)
+      await expect(time.locator('svg')).toHaveCount(1)
+      const name = message.getByText('Aleksandra Whitfield', { exact: true }).first()
+      expect(await name.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+      expect((await sidewaysScroll(page)).doc).toBeLessThanOrEqual(0)
+      if (!isPhone) return
+      // Each has 44 px for a finger that are its own, also where the time goes under the channel.
+      for (const narrow of [390, 320]) {
+        await page.setViewportSize({ width: narrow, height: 844 })
+        for (const button of [channel, time])
+          await expect
+            .poll(() =>
+              button.evaluate((el) => {
+                const box = el.getBoundingClientRect()
+                const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+                return [
+                  [0, -21],
+                  [0, 21],
+                  [-21, 0],
+                  [21, 0],
+                ].map(([dx, dy]) => el.contains(document.elementFromPoint(x + dx!, y + dy!)))
+              }),
+            )
+            .toEqual([true, true, true, true])
+      }
+    })
+
+    test('the day to follow up has a pencil beside its thread', async ({ page }) => {
+      await registerFreshUser(page)
+      const tom = await apiPost(page, '/people', { givenName: 'Tom' })
+      const { id } = await apiPost(page, '/communication', {
+        direction: 'sent',
+        channel: 'email',
+        subject: 'Lease',
+        awaitingReply: true,
+        followUpOn: '2027-01-20',
+        parties: [{ type: 'person', id: tom.id, role: 'to' }],
+      })
+      await page.goto(`/communication/${id}`)
+      const day = page.getByRole('main').getByRole('button', { name: /^Follow up: / })
+      await expect(day.locator('svg')).toHaveCount(1)
+      await day.click()
+      await expect(page.locator('[data-day-menu]')).toBeVisible()
+    })
+
     test('each value of a task has a pencil', async ({ page }) => {
       await registerFreshUser(page)
       const project = await makeProject(page, 'Job hunt')

@@ -126,8 +126,8 @@ function Writing({
         label={LABEL}
         autoFocus
         onEscape={leave}
-        className="min-h-12 text-prose text-ink"
-        fallback={{ rows: 4, className: `${standIn} min-h-24` }}
+        className="text-prose text-ink"
+        fallback={{ rows: 1, className: standIn }}
       />
     </div>
   )

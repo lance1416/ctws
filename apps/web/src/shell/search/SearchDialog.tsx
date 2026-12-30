@@ -1,4 +1,5 @@
 import type { FoundThing, LinkCandidate, ObjectType } from '@ctws/contracts'
+import { messageWay } from '@ctws/core'
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
 import {
   useContext,
@@ -385,9 +386,7 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
                   excerpt: thing?.excerpt,
                   word:
                     thing?.type === 'communication'
-                      ? thing.direction === 'sent'
-                        ? 'Sent'
-                        : 'Received'
+                      ? messageWay(thing.channel, thing.direction)
                       : KIND_WORDS[hit.type].one,
                 }
               }),

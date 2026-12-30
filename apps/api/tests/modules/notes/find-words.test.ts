@@ -53,6 +53,8 @@ it('finds a phrase through every mark, and shows it without them', async () => {
   const bodies = {
     Bold: 'Ask **Mira** about [the plan](https://example.com/zebra) soon',
     Mention: `Then ask [@Mira Chen](ctws://person/${mira.id}) which form`,
+    Boxed: `- [ ] [@Mira Chen](ctws://person/${mira.id}) and ([@Mira Chen](ctws://person/${mira.id})) sign`,
+    Joined: `已经问[@王芳](ctws://person/${mira.id})了吗`,
     Box: '# Day\n\n- [ ] Book the *big* room\n- [x] Send __the__ ~~old~~ agenda',
     Table: '| Owner | Work |\n| --- | :-: |\n| **Sam** | Draft `v2` spec |',
     Quote: '> Buy milk\n> and bread\n\n1. Call home',
@@ -64,6 +66,12 @@ it('finds a phrase through every mark, and shows it without them', async () => {
   for (const [text, title, excerpt] of [
     ['Ask Mira about the plan', 'Bold', 'Ask Mira about the plan soon'],
     ['ask @mira chen which', 'Mention', 'Then ask @Mira Chen which form'],
+    ['then ask mira chen which', 'Mention', 'Then ask @Mira Chen which form'],
+    ['mira chen and (mira chen) sign', 'Boxed', '@Mira Chen and (@Mira Chen) sign'],
+    ['(mira chen) sign', 'Boxed', '@Mira Chen and (@Mira Chen) sign'],
+    ['(@mira chen) sign', 'Boxed', '@Mira Chen and (@Mira Chen) sign'],
+    ['问王芳了', 'Joined', '已经问@王芳了吗'],
+    ['问@王芳了', 'Joined', '已经问@王芳了吗'],
     ['the big room', 'Box', 'Day Book the big room Send the old agenda'],
     ['the old agenda', 'Box', '…big room Send the old agenda'],
     ['book the big room send', 'Box', 'Day Book the big room Send the old agenda'],
@@ -85,6 +93,11 @@ it('finds a phrase through every mark, and shows it without them', async () => {
     expect(await searched(ctx, text), text).toEqual([])
     expect(await listed(ctx, text), text).toEqual([])
   }
+  // An `@` that is part of a word is read as it is.
+  await write(ctx, 'Address', 'Write to olga@example.org, then [olga@work](https://example.com)')
+  expect(await searched(ctx, 'olga example')).toEqual([])
+  expect(await searched(ctx, 'olgawork')).toEqual([])
+  expect(await listed(ctx, 'then olga@work')).toEqual(['Address'])
 })
 
 it('gives a picker the notes found by their words, and those found as they are stored', async () => {
@@ -110,6 +123,7 @@ it('gives a picker the notes found by their words, and those found as they are s
   expect(await picked('ask mira about the plan')).toEqual(expect.arrayContaining([name, ofDay]))
   for (const text of [
     'about the plan with @mira chen today',
+    'about the plan with mira chen today',
     // As stored: an address, and the marks.
     'zebra',
     'example.com/zebra',

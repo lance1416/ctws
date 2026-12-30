@@ -60,9 +60,15 @@ export function withDifference<T>(
   next: readonly T[],
   keyOf: (item: T) => unknown = (item) => item,
 ): T[] {
-  const [there, before, after] = [now, was, next].map((list) => new Set(list.map(keyOf)))
-  return [
-    ...now.filter((x) => after!.has(keyOf(x)) || !before!.has(keyOf(x))),
-    ...next.filter((x) => !before!.has(keyOf(x)) && !there!.has(keyOf(x))),
-  ]
+  const [before, after] = [was, next].map((list) => new Set(list.map(keyOf)))
+  const list = now.filter((x) => after!.has(keyOf(x)) || !before!.has(keyOf(x)))
+  const at = (x: T) => list.findIndex((y) => keyOf(y) === keyOf(x))
+  // Each goes in before the first that stood behind it and is there, else at the end; from the
+  // last, so that two that stood together stay so.
+  next.toReversed().forEach((x) => {
+    if (before!.has(keyOf(x)) || at(x) >= 0) return
+    const behind = next.slice(next.indexOf(x) + 1).find((y) => at(y) >= 0)
+    list.splice(behind === undefined ? list.length : at(behind), 0, x)
+  })
+  return list
 }
