@@ -68,7 +68,7 @@ test('a person has the same initials wherever they are drawn', async ({ page }) 
   await page.keyboard.press('n')
   await page.keyboard.press('x')
   await page.getByRole('combobox', { name: 'To' }).fill('Aleksandra')
-  await page.getByRole('option', { name: /Aleksandra/ }).click()
+  await page.getByRole('option', { name: /Aleksandra Maria/ }).click()
   await expect(
     page.getByRole('dialog', { name: 'Log a message' }).getByText('AK', { exact: true }),
   ).toBeVisible()
