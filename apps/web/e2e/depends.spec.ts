@@ -246,3 +246,32 @@ test('a loop is refused in words, not by silently doing nothing', async ({ page 
   await expect(waitsOn(page)).toContainText('That would leave the two waiting on each other')
   await expect(waitingFor(page)).toHaveCount(0)
 })
+
+test('on a phone the whole name of what a task waits on can be read', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Atlas')
+  const long =
+    'Ask the agent which of the two flats the owner would let from the first of next month, and for how long'
+  const ask = await makeTask(page, pid, long)
+  const sign = await makeTask(page, pid, 'Sign the lease')
+  await page.request.put(`/api/v1/tasks/${sign}/dependencies/${ask}`, { headers: WEB })
+  await page.goto(`/projects/${pid}`)
+  const waiting = page.locator('[data-row-waiting]')
+  // Two lines in the list.
+  const line = waiting.locator('span').first()
+  await expect(line).toContainText(long)
+  expect(
+    await line.evaluate((el) => el.getClientRects().length && el.clientHeight),
+  ).toBeGreaterThan(25)
+  // All of it in the task, a tap away.
+  await waiting.click()
+  const name = page.locator('[data-blocked-by]').getByTitle(long)
+  await expect(name).toBeVisible()
+  expect(
+    await name.evaluate(
+      (el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 1,
+    ),
+  ).toBe(true)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+})

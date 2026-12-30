@@ -39,7 +39,7 @@ export function DueLabel({
 
 /**
  * What an unfinished task waits on, behind a lock, on a line of its own under its name. A long name
- * is cut and the count after it is not. Every name shows on hover, and under the line while the
+ * is cut, on a phone after two lines, and the count after it is not. Every name shows on hover, and under the line while the
  * keyboard is on its row or card.
  */
 export function WaitingOn({ on }: { on: Waiting }) {
@@ -47,10 +47,12 @@ export function WaitingOn({ on }: { on: Waiting }) {
     <span
       data-row-waiting
       title={on.whole}
-      className="relative flex min-w-0 items-center gap-1 text-meta text-warn-t"
+      className="relative flex min-w-0 items-center gap-1 text-meta text-warn-t max-lg:items-start"
     >
-      <LockIcon size={12} aria-hidden="true" className="shrink-0" />
-      <span className="truncate">{on.first}</span>
+      <LockIcon size={12} aria-hidden="true" className="shrink-0 max-lg:mt-0.75" />
+      <span className="truncate max-lg:line-clamp-2 max-lg:wrap-anywhere max-lg:whitespace-normal">
+        {on.first}
+      </span>
       {on.more && (
         <>
           <span aria-hidden="true" className="shrink-0">
