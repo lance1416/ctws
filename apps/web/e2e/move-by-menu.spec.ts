@@ -116,11 +116,11 @@ test('a task moves and is selected from its grip’s menu; V selects from the ke
       .evaluateAll((all) => all.map((el) => el.getAttribute('aria-label')!.replace('Task: ', '')))
   await grip('Book the van').click()
   await expect(item(page, /^Move up/)).toHaveAttribute('aria-disabled', 'true')
-  await expect(item(page, /^Outdent/)).toHaveAttribute('aria-disabled', 'true')
+  await expect(item(page, /^Move one level out/)).toHaveAttribute('aria-disabled', 'true')
   await item(page, /^Move down/).click()
   await expect.poll(order).toEqual(['Pack the books', 'Book the van', 'Return the keys'])
   await grip('Book the van').click()
-  await item(page, /^Indent/).click()
+  await item(page, /^Move one level in/).click()
   const row = page.getByRole('listitem').filter({ has: grip('Book the van') })
   await expect(row).toHaveAttribute('aria-level', '2')
 

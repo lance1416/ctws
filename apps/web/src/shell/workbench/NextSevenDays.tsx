@@ -15,10 +15,13 @@ import { FixedPlaces } from './fit'
 const SHOWN_KINDS = ['occurrence', 'due', 'follow-up', 'reminder'] as const
 /** Chips a day holds, before the rest are counted, where it has no height of its own. */
 const PER_DAY = 3
-/** A day's name, number and padding, over its chips; a chip with its gap, on one line or two. */
+/** A day's name, number and padding, over its chips. */
 const HEAD_PX = 68
-const CHIP_PX = 28
-const TALL_CHIP_PX = 42
+/** The lines a chip takes at most. */
+type Lines = 1 | 2 | 3
+/** A chip of so many lines, with its gap. */
+const chipPx = (lines: Lines) => Math.max(22, lines * 16 + 4) + 6
+const CLAMP = { 1: 'truncate', 2: 'line-clamp-2', 3: 'line-clamp-3' }
 /** A day this wide has a time and a name on one line. */
 const WIDE_PX = 160
 
@@ -46,7 +49,7 @@ const byDay = (a: ShownEntry, b: ShownEntry) =>
 
 /**
  * Next seven days: today and the six after, a column each, with what falls on it: all of it where
- * there is the height, and names where there is the room for them. Its head goes to the calendar.
+ * there is the height, and names on as many lines as there is the room for. Its head goes to the calendar.
  */
 export function NextSevenDays() {
   const today = useAccountToday()
@@ -93,16 +96,18 @@ export function NextSevenDays() {
             {days.map((day) => {
               const on = entries.filter((e) => e.day === day).sort(byDay)
               const isToday = day === today
-              // Names under the times while everything still fits so; else times alone.
-              const two = !oneLine && room >= on.length * TALL_CHIP_PX
-              const holds = room ? Math.floor(room / (two ? TALL_CHIP_PX : CHIP_PX)) : PER_DAY
+              // As many lines as leave everything its place.
+              const lines: Lines = room
+                ? (([3, 2] as const).find((n) => room >= on.length * chipPx(n)) ?? 1)
+                : 3
+              const holds = room ? Math.floor(room / chipPx(lines)) : PER_DAY
               // What is not held takes a line to say so.
               const kept = on.length > holds ? Math.max(0, room ? holds - 1 : holds) : on.length
               return (
                 <li
                   key={day}
                   data-week-day={day}
-                  className={`taps flex min-w-0 flex-col gap-1.5 overflow-hidden rounded-container px-2 py-2.5 ${isToday ? 'bg-select' : ''}`}
+                  className={`taps flex min-w-0 flex-col gap-1.5 overflow-hidden rounded-container px-2 py-2.5 max-sm:px-1 ${isToday ? 'bg-select' : ''}`}
                 >
                   <span
                     className={`font-mono text-meta ${isToday ? 'font-medium text-ink' : 'text-muted'}`}
@@ -119,7 +124,8 @@ export function NextSevenDays() {
                       key={e.key}
                       entry={e}
                       soon={day <= addDays(today, 1)}
-                      named={oneLine ? 'beside' : two ? 'under' : 'not'}
+                      lines={lines}
+                      named={oneLine || lines > 1}
                     />
                   ))}
                   {on.length > kept && (
@@ -146,16 +152,18 @@ const thingOf = (e: ShownEntry) => ({
 
 /**
  * One thing on a day: a meeting's time, a deadline's or a reminder's name, or "Follow up", "Answer", "Call back"; with room, the name of
- * the meeting and of who to follow up with, beside or under.
+ * the meeting and of who to follow up with after it.
  */
 function Chip({
   entry: e,
   soon,
+  lines,
   named,
 }: {
   entry: ShownEntry
   soon: boolean
-  named: 'beside' | 'under' | 'not'
+  lines: Lines
+  named: boolean
 }) {
   const Mark = e.kind === 'reminder' ? RemindIcon : FlagIcon
   const look =
@@ -179,28 +187,19 @@ function Chip({
             text: e.title,
             name: null,
           }
-  const name = named === 'not' ? null : look.name
-  const under = named === 'under' && name
   return (
     <OpensBeside
       thing={thingOf(e)}
       to={e.to}
       title={look.name ? `${look.text} ${look.name}` : e.title}
       data-week-entry={e.kind}
-      className={`flex min-w-0 shrink-0 items-center gap-1.25 rounded-small px-1.5 text-meta font-medium whitespace-nowrap max-lg:tap ${under ? 'h-9' : 'h-5.5'} ${look.tone} hover:text-ink`}
+      className={`flex min-h-5.5 min-w-0 shrink-0 items-center rounded-small px-1.5 py-0.5 text-meta leading-4 font-medium max-lg:tap ${look.tone} hover:text-ink`}
     >
-      {look.icon}
-      {under ? (
-        <span className="flex min-w-0 flex-col text-left leading-4">
-          <span className="truncate">{look.text}</span>
-          <span className="truncate">{name}</span>
-        </span>
-      ) : (
-        <span className="truncate">
-          {look.text}
-          {name && ` ${name}`}
-        </span>
-      )}
+      <span className={`min-w-0 wrap-break-word ${CLAMP[lines]}`}>
+        <span className="mr-1.25 inline-flex align-[-2px]">{look.icon}</span>
+        {look.text}
+        {named && look.name && ` ${look.name}`}
+      </span>
     </OpensBeside>
   )
 }

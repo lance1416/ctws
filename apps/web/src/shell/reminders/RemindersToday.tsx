@@ -101,7 +101,7 @@ export function RemindersToday({ today }: { today: string }) {
   )
 }
 
-/** Every reminder, those still to come too, in the inspector beside Today. */
+/** Every reminder, those still to come too, in the inspector beside any page. */
 function RemindersList() {
   const today = useAccountToday()
   const { all } = useReminders(today)
@@ -110,6 +110,7 @@ function RemindersList() {
       <ListHead badge={BADGE} title="All reminders" count={all.data?.length} />
       {all.isPending && <Waiting />}
       {isUnread(all) && <BlockFailed what="reminders" onRetry={() => void all.refetch()} />}
+      {all.data?.length === 0 && <p className="p-3 text-ui text-muted">No reminders.</p>}
       <AmongContext.Provider value={thingsOf(all.data ?? [])}>
         <ul aria-label="All reminders" className="flex flex-col">
           {all.data?.map((r) => (
@@ -121,9 +122,15 @@ function RemindersList() {
   )
 }
 
+/** What a phone's More says beside Reminders: all of them, as the list it opens. */
+export function RemindersCount() {
+  const { data } = useQuery(remindersQuery)
+  return data ? <span data-count>{data.length}</span> : null
+}
+
 export const remindersList: InspectorList = {
   name: REMINDERS,
-  label: 'Today',
+  label: 'Reminders',
   icon: RemindIcon,
   Body: RemindersList,
 }
@@ -241,7 +248,7 @@ function ReminderRow({
             >
               <span
                 title={thing.title}
-                className={`truncate text-ui max-lg:text-row ${done ? 'text-muted line-through' : 'text-ink'}`}
+                className={`line-clamp-2 wrap-anywhere text-ui max-lg:text-row ${done ? 'text-muted line-through' : 'text-ink'}`}
               >
                 {thing.title}
               </span>

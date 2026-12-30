@@ -283,8 +283,12 @@ export function TaskTree({
     return [
       { label: 'Move up', keys: 'Alt+↑', run: moves?.up ?? null },
       { label: 'Move down', keys: 'Alt+↓', run: moves?.down ?? null },
-      { label: 'Indent', keys: 'Alt+→', run: (under && moves?.indent) || null },
-      { label: 'Outdent', keys: 'Alt+←', run: (row.depth > 1 && moves?.outdent) || null },
+      { label: 'Move one level in', keys: 'Alt+→', run: (under && moves?.indent) || null },
+      {
+        label: 'Move one level out',
+        keys: 'Alt+←',
+        run: (row.depth > 1 && moves?.outdent) || null,
+      },
     ]
   }
 

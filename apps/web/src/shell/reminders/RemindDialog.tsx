@@ -114,6 +114,7 @@ function RemindForm({
         accent="bg-ink"
         onPick={setDay}
       />
+      <p className="text-meta text-muted">You see it in Today on that day</p>
       <label className="flex flex-col gap-1">
         <span className={LABEL}>Reason (optional)</span>
         <input

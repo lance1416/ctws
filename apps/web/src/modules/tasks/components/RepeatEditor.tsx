@@ -257,7 +257,7 @@ export function RepeatMark({ repeat, today }: { repeat: Repeat; today: string })
       role="img"
       aria-label={`Repeats: ${said}`}
       title={said}
-      className="inline-flex text-muted"
+      className="inline-flex shrink-0 text-muted"
     >
       <RepeatIcon size={12} aria-hidden="true" />
     </span>

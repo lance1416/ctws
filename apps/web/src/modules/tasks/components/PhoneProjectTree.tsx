@@ -27,6 +27,7 @@ import { InboxEmpty, pageHeading } from './TaskTree'
 import { MoveTask } from './MoveTask'
 import { PlannedDay } from './PlannedDay'
 import { ProgressSquare } from './ProgressSquare'
+import { RepeatMark } from './RepeatEditor'
 import { WaitingOn } from './DueLabel'
 import { RULE } from './TaskRow'
 import { TaskRowMore } from './TaskRowMore'
@@ -349,12 +350,15 @@ export function PhoneTaskRow({
         onClick={onOpen}
         className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-1 self-stretch py-2 text-left"
       >
-        <span
-          data-row-title
-          className={`line-clamp-2 wrap-anywhere ${counts ? 'text-row-head' : 'text-row'} ${done ? 'text-muted' : 'text-ink'}`}
-        >
-          {depth > DEEPEST && <span className="text-muted">… </span>}
-          {t.title}
+        <span className="flex items-center gap-1.5">
+          <span
+            data-row-title
+            className={`line-clamp-2 min-w-0 wrap-anywhere ${counts ? 'text-row-head' : 'text-row'} ${done ? 'text-muted' : 'text-ink'}`}
+          >
+            {depth > DEEPEST && <span className="text-muted">… </span>}
+            {t.title}
+          </span>
+          {t.repeat && <RepeatMark repeat={t.repeat} today={today} />}
         </span>
         {under}
         {waiting && <WaitingOn on={waiting} />}

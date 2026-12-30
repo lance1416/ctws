@@ -27,6 +27,7 @@ export function DayRow({
   under,
   trailing,
   acts = false,
+  buttons = false,
   inset = false,
 }: {
   id: TaskId
@@ -39,6 +40,8 @@ export function DayRow({
   trailing?: ReactNode
   /** Its end is pressed: it is there on a phone too, on the second line, which the desk then has. */
   acts?: boolean
+  /** What is pressed is buttons: on a phone a line of their own, from where the name starts. */
+  buttons?: boolean
   /** Under its parent's line. */
   inset?: boolean
 }) {
@@ -58,17 +61,22 @@ export function DayRow({
         data-opens
         title={title}
         onClick={() => opens.open(id)}
-        className={`col-start-2 row-start-1 truncate text-left text-ui outline-none after:absolute after:inset-0 max-lg:-col-end-1 max-lg:text-row ${
-          status === 'cancelled' ? 'text-muted line-through' : 'text-ink'
-        }`}
+        className="col-start-2 row-start-1 min-w-0 text-left text-ui outline-none after:absolute after:inset-0 max-lg:-col-end-1 max-lg:text-row"
       >
-        {title}
+        <span
+          data-row-title
+          className={`lg:block lg:truncate max-lg:line-clamp-2 max-lg:wrap-anywhere ${
+            status === 'cancelled' ? 'text-muted line-through' : 'text-ink'
+          }`}
+        >
+          {title}
+        </span>
       </button>
       {under && (
         <span
           className={`col-start-2 row-start-2 flex min-w-0 text-meta text-muted ${
-            acts ? '' : 'max-lg:-col-end-1 lg:hidden'
-          }`}
+            acts ? '' : 'lg:hidden'
+          } ${acts && !buttons ? '' : 'max-lg:-col-end-1'}`}
         >
           {under}
         </span>
@@ -77,7 +85,7 @@ export function DayRow({
         <span
           className={`relative col-start-3 flex items-center ${
             acts ? 'row-start-2 lg:row-span-2 lg:row-start-1' : 'row-start-1 max-lg:hidden'
-          }`}
+          } ${buttons ? 'max-lg:col-start-2 max-lg:row-start-3' : ''}`}
         >
           {trailing}
         </span>

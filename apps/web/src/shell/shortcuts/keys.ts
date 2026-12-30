@@ -36,17 +36,17 @@ export function anywhereKeys(
         presses: { j: 'nextRow', k: 'previousRow', ArrowDown: 'nextRow', ArrowUp: 'previousRow' },
       },
       { keys: 'C', does: 'Capture', presses: { c: 'capture' } },
-      { keys: 'L', does: 'Link this to something', presses: { l: 'link' } },
+      { keys: 'L', does: 'Connect this to something', presses: { l: 'link' } },
       { keys: 'R', does: 'Remind me about this', presses: { r: 'remind' } },
       { keys: '?', does: 'This list', presses: { '?': 'help' } },
-      { keys: '[', does: 'Hide or show the side panel', presses: { '[': 'sidebar' } },
+      { keys: '[', does: 'Hide or show the left column', presses: { '[': 'sidebar' } },
       {
         keys: 'Esc',
-        does: 'Close the inspector or the overlay',
+        does: 'Close the side panel or the window',
         presses: {},
       },
       // Only while focus is in the inspector, where the inspector itself answers it.
-      { keys: 'Alt+←', does: 'Back, in the inspector', presses: {} },
+      { keys: 'Alt+←', does: 'Back, in the side panel', presses: {} },
       ...chords.map((c) => ({
         keys: `${JUMP_PREFIX.toUpperCase()} ${c.key.toUpperCase()}`,
         does: c.label,

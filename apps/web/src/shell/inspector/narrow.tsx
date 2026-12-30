@@ -23,6 +23,8 @@ export const InspectorContext = createContext<{
   act?: ReactNode
   /** Back to what was shown before: a list, once its action has taken the row off it. */
   back: () => void
+  /** Something was shown before it: the bar over it leads back there, and has no ×. */
+  hasBack: boolean
   name: (title: string) => void
   /** On a phone, the place in its bar for the page's main button. */
   main: HTMLElement | null

@@ -16,6 +16,7 @@ import { offeredReady, todaySegments } from '../logic/today'
 import { DoneButton, DueChip } from '../pages/today/TaskLine'
 import { MoveAllMenu, PlanButtons, ReadyActions } from '../pages/today/planParts'
 import { ProgressSquare } from './ProgressSquare'
+import { RepeatMark } from './RepeatEditor'
 
 /** A Today block's "All N", a row at its foot. */
 export const ALL_ROW =
@@ -30,13 +31,13 @@ export const TODAY_LISTS = {
 
 type Listed = Pick<
   TodayTaskResponse | ReadyTaskResponse,
-  'id' | 'title' | 'status' | 'dueAt' | 'projectId' | 'projectName' | 'path'
+  'id' | 'title' | 'status' | 'dueAt' | 'repeat' | 'projectId' | 'projectName' | 'path'
 > & { children?: TodayTaskResponse['children'] }
 
 /**
- * A block's whole list in the inspector: the block's own head, then every row on two lines. A row
- * opened takes the panel, with "‹ Overdue 3 of 7" back and ↑ ↓ along the list. A row that leaves
- * the list goes at once, and the panel closes when none is left.
+ * A block's whole list in the inspector: the block's own head, then every row on two lines, three on a phone.
+ * A row opened takes the panel, with "‹ Overdue 3 of 7" back and ↑ ↓ along the list. A row that
+ * leaves the list goes at once, and the panel closes when none is left.
  */
 function TaskList({
   title,
@@ -46,6 +47,7 @@ function TaskList({
   headAction,
   marker,
   action,
+  ticks = false,
 }: {
   title: string
   badge: { icon: ComponentType<{ size?: number; className?: string }>; tint: string }
@@ -56,7 +58,10 @@ function TaskList({
   marker: (t: Listed) => ReactNode
   /** A row's action; `done`, when it is pressed on the row's own page, goes back to the list. */
   action: (t: Listed, done?: () => void) => ReactNode
+  /** The action is one tick, not buttons. */
+  ticks?: boolean
 }) {
+  const today = useAccountToday()
   const close = useCloseInspector()
   const go = useInspectorGo()
   const failed = read.filter(isUnread)
@@ -81,11 +86,12 @@ function TaskList({
       )}
       <ul className="flex flex-col p-1.5">
         {tasks.map((t) => {
+          const ticked = ticks && !t.children
           return (
             <li
               key={t.id}
               data-list-row={t.id}
-              className="grid grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-control px-2.5 py-2 hover:bg-hover"
+              className={`grid grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-control px-2.5 py-2 hover:bg-hover ${ticked ? 'max-lg:grid-cols-[16px_minmax(0,1fr)_auto_auto]' : ''}`}
             >
               <span className="flex">
                 {t.children ? (
@@ -99,23 +105,42 @@ function TaskList({
                 onClick={() =>
                   go?.({ type: 'task', id: t.id }, among, (thing, back) => {
                     const row = tasks.find((r) => r.id === thing.id)
-                    return row ? action(row, back) : null
+                    return row && !row.children ? action(row, back) : null
                   })
                 }
-                className="min-w-0 truncate text-left text-ui text-ink hover:underline"
+                className="flex min-w-0 items-center gap-1.5 text-left text-ui text-ink hover:underline max-lg:tap max-lg:text-row"
               >
-                {t.title}
+                <span data-row-title title={t.title} className="line-clamp-2 min-w-0 wrap-anywhere">
+                  {t.title}
+                </span>
+                {t.repeat && <RepeatMark repeat={t.repeat} today={today} />}
               </button>
               {marker(t)}
-              <span />
-              <TaskPath
-                task={{
-                  ...t,
-                  parentId: t.path.at(-1)?.id ?? null,
-                  parentTitle: t.path.at(-1)?.title ?? null,
-                }}
-              />
-              {action(t)}
+              <div
+                // Under the name, which keeps the width. On a phone the buttons have a line of
+                // their own, from where the name starts and as high as a finger needs; a tick
+                // stands at the row's end, beside both lines.
+                className={`col-span-2 col-start-2 flex min-w-0 items-center justify-between gap-x-3 gap-y-1 ${ticked ? 'max-lg:contents' : t.children ? '' : 'max-lg:flex-col max-lg:items-start'}`}
+              >
+                <span className="col-span-2 col-start-2 row-start-2 flex max-w-full min-w-0">
+                  <TaskPath
+                    task={{
+                      ...t,
+                      parentId: t.path.at(-1)?.id ?? null,
+                      parentTitle: t.path.at(-1)?.title ?? null,
+                    }}
+                  />
+                </span>
+                {t.children ? (
+                  <span className="text-meta text-muted tabular-nums">
+                    {t.children.done}/{t.children.counted}
+                  </span>
+                ) : (
+                  <span className="col-start-4 row-span-2 row-start-1 flex shrink-0 items-center max-lg:min-h-11">
+                    {action(t)}
+                  </span>
+                )}
+              </div>
             </li>
           )
         })}
@@ -134,8 +159,9 @@ function InProgressList() {
       badge={{ icon: InProgressIcon, tint: 'bg-go-bg text-go' }}
       tasks={todaySegments(today.data ?? []).inProgress}
       read={[today]}
-      marker={(t) => <DueChip dueAt={t.dueAt} today={day} timeZone={timeZone} />}
-      action={(t, done) => (t.children ? <span /> : <DoneAct task={t} done={done} />)}
+      marker={(t) => <DueChip dueAt={t.dueAt} today={day} timeZone={timeZone} onPhone />}
+      action={(t, done) => <DoneAct task={t} done={done} />}
+      ticks
     />
   )
 }
@@ -159,8 +185,8 @@ function OverdueList() {
           onMoveAll={(ids, to) => void actions.planAll(ids, to, day)}
         />
       }
-      marker={(t) => <DueChip dueAt={t.dueAt} today={day} timeZone={timeZone} />}
-      action={(t, done) => (t.children ? <span /> : <PlanAct task={t} day={day} done={done} />)}
+      marker={(t) => <DueChip dueAt={t.dueAt} today={day} timeZone={timeZone} onPhone />}
+      action={(t, done) => <PlanAct task={t} day={day} done={done} />}
     />
   )
 }

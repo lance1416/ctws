@@ -39,7 +39,7 @@ export function PersonMore({
         thing={{ type: 'person', id: p.id, title: p.name }}
         className={className}
         own={[
-          { label: 'Name in parts…', icon: EditIcon, run: () => setNaming(true) },
+          { label: 'First and last name…', icon: EditIcon, run: () => setNaming(true) },
           ...(photo && p.avatarId
             ? [{ label: 'Remove photo', icon: CloseIcon, run: () => void photo.remove() }]
             : []),
@@ -75,9 +75,9 @@ function NameParts({ person, onClose }: { person: PersonResponse; onClose: () =>
     : { givenName: family.trim(), middleName: null, familyName: null }
   const sortKey = useSortKey()
   return (
-    <Modal title="Name in parts" narrow dismissLabel={null} onClose={onClose}>
+    <Modal title="First and last name" narrow dismissLabel={null} onClose={onClose}>
       <form
-        aria-label="Name in parts"
+        aria-label="First and last name"
         className="flex flex-col gap-4 p-5"
         onSubmit={(e) => {
           e.preventDefault()

@@ -29,6 +29,7 @@ import { useRegistry } from '../../../../shell/registry'
 import { SearchDialog } from '../../../../shell/search'
 import { todayQuery } from '../../api'
 import { ProgressSquare } from '../../components/ProgressSquare'
+import { RepeatMark } from '../../components/RepeatEditor'
 import { AllInInspector, useShowInInspector } from '../../../../shell/inspector'
 import { ALL_ROW, TODAY_LISTS } from '../../components/TodayLists'
 import { useTaskActions } from '../../hooks/useTaskActions'
@@ -310,7 +311,12 @@ function PhoneTaskRow({
         >
           {/* The deadline is the title's; the line under it has the whole width. */}
           <span className="flex items-center gap-1">
-            <span className="min-w-0 flex-1 truncate text-row text-ink">{t.title}</span>
+            <span className="flex min-w-0 flex-1 items-center gap-1.5">
+              <span data-row-title className="line-clamp-2 min-w-0 wrap-anywhere text-row text-ink">
+                {t.title}
+              </span>
+              {t.repeat && <RepeatMark repeat={t.repeat} today={day} />}
+            </span>
             {mark && (
               <span
                 data-row-mark
