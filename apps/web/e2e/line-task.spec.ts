@@ -73,6 +73,7 @@ test('the grip beside the line makes it a task, a heading, a list, or nothing', 
   await grip.click()
   await expect(page.getByRole('menuitem')).toHaveText([
     /^Make a task/,
+    /^Add a link…/,
     'Turn into heading',
     'Turn into list',
     'Delete line',
