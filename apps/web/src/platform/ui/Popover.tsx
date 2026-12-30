@@ -7,7 +7,7 @@ import {
   type RefObject,
   type SyntheticEvent,
 } from 'react'
-import { LAYER } from './layers'
+import { InPopover, LAYER } from './layers'
 import { giveBack } from './opener'
 import { usePhone } from './phone'
 import { PhoneCover } from './PhoneCover'
@@ -82,7 +82,7 @@ export function Popover({
           <Dialog.Title className={titled ? 'truncate text-ui font-medium text-ink' : 'sr-only'}>
             {title}
           </Dialog.Title>
-          {children}
+          <InPopover.Provider value>{children}</InPopover.Provider>
         </Panel>
       </Dialog.Portal>
     </Dialog.Root>

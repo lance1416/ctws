@@ -1,8 +1,9 @@
 import * as Dialog from '@radix-ui/react-dialog'
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { enterOverlay, exitOverlay } from '../keyboard/overlayState'
 import { giveBack, openerNow, sheetOpenedBy } from './opener'
 import { isOwnPress } from './ownPress'
+import { InPopover, LAYER } from './layers'
 import { CloseIcon } from './icons'
 import { ICON_BUTTON } from './buttonStyles'
 
@@ -48,6 +49,7 @@ export function BottomSheet({
   // What had the focus as it was drawn, before the sheet takes it: the button that opened it.
   const [opener, setOpener] = useState(() => openerNow())
   const grab = usePullToClose(panel, onClose)
+  const layer = useContext(InPopover) ? LAYER.menu : LAYER.cover
   // The document's single keys stand down while it is up, as under any layer.
   useEffect(() => {
     enterOverlay()
@@ -61,7 +63,7 @@ export function BottomSheet({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-scrim" />
+        <Dialog.Overlay className={`fixed inset-0 ${layer} bg-scrim`} />
         <Dialog.Content
           ref={(el) => {
             panel.current = el
@@ -83,7 +85,7 @@ export function BottomSheet({
             if (el instanceof HTMLButtonElement) giveBack(el)
           }}
           data-bottom-sheet
-          className={`fixed inset-x-0 bottom-0 z-40 flex flex-col rounded-t-phone-sheet bg-float pb-[env(safe-area-inset-bottom)] shadow-float ${
+          className={`fixed inset-x-0 bottom-0 ${layer} flex flex-col rounded-t-phone-sheet bg-float pb-[env(safe-area-inset-bottom)] shadow-float ${
             full ? 'top-[env(safe-area-inset-top)] min-h-0' : 'max-h-[92dvh]'
           }`}
         >

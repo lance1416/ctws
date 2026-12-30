@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { apiPost, gate, makeProject, registerFreshUser, WEB } from './helpers'
+import { apiPost, gate, makeProject, pickOne, registerFreshUser, WEB } from './helpers'
 
 const main = (page: Page) => page.getByRole('main')
 const details = (page: Page) => main(page).getByRole('region', { name: 'Details' })
@@ -400,6 +400,41 @@ test('on a phone they are called, texted and written to from under the name', as
     'aria-disabled',
     'true',
   )
+})
+
+test('on a phone a list opened from the small window lies over it, and what was typed stays', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await priya(page)
+  await main(page).getByRole('button', { name: 'Add a detail' }).click()
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Phone, email or link', exact: true })
+    .click()
+  const window = page.getByRole('dialog', { name: 'Phone, email or link' })
+  await window.getByRole('textbox', { name: 'Label' }).fill('Desk')
+  await pickOne(window, 'Type', 'Phone')
+  await window.getByRole('button', { name: /^Country: / }).click()
+  const sheet = page.getByRole('dialog', { name: 'Country' })
+  await expect(sheet.getByRole('option').first()).toBeVisible()
+  // Every row in sight can be pressed: nothing lies over the list.
+  await expect
+    .poll(() =>
+      sheet.getByRole('listbox').evaluate((list) => {
+        const { left, right, top, bottom } = list.getBoundingClientRect()
+        const inside = (x: number, y: number) => list.contains(document.elementFromPoint(x, y))
+        return [0.1, 0.3, 0.5, 0.7, 0.9].every((part) =>
+          inside(left + (right - left) * 0.7, top + (bottom - top) * part),
+        )
+      }),
+    )
+    .toBe(true)
+  await sheet.getByRole('combobox', { name: 'Find a country' }).fill('chi')
+  await sheet.getByRole('option', { name: /^China/ }).click()
+  await expect(sheet).toHaveCount(0)
+  await expect(window.getByRole('button', { name: /^Country: / })).toHaveText('CN +86')
+  await expect(window.getByRole('textbox', { name: 'Label' })).toHaveValue('Desk')
 })
 
 test('the panel has the whole of them, and changes it there', async ({ page }) => {
