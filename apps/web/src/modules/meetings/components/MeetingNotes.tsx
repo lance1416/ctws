@@ -8,6 +8,7 @@ import { shortDay, weekdayDay } from '../../../platform/time/dates'
 import { BlockFailed } from '../../../platform/ui/Block'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
 import { OpenPageIcon, TreeIcon } from '../../../platform/ui/icons'
+import { isFirstRead, useHoldsBelow } from '../../../platform/ui/InOrder'
 import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
 import { usePhone } from '../../../platform/ui/phone'
@@ -30,6 +31,7 @@ export function MeetingNotes({
 }) {
   const panel = useIsInPanel()
   const notes = useQuery(seriesNotesQuery(m.meetingId))
+  useHoldsBelow(isFirstRead(notes))
   return (
     <div
       className={`min-w-0 px-4 py-2 ${panel ? 'border-t border-line' : 'rounded-container border border-line bg-panel'}`}

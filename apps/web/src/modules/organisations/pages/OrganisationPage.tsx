@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { keyLabel } from '../../../platform/keyboard/keys'
 import { shortDay, ymd } from '../../../platform/time/dates'
 import { InTouchIcon, KIND_ICON, PlacesIcon, TypeIcon } from '../../../platform/ui/icons'
+import { InOrder } from '../../../platform/ui/InOrder'
 import { usePhone } from '../../../platform/ui/phone'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { Connections } from '../../../shell/connections'
@@ -62,38 +63,38 @@ export function OrganisationPage({ organisation: o }: { organisation: Organisati
   const unlinked = <MentionedWithoutAt of={thing} />
   if (panel)
     return (
-      <div className="flex flex-col">
+      <InOrder className="flex flex-col">
         <OrganisationHead organisation={o} name={name} />
         {values}
         {connections}
         <div className="border-t border-line">{resources}</div>
         <div className="border-t border-line p-4">{timeline}</div>
         {unlinked}
-      </div>
+      </InOrder>
     )
   return (
     <div className="@container/organisation flex flex-col gap-4">
       <OrganisationHead organisation={o} name={name} />
       {phone ? (
-        <>
+        <InOrder className="flex flex-col gap-4">
           {values}
           {connections}
           {resources}
           {timeline}
           {unlinked}
-        </>
+        </InOrder>
       ) : (
         // By the page's own width: a form open beside it leaves room for one column.
         <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 @min-[640px]/organisation:grid-cols-[17.5rem_minmax(0,1fr)] xl:@min-[640px]/organisation:grid-cols-[20rem_minmax(0,1fr)]">
-          <div className="flex min-w-0 flex-col gap-4">
+          <InOrder className="flex min-w-0 flex-col gap-4">
             {values}
             {resources}
-          </div>
-          <div className="flex min-w-0 flex-col gap-5">
+          </InOrder>
+          <InOrder className="flex min-w-0 flex-col gap-5">
             {connections}
             {timeline}
             {unlinked}
-          </div>
+          </InOrder>
         </div>
       )}
     </div>

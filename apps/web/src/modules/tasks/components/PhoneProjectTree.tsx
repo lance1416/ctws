@@ -4,6 +4,7 @@ import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { isUnread } from '../../../platform/http/gone'
 import { BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
 import { CollapseIcon, FlagIcon, NewIcon } from '../../../platform/ui/icons'
+import { isFirstRead, useHoldsBelow } from '../../../platform/ui/InOrder'
 import { giveBack } from '../../../platform/ui/opener'
 import { StageLabel } from '../../../platform/ui/StageLabel'
 import { StatusMark } from '../../../platform/ui/StatusMark'
@@ -59,6 +60,7 @@ export function PhoneProjectTree({
   among?: boolean
 }) {
   const tasks = useQuery(projectTasksQuery(projectId))
+  useHoldsBelow(isFirstRead(tasks))
   const all = tasks.data?.tasks ?? []
   const shown = useTreeVisibility(projectId, all)
   useLinkedTaskInSheet()

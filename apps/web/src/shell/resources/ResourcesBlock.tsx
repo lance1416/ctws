@@ -25,6 +25,7 @@ import { isFocusFree } from '../../platform/ui/focusFree'
 import { useUndo } from '../../platform/ui/undo'
 import { DRAG_INSTRUCTIONS, dragAnnouncements, movedWords } from '../../platform/ui/dragWords'
 import { LinkIcon, NewIcon } from '../../platform/ui/icons'
+import { isFirstRead, useHoldsBelow } from '../../platform/ui/InOrder'
 import { connect, JOINED } from '../connections/api'
 import { useTakeBack } from '../connections/useDisconnect'
 import { wordOf } from '../connections/words'
@@ -85,6 +86,7 @@ export function ResourcesBlock({
   const qc = useQueryClient()
   const key = resourceKeys.of(owner)
   const all = useQuery(resourcesQuery(owner))
+  useHoldsBelow(isFirstRead(all))
   const goOut = useGoOut()
   // A task's links stay plain rows, and so does every link where the server fetches no cards.
   const cards = useLinkCards() && owner.type !== 'task'
