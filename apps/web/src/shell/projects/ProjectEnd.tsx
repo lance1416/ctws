@@ -25,7 +25,7 @@ export function ProjectEnd({
   const today = useAccountToday()
   const end = value.shown && endWords(value.shown, today, archived)
   return (
-    <div data-project-end className="flex min-w-0 flex-wrap items-center gap-x-2">
+    <div data-project-end className="flex max-w-full shrink-0 flex-wrap items-center gap-x-2">
       <DayMenu
         name="End date"
         value={value.shown}
@@ -37,8 +37,8 @@ export function ProjectEnd({
           <>
             <span className="sr-only">End date: </span>
             <PLACE_ICON.calendar size={14} aria-hidden="true" className="shrink-0 text-muted" />
-            <span className={end.late ? 'text-stop-t' : ''}>{end.says}</span>
-            {end.left && <span className="text-muted">{end.left}</span>}
+            <span className={`whitespace-nowrap ${end.late ? 'text-stop-t' : ''}`}>{end.says}</span>
+            {end.left && <span className="whitespace-nowrap text-muted">{end.left}</span>}
           </>
         ) : (
           <>
