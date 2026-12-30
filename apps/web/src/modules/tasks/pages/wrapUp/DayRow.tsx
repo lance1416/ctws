@@ -58,11 +58,16 @@ export function DayRow({
         data-opens
         title={title}
         onClick={() => opens.open(id)}
-        className={`col-start-2 row-start-1 truncate text-left text-ui outline-none after:absolute after:inset-0 max-lg:-col-end-1 max-lg:text-row ${
+        className={`col-start-2 row-start-1 min-w-0 text-left text-ui outline-none after:absolute after:inset-0 max-lg:-col-end-1 max-lg:text-row ${
           status === 'cancelled' ? 'text-muted line-through' : 'text-ink'
         }`}
       >
-        {title}
+        <span
+          data-row-title
+          className="lg:block lg:truncate max-lg:line-clamp-2 max-lg:wrap-anywhere"
+        >
+          {title}
+        </span>
       </button>
       {under && (
         <span

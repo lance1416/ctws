@@ -61,6 +61,17 @@ test('the full Overdue list says how late a task is and its project, with button
     expect(box!.width, day).toBeGreaterThanOrEqual(44)
     boxes.push(box!)
   }
+  const left = async (what: ReturnType<Page['locator']>) => (await what.boundingBox())!.x
+  expect(boxes[0]!.x).toBeCloseTo(await left(row.locator('[data-row-title]')), 0)
+  // From the name to the project it is as far under one line as under two.
+  const gaps = await rows.evaluateAll((all) =>
+    all.map(
+      (r) =>
+        r.querySelector('[data-row-path]')!.getBoundingClientRect().top -
+        r.querySelector('[data-row-title]')!.getBoundingClientRect().bottom,
+    ),
+  )
+  for (const gap of gaps) expect(gap).toBeCloseTo(gaps[0]!, 0)
   for (const [i, box] of boxes.slice(1).entries())
     expect(box.x - (boxes[i]!.x + boxes[i]!.width)).toBeGreaterThanOrEqual(8)
   expect(await undersized(page)).toEqual([])
@@ -69,6 +80,35 @@ test('the full Overdue list says how late a task is and its project, with button
   await expect(sheet(page).getByRole('button', { name: 'Close' })).toHaveCount(1)
   await sheet(page).getByRole('button', { name: 'Close' }).click()
   await expect(sheet(page)).toHaveCount(0)
+})
+
+test('beside the page, a name in the full Overdue list has the width up to how late it is', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await registerFreshUser(page)
+  const project = await makeProject(page, 'Move to Hackney')
+  await makeTask(page, project, LONG, { dueAt: dueAgo(10) })
+  await page.goto('/today?inspect=list:today-overdue')
+  const row = sheet(page).locator('[data-list-row]')
+  expect(await row.locator('[data-row-title]').evaluate(isWhole)).toBe(true)
+  const late = (await row.getByText('10 days late').boundingBox())!
+  const picker = (await row.getByRole('button', { name: /another day/ }).boundingBox())!
+  const all = (await row.boundingBox())!
+  expect(late.x + late.width).toBeGreaterThan(all.x + all.width - 24)
+  expect(late.y + late.height).toBeLessThan(picker.y)
+})
+
+test('a long name in Wrap up takes a second line on a narrow phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  await registerFreshUser(page)
+  const project = await makeProject(page, 'Move to Hackney')
+  await makeTask(page, project, 'Call the plumber about the kitchen', { status: 'done' })
+  await page.goto('/today/wrap-up')
+  const title = page.locator('[data-day-task] [data-row-title]')
+  await expect(title).toHaveText('Call the plumber about the kitchen')
+  expect(await title.evaluate(isWhole)).toBe(true)
+  expect(await sidewaysScroll(page)).toEqual({ doc: 0, body: 0 })
 })
 
 test('More and the search lead to every reminder', async ({ page }) => {
@@ -149,6 +189,25 @@ test('names in narrow places take a second line', async ({ page }) => {
   const due = page.locator('[data-week-entry="due"]')
   await expect(due).toHaveText('Prepare slides')
   expect(await due.locator('> span').evaluate(isWhole)).toBe(true)
+  const next = await apiPost(page, '/communication', {
+    direction: 'sent',
+    channel: 'email',
+    subject: 'Keys and move-in date',
+    projectId: project,
+    parties: [{ type: 'person', id: sarah.id, role: 'to' }],
+    awaitingReply: true,
+    followUpOn: dayOffset(4),
+  })
+  expect(next.id).toBeTruthy()
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/')
+    const chip = page.locator('[data-week-entry="follow-up"]')
+    await expect(chip).toHaveText('Follow up Sarah Whitfield')
+    for (const said of [chip, due])
+      expect(await said.locator('> span').evaluate(isWhole), `at ${width}`).toBe(true)
+  }
+  await page.setViewportSize(PHONE)
   expect(await sidewaysScroll(page)).toEqual({ doc: 0, body: 0 })
 })
 

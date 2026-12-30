@@ -87,7 +87,6 @@ function TaskList({
             <li
               key={t.id}
               data-list-row={t.id}
-              // On a phone its buttons have a line of their own, so the path keeps the width.
               className="grid grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-control px-2.5 py-2 hover:bg-hover"
             >
               <span className="flex">
@@ -105,7 +104,7 @@ function TaskList({
                     return row && !row.children ? action(row, back) : null
                   })
                 }
-                className="flex min-w-0 items-center gap-1.5 text-left text-ui text-ink hover:underline max-lg:min-h-11 max-lg:text-row"
+                className="flex min-w-0 items-center gap-1.5 text-left text-ui text-ink hover:underline max-lg:tap max-lg:text-row"
               >
                 <span data-row-title title={t.title} className="line-clamp-2 min-w-0 wrap-anywhere">
                   {t.title}
@@ -113,7 +112,11 @@ function TaskList({
                 {t.repeat && <RepeatMark repeat={t.repeat} today={today} />}
               </button>
               {marker(t)}
-              <span className="flex min-w-0 max-lg:col-span-2 max-lg:col-start-2 lg:col-start-2">
+              <div
+                // Under the name, which keeps the width. On a phone the buttons have a line of
+                // their own, from where the name starts.
+                className={`col-span-2 col-start-2 flex min-w-0 items-center justify-between gap-x-3 gap-y-1 ${t.children ? '' : 'max-lg:flex-col max-lg:items-start'}`}
+              >
                 <TaskPath
                   task={{
                     ...t,
@@ -121,16 +124,16 @@ function TaskList({
                     parentTitle: t.path.at(-1)?.title ?? null,
                   }}
                 />
-              </span>
-              <span className="flex justify-end max-lg:col-span-2 max-lg:col-start-2">
                 {t.children ? (
                   <span className="text-meta text-muted tabular-nums">
                     {t.children.done}/{t.children.counted}
                   </span>
                 ) : (
-                  action(t)
+                  <span className="flex shrink-0 max-lg:has-data-done-button:self-end">
+                    {action(t)}
+                  </span>
                 )}
-              </span>
+              </div>
             </li>
           )
         })}
