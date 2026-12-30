@@ -1,4 +1,5 @@
 import {
+  DIRECTIONS,
   partyProblem,
   type CommunicationResponse,
   type Direction,
@@ -6,7 +7,7 @@ import {
   type NamedParty,
   type Turn,
 } from '@ctws/contracts'
-import { messageName } from '@ctws/core'
+import { messageName, messageWay } from '@ctws/core'
 import { useState } from 'react'
 import { withDifference } from '../../../platform/forms/listChange'
 import { NotSaved } from '../../../platform/ui/NotSaved'
@@ -238,10 +239,7 @@ function PeopleWindow({
             picks
             current={direction}
             onPick={(id) => turned(id as Direction)}
-            segments={[
-              { id: 'sent', label: m.channel === 'call' ? 'I called' : 'Sent' },
-              { id: 'received', label: m.channel === 'call' ? 'They called' : 'Received' },
-            ]}
+            segments={DIRECTIONS.map((id) => ({ id, label: messageWay(m.channel, id) }))}
           />
         </span>
       )}

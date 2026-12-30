@@ -1,4 +1,5 @@
 import {
+  DIRECTIONS,
   CHANNELS,
   communicationId,
   idFrom,
@@ -13,7 +14,7 @@ import {
   type MeAs,
   type ProjectId,
 } from '@ctws/contracts'
-import { turnDay, untitledMessage } from '@ctws/core'
+import { turnDay, messageWay, untitledMessage } from '@ctws/core'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -89,6 +90,10 @@ export type LogWhat =
   | { kind: 'new'; parties: FormParty[]; projectId: ProjectId | null; subject: string }
   | { kind: 'reply'; to: CommunicationResponse; threadTitle: string }
 
+/** Met in person, there is no way to pick: it is kept as sent, so it is not mine to answer. */
+const wayOf = (channel: Channel, direction: Direction): Direction =>
+  channel === 'in_person' ? 'sent' : direction
+
 const flip = (d: Direction): Direction => (d === 'sent' ? 'received' : 'sent')
 
 function draftOf(what: LogWhat, now: string): Draft {
@@ -118,8 +123,10 @@ function draftOf(what: LogWhat, now: string): Draft {
     case 'reply': {
       const m = what.to
       // What I owe is mine to send, a call of my own included.
-      const direction =
-        m.turn === 'me' ? 'sent' : m.turn === 'them' ? 'received' : flip(m.direction)
+      const direction = wayOf(
+        m.channel,
+        m.turn === 'me' ? 'sent' : m.turn === 'them' ? 'received' : flip(m.direction),
+      )
       return {
         ...blank,
         direction,
@@ -299,13 +306,14 @@ export function LogMessage({
   )
   const dayOf = (turn: Owed, channel: Channel) => turnDay(turn, channel, at, zone)
   const setWay = (patch: { direction?: Direction; channel?: Channel }) => {
-    const direction = patch.direction ?? d.direction
     const channel = patch.channel ?? d.channel
+    const direction = wayOf(channel, patch.direction ?? d.direction)
     // A day nobody chose goes with the channel: a call back is later than an answer.
     const { turn } = d
     const given = owes(turn) && d.followUpOn === dayOf(turn, d.channel)
     set({
-      ...patch,
+      channel,
+      direction,
       ...(given && { followUpOn: dayOf(turn, channel) }),
       parties: reRole(d.parties, direction, channel),
       typed: reRow(d.typed, direction, channel),
@@ -561,16 +569,6 @@ export function LogMessage({
 
         <div id={`${ids}-with`} className="flex flex-wrap items-center gap-2">
           <Segmented
-            label="Direction"
-            picks
-            current={d.direction}
-            onPick={(id) => setWay({ direction: id as Direction })}
-            segments={[
-              { id: 'sent', label: 'Sent' },
-              { id: 'received', label: 'Received' },
-            ]}
-          />
-          <Segmented
             label="Channel"
             picks
             current={d.channel}
@@ -580,6 +578,15 @@ export function LogMessage({
               label: CHANNEL_NAME[c],
             }))}
           />
+          {d.channel !== 'in_person' && (
+            <Segmented
+              label="Direction"
+              picks
+              current={d.direction}
+              onPick={(id) => setWay({ direction: id as Direction })}
+              segments={DIRECTIONS.map((id) => ({ id, label: messageWay(d.channel, id) }))}
+            />
+          )}
         </div>
 
         <div id={`${ids}-parties`}>
@@ -792,7 +799,7 @@ const messageSpec = (
       keys: ['direction', 'channel', 'parties', 'meAs', 'typed'],
       says: (d) =>
         [
-          `${d.direction === 'sent' ? 'Sent' : 'Received'}, ${CHANNEL_NAME[d.channel]}`,
+          `${messageWay(d.channel, d.direction)}, ${CHANNEL_NAME[d.channel]}`,
           ...d.parties.map(formPartyName),
         ].join('\n'),
       at: `${ids}-with`,

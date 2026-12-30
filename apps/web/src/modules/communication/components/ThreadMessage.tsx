@@ -1,5 +1,5 @@
-import type { CommunicationResponse, NamedParty } from '@ctws/contracts'
-import { messageName } from '@ctws/core'
+import { type CommunicationResponse, type NamedParty, spoken } from '@ctws/contracts'
+import { messageName, messageWay } from '@ctws/core'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { Fragment, type ReactNode, useRef } from 'react'
 import { shortDay, ymd } from '../../../platform/time/dates'
@@ -236,7 +236,7 @@ export function OpenMessage({ m, actions }: { m: CommunicationResponse; actions:
           >
             {nameOf(who)}
           </span>
-          <WayMark direction={m.direction} />
+          {!spoken(m.channel) && <WayMark channel={m.channel} direction={m.direction} />}
           {m.meAs === 'bcc' && <BccdTag />}
         </span>
         {/* On a phone the channel and the time are a row of their own: the name needs the first. */}
@@ -255,6 +255,9 @@ export function OpenMessage({ m, actions }: { m: CommunicationResponse; actions:
             </button>
           )}
           <span className="flex-1" />
+          {spoken(m.channel) && (
+            <span className="text-meta text-muted">{messageWay(m.channel, m.direction)}</span>
+          )}
           <button
             type="button"
             title="Change the date and time"
@@ -352,7 +355,7 @@ export function FoldedMessage({ m, onOpen }: { m: CommunicationResponse; onOpen:
       <Sender m={m} size={24} />
       <span className={`flex shrink-0 items-center gap-1.5 text-ui font-medium ${inkOf(who)}`}>
         {nameOf(who)}
-        <WayMark direction={m.direction} />
+        <WayMark channel={m.channel} direction={m.direction} />
       </span>
       <span className="min-w-0 flex-1 truncate text-right text-ui text-muted max-lg:order-last max-lg:basis-full max-lg:text-left">
         {excerpt(m)}

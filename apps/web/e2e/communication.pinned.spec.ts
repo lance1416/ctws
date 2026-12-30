@@ -347,7 +347,7 @@ for (const width of [1440, 390])
     await log.click()
     const form = page.getByRole('dialog', { name: 'Log a message' })
     await expect(form.getByRole('radio', { name: 'Call', exact: true })).toBeChecked()
-    await expect(form.getByRole('radio', { name: 'Sent' })).toBeChecked()
+    await expect(form.getByRole('radio', { name: 'I called' })).toBeChecked()
     await expect(form).toContainText('Femi Doyle')
     await form
       .getByRole('button', { name: width === 390 ? 'Cancel' : 'Close' })

@@ -1,5 +1,5 @@
 import { communicationId, idFrom } from '@ctws/contracts'
-import { messageName } from '@ctws/core'
+import { messageName, messageWay } from '@ctws/core'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { isGone } from '../../../platform/http/gone'
@@ -10,9 +10,8 @@ import {
   CHANNEL_ICON,
   FollowUpIcon,
   KIND_ICON,
-  ReceivedIcon,
   ReplyIcon,
-  SentIcon,
+  messageIcon,
 } from '../../../platform/ui/icons'
 import { LINK } from '../../../platform/ui/buttonStyles'
 import { KIND_TEXT } from '../../../platform/ui/kinds'
@@ -43,7 +42,7 @@ export function MessageNarrow({ id }: { id: string }) {
     return message.isError ? (
       <BlockFailed what="message" onRetry={() => void message.refetch()} />
     ) : null
-  const Way = m.direction === 'sent' ? SentIcon : ReceivedIcon
+  const Way = messageIcon(m.channel, m.direction)
   const Channel = CHANNEL_ICON[m.channel]
   const project = m.projectId ? projects.data?.find((p) => p.id === m.projectId) : null
   const { turn, followUpOn } = m
@@ -58,7 +57,7 @@ export function MessageNarrow({ id }: { id: string }) {
         tags={
           <>
             <span className="text-muted">
-              {m.direction === 'sent' ? 'Sent' : 'Received'}{' '}
+              {messageWay(m.channel, m.direction)}{' '}
               <span className="font-mono tabular-nums">
                 {shortDay(ymd(new Date(m.occurredAt), zone), today)}
               </span>

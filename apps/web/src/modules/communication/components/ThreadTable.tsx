@@ -79,7 +79,7 @@ function ThreadLine({ row, withCol }: { row: ThreadRow; withCol: boolean }) {
   const Channel = CHANNEL_ICON[row.channel]
   const lastAt = (
     <span className="inline-flex items-center gap-1.5">
-      <WayMark direction={row.direction} />
+      <WayMark channel={row.channel} direction={row.direction} />
       <span className="font-mono text-meta whitespace-nowrap text-muted tabular-nums">{last}</span>
     </span>
   )
