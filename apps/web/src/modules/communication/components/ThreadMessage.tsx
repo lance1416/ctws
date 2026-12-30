@@ -8,6 +8,8 @@ import { Avatar } from '../../../platform/ui/Avatar'
 import { BottomSheet } from '../../../platform/ui/BottomSheet'
 import { ICON_BUTTON, KEY } from '../../../platform/ui/buttonStyles'
 import {
+  NewIcon,
+  KIND_ICON,
   AddToThreadIcon,
   AttachmentIcon,
   CHANNEL_ICON,
@@ -20,10 +22,10 @@ import {
 import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
 import { initialsOf, useAccountToday, useMe, useTimeZone } from '../../../shell/auth'
-import { messageParties } from '../../../shell/timeline'
 import { CHANNEL_NAME } from '../logic/filters'
 import { replyAs } from '../logic/followUp'
-import { BccdTag, PartyMark, PartyTag, WayMark } from './Parties'
+import { MessagePeople, type PeopleAsked } from './MessagePeople'
+import { BccdTag, PartyMark, WayMark } from './Parties'
 
 /** An organisation that came along with a person: not one the message was to or from. */
 const related = (p: NamedParty, all: readonly NamedParty[]) =>
@@ -71,12 +73,21 @@ function Sender({ m, size }: { m: CommunicationResponse; size: 24 | 28 }) {
 const nameOf = (who: NamedParty | 'you') =>
   who === 'you' ? 'You' : who.type === 'address' ? who.address : who.name
 
+/** An email of mine with nobody on its Bcc. */
+const takesBcc = (m: CommunicationResponse) =>
+  m.channel === 'email' && m.direction === 'sent' && !m.parties.some((p) => p.role === 'bcc')
+
 /** What a message's menu does. */
 export type MessageActions = {
   /** The message the page's own keys act on: its menu alone shows them. */
   latest: string
   reply: (m: CommunicationResponse) => void
   edit: (m: CommunicationResponse) => void
+  /** Opens who it was with, at a row. */
+  people: (m: CommunicationResponse, row: PeopleAsked['row']) => void
+  /** The message whose people are asked for. */
+  asked: (PeopleAsked & { id: string }) | null
+  closePeople: () => void
   addTo: (m: CommunicationResponse) => void
   /** Absent when the message is alone in its thread. */
   moveOut?: ((m: CommunicationResponse) => void) | undefined
@@ -118,6 +129,17 @@ function MessageMenu({
             {keyed && <kbd className={`${KEY} max-lg:hidden`}>E</kbd>}
           </DropdownMenu.Item>
           <DropdownMenu.Separator className="my-1 h-px bg-line" />
+          <DropdownMenu.Item onSelect={() => actions.people(m, null)} className={MENU_ITEM}>
+            <KIND_ICON.person size={14} aria-hidden="true" />
+            Change who is on it…
+          </DropdownMenu.Item>
+          {takesBcc(m) && (
+            <DropdownMenu.Item onSelect={() => actions.people(m, 'bcc')} className={MENU_ITEM}>
+              <NewIcon size={14} aria-hidden="true" />
+              Add Bcc…
+            </DropdownMenu.Item>
+          )}
+          <DropdownMenu.Separator className="my-1 h-px bg-line" />
           <DropdownMenu.Item onSelect={() => actions.addTo(m)} className={MENU_ITEM}>
             <AddToThreadIcon size={14} aria-hidden="true" />
             Add to another thread…
@@ -148,10 +170,6 @@ export function OpenMessage({ m, actions }: { m: CommunicationResponse; actions:
   const who = senderOf(m)
   const email = m.channel === 'email'
   const Channel = CHANNEL_ICON[m.channel]
-  // The one it is from is its head.
-  const rows = messageParties(m.channel, m.parties)
-    .map((r) => ({ ...r, people: r.people.filter((p) => p !== who) }))
-    .filter((r) => r.people.length > 0)
   return (
     <article
       id={`message-${m.id}`}
@@ -182,28 +200,12 @@ export function OpenMessage({ m, actions }: { m: CommunicationResponse; actions:
         </span>
         <MessageMenu m={m} actions={actions} />
       </header>
-      {rows.length > 0 && (
-        <dl className="mt-2 flex flex-col gap-1.5 pl-9.5 max-lg:pl-0">
-          {rows.map(({ word, people }) => (
-            <div key={word} className="flex items-start gap-3">
-              <dt className="w-8 shrink-0 pt-0.75 text-meta text-muted">{word}</dt>
-              <dd className="flex min-w-0 flex-wrap items-center gap-1.5">
-                {people.map((p) => (
-                  <PartyTag key={p.type === 'address' ? p.address : p.id} party={p} />
-                ))}
-                {word === 'Bcc' && (
-                  <>
-                    <span className="inline-flex h-5 items-center rounded-small bg-warn-bg px-1.5 text-meta font-medium text-warn-t">
-                      Bcc
-                    </span>
-                    <span className="text-meta text-muted">Only in your record</span>
-                  </>
-                )}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      )}
+      <MessagePeople
+        m={m}
+        sender={who}
+        asked={actions.asked?.id === m.id ? actions.asked : null}
+        onAsked={(asked) => (asked ? actions.people(m, asked.row) : actions.closePeople())}
+      />
       {m.body && (
         <div className="mt-3 pl-9.5 text-prose text-ink max-lg:pl-0">
           <NoteBody source={m.body} />
@@ -338,6 +340,20 @@ export function MessageSheet({
   const rows = [
     { ...replyAs(m.id === actions.latest ? m : undefined), run: actions.reply },
     { label: 'Edit', Icon: EditIcon, run: actions.edit },
+    {
+      label: 'Change who is on it…',
+      Icon: KIND_ICON.person,
+      run: (of: CommunicationResponse) => actions.people(of, null),
+    },
+    ...(takesBcc(m)
+      ? [
+          {
+            label: 'Add Bcc…',
+            Icon: NewIcon,
+            run: (of: CommunicationResponse) => actions.people(of, 'bcc'),
+          },
+        ]
+      : []),
     { label: 'Add to another thread…', Icon: AddToThreadIcon, run: actions.addTo },
     ...(actions.moveOut
       ? [{ label: 'Move out of this thread', Icon: MoveOutIcon, run: actions.moveOut }]
