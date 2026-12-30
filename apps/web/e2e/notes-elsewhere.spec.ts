@@ -350,6 +350,39 @@ test('in full screen a task’s notes take what was changed elsewhere', async ({
   await expect.poll(taskNotes).toBe('First\nOne two!')
 })
 
+test('a task’s notes take what was changed elsewhere while a read from before was on its way', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'P')
+  const id = await makeTask(page, pid, 'Pick a mover', { notes: 'One' })
+  await page.goto(`/projects/${pid}`)
+  await openRow(page, 'Pick a mover')
+  const field = await taskNotes(page)
+  await expect.poll(() => editorText(field)).toBe('One')
+  // The list as it was before the change, its answer still to come.
+  const [read, late] = [gate(), gate()]
+  let isFirst = true
+  await page.route(/\/api\/v1\/tasks\?projectId=/, async (route) => {
+    if (!isFirst) return route.continue()
+    isFirst = false
+    const response = await route.fetch()
+    read.open()
+    await late.wait
+    await route.fulfill({ response })
+  })
+  await comeBack(page)
+  await read.wait
+  const res = await page.request.patch(`/api/v1/tasks/${id}`, {
+    headers: WEB,
+    data: { notes: 'First\nOne' },
+  })
+  expect(res.ok()).toBe(true)
+  await comeBack(page)
+  late.open()
+  await expect.poll(() => editorText(field)).toBe('First\nOne')
+})
+
 test('a meeting’s notes deleted elsewhere stay as they are, and say so at once', async ({
   page,
 }) => {

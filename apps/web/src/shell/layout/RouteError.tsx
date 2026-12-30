@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate, useRouteError } from 'react-router-dom'
+import { useLocation, useNavigate, useRouteError } from 'react-router-dom'
 import { isOffline, useOnline } from '../../platform/http/online'
 import { Button } from '../../platform/ui/Button'
 import { useOnceBack } from './useOnceBack'
@@ -31,9 +31,16 @@ export function RouteError() {
   const navigate = useNavigate()
   const wasOffline = useFailedOffline()
   const online = useOnline()
+  const { pathname } = useLocation()
+  // Left for another page, this one is drawn until that is ready, the address already its own.
+  const isLeft = () => window.location.pathname !== pathname
   // A page not opened before has code still to load, which offline it cannot: once the server
   // answers again the page is loaded anew. Only then, or the browser's own page would take its place.
-  useOnceBack(wasOffline && online, pageAnswers, () => window.location.reload())
+  useOnceBack(
+    wasOffline && online,
+    async (signal) => !isLeft() && (await pageAnswers(signal)) && !isLeft(),
+    () => window.location.reload(),
+  )
   return (
     <div className="flex flex-1 items-start justify-center p-6 sm:pt-16">
       <div

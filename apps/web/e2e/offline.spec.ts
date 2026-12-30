@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { makeProject, makeTask, registerFreshUser } from './helpers'
+import { makeProject, makeTask, navLink, registerFreshUser } from './helpers'
 import { dayOffset } from './days'
 
 /** With no connection: what the page says of it, and that it goes on by itself once it is back. */
@@ -28,7 +28,8 @@ for (const [where, viewport] of [
 
 test('a page left for another while offline opens as it is asked for again', async ({ page }) => {
   await registerFreshUser(page, '/today')
-  const people = page.getByRole('link', { name: 'People', exact: true }).first()
+  // In the rail: the path over the page left names it too, until the next one is drawn.
+  const people = navLink(page, 'People')
   const said = page.getByRole('main').getByRole('alert')
   await page.context().setOffline(true)
   await people.click()
@@ -39,6 +40,32 @@ test('a page left for another while offline opens as it is asked for again', asy
   await people.click()
   await expect(page.getByRole('heading', { name: 'People', level: 1 })).toBeVisible()
   await expect(said).toHaveCount(0)
+})
+
+test('back online just as a page that did not open is left, the next page is not loaded anew', async ({
+  page,
+}) => {
+  await registerFreshUser(page, '/today')
+  const people = navLink(page, 'People')
+  const said = page.getByRole('main').getByRole('alert')
+  await page.context().setOffline(true)
+  await people.click()
+  await expect(said).toContainText('You are offline')
+  const loaded: string[] = []
+  page.on('request', (r) => {
+    if (r.resourceType() === 'document') loaded.push(new URL(r.url()).pathname)
+  })
+  // So slow that the page left is still drawn as the connection comes back.
+  const browser = await page.context().newCDPSession(page)
+  await browser.send('Emulation.setCPUThrottlingRate', { rate: 20 })
+  await said.getByRole('button', { name: 'Go back' }).click()
+  await page.context().setOffline(false)
+  await expect(said).toHaveCount(0)
+  await browser.send('Emulation.setCPUThrottlingRate', { rate: 1 })
+  await expect(page).toHaveURL(/\/today$/)
+  expect(loaded).toEqual([])
+  await people.click()
+  await expect(page.getByRole('heading', { name: 'People', level: 1 })).toBeVisible()
 })
 
 test('on a phone each page says it is offline, and a refused change says why whole', async ({
