@@ -93,6 +93,7 @@ export function useValueInPlace<V>({
       if (written) forgetForm(key)
       return
     }
+    const waits = formState(key).busy
     void saveForm<Kept<V>, unknown>(qc, {
       key,
       name,
@@ -103,6 +104,7 @@ export function useValueInPlace<V>({
       // Offline it is not shown anywhere first, to be taken back a moment later.
       write: () => (isOffline() ? Promise.reject(offlineRefusal()) : write(next, going)),
       stays: true,
+      leave: going && !waits ? null : () => write(next, true),
       meta,
     })
   }

@@ -139,7 +139,7 @@ export function ChannelsEditor({
   const ids = useId()
   return (
     <>
-      <ul className="flex flex-col gap-3 max-lg:gap-5">
+      <ul className="@container/ways flex flex-col gap-3 max-lg:gap-5">
         {channels.rows.map((c, i) => {
           const box = channelBox(id, i)
           const why = asked || c.touched ? channels.problems[i] : null
@@ -164,7 +164,9 @@ export function ChannelsEditor({
               )}
               <div
                 className={`flex min-w-0 flex-col gap-1 max-lg:row-start-2 ${
-                  c.kind === 'phone' ? 'max-lg:col-span-2' : 'col-span-2 max-lg:col-span-3'
+                  c.kind === 'phone'
+                    ? 'max-lg:col-span-2 lg:@max-[34rem]/ways:col-span-2'
+                    : 'col-span-2 max-lg:col-span-3'
                 }`}
               >
                 <label htmlFor={box} className={label}>
@@ -199,7 +201,14 @@ export function ChannelsEditor({
                   {why}
                 </p>
               )}
-              <div className="flex min-w-0 flex-col gap-1 max-lg:col-span-3 max-lg:row-start-4">
+              <div
+                className={`flex min-w-0 flex-col gap-1 max-lg:col-span-3 max-lg:row-start-4 ${
+                  // A country's box takes the room: the number has the line, its label the next.
+                  c.kind === 'phone'
+                    ? 'lg:@max-[34rem]/ways:col-span-2 lg:@max-[34rem]/ways:col-start-3 lg:@max-[34rem]/ways:row-start-3 lg:@max-[34rem]/ways:mt-2'
+                    : ''
+                }`}
+              >
                 <label htmlFor={`${ids}-label-${i}`} className={label}>
                   Label
                 </label>
@@ -215,7 +224,7 @@ export function ChannelsEditor({
                 type="button"
                 aria-label={`Remove ${KIND_LABEL[c.kind].toLowerCase()}${c.value.trim() ? ` ${c.value.trim()}` : ''}`}
                 onClick={() => channels.remove(i)}
-                className="inline-grid h-7.5 w-7 shrink-0 place-items-center rounded-control text-muted hover:bg-hover hover:text-ink max-lg:col-start-3 max-lg:row-start-1 max-lg:size-11"
+                className="inline-grid h-7.5 w-7 shrink-0 place-items-center rounded-control text-muted hover:bg-hover hover:text-ink lg:col-start-5 lg:row-start-1 max-lg:col-start-3 max-lg:row-start-1 max-lg:size-11"
               >
                 <CloseIcon size={14} aria-hidden="true" />
               </button>
