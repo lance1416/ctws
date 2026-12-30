@@ -362,8 +362,76 @@ test('deleting a person names all that goes with them', async ({ page }) => {
   await page.goto(`/people/${at.id}`)
   await headMore(page, /^Delete Priya Shah/)
   await expect(page.getByRole('alertdialog')).toContainText(
-    'Their 1 web link, 1 reminder, 1 job and place in 1 meeting go.',
+    'Their 1 web link, 1 reminder and 1 job go. In 1 meeting, their name stays on the dates already held and goes from those to come.',
   )
+})
+
+test('what was sent and held goes on naming someone deleted, in grey and with no link', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const chloe = await apiPost(page, '/people', { name: 'Chloe Byrne' })
+  const femi = await apiPost(page, '/people', { name: 'Femi Doyle' })
+  const said = await apiPost<{ threadId: string }>(page, '/communication', {
+    direction: 'received',
+    channel: 'email',
+    subject: 'Onsite schedule',
+    body: 'See you there.',
+    parties: [
+      { type: 'person', id: chloe.id, role: 'from' },
+      { type: 'person', id: femi.id, role: 'cc' },
+    ],
+  })
+  const met = await apiPost<{ meetingId: string; recurrenceId: string }>(page, '/meetings', {
+    title: 'Kickoff',
+    startsLocal: '2020-01-06T10:00',
+    timeZone: 'Europe/London',
+    durationMinutes: 30,
+    attendeeIds: [chloe.id, femi.id],
+  })
+  const book = await apiPost(page, '/reading', { kind: 'book', title: 'The Overstory' })
+  const by = await page.request.patch(`/api/v1/reading/${book.id}`, {
+    headers: WEB,
+    data: { recommendedById: chloe.id },
+  })
+  expect(by.ok()).toBe(true)
+
+  await page.goto(`/people/${chloe.id}`)
+  await headMore(page, /^Delete Chloe Byrne/)
+  const ask = page.getByRole('alertdialog')
+  await expect(ask).toContainText('Their name stays on 1 message. In 1 meeting, their name stays')
+  await ask.getByRole('button', { name: /^Delete/ }).click()
+  await expect(ask).toHaveCount(0)
+
+  // The list, the thread, its People window, the meeting and the book: never a link to her page.
+  const toHer = page.locator(`a[href="/people/${chloe.id}"]`)
+  await page.goto('/communication')
+  const row = page.getByRole('row', { name: /Onsite schedule/ })
+  await expect(row).toContainText('Chloe Byrne')
+  await expect(row).toContainText('Deleted')
+  await page.goto(`/communication/threads/${said.threadId}`)
+  const message = page.getByRole('article', { name: /^Chloe Byrne, / })
+  await expect(message).toBeVisible()
+  await expect(message.getByRole('link', { name: 'Femi Doyle' })).toBeVisible()
+  await expect(toHer).toHaveCount(0)
+  await message.getByRole('button', { name: 'Change Cc' }).click()
+  const people = page.getByRole('dialog', { name: 'People' })
+  await people.getByRole('button', { name: 'Remove Femi Doyle' }).click()
+  await people.getByRole('button', { name: 'Set', exact: true }).click()
+  await expect(message.getByRole('link', { name: 'Femi Doyle' })).toHaveCount(0)
+  await expect(message).toBeVisible()
+
+  await page.goto(`/meetings/${met.meetingId}?at=${met.recurrenceId}`)
+  await expect(page.getByText('Chloe Byrne')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Femi Doyle' })).toBeVisible()
+  await expect(toHer).toHaveCount(0)
+  // Nothing its timeline has words for: no head over an empty month.
+  await expect(page.getByRole('region', { name: 'Timeline' })).toHaveCount(0)
+
+  // Who recommended it, and the change that said so.
+  await page.goto(`/reading/${book.id}`)
+  await expect(page.getByText('Chloe Byrne')).toHaveCount(2)
+  await expect(toHer).toHaveCount(0)
 })
 
 test('New reading on a project adds to the project, and keeps a line begun before', async ({
