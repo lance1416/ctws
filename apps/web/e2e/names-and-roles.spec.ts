@@ -90,6 +90,8 @@ test('after a form is saved, the focus is on the new page’s name', async ({ pa
 })
 
 test('a control’s name has the words it shows', async ({ page }) => {
+  // Narrow enough for a bar of icons alone.
+  await page.setViewportSize({ width: 1200, height: 900 })
   await registerFreshUser(page)
   const bar = page.getByRole('navigation', { name: 'Modules' })
   await bar.getByRole('button', { name: 'Show names' }).click()
@@ -99,6 +101,8 @@ test('a control’s name has the words it shows', async ({ page }) => {
 })
 
 test('an icon’s tip stays under the pointer, and Esc puts it away', async ({ page }) => {
+  // Narrow enough for a bar of icons alone.
+  await page.setViewportSize({ width: 1200, height: 900 })
   await registerFreshUser(page)
   await page.mouse.move(800, 400)
   const people = page
