@@ -16,7 +16,7 @@ import type { StartTool } from '../../src/shell/backup/tools'
 import { createPerson, createProject, createTask } from '../helpers/builders'
 import { migratedTo, withDatabase } from '../helpers/db'
 import { ok, remove } from '../helpers/deletions'
-import { appWithUser, type Harness } from '../helpers/harness'
+import { appWithUser, type Harness, type Opts } from '../helpers/harness'
 
 /** A dump put into another instance gives the same instance; one that cannot be, changes nothing. */
 
@@ -73,17 +73,21 @@ async function contents(connectionString: string): Promise<Record<string, string
   }
 }
 
-async function instance(email?: string, storage?: ObjectStore): Promise<Harness> {
-  const ctx = await appWithUser(email, storage ? { storage } : {})
+async function instance(email?: string, opts: Opts = {}): Promise<Harness> {
+  const ctx = await appWithUser(email, opts)
   cleanups.push(ctx.stop)
   return ctx
 }
 
 /** The app on a database that was restored, with the account of `ctx` signed in again. */
-async function appOn(ctx: Harness, connectionString: string, storage: ObjectStore) {
+async function appOn(
+  ctx: Harness,
+  connectionString: string,
+  opts: Required<Pick<Opts, 'storage' | 'clock'>>,
+) {
   const db = createDb(connectionString)
   const env = { ...ctx.env, databaseUrl: connectionString }
-  const app = await buildApp({ env, db, modules: ctx.modules, storage })
+  const app = await buildApp({ env, db, modules: ctx.modules, ...opts })
   cleanups.push(async () => {
     await app.close()
     await closeDb(db)
@@ -199,7 +203,8 @@ describe('a dump', () => {
 
   it('holds what was deleted, which the app can then bring back', async () => {
     const store = memoryStore()
-    const ctx = await instance(undefined, store)
+    const clock = () => new Date('2026-11-20T09:00:00Z')
+    const ctx = await instance(undefined, { storage: store, clock })
     const { id: lena } = await createPerson(ctx, { name: 'Lena Fischer' })
     const image = { width: 200, height: 200, channels: 3, background: '#c00' } as const
     const photo = await ctx.app.inject({
@@ -248,7 +253,7 @@ describe('a dump', () => {
     const target = await empty()
     const there = memoryStore()
     await expect(putBack(file, target, { store: there })).resolves.toMatchObject({ files: 1 })
-    const restored = await appOn(ctx, target, there)
+    const restored = await appOn(ctx, target, { storage: there, clock })
     for (const id of deletions) await ok(restored, 'POST', `/deletions/${id}/restore`)
     expect(await alive(restored.db)).toEqual(before)
     const { avatarId } = photo.json() as { avatarId: string }
