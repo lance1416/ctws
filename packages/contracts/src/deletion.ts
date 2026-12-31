@@ -31,6 +31,7 @@ export const RESTORABLE: readonly DeletedKind[] = [
   'organisation',
   'communication',
   'meeting',
+  'resource',
 ]
 
 /**

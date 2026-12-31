@@ -222,7 +222,7 @@ export async function forgetAddresses(
   }
 }
 
-async function getResource(
+export async function getResource(
   q: Queryable,
   workspaceId: WorkspaceId,
   id: ResourceId,
@@ -242,7 +242,7 @@ function sameAddress(a: string, b: string): boolean {
 }
 
 /** The owner's resource with this address, if it has one. */
-async function resourceAt(
+export async function resourceAt(
   q: Queryable,
   owner: Owner,
   url: string,
@@ -504,14 +504,4 @@ export async function refreshPreview(
     .where(eq(resources.id, id))
     .returning()
   return row!
-}
-
-export async function removeResource(tx: Tx, ctx: Actor, id: ResourceId): Promise<void> {
-  const row = await getResource(tx, ctx.workspaceId, id)
-  await letGo(tx, ctx.now, [row.iconId, row.imageId])
-  await tx.delete(resources).where(eq(resources.id, id))
-  await eventLog(tx, ctx).append({ type: row.ownerType, id: row.ownerId }, 'resource_removed', {
-    url: row.url,
-    name: row.name,
-  })
 }
