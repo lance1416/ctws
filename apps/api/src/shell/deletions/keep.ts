@@ -54,7 +54,7 @@ async function lastMoment(q: Queryable, { workspaceId, now }: Actor): Promise<Da
 }
 
 /** The number of the database's last migration, whichever version of the app writes. */
-const SCHEMA = sql`(select count(*)::int - 1 from drizzle.__drizzle_migrations)`
+export const SCHEMA = sql`(select count(*)::int - 1 from drizzle.__drizzle_migrations)`
 
 /** Locked as they are read: a save that is under way ends first, and is in the copy. */
 const lockedRows = ({ table, where }: RowsOf) =>

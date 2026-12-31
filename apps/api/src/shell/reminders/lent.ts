@@ -5,9 +5,11 @@ import type { Tx } from '../../platform/db/client'
 import { rowsOf } from '../../platform/db/raw'
 import type { Actor } from '../../platform/db/scope'
 import { sqlValues } from '../../platform/db/sql'
-import { canComeBack, ofWorkspace } from '../deletions/keep'
+import { lockDeletions } from '../../platform/db/locks'
+import { canComeBack, ofWorkspace, SCHEMA } from '../deletions/keep'
 import type { SavedRow } from '../deletions/kept'
 import { putBack } from '../deletions/rows'
+import { handTo } from '../deletions/waits'
 
 /**
  * A thing has one reminder. Where a message of a thread or a part of a series is deleted and others
@@ -76,7 +78,7 @@ async function eachHolding(
   ctx: Actor,
   type: ObjectType,
   ids: readonly string[],
-  change: (parts: SavedRow[], holder: string) => SavedRow[],
+  change: (parts: SavedRow[], holder: string, isDeleted: boolean) => SavedRow[],
 ): Promise<void> {
   if (ids.length === 0) return
   const given = sql`(select 1 from jsonb_array_elements(
@@ -92,13 +94,13 @@ async function eachHolding(
       where exists ${given}`),
     z.object({ row: saved }),
   )
-  const next = (row: SavedRow) => {
+  const next = (row: SavedRow, isDeleted: boolean) => {
     const holder = String(row.object_id)
-    return madeOf(change(partsOf(row), holder), holder)
+    return madeOf(change(partsOf(row), holder, isDeleted), holder)
   }
   for (const { row } of showing) {
     await takeRows(tx, type, [String(row.object_id)])
-    const now = next(row)
+    const now = next(row, false)
     if (now) await put(tx, now)
   }
 
@@ -113,7 +115,7 @@ async function eachHolding(
     z.object({ deletion: z.string(), at: z.number(), rows: z.array(saved) }),
   )
   for (const { deletion, at, rows } of copied) {
-    const now = rows.flatMap((row) => next(row) ?? [])
+    const now = rows.flatMap((row) => next(row, true) ?? [])
     await tx.execute(sql`
       update deletions set kept = jsonb_set(kept, array['rows', ${String(at)}::text, 'rows'],
         ${JSON.stringify(now)}::jsonb)
@@ -150,7 +152,10 @@ export async function takeRemindersBack(
   for (const row of await takeLent(tx, ctx, type, ids)) await put(tx, row)
 }
 
-/** These things are gone for good: what others hold of them is those others' own. */
+/**
+ * These things are gone for good. One that shows a part of theirs goes on as it is. One that is
+ * deleted itself comes back with its own reminder, or with theirs where it has none.
+ */
 export async function keepLent(
   tx: Tx,
   ctx: Actor,
@@ -158,9 +163,57 @@ export async function keepLent(
   ids: readonly string[],
 ): Promise<void> {
   const gone = new Set(ids)
-  await eachHolding(tx, ctx, type, ids, (parts, holder) => {
-    const isIts = (p: SavedRow) => p.object_id === holder || gone.has(String(p.object_id))
-    const { parts: _, ...own } = madeOf(parts.filter(isIts), holder)!
-    return [own, ...parts.filter((p) => !isIts(p))]
+  await eachHolding(tx, ctx, type, ids, (parts, holder, isDeleted) => {
+    const its = parts.filter((p) => p.object_id === holder)
+    const theirs = parts.filter((p) => gone.has(String(p.object_id)))
+    const rest = parts.filter((p) => !its.includes(p) && !theirs.includes(p))
+    if (isDeleted && its.length > 0) return [...its, ...rest]
+    const { parts: _, ...own } = madeOf([...its, ...theirs], holder)!
+    return [own, ...rest]
   })
+}
+
+/** Puts a part into the copy of the thing it is of, to come back with that, where it still can. */
+export async function sendHome(
+  tx: Tx,
+  ctx: Actor,
+  part: SavedRow,
+  { schema, but = [] }: { schema: number; but?: readonly string[] },
+): Promise<void> {
+  const [home] = rowsOf(
+    await tx.execute(sql`
+      select d.id::text as id from tombstones s join deletions d on d.id = s.deletion_id
+      where s.object_type = ${part.object_type} and s.object_id = ${part.object_id}
+        and ${ofWorkspace(ctx.workspaceId)} and ${canComeBack(ctx.now)}
+        and d.id <> all(${sql.param([...but])}::uuid[])`),
+    z.object({ id: z.string() }),
+  )
+  if (home) await handTo(tx, ctx, home.id, { rows: [{ schema, table: 'reminders', rows: [part] }] })
+}
+
+/**
+ * Before a person changes a reminder, or is done with it: `next` is what they set. That is meant
+ * for what they saw. A part of another thing that showed neither its day nor its words goes home.
+ */
+export async function partWithHidden(
+  tx: Tx,
+  ctx: Actor,
+  { type, id }: { type: ObjectType; id: string },
+  next: { onDay: string; why: string | null } | null,
+): Promise<void> {
+  await lockDeletions(tx, ctx.workspaceId)
+  const [found] = rowsOf(
+    await tx.execute(sql`
+      select to_jsonb(t) as row, ${SCHEMA} as schema from reminders t
+      where t.workspace_id = ${ctx.workspaceId} and t.object_type = ${type} and t.object_id = ${id}
+        and t.parts is not null for update of t`),
+    z.object({ row: saved, schema: z.number() }),
+  )
+  if (!found) return
+  const { row, schema } = found
+  if (next && next.onDay === row.on_day && next.why === row.why) return
+  for (const part of partsOf(row)) {
+    const isSeen = part.on_day === row.on_day || (part.why !== null && part.why === row.why)
+    if (part.object_id !== id && !isSeen) await sendHome(tx, ctx, part, { schema })
+  }
 }

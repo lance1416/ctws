@@ -7,6 +7,7 @@ import { on, serve } from '../../platform/http/serve'
 import { actorOf, currentUser, todayOf } from '../auth/authenticated'
 import { exists, idsOf } from '../links/read'
 import type { LinkRegistry } from '../links/registry'
+import { partWithHidden } from './lent'
 import {
   dismissReminder,
   allReminders,
@@ -89,6 +90,7 @@ export const reminderRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> =
   ) => {
     const [done] = await app.db.transaction(async (tx) => {
       if (!(await exists(registry, tx, ctx.workspaceId, thing))) throw new NotFound('Object')
+      await partWithHidden(tx, ctx, thing, set)
       return named(registry, tx, ctx.workspaceId, [await setReminder(tx, ctx, thing, set)])
     })
     return toResponse(done!)
@@ -137,7 +139,11 @@ export const reminderRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> =
     ),
 
     on(api.reminders.dismiss, async (req) => {
-      await dismissReminder(app.db, currentUser(req).workspaceId, req.params)
+      const ctx = actorOf(req)
+      await app.db.transaction(async (tx) => {
+        await partWithHidden(tx, ctx, req.params, null)
+        await dismissReminder(tx, ctx.workspaceId, req.params)
+      })
     }),
   ])
 }
