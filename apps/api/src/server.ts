@@ -2,6 +2,7 @@ import { buildApp } from './app'
 import { apiModules } from './modules'
 import { endSplitSeries } from './modules/meetings'
 import { closeDb, createDb, REQUEST_LIMITS } from './platform/db/client'
+import { holdInUse } from './platform/db/inUse'
 import { parseEnv } from './platform/config'
 import { s3Store, storageConfig } from './platform/storage'
 import { readingConfig } from './modules/reading/config'
@@ -10,6 +11,7 @@ import { outsidePreviewer } from './shell/resources'
 import { parseFailAt, runRedesignMigration } from './shell/migration'
 
 const env = parseEnv(process.env)
+const release = await holdInUse(env.databaseUrl)
 const db = createDb(env.databaseUrl, REQUEST_LIMITS)
 // Only read here, never connected to: a store that is down must not keep the api from starting.
 const storage = storageConfig(process.env)
@@ -46,7 +48,7 @@ const stop = () => {
   setTimeout(() => process.exit(1), 8_000).unref()
   void app
     .close()
-    .then(() => closeDb(db))
+    .then(() => Promise.all([closeDb(db), release()]))
     .then(
       () => process.exit(0),
       () => process.exit(1),

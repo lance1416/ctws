@@ -13,7 +13,9 @@ const USAGE = `usage: node dist/data.js <command>, with DUMP_PASSPHRASE set
 
   dump > file                                  write everything, encrypted
   check < file                                 read a dump through, changing nothing
-  restore [--replace] [--without-photos] < file  make this instance what the dump says`
+  restore [--replace] [--without-photos] < file  make this instance what the dump says
+
+Restore only a file you made, or whose maker you trust: it can run programs on this server.`
 
 // What age asks of a passphrase that has to stand against guessing offline.
 const MIN_PASSPHRASE = 12
@@ -69,6 +71,7 @@ async function run(): Promise<void> {
     replace: values.replace ?? false,
     withoutPhotos: values['without-photos'] ?? false,
     known: knownMigrations(),
+    say,
   })
   say(`Restored the database and ${photos(files)} from the dump made ${manifest.createdAt}.`)
   say('Start the api again. Everyone has to sign in again.')
@@ -78,7 +81,6 @@ try {
   await run()
 } catch (error) {
   say(error instanceof Error ? error.message : String(error))
-  if (process.argv[2] === 'restore') say('Nothing was changed.')
   process.exitCode = 1
   // A restore that stopped may still have a file waiting on stdin.
   process.stdin.destroy()

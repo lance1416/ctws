@@ -1,13 +1,15 @@
 import { execFileSync, spawn } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { PassThrough, Readable, Writable } from 'node:stream'
 import { sql } from 'drizzle-orm'
 import { afterEach, describe, expect, inject, it } from 'vitest'
 import { closeDb, createDb } from '../../src/platform/db/client'
 import { runMigrations } from '../../src/platform/db/migrate'
+import { holdInUse } from '../../src/platform/db/inUse'
 import { knownMigrations } from '../../src/platform/db/migrations'
 import type { ObjectStore } from '../../src/platform/storage'
 import { check, dump, restore } from '../../src/shell/backup'
+import { type Manifest, writeArchive } from '../../src/shell/backup/archive'
 import type { StartTool } from '../../src/shell/backup/tools'
 import { createPerson, createProject, createTask } from '../helpers/builders'
 import { migratedTo, withDatabase } from '../helpers/db'
@@ -45,6 +47,8 @@ function memoryStore(): ObjectStore & { kept: Map<string, { body: Buffer; conten
     probe: async () => 'ready',
   }
 }
+
+const photoKey = () => `avatars/${randomUUID()}/${randomUUID()}.webp`
 
 /** Every row of every table, in a fixed order. */
 async function contents(connectionString: string): Promise<Record<string, string[]>> {
@@ -113,6 +117,7 @@ const putBack = (
     replace: false,
     withoutPhotos: false,
     known,
+    say: () => undefined,
     tool,
     ...more,
   })
@@ -126,11 +131,11 @@ describe('a dump', () => {
     const store = memoryStore()
     // More than one part of the archive, and nothing gzip can shrink.
     const big = randomBytes(5 * 1024 * 1024)
-    const key = 'avatars/w/1.webp'
+    const key = photoKey()
     await store.put(key, big, 'image/webp')
     await ctx.db.execute(sql`
       insert into files (id, workspace_id, key, created_at)
-      select gen_random_uuid(), id, k, now() from workspaces, (values (${key}), ('avatars/w/gone.webp')) v(k)`)
+      select gen_random_uuid(), id, k, now() from workspaces, (values (${key}), (${photoKey()})) v(k)`)
     await ctx.db.execute(sql`
       update tasks set notes = (select string_agg(md5(i::text), ' ') from generate_series(1, 200000) i)`)
 
@@ -311,15 +316,171 @@ describe('a restore that cannot be done', () => {
       /made by a newer CTWS \(v9\.9\.9\)/,
     )
     const ctx = await instance()
+    const key = photoKey()
     await ctx.db.execute(sql`insert into files (id, workspace_id, key, created_at)
-      select gen_random_uuid(), id, 'avatars/w/1.webp', now() from workspaces`)
+      select gen_random_uuid(), id, ${key}, now() from workspaces`)
     const store = memoryStore()
-    await store.put('avatars/w/1.webp', Buffer.from('x'), 'image/webp')
+    await store.put(key, Buffer.from('x'), 'image/webp')
     const withPhoto = await dumped(ctx.env.databaseUrl, store)
     await expect(putBack(withPhoto.file, target, { replace: true })).rejects.toThrow(
       /1 photos?.*no file storage/s,
     )
     expect(await contents(target)).toEqual(before)
     await putBack(withPhoto.file, target, { replace: true, withoutPhotos: true })
+  })
+})
+
+describe('a file made to do harm', () => {
+  const manifest = (migration = Math.max(...known)): Manifest => ({
+    format: 1,
+    createdAt: '2026-12-31T00:00:00.000Z',
+    version: 'v9.9.9',
+    commit: null,
+    migration,
+    files: 0,
+  })
+
+  async function sealed(fill: Parameters<typeof writeArchive>[2]): Promise<Buffer> {
+    const chunks: Buffer[] = []
+    const out = new PassThrough()
+    out.on('data', (c: Buffer) => chunks.push(c))
+    await writeArchive(out, PASSPHRASE, fill)
+    return Buffer.concat(chunks)
+  }
+  const holding = (text: string) =>
+    sealed(async (archive) => {
+      await archive.manifest(manifest())
+      await archive.database(Readable.from([Buffer.from(text)]))
+    })
+
+  /** An instance with one account, and what is in it. */
+  async function victim() {
+    const ctx = await instance('victim@example.com')
+    const { file } = await dumped(ctx.env.databaseUrl)
+    const target = await empty()
+    await putBack(file, target)
+    return { target, before: await contents(target) }
+  }
+
+  it('gives psql no command, and ends no transaction but its own', async () => {
+    const { target, before } = await victim()
+    const own = '\\restrict abc\n'
+    const cases: [string, RegExp][] = [
+      ['\\! touch /tmp/ran\n', /restricted/],
+      ['\\q\n', /restricted/],
+      ["\\copy (select 1) to '/tmp/ran'\n", /restricted/],
+      ['\\unrestrict abc\n\\! touch /tmp/ran\n', /psql failed/],
+      [`${own}\\unrestrict abc\n\\! touch /tmp/ran\n`, /psql failed/],
+      [`${own}select 1;\n${own}\\! touch /tmp/ran\n`, /psql failed/],
+      ['commit;\nselect no_such;\n', /ends the transaction/],
+      ['commit;\n', /ends the transaction/],
+      ['rollback;\n', /ctws_restore/],
+      ['rollback; begin;\n', /ctws_restore/],
+    ]
+    for (const [text, why] of cases) {
+      const failed = putBack(await holding(text), target, { replace: true })
+      await expect(failed, text).rejects.toThrow(why)
+      await expect(failed, text).rejects.toThrow(/Nothing was changed/)
+      expect(await contents(target), text).toEqual(before)
+    }
+    expect(() =>
+      execFileSync('docker', ['exec', container!, 'ls', '/tmp/ran'], { stdio: 'pipe' }),
+    ).toThrow()
+  })
+
+  it('cannot unpack to more than a part, or name a key CTWS does not make', async () => {
+    const { target } = await victim()
+    const huge = await sealed(async (archive) => {
+      await archive.manifest(manifest())
+      await archive.database(Readable.from([Buffer.alloc(9 * 1024 * 1024, '-')]))
+    })
+    const wide = await sealed((archive) =>
+      archive.manifest({ ...manifest(), version: 'v'.repeat(100_000) }),
+    )
+    for (const file of [huge, wide]) {
+      await expect(putBack(file, target, { replace: true })).rejects.toThrow(/damaged/)
+    }
+    for (const key of [
+      '../x.webp',
+      'avatars/x.webp',
+      `other/${randomUUID()}/${randomUUID()}.webp`,
+    ]) {
+      await expect(sealed((archive) => archive.file(key, Buffer.from('x')))).rejects.toThrow(
+        /cannot be put in a dump/,
+      )
+    }
+  })
+})
+
+describe('the database a restore is given', () => {
+  async function plain(...statements: string[]): Promise<string> {
+    const target = await empty()
+    const db = createDb(target)
+    for (const one of statements) await db.execute(sql.raw(one))
+    await closeDb(db)
+    return target
+  }
+
+  it('may have no tables, and may not be another app’s', async () => {
+    const source = await instance()
+    const { file } = await dumped(source.env.databaseUrl)
+    const gone = 'drop schema public cascade; drop schema drizzle cascade; create schema public'
+    const bare = await plain(gone)
+    await putBack(file, bare)
+    expect((await contents(bare))['public.users']).toHaveLength(1)
+
+    const others = [
+      [gone, 'create table invoices (id int)'],
+      ['create schema shop', 'create table shop.orders (id int)'],
+      ['update drizzle.__drizzle_migrations set created_at = created_at - 1'],
+    ]
+    for (const statements of others) {
+      const target = await plain(...statements)
+      const before = await contents(target)
+      await expect(putBack(file, target, { replace: true })).rejects.toThrow(/not CTWS/)
+      expect(await contents(target)).toEqual(before)
+    }
+  })
+
+  it('is named, with what is in it, before it is replaced', async () => {
+    const source = await instance()
+    await createProject(source)
+    const { file } = await dumped(source.env.databaseUrl)
+    const target = await empty()
+    await putBack(file, target)
+    const what = new RegExp(
+      `${new URL(target).pathname.slice(1)} on .*with 1 account, last changed 20`,
+    )
+    await expect(putBack(file, target)).rejects.toThrow(what)
+    const said: string[] = []
+    await putBack(file, target, { replace: true, say: (line) => said.push(line) })
+    expect(said).toEqual([expect.stringMatching(what)])
+  })
+
+  it('is refused while a server runs on it, and refuses a server while it is restored', async () => {
+    const { file } = await dumped((await instance()).env.databaseUrl)
+    const target = await empty()
+    const release = await holdInUse(target)
+    const second = await holdInUse(target)
+    await second()
+    await expect(putBack(file, target)).rejects.toThrow(/Stop the api first/)
+    await release()
+
+    let refused: unknown
+    const during: StartTool = (name, args, url) => {
+      const child = tool(name, args, url)
+      const end = child.stdin.end.bind(child.stdin)
+      child.stdin.end = ((text: string) => {
+        void holdInUse(target)
+          .catch((error: unknown) => (refused = error))
+          .then(() => end(text))
+      }) as unknown as typeof child.stdin.end
+      return child
+    }
+    await putBack(file, target, { tool: during })
+    expect(String(refused)).toMatch(/being restored/)
+    await (
+      await holdInUse(target)
+    )()
   })
 })

@@ -12,6 +12,7 @@ import type { Actor } from '../../platform/db/scope'
 import { avatarFrom, type Crop } from '../../platform/images'
 import type { ObjectStore } from '../../platform/storage'
 import { BadCropError, ImageTooBigError, UndoExpiredError, UnsupportedImageError } from './errors'
+import { fileKey } from './keys'
 import { fileDeletes, files } from './tables'
 
 /**
@@ -63,7 +64,7 @@ export async function keepPhoto(
     throw made.why === 'too-big' ? new ImageTooBigError() : new UnsupportedImageError()
   }
   const id = newId(fileIdSchema)
-  const key = `avatars/${ctx.workspaceId}/${id}.webp`
+  const key = fileKey('avatars', ctx.workspaceId, id)
   await store.put(key, made.webp, 'image/webp')
   try {
     await db.transaction(async (tx) => {

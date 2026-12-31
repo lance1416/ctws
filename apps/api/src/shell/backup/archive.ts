@@ -5,6 +5,7 @@ import { createGunzip, createGzip } from 'node:zlib'
 import { Decrypter, Encrypter } from 'age-encryption'
 import { extract, pack } from 'tar-stream'
 import { z } from 'zod'
+import { isFileKey } from '../files/keys'
 import { DumpError } from './errors'
 
 /**
@@ -31,14 +32,24 @@ export type Manifest = z.infer<typeof manifestSchema>
 const MANIFEST = 'manifest.json'
 const DATABASE = 'database/'
 const FILES = 'files/'
-const CONTENT_TYPE = 'CTWS.contentType'
 const PART_BYTES = 4 * 1024 * 1024
+
+/**
+ * The most an entry may hold. Each is in memory whole, and a small file can unpack to anything,
+ * so a bigger one is refused before it is read.
+ */
+const MOST = {
+  manifest: 64 * 1024,
+  // A part ends with the piece of pg_dump's output that filled it.
+  database: 2 * PART_BYTES,
+  file: 32 * 1024 * 1024,
+}
 
 /** What goes into an archive, called in this order. */
 type ArchiveWriter = {
   manifest(manifest: Manifest): Promise<void>
   database(sql: AsyncIterable<Buffer>): Promise<void>
-  file(key: string, body: Buffer, contentType: string): Promise<void>
+  file(key: string, body: Buffer): Promise<void>
 }
 
 /**
@@ -60,11 +71,10 @@ export async function writeArchive(
     )) as ReadableStream,
   )
 
-  const entry = (name: string, body: Buffer, pax?: Record<string, string>) =>
+  const entry = (name: string, body: Buffer) =>
     new Promise<void>((resolve, reject) => {
-      const sink = tar.entry(
-        { name, size: body.length, mode: 0o600, ...(pax ? { pax } : {}) },
-        (e) => (e ? reject(e) : resolve()),
+      const sink = tar.entry({ name, size: body.length, mode: 0o600 }, (e) =>
+        e ? reject(e) : resolve(),
       )
       sink.end(body)
     })
@@ -89,8 +99,13 @@ export async function writeArchive(
           }
           if (size > 0) await write(parts)
         },
-        file: (key, body, contentType) =>
-          entry(`${FILES}${key}`, body, { [CONTENT_TYPE]: contentType }),
+        async file(key, body) {
+          // What a restore would refuse must not get into a dump that looks good.
+          if (!isFileKey(key) || body.length > MOST.file) {
+            throw new DumpError(`The stored file ${key} cannot be put in a dump.`)
+          }
+          await entry(`${FILES}${key}`, body)
+        },
       })
       tar.finalize()
     } catch (error) {
@@ -111,8 +126,7 @@ export async function writeArchive(
 }
 
 export type ArchivePart =
-  | { kind: 'database'; body: Readable }
-  | { kind: 'file'; key: string; contentType: string; body: Readable }
+  { kind: 'database'; body: Buffer } | { kind: 'file'; key: string; body: Buffer }
 
 const damaged = () => new DumpError('The file is damaged or incomplete.')
 
@@ -159,8 +173,7 @@ export async function openArchive(
 
   const first = await next()
   if (first.done || first.value.header.name !== MANIFEST) throw damaged()
-  const text = (await bytesOf(first.value as unknown as Readable)).toString()
-  const manifest = manifestSchema.safeParse(JSON.parse(text))
+  const manifest = manifestSchema.safeParse(jsonOf(await bytesOf(first.value, MOST.manifest)))
   if (!manifest.success) {
     throw new DumpError('This dump was made by a newer CTWS. Restore it with that version.')
   }
@@ -171,12 +184,11 @@ export async function openArchive(
       async *[Symbol.asyncIterator]() {
         for (let got = await next(); !got.done; got = await next()) {
           const { name } = got.value.header
-          const pax = new Map<string, string>(Object.entries(got.value.header.pax ?? {}))
-          const body = got.value as unknown as Readable
-          if (name.startsWith(DATABASE)) yield { kind: 'database', body }
-          else if (name.startsWith(FILES)) {
-            const contentType = pax.get(CONTENT_TYPE) ?? 'application/octet-stream'
-            yield { kind: 'file', key: name.slice(FILES.length), contentType, body }
+          const key = name.slice(FILES.length)
+          if (name.startsWith(DATABASE)) {
+            yield { kind: 'database', body: await bytesOf(got.value, MOST.database) }
+          } else if (name.startsWith(FILES) && isFileKey(key)) {
+            yield { kind: 'file', key, body: await bytesOf(got.value, MOST.file) }
           } else throw damaged()
         }
       },
@@ -184,13 +196,25 @@ export async function openArchive(
   }
 }
 
-/** All of a part's bytes. */
-export async function bytesOf(body: Readable): Promise<Buffer> {
+/** A tar entry being read. */
+type Entry = AsyncIterable<unknown> & { header: { size?: number | undefined } }
+
+/** All of an entry, unless it says it is bigger than it may be. */
+async function bytesOf(entry: Entry, most: number): Promise<Buffer> {
+  if ((entry.header.size ?? 0) > most) throw damaged()
   const chunks: Buffer[] = []
   try {
-    for await (const chunk of body) chunks.push(chunk as Buffer)
+    for await (const chunk of entry) chunks.push(chunk as Buffer)
   } catch {
     throw damaged()
   }
   return Buffer.concat(chunks)
+}
+
+function jsonOf(text: Buffer): unknown {
+  try {
+    return JSON.parse(text.toString())
+  } catch {
+    throw damaged()
+  }
 }

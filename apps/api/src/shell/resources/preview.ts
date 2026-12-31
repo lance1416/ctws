@@ -11,6 +11,7 @@ import { iconFrom, pictureFrom } from '../../platform/images'
 import { type Allow, fetchOutside, type FetchShape } from '../../platform/outbound/fetch'
 import { PAGE, readPage, type PageFacts } from '../../platform/outbound/page'
 import type { ObjectStore } from '../../platform/storage'
+import { fileKey } from '../files/keys'
 import { letGo } from '../files/service'
 import { files } from '../files/tables'
 import { resources } from './tables'
@@ -66,7 +67,7 @@ async function keep(
 ): Promise<FileId | null> {
   if (!store || !webp) return null
   const id = newId(fileIdSchema)
-  const key = `previews/${workspaceId}/${id}.webp`
+  const key = fileKey('previews', workspaceId, id)
   await store.put(key, webp, 'image/webp')
   await db.insert(files).values({ id, workspaceId, key, createdAt: now })
   return id

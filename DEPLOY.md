@@ -276,7 +276,9 @@ after each dump, giving the passphrase again from where you keep it:
 docker compose -f compose.prod.yaml exec -T -e DUMP_PASSPHRASE api node dist/data.js check < ctws.age
 ```
 
-**Restore**, with the api stopped. The instance becomes what the dump holds; nothing is merged:
+**Restore**, with the api stopped. The instance becomes what the dump holds; nothing is merged.
+**Restore only a file you made, or whose maker you trust**: a dump is SQL that runs as the
+database's superuser, which can run programs on this server.
 
 ```sh
 docker compose -f compose.prod.yaml stop api
@@ -284,9 +286,12 @@ docker compose -f compose.prod.yaml run --rm -T -e DUMP_PASSPHRASE api node dist
 docker compose -f compose.prod.yaml up -d
 ```
 
-- On an instance that already has accounts it stops, and asks for `--replace` after `restore`.
+- On an instance that already has accounts it stops, says which database that is, how many
+  accounts it has and when it last changed, and asks for `--replace` after `restore`.
   **Everything there now is then deleted.** Before it starts, the `backup` service writes the
-  database as it was to the `backups` volume (section 5 says how to go back to one).
+  database as it was to the `backups` volume (section 5 says how to go back to one). **That file
+  is the whole database, unencrypted**; every `docker compose run api` and `up` writes one.
+- A database that holds another app's tables is refused, with `--replace` too.
 - It is all or nothing. With a wrong passphrase, a damaged or cut-off file, or an error half way,
   the database stays as it was.
 - The dump may come from this version or an older one; an older one is upgraded when the api
@@ -295,7 +300,17 @@ docker compose -f compose.prod.yaml up -d
   (section 1), or add `--without-photos`.
 - A photo changed or removed while the dump was being made may not be in it. The dump command says
   how many are not; whoever it was shows as initials.
+- Give a test copy a bucket of its own. Two instances on one bucket can delete each other's photos.
 - Photos that were here before and are not in the dump stay in the file storage, unused.
+
+When you are done, forget the passphrase in this terminal:
+
+```sh
+unset DUMP_PASSPHRASE
+```
+
+While a restore runs, `docker inspect` shows its passphrase to anyone who may use Docker on this
+server, who can read the database as well.
 
 The file is a gzipped tar in the [age](https://age-encryption.org) format, so it can be opened
 without CTWS: `age -d ctws.age | tar xz` gives the database as SQL (`cat database/*`) and the photos.

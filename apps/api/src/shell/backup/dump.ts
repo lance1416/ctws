@@ -69,7 +69,7 @@ export async function dump(opts: DumpOptions): Promise<{ manifest: Manifest; mis
       for (const { key } of files.rows) {
         // Removed since the snapshot, or already missing before it.
         const file = await store.get(key)
-        if (file) await archive.file(key, file.body, file.contentType)
+        if (file) await archive.file(key, file.body)
         else missing++
       }
     })
