@@ -8,7 +8,7 @@ import type { Restorable } from './deletions'
 import type { TimelineSource } from './events'
 import type { Linkable } from './links/linkable'
 import type { LinkRegistry } from './links/registry'
-import type { ProjectGraves } from './projects/service'
+import type { GoesWithProject } from './projects/service'
 
 /**
  * Counts a module adds to each row of the project list, keyed by their name in its `columns`.
@@ -73,10 +73,13 @@ export type ApiModule = {
    * entry can name another module's things.
    */
   timelineSources?: (registry: LinkRegistry) => readonly TimelineSource[]
-  /** What of this module's goes with a project when the project is deleted: the tasks in it. */
-  projectGraves?: ProjectGraves
-  /** How those of its things that can be brought back after a delete come back. */
-  restorables?: readonly Restorable[]
+  /** What of this module's goes with a project when that is deleted, or stays without it. */
+  goesWithProject?: GoesWithProject
+  /**
+   * How those of its things that can be brought back after a delete come back; given the registry,
+   * so the answer can name another module's things.
+   */
+  restorables?: (registry: LinkRegistry) => readonly Restorable[]
   weekCounts?: WeekCounts
   /** Its free text, where other things may be named without an @. */
   texts?: TextSource

@@ -15,7 +15,7 @@ const group = z.object({
 export type Group = z.infer<typeof group>
 
 /** Columns the delete changed in a row that stays: put back where they still are `now`. */
-const change = z.object({
+export const changeSchema = z.object({
   schema: z.number().int(),
   table: z.string(),
   id: z.string(),
@@ -24,12 +24,12 @@ const change = z.object({
   /** Whether the change counted as an edit of the row, so putting it back is one too. */
   edited: z.boolean(),
 })
-export type Change = z.infer<typeof change>
+export type Change = z.infer<typeof changeSchema>
 
 export const keptSchema = z.object({
   /** In the order they go back: a row after what it points at. */
   rows: z.array(group),
-  changed: z.array(change),
+  changed: z.array(changeSchema),
   /** What the delete made, as it was then: the next one of a repeating task, with its web links. */
   made: z.array(group),
   files: z.array(z.string()),

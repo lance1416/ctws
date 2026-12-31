@@ -36,3 +36,22 @@ export class MoreThanAskedError extends DomainError {
     super('conflict', refusal('moreThanAsked', 'More was deleted in the meantime.'))
   }
 }
+
+/** What it belongs to is deleted too, and `sentence` says what comes first. */
+export class OwnerDeletedError extends DomainError {
+  constructor(sentence: string) {
+    super('conflict', refusal('ownerDeleted', sentence))
+  }
+}
+
+export class OwnerGoneError extends DomainError {
+  constructor(sentence: string) {
+    super('conflict', refusal('ownerGone', sentence))
+  }
+}
+
+export class SeriesChangedError extends DomainError {
+  constructor() {
+    super('conflict', refusal('seriesChanged', 'The series was changed since.'))
+  }
+}

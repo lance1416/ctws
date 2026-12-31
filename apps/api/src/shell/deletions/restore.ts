@@ -123,9 +123,10 @@ export async function restoreDeletion(
     if (isOver({ until: row.until, hasCopy: row.kept !== null }, now))
       throw new RestoreExpiredError()
 
-    await kind.lock?.(tx, workspaceId)
-    const kept = readKept(row)
     const things = await thingsOf(tx, row)
+    const types = new Set<DeletedKind>([row.objectType, ...things.map((t) => t.type)])
+    for (const k of kinds.values()) if (types.has(k.type)) await k.lock?.(tx, workspaceId)
+    const kept = readKept(row)
     const ours = new Set(things.map(keyOf))
     if (isThing(row.objectType)) ours.add(keyOf({ type: row.objectType, id: row.objectId }))
     const what = {
@@ -160,7 +161,7 @@ export async function restoreDeletion(
     const used = kept.files.filter((file) => text.includes(file))
     await tx.execute(sql`
       delete from file_deletes where file_id = any(${sql.param(used)}::uuid[])`)
-    const settled = await kind.settle?.(tx, ctx, { ...what, back: changes.back })
+    const settled = await kind.settle?.(tx, ctx, { ...what, stayed: changes.stayed })
 
     // No name and no text of it stays here; what of a series is back says neither.
     const facts = row.facts?.meeting ? { ...BARE, meeting: row.facts.meeting } : null

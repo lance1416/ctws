@@ -6,15 +6,15 @@ import { actorOf, currentUser } from '../auth/authenticated'
 import type { ProjectColumns } from '../module'
 import { toProjectResponse } from './mapper'
 import { getProjectRow, listProjects } from './queries'
-import { createProject, deleteProject, type ProjectGraves, updateProject } from './service'
+import { createProject, deleteProject, type GoesWithProject, updateProject } from './service'
 import { linesOf, setLine } from './lines'
 import { listStages, putStages, stagesOf } from './stages'
 
 /** Projects belong to the shell; modules add columns to the list but do not own them. */
 export const projectRoutes: FastifyPluginAsyncZod<{
   columns: ProjectColumns
-  graves: ProjectGraves
-}> = async (app, { columns, graves }) => {
+  goesWith: readonly GoesWithProject[]
+}> = async (app, { columns, goesWith }) => {
   const inOrder = saveOrder(app.clock)
 
   serve(app, [
@@ -89,8 +89,7 @@ export const projectRoutes: FastifyPluginAsyncZod<{
     }),
 
     on(api.projects.remove, async (req) => {
-      await deleteProject(app.db, actorOf(req), req.params.id, graves)
-      return { undo: null }
+      return { undo: await deleteProject(app.db, actorOf(req), req.params.id, goesWith) }
     }),
   ])
 }

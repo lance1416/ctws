@@ -1,4 +1,5 @@
 import type { ModuleDefinition } from '../../shell/module'
+import { unfiled } from '../../shell/projects'
 import { readingConfig } from './config'
 import { readingConnections } from './connections'
 import { readingLinkable } from './linkable'
@@ -17,5 +18,6 @@ export const readingModule: ModuleDefinition<{ unfurl: Unfurl }> = {
     linkable: readingLinkable,
     connections: readingConnections,
     weekCounts: readingWeekCounts,
+    goesWithProject: unfiled('reading_items'),
   }),
 }

@@ -6,7 +6,9 @@ import type { Actor } from '../../platform/db/scope'
 import { ident } from '../../platform/db/sql'
 import { editedAt } from '../../platform/db/time'
 import { TooOldError } from './errors'
-import type { Change, Group } from './kept'
+import { canComeBack } from './keep'
+import { type Change, changeSchema, type Group } from './kept'
+import { upgraded } from './upgrades'
 import { rowAt, type Waiting } from './waits'
 
 /** The columns a table has now; none when there is no such table. */
@@ -44,7 +46,10 @@ async function pointersOf(q: Queryable, table: string, columns: readonly string[
       where c.contype = 'f' and c.conrelid = to_regclass(${table})`),
     foreignKey,
   )
-  return all.filter((p) => p.columns.every((c) => c === 'workspace_id' || columns.includes(c)))
+  return all.filter(
+    (p) =>
+      own(p) !== undefined && p.columns.every((c) => c === 'workspace_id' || columns.includes(c)),
+  )
 }
 
 const isThere = ({ target, columns, keys }: ForeignKey, r: SQL) =>
@@ -139,19 +144,19 @@ export async function putBack(
 /**
  * Sets back what a delete changed in rows that stay, where that is still as the delete left it:
  * a change somebody made since is not written over. One whose row, or what it points at, is not
- * there waits for that. Answers with how many of each table are back, and with those that wait.
+ * there waits for that. Answers with those that wait, and with those that stay as they are now.
  */
 export async function changeBack(
   tx: Tx,
   { workspaceId, now }: Actor,
   changes: readonly Change[],
-): Promise<{ back: ReadonlyMap<string, number>; waiting: Waiting[] }> {
+): Promise<{ stayed: Change[]; waiting: Waiting[] }> {
   const alike = new Map<string, Change[]>()
   for (const c of changes) {
     const key = JSON.stringify([c.table, Object.keys(c.was).sort(), c.edited])
     alike.set(key, [...(alike.get(key) ?? []), c])
   }
-  const back = new Map<string, number>()
+  const stayed: Change[] = []
   const waiting: Waiting[] = []
   for (const group of alike.values()) {
     const { table, was, edited } = group[0]!
@@ -164,7 +169,7 @@ export async function changeBack(
         when r.${ident(own(p)!)} is not null and not ${isThere(p, sql`w`)}
         then jsonb_build_object('table', ${p.target}::text, 'id', r.${ident(own(p)!)})`,
     )
-    const found = rowsOf(
+    const all = rowsOf(
       await tx.execute(sql`
         select e.n::int - 1 as n, t.id is null or to_jsonb(t) @> (e.change -> 'now') as still,
           case when t.id is null
@@ -177,7 +182,9 @@ export async function changeBack(
         left join ${ident(table)} t
           on t.id = (e.change ->> 'id')::uuid and t.workspace_id = ${workspaceId}`),
       z.object({ n: z.number(), still: z.boolean(), lacks: rowAt.nullable() }),
-    ).filter((f) => f.still)
+    )
+    stayed.push(...all.filter((f) => !f.still).map((f) => group[f.n]!))
+    const found = all.filter((f) => f.still)
     waiting.push(...found.flatMap((f) => (f.lacks ? [{ for: f.lacks, change: group[f.n]! }] : [])))
     const ready = found.filter((f) => !f.lacks).map((f) => group[f.n]!)
     if (ready.length === 0) continue
@@ -193,7 +200,34 @@ export async function changeBack(
         lateral jsonb_populate_record(null::${ident(table)}, e -> 'was') r
       where t.id = (e ->> 'id')::uuid and t.workspace_id = ${workspaceId}
         and to_jsonb(t) @> (e -> 'now')`)
-    back.set(table, (back.get(table) ?? 0) + ready.length)
   }
-  return { back, waiting }
+  return { stayed, waiting }
+}
+
+/**
+ * Sets back now what other deletes changed in these rows and would set back with their own things.
+ * It stays in their copies, where it then no longer fits and does nothing.
+ */
+export async function bringBackWaiting(
+  tx: Tx,
+  ctx: Actor,
+  table: string,
+  ids: readonly string[],
+): Promise<void> {
+  const found = rowsOf(
+    await tx.execute(sql`
+      select c as change from deletions d, jsonb_array_elements(d.kept -> 'changed') c
+      where d.workspace_id = ${ctx.workspaceId} and ${canComeBack(ctx.now)}
+        and c ->> 'table' = ${table} and c ->> 'id' = any(${sql.param([...ids])}::text[])
+      order by d.deleted_at desc`),
+    z.object({ change: changeSchema }),
+  )
+  // The newest first: each fits what the one before it has set back.
+  for (const { change } of found) {
+    await changeBack(
+      tx,
+      ctx,
+      upgraded({ rows: [], changed: [change], made: [], files: [] }).changed,
+    )
+  }
 }

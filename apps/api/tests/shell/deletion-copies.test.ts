@@ -1,11 +1,23 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { type DeletedKind, type DeletionId, RESTORABLE } from '@ctws/contracts'
+import {
+  type DeletedKind,
+  type DeletionId,
+  type ProjectId,
+  RESTORABLE,
+  type TaskId,
+} from '@ctws/contracts'
 import { sql } from 'drizzle-orm'
 import { afterEach, describe, expect, it } from 'vitest'
 import { type Step, upgraded } from '../../src/shell/deletions/upgrades'
 import type { Group, Kept } from '../../src/shell/deletions/kept'
-import { createProject, createTask } from '../helpers/builders'
+import {
+  createMeeting,
+  createPerson,
+  createProject,
+  createReading,
+  createTask,
+} from '../helpers/builders'
 import { ok, remove, restore } from '../helpers/deletions'
 import { type Harness, setupWith } from '../helpers/harness'
 
@@ -33,42 +45,63 @@ type Saved = {
 
 /** One of each kind, with everything that a delete of it can take: returns its address. */
 const MAKE: Partial<Record<DeletedKind, (ctx: Harness) => Promise<string>>> = {
-  task: async (ctx) => {
+  task: async (ctx) => `/tasks/${await taskIn(ctx, await createProject(ctx, 'Flat'))}`,
+  project: async (ctx) => {
     const project = await createProject(ctx, 'Flat')
-    const repeat = { kind: 'rule' as const, rule: 'FREQ=MONTHLY;BYMONTHDAY=28' }
-    const root = await createTask(ctx, project, 'Move')
-    const [a, b] = [
-      await createTask(ctx, project, 'Pay the rent', root, {
-        scheduledOn: '2026-12-28',
-        dueAt: '2026-12-28T16:00:00Z',
-        repeat,
-      }),
-      await createTask(ctx, project, 'Pack', root),
-    ]
-    await ok(ctx, 'PATCH', `/tasks/${a}`, { status: 'done' })
-    await ok(ctx, 'PUT', `/tasks/${b}/dependencies/${a}`)
-    await ok(ctx, 'POST', '/relations', {
-      from: { type: 'task', id: a },
-      to: { type: 'task', id: b },
-      note: 'first this',
+    const { stages } = await ok(ctx, 'PUT', `/projects/${project}/stages`, {
+      stages: [{ name: 'Booked' }],
     })
-    await ok(ctx, 'PATCH', `/tasks/${b}`, { notes: `After [@rent](ctws://task/${a}).` })
-    await ok(ctx, 'POST', '/resources', {
-      owner: { type: 'task', id: root },
-      url: 'https://example.com/',
-      name: 'Plan',
+    await ok(ctx, 'PUT', `/projects/${project}/weeks/2026-12-28`, { line: 'Keys on Friday' })
+    const task = await taskIn(ctx, project)
+    await ok(ctx, 'PATCH', `/tasks/${task}`, { stageId: stages[0].id })
+    await createPerson(ctx, { name: 'Lena Fischer', projectIds: [project] })
+    await createMeeting(ctx, { title: 'Viewing', projectId: project })
+    const book = await createReading(ctx)
+    await ok(ctx, 'PATCH', `/reading/${book.id}`, { projectId: project })
+    await ok(ctx, 'POST', '/communication', {
+      direction: 'sent',
+      channel: 'email',
+      parties: [{ type: 'address', address: 'a@example.org', role: 'to' }],
+      projectId: project,
     })
-    await ok(ctx, 'PUT', `/reminders/task/${b}`, { onDay: '2027-01-02', why: 'boxes' })
-    await ctx.db.execute(sql`
+    return `/projects/${project}`
+  },
+}
+
+async function taskIn(ctx: Harness, project: ProjectId): Promise<TaskId> {
+  const repeat = { kind: 'rule' as const, rule: 'FREQ=MONTHLY;BYMONTHDAY=28' }
+  const root = await createTask(ctx, project, 'Move')
+  const [a, b] = [
+    await createTask(ctx, project, 'Pay the rent', root, {
+      scheduledOn: '2026-12-28',
+      dueAt: '2026-12-28T16:00:00Z',
+      repeat,
+    }),
+    await createTask(ctx, project, 'Pack', root),
+  ]
+  await ok(ctx, 'PATCH', `/tasks/${a}`, { status: 'done' })
+  await ok(ctx, 'PUT', `/tasks/${b}/dependencies/${a}`)
+  await ok(ctx, 'POST', '/relations', {
+    from: { type: 'task', id: a },
+    to: { type: 'task', id: b },
+    note: 'first this',
+  })
+  await ok(ctx, 'PATCH', `/tasks/${b}`, { notes: `After [@rent](ctws://task/${a}).` })
+  await ok(ctx, 'POST', '/resources', {
+    owner: { type: 'task', id: root },
+    url: 'https://example.com/',
+    name: 'Plan',
+  })
+  await ok(ctx, 'PUT', `/reminders/task/${b}`, { onDay: '2027-01-02', why: 'boxes' })
+  await ctx.db.execute(sql`
       insert into save_marks (workspace_id, editor, save, wrote)
       select workspace_id, 'editor-1', 7, id from tasks where id = ${b}`)
-    await ctx.db.execute(sql`
+  await ctx.db.execute(sql`
       insert into unlinked_dismissed
         (workspace_id, target_type, target_id, source_type, source_id, excerpt, created_at)
       select workspace_id, 'task', ${a}, 'task', id, 'the rent', created_at
       from tasks where id = ${b}`)
-    return `/tasks/${root}`
-  },
+  return root
 }
 
 const NO_WORKSPACE = '00000000-0000-7000-8000-000000000000'
@@ -162,7 +195,15 @@ describe('every copy saved before', () => {
     }
     expect((await restore(ctx, id)).title).toBe(saved.title)
     // Nothing it held is lost on the way: as many rows in each table as the copy has now.
-    for (const { table, rows } of upgraded(saved.kept).rows) {
+    const kept = upgraded(saved.kept).rows
+    const { rows: outward } = await ctx.db.execute(sql`
+      select distinct conrelid::regclass::text as name from pg_constraint
+      where contype = 'f' and confdeltype = 'c' and confrelid::regclass::text <> 'workspaces'
+        and confrelid::regclass::text <> all(${sql.param(kept.map((g) => g.table))}::text[])`)
+    // One that also belongs to a thing outside the copy, as a person's project does, needs that.
+    const open = new Set(outward.map((r) => (r as { name: string }).name))
+    for (const { table, rows } of kept) {
+      if (open.has(table)) continue
       const { rows: found } = await ctx.db.execute(
         sql.raw(`select count(*)::int as n from ${table} where workspace_id = '${workspaceId}'`),
       )

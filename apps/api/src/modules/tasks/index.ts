@@ -8,7 +8,7 @@ import { taskLinkable } from './linkable'
 import { openTaskCountSql, parentTaskCountSql } from './queries'
 import { taskRestorable } from './restorable'
 import { taskRoutes } from './routes'
-import { projectGraves } from './service'
+import { goesWithProject } from './service'
 
 export const tasksModule = fixedModule({
   id: 'tasks',
@@ -19,8 +19,8 @@ export const tasksModule = fixedModule({
     [OPEN_TASKS_COLUMN]: openTaskCountSql(),
     [PARENT_TASKS_COLUMN]: parentTaskCountSql(),
   },
-  projectGraves,
-  restorables: [taskRestorable],
+  goesWithProject,
+  restorables: () => [taskRestorable],
   texts: textSourceOf({
     type: 'task',
     table: tasks,

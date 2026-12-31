@@ -1,4 +1,5 @@
 import { fixedModule } from '../../shell/module'
+import { unfiled } from '../../shell/projects'
 import { meetingConnections } from './connections'
 import { meetingLinkable } from './linkable'
 import { meetingRoutes } from './routes'
@@ -12,5 +13,6 @@ export const meetingsModule = fixedModule({
   connections: meetingConnections,
   timelineSources: () => [meetingSource],
   weekCounts: meetingWeekCounts,
+  goesWithProject: unfiled('meetings'),
 })
 export { endSplitSeries } from './repair'

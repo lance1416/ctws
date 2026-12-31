@@ -67,3 +67,7 @@ export async function handChanges(tx: Tx, ctx: Actor, waiting: readonly Waiting[
   }
   for (const [id, changed] of handed) await handTo(tx, ctx, id, { changed })
 }
+
+/** Whether a row can still come back with a delete that has it. */
+export const inACopy = async (tx: Tx, ctx: Actor, row: RowAt): Promise<boolean> =>
+  (await copiesOf(tx, ctx, [row])).size > 0

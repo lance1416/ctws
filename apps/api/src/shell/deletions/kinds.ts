@@ -1,7 +1,7 @@
 import type { DeletedKind, RestoredResponse, WorkspaceId } from '@ctws/contracts'
 import type { Queryable, Tx } from '../../platform/db/client'
 import type { Actor } from '../../platform/db/scope'
-import type { Kept, SavedRow } from './kept'
+import type { Change, Kept, SavedRow } from './kept'
 import type { End } from './things'
 
 /** What a kind has to say of a thing that is back: only what is not as it was. */
@@ -24,13 +24,16 @@ export type Restoring = {
   isOurs: (thing: End) => boolean
 }
 
-/** The same once the rows are in, with how many rows of each table `changed` could set back. */
-type Restored = Restoring & { back: ReadonlyMap<string, number> }
+/** The same once the rows are in, with the changes that were not set back: changed since. */
+type Restored = Restoring & { stayed: readonly Change[] }
 
 /** How a kind comes back. The shell does what is the same for all; see the README beside this. */
 export type Restorable = {
   type: DeletedKind
-  /** The locks its own writes take. Called after that of the deletions, before any row's. */
+  /**
+   * The locks its own writes take. Called after that of the deletions and before any row's, also
+   * when its things come back with one of another kind.
+   */
   lock?: (tx: Tx, workspaceId: WorkspaceId) => Promise<void>
   /**
    * Its tables whose rows join two things. One whose other end is deleted too is handed to that

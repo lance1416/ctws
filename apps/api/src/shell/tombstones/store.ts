@@ -66,7 +66,8 @@ export async function bury(
   }
   const pictures = sql`
     select f.id from resources t cross join lateral (values (t.icon_id), (t.image_id)) as f(id)
-    where ${has.resources} and f.id is not null`
+    where ${has.resources} and f.id is not null
+    ${entry?.files ? sql`union ${entry.files}` : sql``}`
   const undo = entry
     ? await keep(tx, ctx, entry, {
         rows: Object.entries(has).map(([table, where]) => ({ table, where })),
