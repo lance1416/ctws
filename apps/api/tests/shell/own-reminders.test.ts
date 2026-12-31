@@ -266,9 +266,9 @@ describe('of a thread', () => {
 
 type Value = Reminder & { of: number }
 
-/** Neither its day nor its words are what shows. */
+/** Its words are not what shows, or its day where it has no words. */
 const isHidden = (one: Reminder, shows: Reminder) =>
-  one.onDay !== shows.onDay && (one.why === null || one.why !== shows.why)
+  one.why === null ? one.onDay !== shows.onDay : one.why !== shows.why
 
 const KINDS = {
   communication: { at: '/communication', make: thread },
@@ -956,9 +956,45 @@ describe.each([
     )
   })
 
+  const DAY = SOONER.onDay
+  const CHANGES: Record<string, [Reminder | null, boolean]> = {
+    'another day': [{ onDay: '2027-02-14', why: 'send the contract' }, false],
+    'other words': [{ onDay: DAY, why: 'signed' }, false],
+    done: [null, false],
+    'done, and that undone': [null, true],
+  }
+  it.each(
+    Object.entries(CHANGES).flatMap(([name, [to, isUndone]]) =>
+      [
+        ['send the contract', 'ask for the invoice'],
+        ['ask for the invoice', 'send the contract'],
+      ].map(([own, lent]) => ({ name, to, isUndone, own: own!, lent: lent! })),
+    ),
+  )('is back with it when both are of one day: $name, "$own"', async (one) => {
+    const [own, lent] = [
+      { onDay: DAY, why: one.own },
+      { onDay: DAY, why: one.lent },
+    ]
+    const { ctx, stays, goes, deletion, url } = await hidden(own, lent)
+    const before = (await ok(ctx, 'GET', url)).reminder
+    expect(before).toMatchObject(own)
+    await (one.to ? ok(ctx, 'PUT', url, one.to) : ok(ctx, 'DELETE', url))
+    if (one.isUndone) {
+      const { onDay, why, createdAt } = before
+      await ok(ctx, 'POST', `${url}/restore`, { onDay, why, createdAt })
+    }
+    await ok(ctx, 'POST', `/deletions/${deletion}/restore`)
+    const now = one.isUndone ? own : one.to
+    const left = [{ id: goes, ...lent }, ...(now ? [{ id: stays, ...now }] : [])]
+    expect(await shown(ctx)).toHaveLength(left.length)
+    expect(await shown(ctx)).toEqual(expect.arrayContaining(left))
+  })
+
   it.each([
     ['its day', { onDay: SOONER.onDay, why: null }, { onDay: LATER.onDay, why: 'rent' }],
     ['its words', { onDay: LATER.onDay, why: 'rent' }, { onDay: SOONER.onDay, why: null }],
+    ['its day, which is all it has,', { onDay: SOONER.onDay, why: null }, SOONER],
+    ['the same', SOONER, SOONER],
   ])('is done too where %s showed', async (_, lent, own) => {
     const { ctx, deletion, url } = await hidden(own, lent)
     await ok(ctx, 'DELETE', url)

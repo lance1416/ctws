@@ -193,7 +193,8 @@ export async function sendHome(
 
 /**
  * Before a person changes a reminder, or is done with it: `next` is what they set. That is meant
- * for what they saw. A part of another thing that showed neither its day nor its words goes home.
+ * for what they saw. A part of another thing whose words did not show goes home, or whose day did
+ * not where it has no words.
  */
 export async function partWithHidden(
   tx: Tx,
@@ -213,7 +214,7 @@ export async function partWithHidden(
   const { row, schema } = found
   if (next && next.onDay === row.on_day && next.why === row.why) return
   for (const part of partsOf(row)) {
-    const isSeen = part.on_day === row.on_day || (part.why !== null && part.why === row.why)
+    const isSeen = part.why === null ? part.on_day === row.on_day : part.why === row.why
     if (part.object_id !== id && !isSeen) await sendHome(tx, ctx, part, { schema })
   }
 }
