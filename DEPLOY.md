@@ -285,6 +285,9 @@ read -rs DUMP_PASSPHRASE && export DUMP_PASSPHRASE
 docker compose -f compose.prod.yaml exec -T -e DUMP_PASSPHRASE api node dist/data.js check < ctws.age
 ```
 
+For a script: it exits with 0 when all is well, 1 when the file does not open or is damaged, and 2
+when the file is good but a newer version made it, so this one cannot restore it.
+
 **Restore.** To move to another server, first set that one up with sections 1 and 2, with an `IMAGE`
 of the same version or a newer one, make no account there, and copy the file to it. Then stop the
 api, restore, and start it again. The instance becomes what the dump holds; nothing is merged.

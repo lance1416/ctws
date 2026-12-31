@@ -8,7 +8,10 @@ export const NO_STORAGE =
   'The file storage isn’t answering, or it refuses this server’s key or bucket. See that it runs, ' +
   'and that the S3_ lines in .env are right.'
 
+/** Without what could drive a terminal: a dump chooses some of these words. Line breaks stay. */
+export const withoutControls = (text: string) => text.replace(/(?!\n)[\p{Cc}\p{Cf}]/gu, '')
+
 export function messageOf(error: unknown): string {
   if (error instanceof StorageUnreachable) return NO_STORAGE
-  return error instanceof Error ? error.message : String(error)
+  return withoutControls(error instanceof Error ? error.message : String(error))
 }

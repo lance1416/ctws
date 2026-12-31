@@ -278,6 +278,8 @@ describe('a dump', () => {
       const res = await ctx.app.inject({ method: 'PUT', url: url_, headers, payload: photo })
       expect(res.statusCode, res.body).toBe(200)
     }
+    // A column of that name need not hold a time.
+    await ctx.db.execute(sql`create table later (id int, created_at text, updated_at date)`)
     const acts = [
       () => ok(ctx, 'PUT', `/reminders/person/${person.id}`, { onDay: '2100-02-01', why: null }),
       () => ok(ctx, 'PATCH', '/auth/me', { timezone: 'Asia/Tokyo' }),
@@ -527,6 +529,16 @@ describe('a file made to do harm', () => {
     expect(() =>
       execFileSync('docker', ['exec', container!, 'ls', '/tmp/ran'], { stdio: 'pipe' }),
     ).toThrow()
+  })
+
+  it('drives no terminal with the words of its errors', async () => {
+    const { target } = await victim()
+    const text = `do $$ begin raise exception E'one\\ntwo \\x1b[2Jthree\\u202e'; end $$;\n`
+    const failed = await putBack(await holding(text), target, {
+      replace: 'victim@example.com',
+    }).catch((e: Error) => e.message)
+    expect(failed).toMatch(/one\ntwo \[2Jthree/)
+    expect(failed).not.toMatch(/(?!\n)[\p{Cc}\p{Cf}]/u)
   })
 
   it('cannot unpack to more than a part, or name a key CTWS does not make', async () => {

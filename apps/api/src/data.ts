@@ -30,6 +30,7 @@ async function run(): Promise<void> {
         'This version of CTWS cannot restore it: a newer one made it. Restore it with ' +
           `${manifest.version} or later.`,
       )
+      process.exitCode = 2
     }
     return
   }

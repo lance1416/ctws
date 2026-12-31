@@ -1,8 +1,9 @@
 import type { Client } from 'pg'
 import { z } from 'zod'
+import { withoutControls } from './errors'
 
-/** Text from a dump, which its maker chose, is shown at a terminal: no control codes in it. */
-export const shown = z.string().transform((text) => text.replace(/[\p{Cc}\p{Cf}]/gu, ''))
+/** Text from a dump, which its maker chose and a terminal shows. */
+export const shown = z.string().transform((text) => withoutControls(text).replace(/\n/g, ''))
 
 /** What a person knows an instance by, to tell it from another with the same database name. */
 export const factsSchema = z.object({
@@ -33,8 +34,9 @@ const TIMES = [
 
 /** Reads the facts of a CTWS of any version: a table or column it has not yet counts for nothing. */
 export async function factsOf(client: Client): Promise<Facts> {
-  const { rows: columns } = await client.query<{ table: string; column: string }>(`
-    select c.relname as table, a.attname as column
+  const { rows: columns } = await client.query<{ table: string; column: string; dated: boolean }>(`
+    select c.relname as table, a.attname as column,
+      a.atttypid = 'timestamptz'::regtype as dated
     from pg_attribute a join pg_class c on c.oid = a.attrelid
     where c.relnamespace = 'public'::regnamespace and c.relkind = 'r'
       and a.attnum > 0 and not a.attisdropped`)
@@ -51,8 +53,9 @@ export async function factsOf(client: Client): Promise<Facts> {
   }
   // An event's own time; elsewhere `occurred_at` is what a person typed.
   const times = columns
-    .filter(({ table, column }) =>
-      table === 'events' ? column === 'occurred_at' : TIMES.includes(column),
+    .filter(
+      ({ table, column, dated }) =>
+        dated && (table === 'events' ? column === 'occurred_at' : TIMES.includes(column)),
     )
     .map(({ table, column }) => `(select max("${column}") from public."${table}")`)
   const first = has('users', 'role') ? "(role = 'admin') desc," : ''

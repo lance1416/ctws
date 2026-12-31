@@ -27,7 +27,10 @@ const manifestSchema = z.object({
   /** The last migration the database had, by the time drizzle files it under. */
   migration: z.number().int(),
   files: z.number().int().nonnegative(),
-  /** The instance it was made of. */
+  /**
+   * The instance it was made of. Released versions read this: a change that they could not read
+   * takes the next `format`.
+   */
   instance: factsSchema,
 })
 export type Manifest = z.infer<typeof manifestSchema>
