@@ -1,0 +1,52 @@
+# What was deleted, and how it comes back
+
+A delete writes one row in `deletions`: what went, where it was, and `kept`, a copy of every row it
+takes. The copy is made inside the database, in the transaction of the delete. A restore puts the
+rows back under their old ids. The end of the account's day 30 days later (`until`) is the last
+moment for that; the sweep then removes the copy and the names.
+
+## How a kind takes part
+
+`modules/tasks` is the example: `deleteTask` in `service.ts`, and `restorable.ts`.
+
+1. **Its delete.** `lockDeletions` is the first statement of the transaction, before any other
+   lock; every delete takes it already. Then give `bury` an `entry`:
+   - `rows`: the kind's own tables, in the order they go back. A child table is copied too, also
+     when the database deletes it by cascade. `t` is the table in `where`.
+   - `changed`: columns that the delete empties or moves in rows that stay, with the values it
+     gives them. They are set back only where they still have those values. `edited: true` when the
+     delete also moves `updated_at`.
+   - `made`: what this delete has just made.
+   - `facts`: what the list says of it.
+
+   `bury` copies the shell's own tables itself: the log, relations, web links, reminder, save
+   marks, dismissed mentions, and the notes that hung on it. It answers with `undo`; the route
+   answers with that. `bury` comes before the first `delete` of a row.
+
+2. **Its restore.** A `Restorable`, given in the module's `restorables`:
+   - `lock`: the locks its own writes take.
+   - `links`: its tables that join two things. When the other thing is deleted too, the row goes
+     to that thing's copy and comes back with it.
+   - `place`: before the rows go in. Changes them in `kept` for what is not there any more: the
+     parent, the project, a taken name, a taken rank.
+   - `settle`: after they are in: what is worked out from them, and what the delete had made.
+   - `present`: the thing as it is now, for the answer.
+
+   `place` and `settle` answer only with what is not as it was. A pointer to a row that is gone
+   needs no code: it is emptied, or its row left out, as the foreign key says for a delete.
+
+3. **The promise.** Add the kind to `RESTORABLE` in the contracts in the same commit. A test holds
+   the two together. Until then its delete answers `undo: null`, and it is in no list.
+4. **A saved copy.** Add the kind to `MAKE` in `tests/shell/deletion-copies.test.ts`, with a row in
+   each of its tables, and save the copy with the command given there.
+
+A kind with a text that can mention things must be in `TEXTS` in `mentions.ts`, and a kind of thing
+in `THINGS` in `things.ts`.
+
+## A migration that changes a kept table
+
+Copies from before it are still waiting. When it renames, drops, splits or tightens a column of a
+kept table, or changes what a value means, add its step to `UPGRADES` in `upgrades.ts`. Without the
+step a restore of an older copy is refused, and the saved copies in `tests/fixtures/deletions` fail.
+No test sees a value that only means something else: that one is yours to remember.
+A new column needs a default and a new saved copy, and no step.

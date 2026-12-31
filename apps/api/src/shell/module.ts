@@ -4,6 +4,7 @@ import type { Queryable, Tx } from '../platform/db/client'
 import type { Actor } from '../platform/db/scope'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import type { ConnectionSource } from './connections'
+import type { Restorable } from './deletions'
 import type { TimelineSource } from './events'
 import type { Linkable } from './links/linkable'
 import type { LinkRegistry } from './links/registry'
@@ -74,6 +75,8 @@ export type ApiModule = {
   timelineSources?: (registry: LinkRegistry) => readonly TimelineSource[]
   /** What of this module's goes with a project when the project is deleted: the tasks in it. */
   projectGraves?: ProjectGraves
+  /** How those of its things that can be brought back after a delete come back. */
+  restorables?: readonly Restorable[]
   weekCounts?: WeekCounts
   /** Its free text, where other things may be named without an @. */
   texts?: TextSource

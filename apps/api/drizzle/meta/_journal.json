@@ -512,6 +512,13 @@
       "when": 1798627539629,
       "tag": "0072_kept_party_roles",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1798723595809,
+      "tag": "0073_deletions",
+      "breakpoints": true
     }
   ]
 }

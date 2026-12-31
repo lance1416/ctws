@@ -13,7 +13,7 @@ import { carryFrom } from '@ctws/core'
 import { eq, inArray, sql, type SQL } from 'drizzle-orm'
 import type { Db, Tx } from '../../platform/db/client'
 import { newId } from '../../platform/db/ids'
-import { lockMessages } from '../../platform/db/locks'
+import { lockDeletions, lockMessages } from '../../platform/db/locks'
 import { idsToKeep, replaceRows } from '../../platform/db/replace'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { editedAt } from '../../platform/db/time'
@@ -125,6 +125,7 @@ export async function updateOrganisation(
  */
 export async function deleteOrganisation(db: Db, ctx: Actor, id: OrganisationId): Promise<void> {
   await db.transaction(async (tx) => {
+    await lockDeletions(tx, ctx.workspaceId)
     await lockMessages(tx, ctx.workspaceId)
     const row = await lockOrganisation(tx, ctx.workspaceId, id)
     await bury(tx, ctx, [{ type: 'organisation', id, title: row.name }])
@@ -165,6 +166,7 @@ export async function mergeOrganisation(
 ): Promise<Organisation> {
   if (id === into) throw new MergeIntoItself()
   return db.transaction(async (tx) => {
+    await lockDeletions(tx, ctx.workspaceId)
     await lockMessages(tx, ctx.workspaceId)
     const gone = await lockOrganisation(tx, ctx.workspaceId, id)
     const kept = await lockOrganisation(tx, ctx.workspaceId, into)

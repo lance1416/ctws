@@ -251,11 +251,8 @@ export const taskRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
     ),
 
     on(api.tasks.remove, async (req) => {
-      await deleteTask(app.db, actorOf(req), req.params.id, {
-        series: req.query.series,
-        cal: calendarOf(req),
-      })
-      return { undo: null }
+      const series = { series: req.query.series, cal: calendarOf(req) }
+      return { undo: await deleteTask(app.db, actorOf(req), req.params.id, series) }
     }),
 
     on(api.tasks.dependencies, async (req) =>

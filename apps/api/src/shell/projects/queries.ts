@@ -87,6 +87,19 @@ export async function getProject(
   return row
 }
 
+/** What a thing in a project says of it, or null when the project is gone. */
+export async function projectPresent(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  id: ProjectId,
+): Promise<{ name: string; archived: boolean } | null> {
+  const [row] = await q
+    .select({ name: projects.name, archivedAt: projects.archivedAt })
+    .from(projects)
+    .where(within(scoped(projects, workspaceId), eq(projects.id, id)))
+  return row ? { name: row.name, archived: row.archivedAt !== null } : null
+}
+
 /** `getProject`, with the row locked for the rest of the transaction. */
 export async function lockProject(
   tx: Tx,

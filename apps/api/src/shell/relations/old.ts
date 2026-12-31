@@ -5,6 +5,7 @@ import { z } from 'zod'
 import type { Db } from '../../platform/db/client'
 import { rowsOf } from '../../platform/db/raw'
 import { newId } from '../../platform/db/ids'
+import { THINGS } from '../deletions/things'
 
 const noteRow = z.object({
   type: z.enum(['person', 'organisation']),
@@ -16,18 +17,6 @@ const noteRow = z.object({
 
 /** How many one insert adds, far below the parameters a statement can have. */
 const AT_ONCE = 500
-
-/** Where each kind is, and whether a deleted one leaves its row there. */
-const THINGS = [
-  ['project', 'projects', true],
-  ['task', 'tasks', true],
-  ['person', 'people', true],
-  ['meeting', 'meetings', true],
-  ['reading', 'reading_items', true],
-  ['organisation', 'organisations', false],
-  ['communication', 'communications', false],
-  ['note', 'notes', false],
-] as const
 
 /** Whether what `w` mentions is there still, in the same account. */
 const isThere = sql.join(

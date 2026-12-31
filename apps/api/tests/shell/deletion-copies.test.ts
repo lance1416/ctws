@@ -1,0 +1,180 @@
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { type DeletedKind, type DeletionId, RESTORABLE } from '@ctws/contracts'
+import { sql } from 'drizzle-orm'
+import { afterEach, describe, expect, it } from 'vitest'
+import { type Step, upgraded } from '../../src/shell/deletions/upgrades'
+import type { Group, Kept } from '../../src/shell/deletions/kept'
+import { createProject, createTask } from '../helpers/builders'
+import { ok, remove, restore } from '../helpers/deletions'
+import { type Harness, setupWith } from '../helpers/harness'
+
+/**
+ * A copy waits 30 days for its restore, and the database may be another version by then. One copy
+ * of each kind is saved here from every version that kept it differently, and each must still come
+ * back on the newest database. A migration that renames, drops, splits or tightens a column that is
+ * kept fails this until it has its step in `shell/deletions/upgrades.ts`; one that adds a column
+ * needs a new copy: SAVE_COPIES=1 pnpm vitest run tests/shell/deletion-copies.test.ts
+ */
+const FOLDER = join(import.meta.dirname, '../fixtures/deletions')
+const cleanups: (() => Promise<void>)[] = []
+afterEach(async () => {
+  for (const stop of cleanups.splice(0)) await stop()
+})
+
+type Saved = {
+  type: DeletedKind
+  objectId: string
+  title: string
+  facts: unknown
+  kept: Kept
+  things: { type: string; id: string }[]
+}
+
+/** One of each kind, with everything that a delete of it can take: returns its address. */
+const MAKE: Partial<Record<DeletedKind, (ctx: Harness) => Promise<string>>> = {
+  task: async (ctx) => {
+    const project = await createProject(ctx, 'Flat')
+    const repeat = { kind: 'rule' as const, rule: 'FREQ=MONTHLY;BYMONTHDAY=28' }
+    const root = await createTask(ctx, project, 'Move')
+    const [a, b] = [
+      await createTask(ctx, project, 'Pay the rent', root, {
+        scheduledOn: '2026-12-28',
+        dueAt: '2026-12-28T16:00:00Z',
+        repeat,
+      }),
+      await createTask(ctx, project, 'Pack', root),
+    ]
+    await ok(ctx, 'PATCH', `/tasks/${a}`, { status: 'done' })
+    await ok(ctx, 'PUT', `/tasks/${b}/dependencies/${a}`)
+    await ok(ctx, 'POST', '/relations', {
+      from: { type: 'task', id: a },
+      to: { type: 'task', id: b },
+      note: 'first this',
+    })
+    await ok(ctx, 'PATCH', `/tasks/${b}`, { notes: `After [@rent](ctws://task/${a}).` })
+    await ok(ctx, 'POST', '/resources', {
+      owner: { type: 'task', id: root },
+      url: 'https://example.com/',
+      name: 'Plan',
+    })
+    await ok(ctx, 'PUT', `/reminders/task/${b}`, { onDay: '2027-01-02', why: 'boxes' })
+    await ctx.db.execute(sql`
+      insert into save_marks (workspace_id, editor, save, wrote)
+      select workspace_id, 'editor-1', 7, id from tasks where id = ${b}`)
+    await ctx.db.execute(sql`
+      insert into unlinked_dismissed
+        (workspace_id, target_type, target_id, source_type, source_id, excerpt, created_at)
+      select workspace_id, 'task', ${a}, 'task', id, 'the rent', created_at
+      from tasks where id = ${b}`)
+    return `/tasks/${root}`
+  },
+}
+
+const NO_WORKSPACE = '00000000-0000-7000-8000-000000000000'
+const workspaceOf = async (ctx: Harness) =>
+  (await ok<{ workspaceId: string }>(ctx, 'GET', '/auth/me')).workspaceId
+
+async function setup() {
+  return setupWith(cleanups, undefined, { clock: () => new Date('2026-12-28T09:00:00Z') })
+}
+
+/** The copy the delete of now makes. */
+async function copyOf(ctx: Harness, kind: DeletedKind): Promise<{ id: DeletionId; saved: Saved }> {
+  const id = await remove(ctx, await MAKE[kind]!(ctx))
+  const { rows } = await ctx.db.execute(sql`
+    select object_type as type, object_id as "objectId", title, facts, kept,
+      (select coalesce(jsonb_agg(jsonb_build_object('type', object_type, 'id', object_id)), '[]')
+       from tombstones where deletion_id = d.id) as things
+    from deletions d where id = ${id}`)
+  const text = JSON.stringify(rows[0]).replaceAll(await workspaceOf(ctx), NO_WORKSPACE)
+  return { id, saved: JSON.parse(text) as Saved }
+}
+
+const schemaOf = (saved: Saved) => Math.max(...saved.kept.rows.map((g) => g.schema))
+/** Its tables and their columns, by name. */
+const shapeOf = (saved: Saved) =>
+  Object.fromEntries(
+    saved.kept.rows.map((g) => [g.table, Object.keys(g.rows[0]!).sort()] as const).sort(),
+  )
+
+const files = existsSync(FOLDER) ? readdirSync(FOLDER).filter((f) => f.endsWith('.json')) : []
+const read = (file: string) => JSON.parse(readFileSync(join(FOLDER, file), 'utf8')) as Saved
+const newest = (kind: DeletedKind) =>
+  files
+    .map(read)
+    .filter((s) => s.type === kind)
+    .sort((a, b) => schemaOf(b) - schemaOf(a))[0]
+
+describe.each([...RESTORABLE])('a saved copy of a %s', (kind) => {
+  it('is there as the delete of now writes it', async () => {
+    const { saved } = await copyOf(await setup(), kind)
+    if (process.env.SAVE_COPIES) {
+      mkdirSync(FOLDER, { recursive: true })
+      const name = `${kind}-${String(schemaOf(saved)).padStart(4, '0')}.json`
+      writeFileSync(join(FOLDER, name), `${JSON.stringify(saved, null, 2)}\n`)
+      return
+    }
+    const last = newest(kind)
+    expect(last, 'save one: the command is above').toBeDefined()
+    expect(shapeOf(last!), 'its tables changed: save a new one').toEqual(shapeOf(saved))
+  })
+})
+
+describe('every copy saved before', () => {
+  it.each(files)('%s comes back on the database of now', async (file) => {
+    const ctx = await setup()
+    const workspaceId = await workspaceOf(ctx)
+    const saved = JSON.parse(
+      JSON.stringify(read(file)).replaceAll(NO_WORKSPACE, workspaceId),
+    ) as Saved
+    const id = '019f0000-0000-7000-8000-0000000000aa' as DeletionId
+    await ctx.db.execute(sql`
+      insert into deletions
+        (id, workspace_id, object_type, object_id, title, deleted_at, until, facts, kept)
+      values (${id}, ${workspaceId}, ${saved.type}, ${saved.objectId}, ${saved.title},
+        '2026-12-28T09:00:00Z', '2027-01-27T23:59:59Z', ${JSON.stringify(saved.facts)}::jsonb,
+        ${JSON.stringify(saved.kept)}::jsonb)`)
+    for (const thing of saved.things) {
+      await ctx.db.execute(sql`
+        insert into tombstones
+          (workspace_id, object_type, object_id, title, deleted_at, place, deletion_id)
+        values (${workspaceId}, ${thing.type}, ${thing.id}, '', '2026-12-28T09:00:00Z', '{}', ${id})`)
+    }
+    expect((await restore(ctx, id)).title).toBe(saved.title)
+    // Nothing it held is lost on the way: as many rows in each table as the copy has now.
+    for (const { table, rows } of upgraded(saved.kept).rows) {
+      const { rows: found } = await ctx.db.execute(
+        sql.raw(`select count(*)::int as n from ${table} where workspace_id = '${workspaceId}'`),
+      )
+      expect((found[0] as { n: number }).n, table).toBeGreaterThanOrEqual(rows.length)
+    }
+  })
+})
+
+describe('the steps of later migrations', () => {
+  const group: Group = { schema: 73, table: 'tasks', rows: [{ id: 'x', rank: 'a0' }] }
+  const kept: Kept = { rows: [group], changed: [], made: [group], files: [] }
+
+  it('are run in order, for what was saved before each', () => {
+    const steps: Record<number, Step> = {
+      75: {
+        rows: (g) => [
+          {
+            ...g,
+            rows: g.rows.map(({ position, ...r }: any) => ({ ...r, position: `${position}!` })),
+          },
+        ],
+      },
+      74: {
+        rows: (g) => [
+          { ...g, rows: g.rows.map(({ rank, ...r }: any) => ({ ...r, position: rank })) },
+        ],
+      },
+    }
+    expect(upgraded(kept, steps).rows[0]!.rows).toEqual([{ id: 'x', position: 'a0!' }])
+    expect(upgraded(kept, steps).made[0]!.rows).toEqual([{ id: 'x', position: 'a0!' }])
+    const later = { ...kept, rows: [{ ...group, schema: 75 }] }
+    expect(upgraded(later, steps).rows[0]!.rows).toEqual(group.rows)
+  })
+})

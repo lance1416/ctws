@@ -20,7 +20,7 @@ import { messageName, turnDay } from '@ctws/core'
 import { asc, desc, eq, ne } from 'drizzle-orm'
 import type { Db, Queryable, Tx } from '../../platform/db/client'
 import { newId } from '../../platform/db/ids'
-import { lockMessages } from '../../platform/db/locks'
+import { lockDeletions, lockMessages } from '../../platform/db/locks'
 import { DomainError } from '../../platform/errors'
 import { replaceRows } from '../../platform/db/replace'
 import { within, scoped, type Actor } from '../../platform/db/scope'
@@ -547,6 +547,7 @@ export async function deleteCommunication(
   id: CommunicationId,
 ): Promise<void> {
   await db.transaction(async (tx) => {
+    await lockDeletions(tx, ctx.workspaceId)
     await lockMessages(tx, ctx.workspaceId)
     const row = await lockCommunication(tx, ctx.workspaceId, id)
     await lockThread(tx, ctx.workspaceId, row.threadId)

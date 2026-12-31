@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { idFrom, localTime, type MeetingId, meetingId, type WorkspaceId } from '@ctws/contracts'
 import { and, eq, gte, sql } from 'drizzle-orm'
 import { z } from 'zod'
+import { lockDeletions } from '../../platform/db/locks'
 import type { Db, Tx } from '../../platform/db/client'
 import { rowsOf } from '../../platform/db/raw'
 import { type Actor, scoped, within } from '../../platform/db/scope'
@@ -225,6 +226,7 @@ export async function takeBackChange(
 export async function rejoinSeries(db: Db, ctx: Actor, id: MeetingId): Promise<OccurrenceRow> {
   const { workspaceId, now } = ctx
   return db.transaction(async (tx) => {
+    await lockDeletions(tx, workspaceId)
     const made = await lockMeeting(tx, workspaceId, id)
     const [event] = rowsOf(
       await tx.execute(sql`

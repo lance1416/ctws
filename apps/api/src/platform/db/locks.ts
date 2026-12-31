@@ -9,6 +9,7 @@ export const LOCKS = {
   firstUser: 7_301_001,
   adminSet: 7_301_002,
   messages: 7_301_004,
+  deletions: 7_301_010,
 } as const
 
 /** Holds a transaction-scoped advisory lock, optionally per `scope`, until the transaction ends. */
@@ -27,3 +28,10 @@ export async function lockFor(tx: Tx, key: number, scope?: string): Promise<void
  */
 export const lockMessages = (tx: Tx, workspaceId: string): Promise<void> =>
   lockFor(tx, LOCKS.messages, workspaceId)
+
+/**
+ * Every delete that can be undone, and every restore, takes this before any other lock. A restore
+ * hands what it cannot put back to the copy of another delete, so the two must not run at once.
+ */
+export const lockDeletions = (tx: Tx, workspaceId: string): Promise<void> =>
+  lockFor(tx, LOCKS.deletions, workspaceId)

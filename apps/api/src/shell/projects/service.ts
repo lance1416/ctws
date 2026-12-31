@@ -15,7 +15,7 @@ import { madeBefore } from '../made'
 import { bury, type Grave } from '../tombstones'
 import type { Db, Queryable, Tx } from '../../platform/db/client'
 import { type Actor, scoped } from '../../platform/db/scope'
-import { lockMessages } from '../../platform/db/locks'
+import { lockDeletions, lockMessages } from '../../platform/db/locks'
 import { instant } from '../../platform/db/time'
 import { InboxProtectedError } from './errors'
 import { lockProject } from './queries'
@@ -146,6 +146,7 @@ export async function deleteProject(
 ): Promise<void> {
   const { workspaceId } = ctx
   await db.transaction(async (tx) => {
+    await lockDeletions(tx, workspaceId)
     // It unfiles messages, so no write to a message may be half done meanwhile.
     await lockMessages(tx, workspaceId)
     const existing = await lockProject(tx, workspaceId, id)
