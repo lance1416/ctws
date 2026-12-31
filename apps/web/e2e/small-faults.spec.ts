@@ -533,11 +533,18 @@ test('deleting a message of a thread keeps what is on it, until it is the last',
     await page.getByRole('menuitem', { name: 'Delete message…' }).click()
   }
   await remove(at.id)
+  // The list comes last: the thread is drawn without the message before its delete is done.
+  await page.route('**/communication/threads?*', async (route) => {
+    await new Promise((go) => setTimeout(go, 1000))
+    await route.continue()
+  })
   await expect(ask).toContainText(
     'Delete this message? The rest of the thread stays. You can get it back for 30 days.',
   )
   await ask.getByRole('button', { name: 'Delete message' }).click()
   await expect(page.locator(`#message-${at.id}`)).toHaveCount(0)
+  await expect(ask).toHaveCount(0)
+  await expect(page).toHaveURL(new RegExp(`/threads/${first.threadId}`))
   await expect(chip).toBeVisible()
 
   await remove(last.id)

@@ -145,8 +145,10 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
   const [sheet, setSheet] = useState<CommunicationResponse | null>(null)
   const turn = useTurnDay(data, title)
   const { ask, goes } = useGoes('communication')
+  // Not by their number: once it is deleted, the thread is read again before the answer is told.
+  const isLast = removing !== null && messages.every((m) => m.id === removing.id)
   // Of a message whose thread stays, all that is on it stays there too: not to be guessed of.
-  const alsoGoes = goes && (goes !== 'uncounted' || messages.length === 1) ? goesWords(goes) : ''
+  const alsoGoes = goes && (goes !== 'uncounted' || isLast) ? goesWords(goes) : ''
   const latest = messages.at(-1)!
   // `?edit=` asks for that message’s text to be opened.
   const [asked, setAsked] = useState<MessageActions['asked']>(() => {
@@ -268,11 +270,10 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
     onDone: (answer) => {
       setRemoving(null)
       if (!removing) return
-      const last = messages.length === 1
-      const id = last ? thread.id : removing.id
+      const id = isLast ? thread.id : removing.id
       sayDeleted({ id, name: nameOf(removing), answers: [answer] })
       // The last one takes its thread: its own address says so, and has Restore.
-      if (last) void navigate(`/communication/${removing.id}`, { replace: true })
+      if (isLast) void navigate(`/communication/${removing.id}`, { replace: true })
     },
   })
   const details = <ThreadValues data={data} title={title} turn={turn} />
@@ -377,9 +378,9 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
         <DeleteConfirm
           label="Delete message"
           message={`Delete this message?${
-            messages.length === 1 ? ' It is the last in its thread, so the thread goes too.' : ''
+            isLast ? ' It is the last in its thread, so the thread goes too.' : ''
           }${alsoGoes} ${
-            messages.length === 1 ? 'The people it was with stay.' : 'The rest of the thread stays.'
+            isLast ? 'The people it was with stay.' : 'The rest of the thread stays.'
           } ${backWords()}`}
           confirm="Delete message"
           busy={goes === null || drop.isPending}

@@ -32,6 +32,8 @@ export function MeetingPanelMore({
   if (!m) return null
   return (
     <MeetingMore
+      // Once this one is cancelled, the next has its own: what is said and undone is of this one.
+      key={`${m.meetingId}@${m.recurrenceId}`}
       meeting={m}
       className={className}
       onGone={(scope) => {

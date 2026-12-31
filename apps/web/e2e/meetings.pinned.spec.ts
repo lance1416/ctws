@@ -381,6 +381,34 @@ for (const size of [{ width: 1440, height: 900 }, PHONE])
       await expect.poll(() => heldOn(page, day)).toHaveLength(1)
     })
 
+test('the next one cancelled in the inspector is the one named, and the one Undo brings back', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const m = await meet(page, {
+    title: 'Standup',
+    startsLocal: '2026-10-01T10:00',
+    rrule: 'FREQ=WEEKLY;BYDAY=TH',
+  })
+  // At no date: the inspector shows the next, today's.
+  await page.goto(`/calendar?inspect=meeting:${m.meetingId}`)
+  const pane = page.getByRole('complementary', { name: 'Inspector' })
+  await pane.getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Cancel this one…' }).click()
+  // The calendar comes last: the inspector has the one after it before the cancel is done.
+  await page.route('**/api/v1/meetings?*', async (route) => {
+    await new Promise((go) => setTimeout(go, 1000))
+    await route.continue()
+  })
+  const ask = page.getByRole('alertdialog')
+  await ask.getByRole('button', { name: 'Cancel this one' }).click()
+  await expect(pane).toHaveCount(0)
+  await expect(page.locator('[data-toast]')).toContainText('Cancelled Thu, Oct 22.')
+  expect(await heldOn(page, '2026-10-22')).toHaveLength(0)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(() => heldOn(page, '2026-10-22')).toHaveLength(1)
+})
+
 test('a meeting that has begun does not end its series there; one to come does', async ({
   page,
 }) => {
