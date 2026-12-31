@@ -1,10 +1,4 @@
-import {
-  DELETED_KINDS,
-  type Deletion,
-  type DeletionId,
-  DELETION_REFUSALS,
-  RESTORE_DAYS,
-} from '@ctws/contracts'
+import { type Deletion, type DeletionId, DELETION_REFUSALS, RESTORE_DAYS } from '@ctws/contracts'
 import { useInfiniteQuery, useMutation } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { ApiError } from '../../platform/http/api'
@@ -36,7 +30,14 @@ import { deleteForEver, deletionKeys, deletionPagesQuery, emptyDeletions } from 
 import { deletedIcon } from './DeletedMark'
 import { DELETED_COLS, DELETED_HEADS, DeletionRow, MORE, RESTORE } from './DeletionRow'
 import { useRestore, useSayBack, useSayBackAlready } from './useRestore'
-import { DELETED_WORDS, emptiedWords, emptyQuestion, forEverQuestion, goneWords } from './words'
+import {
+  DELETED_WORDS,
+  KINDS,
+  emptiedWords,
+  emptyQuestion,
+  forEverQuestion,
+  goneWords,
+} from './words'
 
 const TITLE = 'Recently deleted'
 
@@ -48,7 +49,7 @@ export function RecentlyDeleted() {
   const phone = usePhone()
   const [params, change] = useAddress()
   const text = useListText()
-  const kind = DELETED_KINDS.find((k) => k === params.get('kind')) ?? null
+  const kind = KINDS.find((k) => k === params.get('kind')) ?? null
   const list = useInfiniteQuery(
     deletionPagesQuery({ ...(text.text && { q: text.text }), ...(kind && { type: kind }) }),
   )
@@ -169,7 +170,7 @@ export function RecentlyDeleted() {
               {(close) => (
                 <FilterChoices
                   current={kind}
-                  choices={DELETED_KINDS.flatMap((k) => {
+                  choices={KINDS.flatMap((k) => {
                     const count = first?.kinds.find((of) => of.type === k)?.count
                     if (count === undefined && k !== kind) return []
                     return [

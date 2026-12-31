@@ -226,9 +226,9 @@ test('search and kind narrow the list, and Empty counts what does not show', asy
   await page.getByRole('button', { name: 'Kind', exact: true }).click()
   await expect(page.getByRole('option')).toHaveText([
     'Tasks1',
-    'Reading1',
-    'People1',
     'Projects1',
+    'People1',
+    'Reading1',
     'Folders1',
   ])
   await page.getByRole('option', { name: /^People/ }).click()

@@ -31,6 +31,9 @@ export const DELETED_WORDS: Record<DeletedKind, { one: string; many: string; thi
   resource: { one: 'Web link', many: 'Web links', this: 'web link' },
 }
 
+/** The kinds in the sidebar's order, then the two that are only in others. */
+export const KINDS = Object.keys(DELETED_WORDS) as DeletedKind[]
+
 /** "Tom Okafor", "Tom Okafor and Mira Chen", "Tom Okafor, Mira Chen and 3 more". */
 function listed(names: readonly string[]): string {
   const shown = names.length > 3 ? [...names.slice(0, 2), `${names.length - 2} more`] : names
