@@ -163,7 +163,10 @@ for (const [name, kind] of Object.entries(KINDS))
       await back
       await expect(page).toHaveURL(new RegExp(path))
       await expect(heading(page)).toContainText(kind.title)
-      await expect((kind.focus ?? heading)(page)).toBeFocused()
+      // Never left, a note's page is not opened anew, and its title has the focus as any other's.
+      const focused = page.locator(':focus')
+      const theirs = kind.focus ? heading(page).or(kind.focus(page)) : heading(page)
+      await expect(theirs.and(focused)).toHaveCount(1)
       await expect(foot(page)).toHaveCount(0)
     })
 

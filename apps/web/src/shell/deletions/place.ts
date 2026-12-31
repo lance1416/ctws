@@ -35,15 +35,15 @@ const READ_MS = 10_000
  */
 export function focusOnceThere(find: () => HTMLElement | null = pageTitle): void {
   const over = new AbortController()
-  let given: HTMLElement | null = null
+  // What a question gave the focus back to as it closed: nobody chose it.
+  const leftOver = document.activeElement
+  // Again at each change: the page may be drawn anew on its way, and what had the focus go with it.
   const take = () => {
-    // Drawn again on the way, it is given it again.
-    if (given?.isConnected || document.querySelector('[data-deleted-notice]')) return
+    if (document.querySelector('[data-deleted-notice]')) return
     const to = find()
     // One drawn while the thing is read cannot take it.
-    if (!to?.hasAttribute('tabindex')) return
-    given = to
-    if (isFocusFree(null)) to.focus()
+    if (!to?.hasAttribute('tabindex') || to === document.activeElement) return
+    if (isFocusFree(null) || document.activeElement === leftOver) to.focus()
   }
   const seen = new MutationObserver(take)
   over.signal.addEventListener('abort', () => seen.disconnect())
