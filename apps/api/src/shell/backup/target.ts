@@ -1,27 +1,43 @@
 import { Client } from 'pg'
 import { takeAlone } from '../../platform/db/inUse'
+import { LOCKS } from '../../platform/db/locks'
 import { DumpError } from './errors'
-
-const accountsOf = (n: number) => `${n} ${n === 1 ? 'account' : 'accounts'}`
+import { described, type Facts, factsOf } from './facts'
 
 /**
  * Checks that a restore may have this database, and keeps servers off it until `release`. One with
- * no tables will do, or a CTWS with no accounts; with `replace` a CTWS that has them, after saying
- * what goes. Never another app's.
+ * no tables will do, or a CTWS with no accounts; a CTWS that has them only when `replace` is the
+ * e-mail of its first admin, so that nobody replaces an instance they took for another. Never
+ * another app's.
  */
 export async function claim(
   databaseUrl: string,
-  opts: { replace: boolean; known: ReadonlySet<number>; say: (line: string) => void },
+  opts: {
+    replace: string | null
+    known: ReadonlySet<number>
+    say: (line: string) => void
+    /** What the dump holds, said beside what it would replace. */
+    dumped: Facts
+  },
 ): Promise<{ release: () => Promise<void> }> {
   const client = new Client({ connectionString: databaseUrl })
   // Its queries say so when it is lost.
   client.on('error', () => undefined)
   await client.connect()
   try {
-    const { rows } = await client.query<{ others: number }>(`
-      select count(*)::int as others from pg_stat_activity
-      where datname = current_database() and pid <> pg_backend_pid()
-        and backend_type = 'client backend'`)
+    const { rows } = await client.query<{ others: number; restoring: boolean }>(
+      `select (select count(*)::int from pg_stat_activity
+          where datname = current_database() and pid <> pg_backend_pid()
+            and backend_type = 'client backend') as others,
+        exists (select 1 from pg_locks
+          where locktype = 'advisory' and classid = 0 and objid = $1 and objsubid = 1
+            and database = (select oid from pg_database where datname = current_database())
+            and mode = 'ExclusiveLock' and granted) as restoring`,
+      [LOCKS.inUse],
+    )
+    if (rows[0]!.restoring) {
+      throw new DumpError('Another restore is running on this database. Wait until it is done.')
+    }
     // In a transaction, so that the lock ends with it even through a pooler.
     await client.query('begin')
     // Connections as well as the lock: a version before this one takes no lock.
@@ -37,18 +53,22 @@ export async function claim(
         'This database holds something that is not CTWS. Restore into an empty one.',
       )
     }
-    if (held !== 'empty' && held.accounts > 0) {
+    if (held !== 'empty' && held.admin !== null) {
       const { host, pathname } = new URL(databaseUrl)
-      const what =
-        `database ${decodeURIComponent(pathname.slice(1))} on ${host}, with ` +
-        `${accountsOf(held.accounts)}, last changed ${held.changed?.toISOString() ?? 'never'}`
-      if (!opts.replace) {
+      const both =
+        `  here:     ${described(held)} (database ${decodeURIComponent(pathname.slice(1))} on ${host})\n` +
+        `  the dump: ${described(opts.dumped)}`
+      if (opts.replace?.trim().toLowerCase() !== held.admin.toLowerCase()) {
+        const why =
+          opts.replace === null
+            ? 'This instance already has accounts.'
+            : `--replace says ${opts.replace}, and this instance is ${held.admin}’s.`
         throw new DumpError(
-          `This instance already has accounts: ${what}. Restoring deletes everything in it; ` +
-            'add --replace if that is what you want.',
+          `${why}\n${both}\nRestoring deletes everything that is here. If that is what you want, ` +
+            `add: --replace ${held.admin}`,
         )
       }
-      opts.say(`Replacing ${what}.`)
+      opts.say(`Replacing what is here with the dump.\n${both}`)
     }
     return { release: () => client.end() }
   } catch (error) {
@@ -61,7 +81,7 @@ export async function claim(
 async function contentsOf(
   client: Client,
   known: ReadonlySet<number>,
-): Promise<'empty' | 'other' | { accounts: number; changed: Date | null }> {
+): Promise<'empty' | 'other' | Facts> {
   const { rows } = await client.query<{ tables: number; elsewhere: number; ours: boolean }>(`
     select count(*)::int as tables,
       count(*) filter (where n.nspname not in ('public', 'drizzle'))::int as elsewhere,
@@ -79,15 +99,5 @@ async function contentsOf(
     'select min(created_at) as at from drizzle.__drizzle_migrations',
   )
   if (Number(first.rows[0]!.at) !== Math.min(...known)) return 'other'
-  const { rows: users } = await client.query<{ accounts: number }>(
-    'select count(*)::int as accounts from public.users',
-  )
-  const events = await client.query<{ there: boolean }>(
-    "select to_regclass('public.events') is not null as there",
-  )
-  const changed = events.rows[0]!.there
-    ? (await client.query<{ at: Date | null }>('select max(occurred_at) as at from public.events'))
-        .rows[0]!.at
-    : null
-  return { accounts: users[0]!.accounts, changed }
+  return factsOf(client)
 }

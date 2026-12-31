@@ -2,6 +2,7 @@ import type { Writable } from 'node:stream'
 import { Client } from 'pg'
 import type { ObjectStore } from '../../platform/storage'
 import { type Manifest, writeArchive } from './archive'
+import { factsOf } from './facts'
 import { ended, installedTool, type StartTool } from './tools'
 
 export type DumpOptions = {
@@ -35,6 +36,7 @@ export async function dump(opts: DumpOptions): Promise<{ manifest: Manifest; mis
         (select max(created_at) from drizzle.__drizzle_migrations) as migration`)
     const { snapshot, now, migration } = rows[0]!
     const files = await client.query<{ key: string }>('select key from public.files order by key')
+    const instance = await factsOf(client)
     const manifest: Manifest = {
       format: 1,
       createdAt: now.toISOString(),
@@ -42,6 +44,7 @@ export async function dump(opts: DumpOptions): Promise<{ manifest: Manifest; mis
       commit: opts.commit ?? null,
       migration: Number(migration),
       files: store ? files.rows.length : 0,
+      instance,
     }
 
     let missing = store ? 0 : files.rows.length

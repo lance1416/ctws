@@ -1,3 +1,5 @@
+export { parseCommand } from './command'
 export { dump } from './dump'
-export { DumpError } from './errors'
+export { DumpError, messageOf } from './errors'
+export { described } from './facts'
 export { check, restore } from './restore'

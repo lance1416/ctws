@@ -7,6 +7,7 @@ import { extract, pack } from 'tar-stream'
 import { z } from 'zod'
 import { isFileKey } from '../files/keys'
 import { DumpError } from './errors'
+import { factsSchema, shown } from './facts'
 
 /**
  * A dump is a gzipped tar, encrypted with a passphrase in the age format (age-encryption.org), so
@@ -21,11 +22,13 @@ import { DumpError } from './errors'
 const manifestSchema = z.object({
   format: z.literal(1),
   createdAt: z.iso.datetime(),
-  version: z.string(),
-  commit: z.string().nullable(),
+  version: shown,
+  commit: shown.nullable(),
   /** The last migration the database had, by the time drizzle files it under. */
   migration: z.number().int(),
   files: z.number().int().nonnegative(),
+  /** The instance it was made of. */
+  instance: factsSchema,
 })
 export type Manifest = z.infer<typeof manifestSchema>
 
@@ -128,7 +131,10 @@ export async function writeArchive(
 export type ArchivePart =
   { kind: 'database'; body: Buffer } | { kind: 'file'; key: string; body: Buffer }
 
-const damaged = () => new DumpError('The file is damaged or incomplete.')
+const damaged = () =>
+  new DumpError(
+    'The file is damaged or incomplete. Copy it again from where it was made, or use another dump.',
+  )
 
 /**
  * Opens an archive: its manifest at once, then the rest in order. Every byte is authenticated
@@ -154,7 +160,8 @@ export async function openArchive(
     throw new DumpError(
       wrong
         ? 'The passphrase does not open this file.'
-        : 'This is not a CTWS dump, or it is damaged.',
+        : 'This is not a file that the dump command made, or it is damaged. Use another one. ' +
+            'A .dump file goes back another way: DEPLOY.md section 5.',
     )
   }
   const tar = extract()

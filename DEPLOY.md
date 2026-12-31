@@ -246,6 +246,8 @@ docker compose -f compose.prod.yaml run --rm -T --no-deps backup cat /backups/<n
 
 ## 6. Dump and restore
 
+These commands come with the release after 0.35.0.
+
 One encrypted file with everything in the instance: every account and all its data, and the
 stored files (photos and link pictures). Use it to keep a copy somewhere else, or to move to
 another server. What was deleted and can still be brought back is in it too. The 30 days go on while
@@ -253,8 +255,9 @@ the file is kept: after a restore, what was deleted more than 30 days ago cannot
 and is removed for good in the first minute. The file itself still holds it. A dump does not hold
 `.env`, and it leaves out sessions, so everyone signs in again after a restore.
 
-Give the passphrase once per terminal. Typed this way it is in neither the shell's history nor
-the process list:
+Give the passphrase once per terminal. This shows no prompt and nothing of what you type: type the
+passphrase, then press Enter. Given this way it is in neither the shell's history nor the process
+list:
 
 ```sh
 read -rs DUMP_PASSPHRASE && export DUMP_PASSPHRASE
@@ -270,14 +273,21 @@ one only once it is whole:
 docker compose -f compose.prod.yaml exec -T -e DUMP_PASSPHRASE api node dist/data.js dump > ctws.age.new && mv ctws.age.new ctws.age
 ```
 
-**Check** that a file opens with your passphrase and is complete. It changes nothing. Do it once
-after each dump, giving the passphrase again from where you keep it:
+**Check** that a file opens with your passphrase and is complete, and see which instance it is of.
+It changes nothing. Do it once after each dump, and give the passphrase again first, from where you
+keep it: with the one the dump was made with still set, a mistyped passphrase would not be found.
+
+```sh
+read -rs DUMP_PASSPHRASE && export DUMP_PASSPHRASE
+```
 
 ```sh
 docker compose -f compose.prod.yaml exec -T -e DUMP_PASSPHRASE api node dist/data.js check < ctws.age
 ```
 
-**Restore**, with the api stopped. The instance becomes what the dump holds; nothing is merged.
+**Restore.** To move to another server, first set that one up with sections 1 and 2, with an `IMAGE`
+of the same version or a newer one, make no account there, and copy the file to it. Then stop the
+api, restore, and start it again. The instance becomes what the dump holds; nothing is merged.
 **Restore only a file you made, or whose maker you trust**: a dump is SQL that runs as the
 database's superuser, which can run programs on this server.
 
@@ -287,22 +297,41 @@ docker compose -f compose.prod.yaml run --rm -T -e DUMP_PASSPHRASE api node dist
 docker compose -f compose.prod.yaml up -d
 ```
 
-- On an instance that already has accounts it stops, says which database that is, how many
-  accounts it has and when it last changed, and asks for `--replace` after `restore`.
-  **Everything there now is then deleted.** Before it starts, the `backup` service writes the
-  database as it was to the `backups` volume (section 5 says how to go back to one). **That file
-  is the whole database, unencrypted**; every `docker compose run api` and `up` writes one.
+- On an instance that already has accounts it stops. It shows that instance beside the dump: the
+  e-mail of the first admin, how many accounts, projects, tasks and notes there are, and when it was
+  last used, to within an hour. To replace it, add that e-mail: `restore --replace you@example.com`.
+  **Everything there now is then deleted.** "Go back" below is the way back.
 - A database that holds another app's tables is refused, with `--replace` too.
 - It is all or nothing. With a wrong passphrase, a damaged or cut-off file, or an error half way,
   the database stays as it was.
 - The dump may come from this version or an older one; an older one is upgraded when the api
   starts. One whose database has changes this version does not know is refused.
 - If the dump has photos and this server has no file storage, it stops. Set storage up first
-  (section 1), or add `--without-photos`.
+  (section 1), or add `--without-photos`, which leaves out link pictures too. To get them later you
+  need to restore again with `--replace`, and that deletes what was changed since.
 - A photo changed or removed while the dump was being made may not be in it. The dump command says
   how many are not; whoever it was shows as initials.
 - Give a test copy a bucket of its own. Two instances on one bucket can delete each other's photos.
 - Photos that were here before and are not in the dump stay in the file storage, unused.
+
+**Go back** after a `restore --replace`. Each `docker compose run api` and `up` first writes the
+database as it is then to the `backups` volume, **whole and unencrypted**, named by its time (UTC).
+The file to go back to is the one that `restore --replace` wrote before it began. Look for it before
+you start the api: it is then the last in the list. After that it is not, because `up` writes one of
+the new data; take the last one from before the restore.
+
+```sh
+docker compose -f compose.prod.yaml run --rm -T --no-deps backup ls /backups
+docker compose -f compose.prod.yaml run --rm -T --no-deps backup cat /backups/<name> > before-restore.dump
+```
+
+Then put it in place of what is there now, which is deleted:
+
+```sh
+docker compose -f compose.prod.yaml stop api
+docker compose -f compose.prod.yaml exec -T postgres sh -c 'dropdb --force -U "$POSTGRES_USER" "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB" && pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --exit-on-error' < before-restore.dump
+docker compose -f compose.prod.yaml up -d
+```
 
 When you are done, forget the passphrase in this terminal:
 

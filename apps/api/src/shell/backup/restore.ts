@@ -3,7 +3,7 @@ import type { Readable } from 'node:stream'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { ObjectStore } from '../../platform/storage'
 import { type Manifest, openArchive } from './archive'
-import { DumpError } from './errors'
+import { DumpError, messageOf, NO_STORAGE } from './errors'
 import { restoreScript, withoutOwnRestrict } from './script'
 import { claim } from './target'
 import { ended, installedTool, type StartTool } from './tools'
@@ -13,13 +13,13 @@ export type RestoreOptions = {
   passphrase: string
   databaseUrl: string
   store: ObjectStore | null
-  /** Replace a CTWS that has accounts in it. */
-  replace: boolean
+  /** The first admin's e-mail of a CTWS with accounts, to replace that one. */
+  replace: string | null
   /** Go on without the dump's files when this server has nowhere to keep them. */
   withoutPhotos: boolean
   /** The migrations this build has. */
   known: ReadonlySet<number>
-  /** Told what is about to be replaced. */
+  /** Told what is about to be replaced, and with what. */
   say: (line: string) => void
   tool?: StartTool
 }
@@ -30,7 +30,7 @@ async function answering(store: ObjectStore): Promise<void> {
     if ((await store.probe()) === 'ready') return
     await sleep(1000)
   }
-  throw new DumpError('The file storage isn’t answering. Start it, then restore.')
+  throw new DumpError(NO_STORAGE)
 }
 
 /**
@@ -46,7 +46,6 @@ export async function restore(
   try {
     return await run(opts, (s) => (stage = s))
   } catch (error) {
-    const why = error instanceof Error ? error.message : String(error)
     const outcome = {
       before: 'Nothing was changed.',
       files:
@@ -56,7 +55,7 @@ export async function restore(
         'The connection was lost at the last step. The database holds either all of the dump or ' +
         'what it held before: start the api and look.',
     }[stage]
-    throw new DumpError(`${why}\n${outcome}`, { cause: error })
+    throw new DumpError(`${messageOf(error)}\n${outcome}`, { cause: error })
   }
 }
 
@@ -74,11 +73,11 @@ async function run(
   if (manifest.files > 0 && !store && !opts.withoutPhotos) {
     throw new DumpError(
       `The dump has ${manifest.files} photos, and this server has no file storage. Set it up ` +
-        'first, or add --without-photos to restore everything else.',
+        'first, or add --without-photos to restore everything but photos and link pictures.',
     )
   }
   if (manifest.files > 0 && store) await answering(store)
-  const target = await claim(opts.databaseUrl, opts)
+  const target = await claim(opts.databaseUrl, { ...opts, dumped: manifest.instance })
   try {
     const script = restoreScript()
     const psql = tool(
@@ -128,10 +127,13 @@ async function run(
   }
 }
 
-/** Reads a whole dump and changes nothing: that it opens, is complete, and what it is. */
-export async function check(input: Readable, passphrase: string) {
+/**
+ * Reads a whole dump and changes nothing: that it opens, is complete, and what it is.
+ * `restorable` is false for one of a newer version, which this build's `restore` refuses.
+ */
+export async function check(input: Readable, passphrase: string, known: ReadonlySet<number>) {
   const { manifest, parts } = await openArchive(input, passphrase)
   let files = 0
   for await (const part of parts) if (part.kind === 'file') files++
-  return { manifest, files }
+  return { manifest, files, restorable: known.has(manifest.migration) }
 }

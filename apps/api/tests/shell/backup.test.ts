@@ -9,14 +9,14 @@ import { closeDb, createDb } from '../../src/platform/db/client'
 import { runMigrations } from '../../src/platform/db/migrate'
 import { holdInUse } from '../../src/platform/db/inUse'
 import { knownMigrations } from '../../src/platform/db/migrations'
-import type { ObjectStore } from '../../src/platform/storage'
-import { check, dump, restore } from '../../src/shell/backup'
+import { type ObjectStore, StorageUnreachable } from '../../src/platform/storage'
+import { check, dump, messageOf, parseCommand, restore } from '../../src/shell/backup'
 import { type Manifest, writeArchive } from '../../src/shell/backup/archive'
 import type { StartTool } from '../../src/shell/backup/tools'
 import { createPerson, createProject, createTask } from '../helpers/builders'
 import { migratedTo, withDatabase } from '../helpers/db'
 import { ok, remove } from '../helpers/deletions'
-import { appWithUser, type Harness, type Opts } from '../helpers/harness'
+import { appWithUser, type Harness, type Opts, secondUser } from '../helpers/harness'
 
 /** A dump put into another instance gives the same instance; one that cannot be, changes nothing. */
 
@@ -141,7 +141,7 @@ const putBack = (
     passphrase: PASSPHRASE,
     databaseUrl,
     store: null,
-    replace: false,
+    replace: null,
     withoutPhotos: false,
     known,
     say: () => undefined,
@@ -265,13 +265,42 @@ describe('a dump', () => {
     expect(shown.rawPayload).toEqual([...store.kept.values()][0]!.body)
   })
 
+  it('says when the instance was last used, whatever was done there', async () => {
+    // Later than the database's own clock, which dates some rows.
+    let now = new Date('2100-01-01T00:00:00Z')
+    const ctx = await instance(undefined, { storage: memoryStore(), clock: () => now })
+    const person = await createPerson(ctx)
+    const image = { width: 200, height: 200, channels: 3, background: '#c00' } as const
+    const photo = await sharp({ create: image }).png().toBuffer()
+    const upload = async (url: string) => {
+      const headers = { ...ctx.authed, 'content-type': 'application/octet-stream' }
+      const url_ = `/api/v1${url}/avatar?x=0&y=0&size=200`
+      const res = await ctx.app.inject({ method: 'PUT', url: url_, headers, payload: photo })
+      expect(res.statusCode, res.body).toBe(200)
+    }
+    const acts = [
+      () => ok(ctx, 'PUT', `/reminders/person/${person.id}`, { onDay: '2100-02-01', why: null }),
+      () => ok(ctx, 'PATCH', '/auth/me', { timezone: 'Asia/Tokyo' }),
+      () => upload('/me'),
+      () => upload(`/people/${person.id}`),
+    ]
+    for (const act of acts) {
+      now = new Date(now.getTime() + 2 * 3_600_000)
+      await act()
+      const { manifest } = await dumped(ctx.env.databaseUrl)
+      expect(manifest.instance.lastUsed).toBe(now.toISOString())
+    }
+  })
+
   it('opens with the passphrase only, and shows nothing of what is in it', async () => {
     const ctx = await instance('someone@example.com')
     const { file } = await dumped(ctx.env.databaseUrl)
     expect(file.subarray(0, 21).toString()).toBe('age-encryption.org/v1')
     expect(file.includes('someone@example.com')).toBe(false)
-    await expect(check(Readable.from([file]), PASSPHRASE)).resolves.toMatchObject({ files: 0 })
-    await expect(check(Readable.from([file]), 'not the passphrase')).rejects.toThrow(
+    await expect(check(Readable.from([file]), PASSPHRASE, known)).resolves.toMatchObject({
+      files: 0,
+    })
+    await expect(check(Readable.from([file]), 'not the passphrase', known)).rejects.toThrow(
       'The passphrase does not open this file.',
     )
   })
@@ -293,7 +322,7 @@ describe('a dump', () => {
         tool: broken,
       }),
     ).rejects.toThrow(/pg_dump failed.*no matching tables/s)
-    await expect(check(Readable.from([Buffer.concat(chunks)]), PASSPHRASE)).rejects.toThrow()
+    await expect(check(Readable.from([Buffer.concat(chunks)]), PASSPHRASE, known)).rejects.toThrow()
   })
 
   it('stops when there is nowhere left to write', async () => {
@@ -338,7 +367,7 @@ describe('a restore that cannot be done', () => {
     const { file, target, before } = await setup()
     await expect(putBack(file, target)).rejects.toThrow(/already has accounts/)
     expect(await contents(target)).toEqual(before)
-    await putBack(file, target, { replace: true })
+    await putBack(file, target, { replace: 'target@example.com' })
     const after = await contents(target)
     expect(after['public.users']).toHaveLength(1)
     expect(after['public.users']![0]).toContain('source@example.com')
@@ -360,7 +389,9 @@ describe('a restore that cannot be done', () => {
       Buffer.concat([file, Buffer.from('x')]),
     ]
     for (const bad of cases) {
-      await expect(putBack(bad, target, { replace: true })).rejects.toThrow(/damaged/)
+      await expect(putBack(bad, target, { replace: 'target@example.com' })).rejects.toThrow(
+        /damaged/,
+      )
       expect(await contents(target)).toEqual(before)
     }
   })
@@ -374,9 +405,9 @@ describe('a restore that cannot be done', () => {
       child.stdin.end = ((text: string) => end(`select no_such;${text}`)) as typeof child.stdin.end
       return child
     }
-    await expect(putBack(file, target, { replace: true, tool: failing })).rejects.toThrow(
-      /psql failed.*no_such/s,
-    )
+    await expect(
+      putBack(file, target, { replace: 'target@example.com', tool: failing }),
+    ).rejects.toThrow(/psql failed.*no_such/s)
     expect(await contents(target)).toEqual(before)
   })
 
@@ -387,9 +418,9 @@ describe('a restore that cannot be done', () => {
       child.stdin.end = (() => child.kill('SIGKILL')) as unknown as typeof child.stdin.end
       return child
     }
-    await expect(putBack(file, target, { replace: true, tool: killed })).rejects.toThrow(
-      /psql failed/,
-    )
+    await expect(
+      putBack(file, target, { replace: 'target@example.com', tool: killed }),
+    ).rejects.toThrow(/psql failed/)
     expect(await contents(target)).toEqual(before)
   })
 
@@ -397,15 +428,33 @@ describe('a restore that cannot be done', () => {
     const { file, target } = await setup()
     const db = createDb(target)
     await db.execute(sql`select 1`)
-    await expect(putBack(file, target, { replace: true })).rejects.toThrow(/Stop the api first/)
+    await expect(putBack(file, target, { replace: 'target@example.com' })).rejects.toThrow(
+      /Stop the api first/,
+    )
     await closeDb(db)
+  })
+
+  it('says what to do about a file that is no dump, and a store that refuses it', async () => {
+    const { file, target } = await setup()
+    await expect(putBack(Buffer.from('PGDMP'), target)).rejects.toThrow(/DEPLOY\.md section 5/)
+    await expect(putBack(file.subarray(0, 9000), target)).rejects.toThrow(/use another dump/)
+
+    const ctx = await instance()
+    await ctx.db.execute(sql`insert into files (id, workspace_id, key, created_at)
+      select gen_random_uuid(), id, ${photoKey()}, now() from workspaces`)
+    const refusing = { ...memoryStore(), get: () => Promise.reject(new StorageUnreachable()) }
+    const failed = await dumped(ctx.env.databaseUrl, refusing).catch(messageOf)
+    expect(failed).toMatch(/refuses this server’s key or bucket/)
   })
 
   it('refuses a dump of a newer version, and photos with nowhere to go', async () => {
     const { file, target, before } = await setup()
-    await expect(putBack(file, target, { replace: true, known: new Set() })).rejects.toThrow(
-      /made by a newer CTWS \(v9\.9\.9\)/,
-    )
+    await expect(
+      putBack(file, target, { replace: 'target@example.com', known: new Set() }),
+    ).rejects.toThrow(/made by a newer CTWS \(v9\.9\.9\)/)
+    const read = (of: ReadonlySet<number>) => check(Readable.from([file]), PASSPHRASE, of)
+    expect((await read(new Set())).restorable).toBe(false)
+    expect((await read(known)).restorable).toBe(true)
     const ctx = await instance()
     const key = photoKey()
     await ctx.db.execute(sql`insert into files (id, workspace_id, key, created_at)
@@ -413,11 +462,11 @@ describe('a restore that cannot be done', () => {
     const store = memoryStore()
     await store.put(key, Buffer.from('x'), 'image/webp')
     const withPhoto = await dumped(ctx.env.databaseUrl, store)
-    await expect(putBack(withPhoto.file, target, { replace: true })).rejects.toThrow(
-      /1 photos?.*no file storage/s,
-    )
+    await expect(
+      putBack(withPhoto.file, target, { replace: 'target@example.com' }),
+    ).rejects.toThrow(/1 photos?.*no file storage/s)
     expect(await contents(target)).toEqual(before)
-    await putBack(withPhoto.file, target, { replace: true, withoutPhotos: true })
+    await putBack(withPhoto.file, target, { replace: 'target@example.com', withoutPhotos: true })
   })
 })
 
@@ -429,6 +478,7 @@ describe('a file made to do harm', () => {
     commit: null,
     migration,
     files: 0,
+    instance: { admin: null, accounts: 0, projects: 0, tasks: 0, notes: 0, lastUsed: null },
   })
 
   async function sealed(fill: Parameters<typeof writeArchive>[2]): Promise<Buffer> {
@@ -469,7 +519,7 @@ describe('a file made to do harm', () => {
       ['rollback; begin;\n', /ctws_restore/],
     ]
     for (const [text, why] of cases) {
-      const failed = putBack(await holding(text), target, { replace: true })
+      const failed = putBack(await holding(text), target, { replace: 'victim@example.com' })
       await expect(failed, text).rejects.toThrow(why)
       await expect(failed, text).rejects.toThrow(/Nothing was changed/)
       expect(await contents(target), text).toEqual(before)
@@ -489,7 +539,9 @@ describe('a file made to do harm', () => {
       archive.manifest({ ...manifest(), version: 'v'.repeat(100_000) }),
     )
     for (const file of [huge, wide]) {
-      await expect(putBack(file, target, { replace: true })).rejects.toThrow(/damaged/)
+      await expect(putBack(file, target, { replace: 'victim@example.com' })).rejects.toThrow(
+        /damaged/,
+      )
     }
     for (const key of [
       '../x.webp',
@@ -528,24 +580,40 @@ describe('the database a restore is given', () => {
     for (const statements of others) {
       const target = await plain(...statements)
       const before = await contents(target)
-      await expect(putBack(file, target, { replace: true })).rejects.toThrow(/not CTWS/)
+      await expect(putBack(file, target, { replace: 'p@example.com' })).rejects.toThrow(/not CTWS/)
       expect(await contents(target)).toEqual(before)
     }
   })
 
-  it('is named, with what is in it, before it is replaced', async () => {
-    const source = await instance()
-    await createProject(source)
+  it('is named beside the dump, and replaced only by the name of its first admin', async () => {
+    const source = await instance('source@example.com')
+    await createTask(source, await createProject(source), 'One')
     const { file } = await dumped(source.env.databaseUrl)
+    const other = await instance('First@example.com')
+    await secondUser(other, 'another@example.com')
+    await createProject(other)
+    await createProject(other)
     const target = await empty()
-    await putBack(file, target)
-    const what = new RegExp(
-      `${new URL(target).pathname.slice(1)} on .*with 1 account, last changed 20`,
-    )
-    await expect(putBack(file, target)).rejects.toThrow(what)
+    await putBack((await dumped(other.env.databaseUrl)).file, target)
+    const before = await contents(target)
+
+    const both = [
+      `here:     first@example.com, 2 accounts, 2 projects, 0 tasks, 0 notes, last used 20`,
+      `(database ${new URL(target).pathname.slice(1)} on `,
+      'the dump: source@example.com, 1 account, 1 project, 1 task, 0 notes, last used 20',
+    ]
+    for (const replace of [null, 'another@example.com', '']) {
+      const refused = await putBack(file, target, { replace }).catch((e: Error) => e.message)
+      for (const part of [...both, 'add: --replace first@example.com', 'Nothing was changed'])
+        expect(refused).toContain(part)
+    }
+    expect(await contents(target)).toEqual(before)
+
     const said: string[] = []
-    await putBack(file, target, { replace: true, say: (line) => said.push(line) })
-    expect(said).toEqual([expect.stringMatching(what)])
+    const say = (line: string) => said.push(line)
+    await putBack(file, target, { replace: ' First@Example.com', say })
+    for (const part of both) expect(said.join()).toContain(part)
+    expect((await contents(target))['public.users']![0]).toContain('source@example.com')
   })
 
   it('is refused while a server runs on it, and refuses a server while it is restored', async () => {
@@ -558,20 +626,47 @@ describe('the database a restore is given', () => {
     await release()
 
     let refused: unknown
+    let alsoRefused: unknown
     const during: StartTool = (name, args, url) => {
       const child = tool(name, args, url)
       const end = child.stdin.end.bind(child.stdin)
       child.stdin.end = ((text: string) => {
         void holdInUse(target)
           .catch((error: unknown) => (refused = error))
+          .then(() => putBack(file, target))
+          .catch((error: unknown) => (alsoRefused = error))
           .then(() => end(text))
       }) as unknown as typeof child.stdin.end
       return child
     }
     await putBack(file, target, { tool: during })
     expect(String(refused)).toMatch(/being restored/)
+    expect(String(alsoRefused)).toMatch(/Another restore is running/)
     await (
       await holdInUse(target)
     )()
+  })
+})
+
+describe('the command', () => {
+  it('is read as it was meant', () => {
+    expect(parseCommand(['dump'])).toMatchObject({ command: 'dump' })
+    expect(parseCommand(['restore', '--without-photos', '--replace', 'a@example.com'])).toEqual({
+      command: 'restore',
+      replace: 'a@example.com',
+      withoutPhotos: true,
+    })
+    expect(parseCommand(['restore'])).toMatchObject({ replace: null, withoutPhotos: false })
+  })
+
+  it.each([
+    [],
+    ['backup'],
+    ['restore', 'ctws.age'],
+    ['restore', '--repalce', 'a@example.com'],
+    ['restore', '--replace'],
+    ['dump', '--without-photos'],
+  ])('is answered with the usage when it is not understood: %j', (...args) => {
+    expect(() => parseCommand(args)).toThrow(/^usage: /)
   })
 })
