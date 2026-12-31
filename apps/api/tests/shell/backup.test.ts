@@ -2,7 +2,9 @@ import { execFileSync, spawn } from 'node:child_process'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { PassThrough, Readable, Writable } from 'node:stream'
 import { sql } from 'drizzle-orm'
+import sharp from 'sharp'
 import { afterEach, describe, expect, inject, it } from 'vitest'
+import { buildApp } from '../../src/app'
 import { closeDb, createDb } from '../../src/platform/db/client'
 import { runMigrations } from '../../src/platform/db/migrate'
 import { holdInUse } from '../../src/platform/db/inUse'
@@ -13,6 +15,7 @@ import { type Manifest, writeArchive } from '../../src/shell/backup/archive'
 import type { StartTool } from '../../src/shell/backup/tools'
 import { createPerson, createProject, createTask } from '../helpers/builders'
 import { migratedTo, withDatabase } from '../helpers/db'
+import { ok, remove } from '../helpers/deletions'
 import { appWithUser, type Harness } from '../helpers/harness'
 
 /** A dump put into another instance gives the same instance; one that cannot be, changes nothing. */
@@ -70,10 +73,30 @@ async function contents(connectionString: string): Promise<Record<string, string
   }
 }
 
-async function instance(email?: string): Promise<Harness> {
-  const ctx = await appWithUser(email)
+async function instance(email?: string, storage?: ObjectStore): Promise<Harness> {
+  const ctx = await appWithUser(email, storage ? { storage } : {})
   cleanups.push(ctx.stop)
   return ctx
+}
+
+/** The app on a database that was restored, with the account of `ctx` signed in again. */
+async function appOn(ctx: Harness, connectionString: string, storage: ObjectStore) {
+  const db = createDb(connectionString)
+  const env = { ...ctx.env, databaseUrl: connectionString }
+  const app = await buildApp({ env, db, modules: ctx.modules, storage })
+  cleanups.push(async () => {
+    await app.close()
+    await closeDb(db)
+  })
+  const res = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/login',
+    headers: { 'x-ctws-client': 'web' },
+    payload: { email: 'p@example.com', password: 'correct horse battery' },
+  })
+  expect(res.statusCode, res.body).toBe(200)
+  const cookie = String(res.headers['set-cookie']).split(';')[0]!
+  return { ...ctx, app, db, env, cookie, authed: { ...ctx.authed, cookie } }
 }
 
 /** A migrated database nothing is connected to: its own pool connects at its first query. */
@@ -172,6 +195,69 @@ describe('a dump', () => {
     const now = await contents(target)
     expect(now['drizzle.__drizzle_migrations']).toHaveLength(known.size)
     expect(now['public.users']![0]).toContain('old@example.com')
+  })
+
+  it('holds what was deleted, which the app can then bring back', async () => {
+    const store = memoryStore()
+    const ctx = await instance(undefined, store)
+    const { id: lena } = await createPerson(ctx, { name: 'Lena Fischer' })
+    const image = { width: 200, height: 200, channels: 3, background: '#c00' } as const
+    const photo = await ctx.app.inject({
+      method: 'PUT',
+      url: `/api/v1/people/${lena}/avatar?x=0&y=0&size=200`,
+      headers: { ...ctx.authed, 'content-type': 'application/octet-stream' },
+      payload: await sharp({ create: image }).png().toBuffer(),
+    })
+    expect(photo.statusCode, photo.body).toBe(200)
+    const { id: to } = await createPerson(ctx)
+    const message = (day: number, threadId?: string) =>
+      ok<{ id: string; threadId: string }>(ctx, 'POST', '/communication', {
+        direction: 'sent',
+        channel: 'email',
+        occurredAt: `2026-11-0${day}T10:00:00Z`,
+        parties: [{ type: 'person', id: to, role: 'to' }],
+        ...(threadId ? { threadId } : {}),
+      })
+    const first = await message(1)
+    const second = await message(2, first.threadId)
+    for (const [id, onDay, why] of [
+      [first.id, '2027-01-03', 'keys'],
+      [second.id, '2027-01-05', 'lease'],
+    ] as const)
+      await ok(ctx, 'PUT', `/reminders/communication/${id}`, { onDay, why })
+
+    const alive = async (db: Harness['db']) => {
+      const rows = await db.execute(sql`
+        select to_jsonb(p) as row from people p union all
+        select to_jsonb(m) from communications m union all
+        select to_jsonb(r) from reminders r order by 1`)
+      return rows.rows
+    }
+    const before = await alive(ctx.db)
+    expect(before).toHaveLength(6)
+    const deletions = [
+      await remove(ctx, `/people/${lena}`),
+      await remove(ctx, `/communication/${first.id}`),
+    ]
+    const lent = await ctx.db.execute(sql`select object_id, jsonb_array_length(parts) as n
+      from reminders`)
+    expect(lent.rows).toEqual([{ object_id: second.id, n: 2 }])
+
+    const { file, missing } = await dumped(ctx.env.databaseUrl, store)
+    expect(missing).toBe(0)
+    const target = await empty()
+    const there = memoryStore()
+    await expect(putBack(file, target, { store: there })).resolves.toMatchObject({ files: 1 })
+    const restored = await appOn(ctx, target, there)
+    for (const id of deletions) await ok(restored, 'POST', `/deletions/${id}/restore`)
+    expect(await alive(restored.db)).toEqual(before)
+    const { avatarId } = photo.json() as { avatarId: string }
+    const shown = await restored.app.inject({
+      url: `/api/v1/avatars/${avatarId}`,
+      headers: restored.authed,
+    })
+    expect(shown.statusCode).toBe(200)
+    expect(shown.rawPayload).toEqual([...store.kept.values()][0]!.body)
   })
 
   it('opens with the passphrase only, and shows nothing of what is in it', async () => {
