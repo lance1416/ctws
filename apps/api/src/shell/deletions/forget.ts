@@ -1,4 +1,4 @@
-import { type DeletionId, OBJECT_TYPES, RESTORE_DAYS } from '@ctws/contracts'
+import { type DeletionId, OBJECT_TYPES, RESTORE_DAYS, type WorkspaceId } from '@ctws/contracts'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db, Tx } from '../../platform/db/client'
@@ -7,20 +7,39 @@ import { rowsOf } from '../../platform/db/raw'
 import type { Actor } from '../../platform/db/scope'
 import { sqlValues } from '../../platform/db/sql'
 import { instant } from '../../platform/db/time'
+import { keepLent } from '../reminders/lent'
 import { MoreThanAskedError } from './errors'
+import { handOnHeld } from './held'
 import { canComeBack, ofWorkspace } from './keep'
+
+/** What was lent by the things of these deletes is of those that have it: they do not come back. */
+async function keepTheirs(tx: Tx, ctx: Actor, deletions: readonly string[]): Promise<void> {
+  for (const type of ['communication', 'meeting'] as const) {
+    const gone = rowsOf(
+      await tx.execute(sql`
+        select object_id::text as id from tombstones
+        where deletion_id = any(${sql.param([...deletions])}::uuid[]) and object_type = ${type}`),
+      z.object({ id: z.string() }),
+    )
+    await keepLent(
+      tx,
+      ctx,
+      type,
+      gone.map((g) => g.id),
+    )
+  }
+}
 
 /**
  * Deletes entries for ever: the copy, the files at the next sweep, and every name of what went,
  * also where another deleted thing says it was in it. The tombstones stay, and say only that
  * something of that kind was deleted then.
  */
-export async function forget(
-  tx: Tx,
-  { workspaceId, now }: Actor,
-  ids: readonly DeletionId[],
-): Promise<void> {
+export async function forget(tx: Tx, ctx: Actor, ids: readonly DeletionId[]): Promise<void> {
   if (ids.length === 0) return
+  const { workspaceId, now } = ctx
+  await handOnHeld(tx, ctx, ids)
+  await keepTheirs(tx, ctx, ids)
   const which = sql`any(${sql.param([...ids])}::uuid[])`
   await tx.execute(sql`
     update file_deletes f set due_at = ${instant(now)}
@@ -93,12 +112,25 @@ export async function emptyDeletions(
  * the bare rows after as long again. One a restore holds just now waits for the next time.
  */
 export async function sweepDeletions(db: Db, now: Date): Promise<void> {
-  await db.execute(sql`
+  const over = rowsOf(
+    await db.execute(sql`
     with over as (
       select id from deletions
       where until < ${instant(now)} and (kept is not null or facts is not null or title <> '')
       for update skip locked)
-    update deletions d set kept = null, facts = null, title = '' from over where d.id = over.id`)
+    update deletions d set kept = null, facts = null, title = '' from over where d.id = over.id
+    returning d.id::text as id, d.workspace_id::text as "workspaceId"`),
+    z.object({ id: z.string(), workspaceId: z.string() }),
+  )
+  // Apart from that: a restore takes this lock before it waits for a row.
+  for (const workspaceId of new Set(over.map((o) => o.workspaceId))) {
+    const ctx = { workspaceId: workspaceId as WorkspaceId, now }
+    const theirs = over.filter((o) => o.workspaceId === workspaceId).map((o) => o.id)
+    await db.transaction(async (tx) => {
+      await lockDeletions(tx, ctx.workspaceId)
+      await keepTheirs(tx, ctx, theirs)
+    })
+  }
   await db.execute(sql`
     with old as (
       select id from deletions

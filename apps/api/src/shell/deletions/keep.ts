@@ -24,7 +24,12 @@ export type RowsOf = { table: string; where: SQL }
  * Rows that stay and are about to get `now` in some columns; the table has an `id`. `was` is for
  * columns that this delete has changed already, and what they had before.
  */
-export type Changing = RowsOf & { now: SavedRow; was?: SavedRow; edited?: boolean }
+export type Changing = RowsOf & {
+  now: SavedRow
+  was?: SavedRow
+  edited?: boolean
+  held?: boolean
+}
 
 /** What a delete says of itself, so that it can be undone. */
 export type Entry = {
@@ -66,13 +71,13 @@ const groupOf = (rows: RowsOf) => partOf(rows.table, lockedRows(rows))
 const shellGroupOf = ({ table, where }: RowsOf) =>
   partOf(table, sql`(select t.* from ${ident(table)} t where ${where})`)
 
-const changesOf = ({ table, where, now, was = {}, edited = false }: Changing) => sql`
+const changesOf = ({ table, where, now, was = {}, edited = false, held = false }: Changing) => sql`
   select jsonb_build_object('schema', ${SCHEMA}, 'table', ${table}::text, 'id', t.id,
     'was', jsonb_build_object(${sql.join(
       Object.keys(now).map((column) => sql`${column}::text, t.${ident(column)}`),
       sql`, `,
     )}) || ${JSON.stringify(was)}::jsonb,
-    'now', ${JSON.stringify(now)}::jsonb, 'edited', ${edited}::boolean) as part
+    'now', ${JSON.stringify(now)}::jsonb, 'edited', ${edited}::boolean, 'held', ${held}::boolean) as part
   from ${lockedRows({ table, where })} t`
 
 /** The parts in the order given, as one array; an empty table leaves none. */

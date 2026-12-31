@@ -18,7 +18,6 @@ import {
   type Told,
 } from '../../shell/deletions'
 import { inProject, projectGone } from '../../shell/projects'
-import { giveRemindersBack, setAsideReminders } from '../../shell/tombstones'
 import { recomputeBounds } from './bounds'
 import { meetings } from './tables'
 
@@ -52,7 +51,6 @@ const endOf = (kept: Kept, id: string) =>
   kept.changed.find((c) => c.table === 'meetings' && c.id === id && 'rrule' in c.now)
 
 async function place(tx: Tx, ctx: Actor, { id, kept }: Restoring): Promise<Told> {
-  setAsideReminders(kept)
   const end = endOf(kept, id)
   if (end) await placeEnd(tx, ctx, kept, id, String(end.now.rrule))
   await nameTheDeleted(tx, ctx, kept)
@@ -150,11 +148,10 @@ async function nameTheDeleted(tx: Tx, ctx: Actor, kept: Kept) {
 /** The spans are worked out again from what is there now. */
 async function settle(
   tx: Tx,
-  ctx: Actor,
+  _: Actor,
   { id, kept, stayed }: Restoring & { stayed: readonly Change[] },
 ): Promise<Told> {
   const end = endOf(kept, id)
-  await giveRemindersBack(tx, ctx, { id, kept })
   const parts = partsIn(kept)
   for (const part of new Set(end ? [id, ...parts] : parts)) {
     await recomputeBounds(tx, part as MeetingId)

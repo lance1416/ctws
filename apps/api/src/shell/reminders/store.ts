@@ -1,5 +1,5 @@
 import type { ObjectType, WorkspaceId } from '@ctws/contracts'
-import { and, asc, inArray, between, eq, lte } from 'drizzle-orm'
+import { and, asc, inArray, between, eq, lte, sql } from 'drizzle-orm'
 import type { Queryable } from '../../platform/db/client'
 import type { Actor } from '../../platform/db/scope'
 import { reminders } from './tables'
@@ -34,7 +34,14 @@ export async function setReminder(
     })
     .onConflictDoUpdate({
       target: [reminders.objectType, reminders.objectId],
-      set: { onDay: set.onDay, why: set.why, createdAt },
+      set: {
+        onDay: set.onDay,
+        why: set.why,
+        createdAt,
+        // Changed, it is the thing's own; set again as it is, nothing was changed.
+        parts: sql`case when ${reminders.onDay} = ${set.onDay}::date
+          and ${reminders.why} is not distinct from ${set.why}::text then ${reminders.parts} end`,
+      },
     })
     .returning()
   return row!

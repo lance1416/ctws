@@ -318,7 +318,8 @@ export async function moveLaterLinks(
  * there, goes; its line of why is kept on the one that stays, after any that one has.
  *
  * `handedOver`: `gone` goes as a row of a thing that stays, and no text is rewritten. A relation
- * between the two rows themselves stays on `gone`, to go and come back with it.
+ * between the two rows themselves stays on `gone`, to go and come back with it, and so does one
+ * that `kept` already has.
  */
 export async function foldRelations(
   tx: Tx,
@@ -373,9 +374,11 @@ export async function foldRelations(
     const self = next.fromType === next.toType && next.fromId === next.toId
     const there = stays.get(keyOf(next))
     if (self || there) {
-      drop.push(next)
-      if (there && next.note !== null && next.note !== there.note) {
-        there.note = there.note === null ? next.note : `${there.note}; ${next.note}`
+      if (!handedOver) drop.push(next)
+      const said = there?.note?.split('; ') ?? []
+      const reasons = next.note?.split('; ').filter((r) => !said.includes(r)) ?? []
+      if (there && reasons.length > 0) {
+        there.note = [...said, ...reasons].join('; ')
         if (!change.includes(there)) change.push(there)
       }
       continue

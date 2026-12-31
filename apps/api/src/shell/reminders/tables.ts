@@ -1,5 +1,15 @@
 import { OBJECT_TYPES, type ObjectType, type WorkspaceId } from '@ctws/contracts'
-import { check, date, index, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import {
+  check,
+  date,
+  index,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uuid,
+} from 'drizzle-orm/pg-core'
 import { inList } from '../../platform/db/sql'
 import { workspaces } from '../auth/tables'
 
@@ -20,6 +30,11 @@ export const reminders = pgTable(
     onDay: date('on_day').notNull(),
     why: text('why'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    /**
+     * Where deletes gave it those of others: each as it was on its own thing, for a restore to take
+     * back. Null when it is all its own, as it is again once a person has changed it.
+     */
+    parts: jsonb('parts').$type<Record<string, unknown>[]>(),
   },
   (t) => [
     primaryKey({ columns: [t.objectType, t.objectId] }),

@@ -7,6 +7,6 @@ export {
   namesOfDeleted,
   type Grave,
 } from './store'
-export { carrying, giveRemindersBack, handOverNoting, setAsideReminders } from './handed'
+export { handOverNoting } from './handed'
 export { tombstoneRoutes } from './routes'
 export { messagesWith, turnsLeft } from './turns'

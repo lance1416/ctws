@@ -161,8 +161,10 @@ describe('a message brought back', () => {
     const a = await remove(ctx, `/communication/${first.id}`)
     const b = await remove(ctx, `/communication/${second.id}`)
     await restore(ctx, a)
-    // It waits with the one that has it.
-    expect(await reminders(ctx)).toEqual([])
+    // It is its own, also while the one that it moved to is gone.
+    expect(await reminders(ctx)).toEqual([
+      expect.objectContaining({ object_id: first.id, on_day: '2027-01-05', why: 'keys' }),
+    ])
     await restore(ctx, b)
     expect(await everything(ctx)).toEqual(before)
   })
