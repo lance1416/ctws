@@ -53,7 +53,7 @@ export function useSayDeleted() {
             return
           }
           // Asked at once, its page may still be on its way out: it is called back all the same.
-          if (at.to === from.to) focusOnceThere()
+          if (at.to === from.to) focusOnceThere(undefined, { stayed: true })
           else onNextPlace(() => focusOnceThere())
           const { pathname, search, hash } = window.location
           void navigate(from.to, { replace: `${pathname}${search}${hash}` === from.to })

@@ -121,6 +121,8 @@ for (const [name, kind] of Object.entries(KINDS))
       await page.goto(path)
       await expect(heading(page)).toContainText(kind.title)
       await deleteFromPage(page, kind)
+      // Its page is gone too, not its address alone: Undo opens it anew.
+      await expect(heading(page).filter({ hasText: kind.title })).toHaveCount(0)
       await press(page, 'Undo')
       await expect(page).toHaveURL(new RegExp(path))
       await expect(heading(page)).toContainText(kind.title)
