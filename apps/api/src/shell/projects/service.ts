@@ -139,6 +139,8 @@ export type ProjectGraves = (
  * the rows to copy. The shell cannot read a module's table.
  */
 export type GoesWithProject = {
+  /** Holds off what would file its things elsewhere while they are read, copied and deleted. */
+  lock?: (tx: Tx, workspaceId: WorkspaceId) => Promise<void>
   graves?: ProjectGraves
   rows?: (projectId: ProjectId) => readonly RowsOf[]
   changed?: (projectId: ProjectId) => readonly Changing[]
@@ -173,6 +175,8 @@ export async function deleteProject(
     await lockDeletions(tx, workspaceId)
     // It unfiles messages, so no write to a message may be half done meanwhile.
     await lockMessages(tx, workspaceId)
+    // Before the project's row, as a write to one of its things takes them.
+    for (const part of parts) await part.lock?.(tx, workspaceId)
     const existing = await lockProject(tx, workspaceId, id)
     if (existing.isInbox) throw new InboxProtectedError()
     const gone = await gravesOf(parts)(tx, workspaceId, id)

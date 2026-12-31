@@ -9,6 +9,7 @@ import {
   createReading,
   createTask,
 } from '../helpers/builders'
+import { lockTaskTree } from '../../src/modules/tasks/tree'
 import { listed, ok, remove, restore, rowsOfAll, send, taskOf } from '../helpers/deletions'
 import { type Harness, expectBlockedWhile, setupWith } from '../helpers/harness'
 
@@ -222,5 +223,32 @@ describe('a save under way when the delete comes', () => {
     )
     await restore(ctx, res.json().undo.deletionId)
     expect((await taskOf(ctx, child)).title).toBe('Saved late')
+  })
+
+  it('leaves a task that moves to another project at that moment there, with its log', async () => {
+    const { ctx } = await setup()
+    const project = await createProject(ctx, 'Old flat')
+    const other = await createProject(ctx, 'New flat')
+    const [stays, moves] = [
+      await createTask(ctx, project, 'Stays'),
+      await createTask(ctx, project, 'Moves'),
+    ]
+    const logOf = async () =>
+      (await ctx.db.execute(sql`select id from events where object_id = ${moves} order by id`)).rows
+    const log = await logOf()
+    const { workspaceId } = await ok(ctx, 'GET', '/auth/me')
+    const res = await expectBlockedWhile(
+      ctx,
+      async (tx) => {
+        await lockTaskTree(tx, workspaceId)
+        await tx.execute(sql`update tasks set project_id = ${other} where id = ${moves}`)
+      },
+      async () => send(ctx, 'DELETE', `/projects/${project}`),
+    )
+    expect(await logOf()).toEqual(log)
+    expect((await listed(ctx)).deletions[0]).toMatchObject({ tasks: 1 })
+    await restore(ctx, res.json().undo.deletionId)
+    expect((await taskOf(ctx, stays)).projectId).toBe(project)
+    expect((await taskOf(ctx, moves)).projectId).toBe(other)
   })
 })

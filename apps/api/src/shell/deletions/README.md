@@ -53,6 +53,9 @@ moment for that; the sweep then removes the copy and the names.
 A kind with a text that can mention things must be in `TEXTS` in `mentions.ts`, and a kind of thing
 in `THINGS` in `things.ts`.
 
+Two folders deleted, one in the other, and the inner one restored first: its notes stay in the
+outer one, and the answer says so in `leftElsewhere`. Newest first, all is as it was.
+
 ## A migration that changes a kept table
 
 Copies from before it are still waiting. When it renames, drops, splits or tightens a column of a

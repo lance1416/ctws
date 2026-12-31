@@ -775,6 +775,7 @@ const inProject = (id: ProjectId) => sql`any(array(select id from tasks where pr
 
 /** The tasks of a deleted project go with it, and come back with it. */
 export const goesWithProject: GoesWithProject = {
+  lock: lockTaskTree,
   graves: projectGraves,
   rows: (id) => rowsOfTasks(inProject(id)).rows,
   changed: (id) => rowsOfTasks(inProject(id)).changed,
