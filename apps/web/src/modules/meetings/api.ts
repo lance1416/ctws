@@ -212,7 +212,8 @@ export const repeatingQuery = (project: ProjectId) => ({
  * Ends series: every date of theirs yet to start goes, whichever part of the series it is on, and
  * the ones already held stay.
  */
-export async function endSeries(ids: readonly string[], now: Date): Promise<void> {
+export async function endSeries(ids: readonly string[], now: Date): Promise<DeletedResponse[]> {
+  const answers: DeletedResponse[] = []
   // The day before the clock's own: no zone's today is earlier.
   const from = addDays(now.toISOString().slice(0, 10), -1)
   for (const id of ids) {
@@ -223,9 +224,10 @@ export async function endSeries(ids: readonly string[], now: Date): Promise<void
         query: { from, limit: 10 },
       })
       const next = occurrences.find((o) => new Date(o.startsAt) > now)
-      if (next) await cancelMeeting(part, 'following', next.recurrenceId)
+      if (next) answers.push(await cancelMeeting(part, 'following', next.recurrenceId))
     }
   }
+  return answers
 }
 
 /** How many meetings there are. */

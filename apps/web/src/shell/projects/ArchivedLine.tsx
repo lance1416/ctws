@@ -10,6 +10,7 @@ import { ArchiveIcon } from '../../platform/ui/icons'
 import { useUndo } from '../../platform/ui/undo'
 import { useAccountToday, useTimeZone } from '../auth'
 import type { ProjectContribution, Repeating } from '../contract'
+import { useSayDeleted } from '../deletions'
 import { useRegistry } from '../registry'
 import { endQuestion, stillRepeats, tasksOutOfSight } from './archivedWords'
 import { useArchive } from './useArchive'
@@ -66,6 +67,7 @@ function EndSeries({ project, repeats }: Part) {
   const repeating = useQuery(query).data ?? []
   const [asking, setAsking] = useState(false)
   const say = useUndo()
+  const sayDeleted = useSayDeleted()
   const now = useNow()
   const today = useAccountToday()
   const end = useMutation({
@@ -75,6 +77,10 @@ function EndSeries({ project, repeats }: Part) {
         now,
       ),
     meta: { changes: ['meeting'], awaits: [query.queryKey], ownsError: true },
+    onSuccess: (answers, those) => {
+      const name = those.length > 1 ? `${those.length} series` : those[0]!.title
+      sayDeleted({ id: those[0]!.id, name, said: `Ended ${name}`, answers })
+    },
     onError: (e, those) => say.failed(() => end.mutate(those), refusalText(e)),
   })
   const [one] = repeating

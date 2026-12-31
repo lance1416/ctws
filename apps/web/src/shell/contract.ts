@@ -1,5 +1,6 @@
 import {
   type CalendarEntry,
+  type DeletedResponse,
   type LinkCandidate,
   type ObjectType,
   type ProjectResponse,
@@ -126,7 +127,7 @@ export type ProjectContribution = {
    */
   Repeats?: {
     query: (projectId: ProjectId) => UseQueryOptions<Repeating[]> & { queryKey: QueryKey }
-    end: (ids: readonly string[], now: Date) => Promise<void>
+    end: (ids: readonly string[], now: Date) => Promise<readonly DeletedResponse[]>
   }
   /**
    * Move to…'s second step: whether a project has things to put a task under, and the

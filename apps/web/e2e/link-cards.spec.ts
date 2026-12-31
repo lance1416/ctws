@@ -219,7 +219,7 @@ test('Refresh preview keeps the card until the new one is there', async ({ page 
     /^Move up/,
     /^Move down/,
     'Refresh preview',
-    'Delete…',
+    'Delete',
   ])
   cards[NOTES] = { ...done(), previewState: 'pending' }
   const looked = page.waitForResponse(/\/api\/v1\/resources\?type=project/)
@@ -251,7 +251,7 @@ test('where the server fetches no cards every link is plain, and there is nothin
     'Edit',
     /^Move up/,
     /^Move down/,
-    'Delete…',
+    'Delete',
   ])
 })
 

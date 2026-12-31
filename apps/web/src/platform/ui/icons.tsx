@@ -99,6 +99,7 @@ import {
   Search,
   Send,
   Server,
+  Shapes,
   SlidersHorizontal,
   Split,
   SquareCheckBig,
@@ -162,6 +163,8 @@ export const BoardIcon = SquareKanban
 /** The board's two ways to make its columns: by status, by stage. */
 export const ByStatusIcon = CircleDashed
 export const ByStageIcon = Milestone
+/** A list by the kind of thing. */
+export const ByKindIcon = Shapes
 /** Nothing done to it for days. */
 export const UntouchedIcon = Timer
 /** A stage folded to a strip at the board's right edge, or shown as a column. */
@@ -237,6 +240,8 @@ export const OfflineIcon = CloudOff
 export const OnlineIcon = CloudCheck
 /** Destroying something: red, and only where it destroys. */
 export const DeleteIcon = Trash2
+/** Bringing back what was deleted. */
+export const RestoreIcon = Undo2
 /** The theme switch shows the scheme it would switch TO. */
 export const LightIcon = SunMoon
 export const DarkIcon = Moon
@@ -420,6 +425,7 @@ export const SETTINGS_ICON = {
   preferences: SlidersHorizontal,
   shortcuts: Keyboard,
   data: Database,
+  deleted: Trash2,
 } as const
 export const PhotoIcon = Image
 export const UploadIcon = Upload

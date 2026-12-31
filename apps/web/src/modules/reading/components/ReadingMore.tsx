@@ -1,6 +1,7 @@
 import type { ReadingItemResponse } from '@ctws/contracts'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CloseIcon } from '../../../platform/ui/icons'
+import { backWords } from '../../../shell/deletions'
 import { useCloseInspector } from '../../../shell/inspector'
 import { goesWith, goesWords } from '../../../shell/links'
 import { ThingMenu } from '../../../shell/thing'
@@ -38,7 +39,7 @@ export function ReadingMore({
       }
       remove={{
         question: async () =>
-          `Delete ${label}? It goes from your reading.${goesWords(await goesWith(qc, { type: 'reading', id: item.id }))} Notes about it, and the people, tasks and projects it is connected to, stay. This cannot be undone.`,
+          `Delete ${label}?${goesWords(await goesWith(qc, { type: 'reading', id: item.id }))} Notes about it, and the people, tasks and projects it is connected to, stay. ${backWords()}`,
         run: () => deleteReadingItem(item.id),
         onDeleted,
       }}

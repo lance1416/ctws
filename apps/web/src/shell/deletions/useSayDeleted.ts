@@ -1,0 +1,79 @@
+import type { DeletedResponse, DeletionId } from '@ctws/contracts'
+import { useNavigate } from 'react-router-dom'
+import { useUndo } from '../../platform/ui/undo'
+import { useAccountToday } from '../auth'
+import { focusOnceThere, onNextPlace, placeNow } from './place'
+import { useRestore, useSayBack } from './useRestore'
+import { restoredWords } from './words'
+
+/**
+ * Says that a thing was deleted, and offers Undo where the server can bring it back. Called before
+ * the page of the thing is left, so that Undo opens it again.
+ */
+export function useSayDeleted() {
+  const say = useUndo()
+  const sayBack = useSayBack()
+  const restore = useRestore()
+  const navigate = useNavigate()
+  const today = useAccountToday()
+  return ({
+    id,
+    name,
+    said = `Deleted ${name}`,
+    answers,
+  }: {
+    id: string
+    name: string
+    said?: string
+    /** One for each delete it took: several series that end are taken back as one. */
+    answers: readonly DeletedResponse[]
+  }) => {
+    const undos = answers.flatMap(({ undo }) => undo ?? [])
+    if (undos.length === 0) return say.note(said)
+    const from = placeNow()
+    const wasOpen = from.pathname.split('/').includes(id)
+    let landed = from
+    if (wasOpen) onNextPlace((at) => (landed = at))
+
+    const takeBack = async (n: number): Promise<void> => {
+      const undo = undos[n]
+      if (!undo) return
+      await restore({
+        id: undo.deletionId,
+        name,
+        gone: 'That can no longer be undone.',
+        onBack: (back) => {
+          if (n + 1 < undos.length) return void takeBack(n + 1)
+          // Gone elsewhere since, the person stays there.
+          if (placeNow().pathname !== landed.pathname) return sayBack(back)
+          const { said: words, asItWas } = restoredWords(back, today)
+          if (!wasOpen || landed.to === from.to) {
+            // Left on the page that says it was deleted, which shows it again.
+            if (document.querySelector('[data-deleted-notice]')) focusOnceThere()
+            if (!asItWas) sayBack(back)
+            return
+          }
+          onNextPlace(() => focusOnceThere())
+          void navigate(from.to)
+          if (!asItWas) say.note(words)
+        },
+      })
+    }
+    say.offer({ said, undo: () => takeBack(0) })
+  }
+}
+
+/** Restore on the page of the deleted thing: the page shows the thing again, and says so. */
+export function useRestoreHere() {
+  const say = useUndo()
+  const restore = useRestore()
+  const today = useAccountToday()
+  return (asked: { id: DeletionId; name: string; onFailed: () => void }) =>
+    restore({
+      ...asked,
+      onBack: (back) => {
+        say.note(restoredWords(back, today).said)
+        focusOnceThere()
+      },
+    })
+}

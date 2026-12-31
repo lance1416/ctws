@@ -223,7 +223,7 @@ for (const width of [1440, 390])
     await line.getByRole('button', { name: 'End the series…' }).click()
     const ask = page.getByRole('alertdialog')
     await expect(ask).toContainText(
-      /End Recipe app sync\? .+ and all later ones go\. The \d+ earlier ones stay\. This cannot be undone\./,
+      /End Recipe app sync\? .+ and all later ones go\. The \d+ earlier ones stay\. You can get them back for 30 days\./,
     )
     await ask.getByRole('button', { name: 'End the series' }).click()
     await expect(line).not.toContainText('still repeats')

@@ -261,7 +261,7 @@ export function WebLinkRow({
                 className={`${MENU_ITEM.replace('text-ink', 'text-stop-t')} ${GREYED}`}
               >
                 <DeleteIcon size={14} aria-hidden="true" />
-                Delete…
+                Delete
               </DropdownMenu.Item>
             </MenuContent>
           </DropdownMenu.Portal>

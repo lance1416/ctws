@@ -30,13 +30,13 @@ describe('endQuestion', () => {
   it('says from which day they go and how many stay', () => {
     const on = '2026-11-10'
     expect(endQuestion([sync], on)).toBe(
-      'End Recipe app sync? Mon, Nov 16 and all later ones go. The 5 earlier ones stay. This cannot be undone.',
+      'End Recipe app sync? Mon, Nov 16 and all later ones go. The 5 earlier ones stay. You can get them back for 30 days.',
     )
     expect(endQuestion([{ ...sync, earlier: 1 }], on)).toMatch(
-      /go\. The earlier one stays\. This cannot be undone\.$/,
+      /go\. The earlier one stays\. You can get them back for 30 days\.$/,
     )
     expect(endQuestion([{ ...sync, earlier: 0 }], on)).toMatch(
-      /all later ones go\. This cannot be undone\.$/,
+      /all later ones go\. You can get them back for 30 days\.$/,
     )
   })
 
@@ -44,13 +44,13 @@ describe('endQuestion', () => {
     const on = '2026-11-10'
     const of = (title: string, earlier = 0) => ({ ...sync, title, earlier })
     expect(endQuestion([sync, of('Weekly review')], on)).toBe(
-      'End 2 series? All later dates of Recipe app sync and Weekly review go. The earlier ones stay. This cannot be undone.',
+      'End 2 series? All later dates of Recipe app sync and Weekly review go. The earlier ones stay. You can get them back for 30 days.',
     )
     expect(endQuestion([of('A'), of('B'), of('C')], on)).toBe(
-      'End 3 series? All later dates of A, B and C go. This cannot be undone.',
+      'End 3 series? All later dates of A, B and C go. You can get them back for 30 days.',
     )
     expect(endQuestion([of('A'), of('B'), of('C'), of('D')], on)).toBe(
-      'End 4 series? All later dates of A, B and 2 more go. This cannot be undone.',
+      'End 4 series? All later dates of A, B and 2 more go. You can get them back for 30 days.',
     )
   })
 })

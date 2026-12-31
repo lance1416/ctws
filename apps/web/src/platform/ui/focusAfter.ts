@@ -9,7 +9,7 @@ export function focusAfter(row: HTMLElement | null, on = 'a[href], button'): () 
   const list = row?.parentElement
   const at = list ? [...list.children].indexOf(row!) : 0
   const head = row?.closest('section, aside')?.querySelector<HTMLElement>('h2[tabindex]')
-  const title = document.querySelector<HTMLElement>('main h1')
+  const title = pageTitle()
   return () => {
     // It may be there still.
     const left = list?.isConnected ? [...list.children].filter((r) => r !== row) : []
@@ -23,6 +23,12 @@ export function focusAfter(row: HTMLElement | null, on = 'a[href], button'): () 
     to?.focus({ preventScroll: document.documentElement.dataset.input === 'pointer' })
     if (head && to === head) whenGone(head)
   }
+}
+
+/** The page's name as it is drawn: an area's page has one for a phone and one for a desk. */
+export const pageTitle = (): HTMLElement | null => {
+  const names = [...document.querySelectorAll<HTMLElement>('main h1')]
+  return names.find((h) => h.offsetParent !== null) ?? names[0] ?? null
 }
 
 /**

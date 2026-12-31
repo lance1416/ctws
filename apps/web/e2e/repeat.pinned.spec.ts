@@ -157,7 +157,7 @@ test('deleting one keeps the series; Delete and stop ends it', async ({ page }) 
   await page.getByRole('menuitem', { name: 'Delete…' }).click()
   const ask = page.getByRole('alertdialog', { name: 'Confirm deleting this task' })
   await expect(ask).toContainText(
-    'Delete “交房租”? It repeats monthly on the 1st. Its 1 web link and 1 reminder go. With “Delete this one”, a copy of the web link goes to the next one. Delete this one, or stop the series too? This cannot be undone.',
+    'Delete “交房租”? It repeats monthly on the 1st. Its 1 web link and 1 reminder go. With “Delete this one”, a copy of the web link goes to the next one. Delete this one, or stop the series too? You can get it back for 30 days.',
   )
   // Cancel first, so a held Enter backs out.
   await expect(ask.getByRole('button', { name: 'Cancel' })).toBeFocused()

@@ -3,6 +3,7 @@ import { nextRepeatDay } from '@ctws/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { useTimeZone } from '../../../shell/auth'
+import { useSayDeleted } from '../../../shell/deletions'
 import { type Goes, goesWith } from '../../../shell/links'
 import { useNoteDrafts } from '../../../shell/notes'
 import { useForgetRecent } from '../../../shell/search'
@@ -50,6 +51,7 @@ export function useDeleteTask(
   }
   const forget = useForgetRecent()
   const drafts = useNoteDrafts()
+  const sayDeleted = useSayDeleted()
   const remove = useMutation({
     mutationFn: (series: 'keep' | 'stop' = 'stop') => deleteTask(task.id, series),
     meta: {
@@ -59,10 +61,11 @@ export function useDeleteTask(
       // Still on screen while the refresh runs, its own reads are not asked again.
       gone: [taskKeys.one(task.id), taskKeys.dependencies(task.id)],
     },
-    onSuccess: () => {
+    onSuccess: (answer) => {
       forget('task', task.id)
       // What was written in them and not saved goes with them, unsaid: they were deleted here.
       for (const id of [task.id, ...doomed.current]) forgetTask(drafts, id)
+      sayDeleted({ id: task.id, name: task.title, answers: [answer] })
       onDeleted?.()
     },
   })

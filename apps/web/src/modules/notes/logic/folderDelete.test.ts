@@ -13,11 +13,11 @@ describe('the question before a folder is deleted', () => {
     const all = [ideas, folder('A', ideas), folder('B', ideas)]
     const notes = Array.from({ length: 5 }, () => note(ideas))
     expect(deleteQuestion(ideas, all, notes)).toBe(
-      'Delete Ideas? The folder goes; its 2 folders and 5 notes stay, one level up. This cannot be undone.',
+      'Delete Ideas? Its 2 folders and 5 notes stay, one level up. You can get it back for 30 days.',
     )
     const one = folder('One')
     expect(deleteQuestion(one, [one], [note(one)])).toBe(
-      'Delete One? The folder goes; its 1 note stays, one level up. This cannot be undone.',
+      'Delete One? Its 1 note stays, one level up. You can get it back for 30 days.',
     )
   })
 
@@ -26,7 +26,7 @@ describe('the question before a folder is deleted', () => {
     const ideas = folder('Ideas')
     const all = [talks, ideas, folder('Talks', ideas)]
     expect(deleteQuestion(ideas, all, [])).toBe(
-      'Delete Ideas? The folder goes; its 1 folder stays, one level up. Talks becomes Talks 2. This cannot be undone.',
+      'Delete Ideas? Its 1 folder stays, one level up. Talks becomes Talks 2. You can get it back for 30 days.',
     )
     expect(deleteQuestion(talks, all, [])).toBeNull()
   })

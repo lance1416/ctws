@@ -24,7 +24,7 @@ export default defineConfig({
       // The editor again in WebKit, Safari's engine: it draws its own cursor and measures its own
       // lines, and Safari is where those went wrong.
       name: 'safari',
-      testMatch: /editor\.spec\.ts$/,
+      testMatch: /(editor|recently-deleted|undo-delete|undo-kinds)\.spec\.ts$/,
       use: { browserName: 'webkit', baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:3000' },
     },
     {

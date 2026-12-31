@@ -1,6 +1,7 @@
 import type { NoteFolderId, NoteFolderResponse, NoteId } from '@ctws/contracts'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
+import { useSayDeleted } from '../../../shell/deletions'
 import { createFolder, deleteFolder, foldersQuery, noteKeys, patchFolder, patchNote } from '../api'
 
 /**
@@ -10,6 +11,7 @@ import { createFolder, deleteFolder, foldersQuery, noteKeys, patchFolder, patchN
  */
 export function useFolderActions() {
   const qc = useQueryClient()
+  const sayDeleted = useSayDeleted()
   const settle = () => qc.invalidateQueries({ queryKey: noteKeys.all })
   // Made for a note that did not get into it: asked again, it is this folder, not a second one.
   const made = useRef<NoteFolderResponse | null>(null)
@@ -67,8 +69,9 @@ export function useFolderActions() {
       onError: settle,
     }),
     remove: useMutation({
-      mutationFn: (id: NoteFolderId) => deleteFolder(id),
+      mutationFn: ({ id }: Pick<NoteFolderResponse, 'id' | 'name'>) => deleteFolder(id),
       meta: { changes: ['note'] },
+      onSuccess: (answer, { id, name }) => sayDeleted({ id, name, answers: [answer] }),
       onSettled: settle,
     }),
   }

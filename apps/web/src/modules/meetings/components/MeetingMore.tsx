@@ -10,6 +10,7 @@ import { DeleteConfirm } from '../../../platform/ui/DeleteConfirm'
 import { CancelIcon, DeleteIcon, StopRepeatIcon } from '../../../platform/ui/icons'
 import { useUndo } from '../../../platform/ui/undo'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
+import { useSayDeleted } from '../../../shell/deletions'
 import { goesWords, useGoes } from '../../../shell/links'
 import { useForgetRecent } from '../../../shell/search'
 import { ThingMenu } from '../../../shell/thing'
@@ -54,18 +55,28 @@ export function MeetingMore({
   })
   const taken = useGoes('meeting')
   const say = useUndo()
+  const sayDeleted = useSayDeleted()
   const end = useMutation({
     mutationFn: (scope: EditScope) => cancelMeeting(m.meetingId, scope, m.recurrenceId),
     meta: { changes: ['meeting'], awaits: [meetingKeys.all], ownsError: true },
-    onSuccess: (_, scope) => {
+    onSuccess: (answer, scope) => {
       setAsking(null)
       if (scope === 'all') {
         forget('meeting', m.meetingId)
         // Not said to be unsaved once there is nothing to save it on.
         forgetForms(`meeting:${m.meetingId}`)
         forgetForms(`connect:${m.meetingId}`)
-        say.note(`Deleted ${m.title}`)
       }
+      if (scope !== 'one')
+        sayDeleted({
+          id: m.meetingId,
+          name: m.title,
+          said:
+            scope === 'following'
+              ? `Ended ${m.title}`
+              : `Deleted ${repeats ? 'the series ' : ''}${m.title}`,
+          answers: [answer],
+        })
       onGone(scope, scope === 'following' ? (earlier.data?.[0] ?? null) : null)
     },
     onError: (e, scope) => {

@@ -331,16 +331,14 @@ test('deleting a meeting says how many connections go, one alone and a series', 
   await page.goto(`${one.path}?${one.at}`)
   await page.getByRole('button', { name: 'More', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Delete Kickoff…' }).click()
-  await expect(ask).toContainText(
-    'The meeting goes. Its 1 connection you added (1 with a reason) goes.',
-  )
+  await expect(ask).toContainText('Its 1 connection you added (1 with a reason) goes.')
 
   const series = await meeting('Standup', { rrule: 'FREQ=WEEKLY;UNTIL=20200201T000000Z' })
   await page.goto(`${series.path}?${series.at}`)
   await page.getByRole('button', { name: 'More', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Delete the whole series…' }).click()
   await expect(ask).toContainText(
-    'Its 1 connection you added (1 with a reason) goes. This cannot be undone.',
+    'Its 1 connection you added (1 with a reason) goes. You can get it back for 30 days.',
   )
 })
 
@@ -536,7 +534,7 @@ test('deleting a message of a thread keeps what is on it, until it is the last',
   }
   await remove(at.id)
   await expect(ask).toContainText(
-    'Delete this message? The rest of the thread stays. This cannot be undone.',
+    'Delete this message? The rest of the thread stays. You can get it back for 30 days.',
   )
   await ask.getByRole('button', { name: 'Delete message' }).click()
   await expect(page.locator(`#message-${at.id}`)).toHaveCount(0)

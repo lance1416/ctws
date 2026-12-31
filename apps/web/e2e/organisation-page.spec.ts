@@ -191,7 +191,7 @@ for (const width of [1440, 1100, 390]) {
       await items.last().click()
       const ask = page.getByRole(width === 390 ? 'dialog' : 'dialog', { name: /Delete/ })
       await expect(ask).toContainText('Its details and profile notes go.')
-      await expect(ask).toContainText('This cannot be undone.')
+      await expect(ask).toContainText('You can get it back for 30 days.')
       await ask.getByRole('button', { name: /^Delete/ }).click()
       await expect(page).toHaveURL(/\/organisations$/)
     })

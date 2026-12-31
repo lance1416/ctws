@@ -21,7 +21,7 @@ import { isOffline, OFFLINE_WHY } from '../../platform/http/online'
 import { refusalText } from '../../platform/http/retry'
 import { Block, BlockFailed, SkeletonRows } from '../../platform/ui/Block'
 import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
-import { DeleteConfirm } from '../../platform/ui/DeleteConfirm'
+import { focusAfterSaved } from '../../platform/ui/focusAfter'
 import { isFocusFree } from '../../platform/ui/focusFree'
 import { useUndo } from '../../platform/ui/undo'
 import { DRAG_INSTRUCTIONS, dragAnnouncements, movedWords } from '../../platform/ui/dragWords'
@@ -30,6 +30,7 @@ import { useHoldsBelow } from '../../platform/ui/InOrder'
 import { connect, JOINED } from '../connections/api'
 import { useTakeBack } from '../connections/useDisconnect'
 import { alreadyConnectedTo, connectedTo } from '../connections/words'
+import { useSayDeleted } from '../deletions'
 import {
   addWebLink,
   followable,
@@ -96,12 +97,12 @@ export function WebLinksBlock({
   useWaitingCards(owner, cards ? rows : NONE)
   const pins = owner.type === 'project'
   const say = useUndo()
+  const sayDeleted = useSayDeleted()
   const takeBack = useTakeBack()
   const [adding, setAdding] = useState(startAdding)
   // The row an address already sits in, tinted until the next thing typed.
   const [hit, setHit] = useState<WebLink | null>(null)
   const [editing, setEditing] = useState<WebLink['id'] | null>(null)
-  const [deleting, setDeleting] = useState<WebLink | null>(null)
   const [dragged, setDragged] = useState<WebLink['id'] | null>(null)
   // A row's form gone, the focus goes back to the "…" it was opened from.
   const edited = useRef<WebLink['id'] | null>(null)
@@ -160,9 +161,16 @@ export function WebLinksBlock({
     meta: { changes: [owner.type], awaits: [key, webLinkKeys.pinned], ownsError: true },
   })
   const remove = useMutation({
-    mutationFn: (id: WebLink['id']) => removeWebLink(id),
+    mutationFn: ({ id }: WebLink) => removeWebLink(id),
     meta: { changes: [owner.type], awaits: [key, webLinkKeys.pinned], ownsError: true },
-    onSuccess: () => setDeleting(null),
+    onMutate: ({ id }) => {
+      const row = document.querySelector<HTMLElement>(`[data-web-link-row="${id}"]`)
+      return { goOn: focusAfterSaved(row, '[aria-haspopup]') }
+    },
+    onSuccess: (answer, gone, { goOn }) => {
+      sayDeleted({ id: gone.id, name: rowName(gone), answers: [answer] })
+      setTimeout(goOn)
+    },
   })
   // Only the card is read again: nothing of the owner's changed.
   const refresh = useMutation({
@@ -324,7 +332,7 @@ export function WebLinksBlock({
                     onPin={() => togglePin(r)}
                     onEdit={() => setEditing(r.id)}
                     onRefresh={cards ? () => refresh.mutate(r.id) : null}
-                    onDelete={() => setDeleting(r)}
+                    onDelete={() => remove.mutate(r)}
                     onStep={(step) => {
                       if (reorder(i, i + step))
                         setSaid(
@@ -402,16 +410,6 @@ export function WebLinksBlock({
         </Block>
       )}
       {note}
-      {deleting && (
-        <DeleteConfirm
-          label="Confirm deleting this web link"
-          message={`Delete ${rowName(deleting)}? Only the link goes; the document itself stays. This cannot be undone.`}
-          confirm={`Delete ${rowName(deleting)}`}
-          busy={remove.isPending}
-          onConfirm={() => remove.mutate(deleting.id)}
-          onCancel={() => setDeleting(null)}
-        />
-      )}
     </div>
   )
 }

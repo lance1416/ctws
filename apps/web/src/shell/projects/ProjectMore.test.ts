@@ -19,18 +19,18 @@ const asked = (tasks: string | null, savedLinks: number) => {
 }
 
 describe('the question before a project is deleted', () => {
-  it('names its tasks, then what is on it and on them, and that it cannot be undone', async () => {
+  it('names its tasks, then what is on it and on them, and that it can come back', async () => {
     expect(await asked('2 tasks', 3)).toBe(
-      'Delete Move? Its 2 tasks go. [3 on it and its tasks] Its meetings, notes, people and reading stay, outside any project. This cannot be undone.',
+      'Delete Move? Its 2 tasks go. [3 on it and its tasks] Its meetings, notes, people and reading stay, outside any project. You can get it back for 30 days.',
     )
   })
 
   it('names nothing that there is none of', async () => {
     expect(await asked(null, 0)).toBe(
-      'Delete Move? Its meetings, notes, people and reading stay, outside any project. This cannot be undone.',
+      'Delete Move? Its meetings, notes, people and reading stay, outside any project. You can get it back for 30 days.',
     )
     expect(await asked(null, 1)).toBe(
-      'Delete Move? [1] Its meetings, notes, people and reading stay, outside any project. This cannot be undone.',
+      'Delete Move? [1] Its meetings, notes, people and reading stay, outside any project. You can get it back for 30 days.',
     )
   })
 })

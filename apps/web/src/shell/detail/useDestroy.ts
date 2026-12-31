@@ -1,4 +1,4 @@
-import type { ObjectType } from '@ctws/contracts'
+import type { DeletedResponse, ObjectType } from '@ctws/contracts'
 import { useMutation, type QueryKey } from '@tanstack/react-query'
 import { useForgetRecent } from '../search/recent'
 
@@ -12,17 +12,17 @@ export function useDestroy({
 }: {
   type: ObjectType
   id: string
-  remove: () => Promise<unknown>
+  remove: () => Promise<DeletedResponse>
   awaits: readonly QueryKey[]
-  onDone: () => void
+  onDone: (answer: DeletedResponse) => void
 }) {
   const forget = useForgetRecent()
   return useMutation({
     mutationFn: remove,
     meta: { changes: [type], awaits, ownsError: true },
-    onSuccess: () => {
+    onSuccess: (answer) => {
       forget(type, id)
-      onDone()
+      onDone(answer)
     },
   })
 }

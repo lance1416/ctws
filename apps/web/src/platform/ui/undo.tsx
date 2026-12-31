@@ -16,6 +16,9 @@ import { isTypingTarget } from '../keyboard/keys'
 import { heldForAccount } from './drafts'
 import { Foot, Toast, ToastLine } from './Toast'
 
+/** Words for the foot; where names in them are cut, a reader still has them whole. */
+export type Said = string | { short: string; whole: string }
+
 /** A write done and how to take it back: "Done", and the write that restores what was. */
 export type Undoable = {
   said: string
@@ -33,9 +36,9 @@ type Say = {
    */
   failed: (retry: () => void, refused?: string | null, said?: string) => void
   /** What came of it, with nothing to do about it. */
-  note: (said: string) => void
+  note: (said: Said) => void
   /** What happened out of sight, and one thing to do about it. */
-  tell: (said: string, action: { label: string; onPress: () => void }) => void
+  tell: (said: Said, action: { label: string; onPress: () => void }) => void
   /** Something still not saved, said for as long as it is by whose it is; null once there is nothing. */
   stand: (whose: string, standing: Standing | null) => void
 }
@@ -59,9 +62,9 @@ const UndoContext = createContext<Say | null>(null)
  */
 export function UndoProvider({ children }: { children: ReactNode }) {
   type Shown =
-    | { kind: 'told'; said: string; action: { label: string; onPress: () => void }; n: number }
+    | { kind: 'told'; said: Said; action: { label: string; onPress: () => void }; n: number }
     | (Undoable & { kind: 'done'; n: number })
-    | { kind: 'noted'; said: string; n: number }
+    | { kind: 'noted'; said: Said; n: number }
     | {
         kind: 'failed'
         retry: () => void
@@ -123,7 +126,7 @@ export function UndoProvider({ children }: { children: ReactNode }) {
       })
       if (!next) setReadOut((was) => new Set([...was].filter((w) => w !== whose)))
     }
-    const note = (said: string) => {
+    const note = (said: Said) => {
       pending.current = null
       setShown({ kind: 'noted', said, n: ++count.current })
     }
@@ -180,12 +183,12 @@ export function UndoProvider({ children }: { children: ReactNode }) {
             },
           }}
         >
-          {shown.said}
+          <Words said={shown.said} />
         </Toast>
       )}
       {shown?.kind === 'noted' && (
         <Toast key={shown.n} onGone={gone}>
-          {shown.said}
+          <Words said={shown.said} />
         </Toast>
       )}
       {shown?.kind === 'done' && (
@@ -235,6 +238,16 @@ export function UndoProvider({ children }: { children: ReactNode }) {
         </Foot>
       )}
     </UndoContext.Provider>
+  )
+}
+
+function Words({ said }: { said: Said }) {
+  if (typeof said === 'string') return said
+  return (
+    <>
+      <span aria-hidden="true">{said.short}</span>
+      <span className="sr-only">{said.whole}</span>
+    </>
   )
 }
 

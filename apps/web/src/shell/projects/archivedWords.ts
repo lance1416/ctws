@@ -1,5 +1,6 @@
 import { weekdayDay } from '../../platform/time/dates'
 import type { Repeating } from '../contract'
+import { backWords } from '../deletions'
 
 /** What goes on repeating in an archived project, or null: the one named, more counted. */
 export function stillRepeats(
@@ -20,7 +21,7 @@ export function endQuestion(repeating: readonly [Repeating, ...Repeating[]], tod
     const shown = titles.length > 3 ? [...titles.slice(0, 2), `${titles.length - 2} more`] : titles
     const names = `${shown.slice(0, -1).join(', ')} and ${shown.at(-1)!}`
     const kept = repeating.some((r) => r.earlier > 0) ? ' The earlier ones stay.' : ''
-    return `End ${repeating.length} series? All later dates of ${names} go.${kept} This cannot be undone.`
+    return `End ${repeating.length} series? All later dates of ${names} go.${kept} ${backWords('them')}`
   }
   const stay =
     one.earlier === 0
@@ -28,7 +29,7 @@ export function endQuestion(repeating: readonly [Repeating, ...Repeating[]], tod
       : one.earlier === 1
         ? ' The earlier one stays.'
         : ` The ${one.earlier} earlier ones stay.`
-  return `End ${one.title}? ${weekdayDay(one.next, today)} and all later ones go.${stay} This cannot be undone.`
+  return `End ${one.title}? ${weekdayDay(one.next, today)} and all later ones go.${stay} ${backWords('them')}`
 }
 
 /** The open tasks an archived project keeps out of sight, or null when it has none. */

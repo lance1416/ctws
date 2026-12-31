@@ -1,5 +1,6 @@
 import type { OrganisationResponse } from '@ctws/contracts'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { backWords } from '../../../shell/deletions'
 import { useCloseInspector } from '../../../shell/inspector'
 import { type Goes, goesWith, goesWords, namedWords } from '../../../shell/links'
 import { useNoteDrafts } from '../../../shell/notes'
@@ -18,7 +19,7 @@ export function deleteQuestion(
       : o.roleCount === 1
         ? ' 1 person loses a job there.'
         : ` ${o.roleCount} people lose a job there.`
-  return `Delete ${o.name}? Its details and profile notes go.${goesWords(goes)}${roles}${namedWords(goes, 'Its')} The people, notes, projects, tasks, meetings and messages themselves stay. This cannot be undone.`
+  return `Delete ${o.name}? Its details and profile notes go.${goesWords(goes)}${roles}${namedWords(goes, 'Its')} The people, notes, projects, tasks, meetings and messages themselves stay. ${backWords()}`
 }
 
 /** The "…" of an organisation. */
