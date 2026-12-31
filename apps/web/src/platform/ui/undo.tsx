@@ -23,8 +23,6 @@ export type Said = string | { short: string; whole: string }
 export type Undoable = {
   said: string
   undo: () => Promise<unknown>
-  /** What it says when the undo itself fails and can be tried again. */
-  failed?: string
   /** A way on after Undo: Open what was moved. */
   also?: { label: string; onPress: () => void }
 }
@@ -103,14 +101,10 @@ export function UndoProvider({ children }: { children: ReactNode }) {
       faded.current = false
       // Refused (too late to put a photo back), it says why and is final.
       void last.undo().catch((e: unknown) =>
-        failed(
-          () => {
-            pending.current = last
-            takeBack()
-          },
-          refusalText(e),
-          last.failed,
-        ),
+        failed(() => {
+          pending.current = last
+          takeBack()
+        }, refusalText(e)),
       )
     }
     const offer = (done: Undoable) => {

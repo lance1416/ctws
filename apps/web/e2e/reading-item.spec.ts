@@ -170,7 +170,7 @@ test('a reading item is deleted from its “…”, after one question', async (
   await fromMore(page, /^Delete /)
   const ask = page.getByRole('alertdialog')
   await expect(ask).toContainText(
-    'Delete 设计心理学? It goes from your reading. Notes about it, and the people, tasks and projects it is connected to, stay. This cannot be undone.',
+    'Delete 设计心理学? Notes about it, and the people, tasks and projects it is connected to, stay. This cannot be undone.',
   )
   await ask.getByRole('button', { name: /^Delete/ }).click()
   await expect(page).toHaveURL(/\/reading$/)
@@ -202,7 +202,7 @@ test('its delete question counts what goes with it', async ({ page }) => {
   await page.goto(`/reading/${id}`)
   await fromMore(page, /^Delete /)
   await expect(page.getByRole('alertdialog')).toContainText(
-    'Delete Dune? It goes from your reading. Its 2 web links, 1 reminder and 2 connections you added (1 with a reason) go. Notes about it,',
+    'Delete Dune? Its 2 web links, 1 reminder and 2 connections you added (1 with a reason) go. Notes about it,',
   )
 })
 

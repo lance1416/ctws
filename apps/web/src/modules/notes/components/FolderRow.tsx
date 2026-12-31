@@ -74,7 +74,7 @@ export function FolderRow({
   const picker = useRef<HTMLInputElement>(null)
   const drop = useDroppable({ id: dropOn(folder), disabled: refuses })
   const drag = useDraggable({ id: dragOf(folder), disabled: renaming })
-  const remove = () => actions.remove.mutate(folder.id, { onSuccess: () => setAsking(false) })
+  const remove = () => actions.remove.mutate(folder, { onSuccess: () => setAsking(false) })
 
   return (
     <li data-folder-row={folder.id} className={drag.isDragging ? 'opacity-40' : ''}>

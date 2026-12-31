@@ -34,6 +34,7 @@ export async function fakeTrash(page: Page, gone: readonly Gone[]) {
       objectId: randomUUID() as Deletion['objectId'],
       meeting: d.type === 'meeting' ? { span: 'once' } : null,
       message: null,
+      square: null,
       tasks: 0,
       daysLeft: 30,
       deletedAt: new Date(now - (30 - (d.daysLeft ?? 30)) * DAY).toISOString(),

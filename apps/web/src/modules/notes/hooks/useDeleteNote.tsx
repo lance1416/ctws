@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { refusalText } from '../../../platform/http/retry'
 import { DeleteConfirm } from '../../../platform/ui/DeleteConfirm'
 import { useUndo } from '../../../platform/ui/undo'
+import { backWords, useSayDeleted } from '../../../shell/deletions'
 import { useDestroy } from '../../../shell/detail'
 import { goesWords, useGoes } from '../../../shell/links'
 import { useNoteDrafts } from '../../../shell/notes'
@@ -12,6 +13,7 @@ import { deleteNote, noteKeys } from '../api'
 export function useDeleteNote(note: Pick<NoteResponse, 'id'> | null, onDeleted: () => void) {
   const drafts = useNoteDrafts()
   const say = useUndo()
+  const sayDeleted = useSayDeleted()
   const taken = useGoes('note')
   // As it was called when asked: gone, its words may go before the question does.
   const [asking, setAsking] = useState<string | null>(null)
@@ -19,14 +21,15 @@ export function useDeleteNote(note: Pick<NoteResponse, 'id'> | null, onDeleted: 
     type: 'note',
     id: note?.id ?? '',
     remove: async () => {
-      if (!note) return
-      await deleteNote(note.id)
+      if (!note) return { undo: null }
+      const answer = await deleteNote(note.id)
       drafts.deleted(note.id)
+      return answer
     },
     awaits: [noteKeys.all],
-    onDone: () => {
+    onDone: (answer) => {
       setAsking(null)
-      say.note(`Deleted ${asking}`)
+      sayDeleted({ id: note?.id ?? '', name: asking ?? '', answers: [answer] })
       onDeleted()
     },
   })
@@ -46,7 +49,7 @@ export function useDeleteNote(note: Pick<NoteResponse, 'id'> | null, onDeleted: 
     question: asking !== null && (
       <DeleteConfirm
         label={`Delete ${asking}`}
-        message={`Delete ${asking}? The note goes, with everything written in it.${taken.goes ? goesWords(taken.goes) : ''} The people and things it mentions stay. This cannot be undone.`}
+        message={`Delete ${asking}?${taken.goes ? goesWords(taken.goes) : ''} The people and things it mentions stay. ${backWords('note')}`}
         confirm={`Delete ${asking}`}
         busy={taken.goes === null || drop.isPending}
         onConfirm={run}

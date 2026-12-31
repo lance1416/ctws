@@ -15,16 +15,18 @@ const monthly = { said: 'monthly on the 1st', nextFollows: true }
 const asked = (goes: Partial<DeletionCounts>, series = monthly) =>
   deleteQuestion('Rent', { ...NOTHING, ...goes }, 0, series)
 const START = 'Delete “Rent”? It repeats monthly on the 1st.'
-const END = ' Delete this one, or stop the series too? This cannot be undone.'
+const END = ' Delete this one, or stop the series too? You can get it back for 30 days.'
 
 describe('the question of a task’s delete', () => {
   it('names the subtasks and what is on them', () => {
-    expect(deleteQuestion('Move', NOTHING, 0, null)).toBe('Delete “Move”? This cannot be undone.')
+    expect(deleteQuestion('Move', NOTHING, 0, null)).toBe(
+      'Delete “Move”? You can get it back for 30 days.',
+    )
     expect(deleteQuestion('Move', { ...NOTHING, savedLinks: 1, reminders: 1 }, 1, null)).toBe(
-      'Delete “Move” and its subtask? 1 web link and 1 reminder on it and its subtasks go too. This cannot be undone.',
+      'Delete “Move” and its subtask? 1 web link and 1 reminder on it and its subtasks go too. You can get it back for 30 days.',
     )
     expect(deleteQuestion('Move', NOTHING, -1, null)).toBe(
-      'Delete “Move” and all its subtasks? This cannot be undone.',
+      'Delete “Move” and all its subtasks? You can get it back for 30 days.',
     )
   })
 

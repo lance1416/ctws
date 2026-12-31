@@ -104,7 +104,7 @@ test('the address of a person who is gone says so instead of showing nothing', a
   await expect(page.getByRole('heading', { name: 'This person was deleted' })).toBeVisible()
   // Nothing held a person, so the way on is People's overview.
   await expect(page.getByText('It was in')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Open People' }).click()
+  await page.getByRole('link', { name: 'Open People' }).click()
   await expect(page).toHaveURL(/\/people$/)
 })
 

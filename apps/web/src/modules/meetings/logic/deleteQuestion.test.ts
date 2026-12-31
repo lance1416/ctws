@@ -30,9 +30,7 @@ describe('deleteQuestion', () => {
         hasNotes: true,
         also: '',
       }),
-    ).toBe(
-      'Delete Design review? The meeting goes. Its notes stay, as notes on their own. This cannot be undone.',
-    )
+    ).toBe('Delete Design review? Its notes stay, as notes on their own. This cannot be undone.')
     expect(
       deleteQuestion({
         title: 'Design review',
@@ -41,7 +39,7 @@ describe('deleteQuestion', () => {
         hasNotes: false,
         also: '',
       }),
-    ).toBe('Delete Design review? The meeting goes. This cannot be undone.')
+    ).toBe('Delete Design review? This cannot be undone.')
   })
 })
 

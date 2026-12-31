@@ -1,5 +1,6 @@
 import type { NoteFolderResponse, NoteResponse } from '@ctws/contracts'
 import { freeName } from '@ctws/core'
+import { backWords } from '../../../shell/deletions'
 
 /**
  * What deleting a folder asks first: what goes, what stays, and where; a folder
@@ -28,5 +29,5 @@ export function deleteQuestion(
     taken.add(name)
     if (name !== f.name) renamed.push(` ${f.name} becomes ${name}.`)
   }
-  return `Delete ${folder.name}? The folder goes; its ${what.join(' and ')} ${stays}, one level up.${renamed.join('')} This cannot be undone.`
+  return `Delete ${folder.name}? Its ${what.join(' and ')} ${stays}, one level up.${renamed.join('')} ${backWords('folder')}`
 }

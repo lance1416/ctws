@@ -1,6 +1,6 @@
 import {
   type Deletion,
-  deletion,
+  deletionsResponse,
   DELETION_REFUSALS,
   type RestoredResponse,
   restoredResponse,
@@ -24,13 +24,14 @@ type Held = { type: Deletion['type']; title: string }
 const held = ({ type, title }: Held) => ({ type, id: ID, title })
 
 const gone = (of: Record<string, unknown> & { in?: Held | null }): Deletion =>
-  deletion.parse({
+  deletionsResponse.shape.deletions.element.parse({
     id: ID,
     type: 'task',
     objectId: ID,
     title: 'Old flat',
     meeting: null,
     message: null,
+    square: null,
     tasks: 0,
     deletedAt: '2026-12-28T10:00:00.000Z',
     until: '2027-01-27T23:59:59.999Z',

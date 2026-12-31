@@ -86,7 +86,7 @@ test('a line that moves or is deleted leaves the focus to the next one', async (
 
   await page.getByRole('button', { name: 'Delete “Two”' }).click()
   const question = page.getByRole('alertdialog', { name: 'Confirm deleting this task' })
-  await expect(question).toContainText('Delete “Two”? This cannot be undone.')
+  await expect(question).toContainText('Delete “Two”? You can get it back for 30 days.')
   await question.getByRole('button', { name: 'Delete', exact: true }).click()
   await expect(handle('Two')).toHaveCount(0)
   await expect(handle('Three')).toBeFocused()

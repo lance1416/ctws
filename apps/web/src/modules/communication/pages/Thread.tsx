@@ -37,6 +37,7 @@ import { useActions } from '../../../shell/actions'
 import { useAccountToday } from '../../../shell/auth'
 import { Connections } from '../../../shell/connections'
 import { DayMenu, DayPickButton } from '../../../shell/dates'
+import { backWords, useSayDeleted } from '../../../shell/deletions'
 import { DeletedNotice, useDestroy } from '../../../shell/detail'
 import { ThingName } from '../../../shell/inspector'
 import { goesWords, useGoes } from '../../../shell/links'
@@ -256,13 +257,19 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
     send: (to, how) => renameThread(thread.id, to === unnamed ? null : to, how),
     awaits: [communicationKeys.all],
   })
+  const sayDeleted = useSayDeleted()
+  const nameOf = (m: CommunicationResponse) =>
+    titleOf({ title: m.subject, titleChannel: thread.titleChannel }, thread.otherParty.party)
   const drop = useDestroy({
     type: 'communication',
     id: removing?.id ?? '',
     remove: () => deleteMessage(removing!.id),
     awaits: [communicationKeys.all],
     // The last one takes its thread: the address then says so (DeletedNotice).
-    onDone: () => setRemoving(null),
+    onDone: (answer) => {
+      if (removing) sayDeleted({ id: removing.id, name: nameOf(removing), answers: [answer] })
+      setRemoving(null)
+    },
   })
   const details = <ThreadValues data={data} title={title} turn={turn} />
   const connections = <Connections of={thing} />
@@ -369,7 +376,7 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
             messages.length === 1 ? ' It is the last in its thread, so the thread goes too.' : ''
           }${alsoGoes} ${
             messages.length === 1 ? 'The people it was with stay.' : 'The rest of the thread stays.'
-          } This cannot be undone.`}
+          } ${backWords('communication')}`}
           confirm="Delete message"
           busy={goes === null || drop.isPending}
           onConfirm={() => drop.mutate()}

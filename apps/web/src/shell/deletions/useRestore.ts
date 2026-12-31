@@ -79,11 +79,13 @@ export function useSayBack() {
   const say = useUndo()
   const open = useOpenBack()
   const today = useAccountToday()
-  return {
-    back: (r: RestoredResponse) =>
-      say.tell(restoredWords(r, today).said, { label: 'Open', onPress: () => open(r) }),
-    /** The same for one that another window brought back: only what it was is known. */
-    already: (d: Deletion) =>
-      say.tell(`Restored ${d.title}`, { label: 'Open', onPress: () => open(d) }),
-  }
+  return (back: RestoredResponse) =>
+    say.tell(restoredWords(back, today).said, { label: 'Open', onPress: () => open(back) })
+}
+
+/** The same for one that another window brought back: only what it was is known. */
+export function useSayBackAlready() {
+  const say = useUndo()
+  const open = useOpenBack()
+  return (d: Deletion) => say.tell(`Restored ${d.title}`, { label: 'Open', onPress: () => open(d) })
 }

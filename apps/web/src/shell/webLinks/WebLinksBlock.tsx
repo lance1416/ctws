@@ -22,6 +22,7 @@ import { refusalText } from '../../platform/http/retry'
 import { Block, BlockFailed, SkeletonRows } from '../../platform/ui/Block'
 import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import { DeleteConfirm } from '../../platform/ui/DeleteConfirm'
+import { focusAfterSaved } from '../../platform/ui/focusAfter'
 import { isFocusFree } from '../../platform/ui/focusFree'
 import { useUndo } from '../../platform/ui/undo'
 import { DRAG_INSTRUCTIONS, dragAnnouncements, movedWords } from '../../platform/ui/dragWords'
@@ -30,6 +31,7 @@ import { useHoldsBelow } from '../../platform/ui/InOrder'
 import { connect, JOINED } from '../connections/api'
 import { useTakeBack } from '../connections/useDisconnect'
 import { alreadyConnectedTo, connectedTo } from '../connections/words'
+import { canComeBack, useSayDeleted } from '../deletions'
 import {
   addWebLink,
   followable,
@@ -96,6 +98,7 @@ export function WebLinksBlock({
   useWaitingCards(owner, cards ? rows : NONE)
   const pins = owner.type === 'project'
   const say = useUndo()
+  const sayDeleted = useSayDeleted()
   const takeBack = useTakeBack()
   const [adding, setAdding] = useState(startAdding)
   // The row an address already sits in, tinted until the next thing typed.
@@ -160,9 +163,17 @@ export function WebLinksBlock({
     meta: { changes: [owner.type], awaits: [key, webLinkKeys.pinned], ownsError: true },
   })
   const remove = useMutation({
-    mutationFn: (id: WebLink['id']) => removeWebLink(id),
+    mutationFn: ({ id }: WebLink) => removeWebLink(id),
     meta: { changes: [owner.type], awaits: [key, webLinkKeys.pinned], ownsError: true },
-    onSuccess: () => setDeleting(null),
+    onMutate: ({ id }) => {
+      const row = document.querySelector<HTMLElement>(`[data-web-link-row="${id}"]`)
+      return { goOn: focusAfterSaved(row, '[aria-haspopup]') }
+    },
+    onSuccess: (answer, gone, { goOn }) => {
+      setDeleting(null)
+      sayDeleted({ id: gone.id, name: rowName(gone), answers: [answer] })
+      setTimeout(goOn)
+    },
   })
   // Only the card is read again: nothing of the owner's changed.
   const refresh = useMutation({
@@ -324,7 +335,8 @@ export function WebLinksBlock({
                     onPin={() => togglePin(r)}
                     onEdit={() => setEditing(r.id)}
                     onRefresh={cards ? () => refresh.mutate(r.id) : null}
-                    onDelete={() => setDeleting(r)}
+                    // With Undo after it, it goes unasked.
+                    onDelete={() => (canComeBack('resource') ? remove.mutate(r) : setDeleting(r))}
                     onStep={(step) => {
                       if (reorder(i, i + step))
                         setSaid(
@@ -408,7 +420,7 @@ export function WebLinksBlock({
           message={`Delete ${rowName(deleting)}? Only the link goes; the document itself stays. This cannot be undone.`}
           confirm={`Delete ${rowName(deleting)}`}
           busy={remove.isPending}
-          onConfirm={() => remove.mutate(deleting.id)}
+          onConfirm={() => remove.mutate(deleting)}
           onCancel={() => setDeleting(null)}
         />
       )}

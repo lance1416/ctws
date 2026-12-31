@@ -1,5 +1,4 @@
-/** The last sentence of a question with no Undo after it. */
-const FOR_GOOD = 'This cannot be undone.'
+import { backWords } from '../../../shell/deletions'
 
 /**
  * What deleting a meeting asks. A series counts the meetings it has already held, which go with
@@ -22,11 +21,13 @@ export function deleteQuestion({
 }): string {
   const meetings = held === 1 ? '1 meeting' : `${held} meetings`
   const said = !repeats
-    ? `The meeting goes.${hasNotes ? ' Its notes stay, as notes on their own.' : ''}`
+    ? hasNotes
+      ? ' Its notes stay, as notes on their own.'
+      : ''
     : held === 0
-      ? 'The series goes.'
-      : `The series goes, with the ${meetings} already held. Their notes stay, as notes on their own.`
-  return `Delete ${title}? ${said}${also} ${FOR_GOOD}`
+      ? ' The series goes.'
+      : ` The series goes, with the ${meetings} already held. Their notes stay, as notes on their own.`
+  return `Delete ${title}?${said}${also} ${backWords('meeting')}`
 }
 
 /** Before one meeting of a series is cancelled. */
@@ -39,5 +40,5 @@ export function endHereQuestion(title: string, date: string, earlier: number): s
     earlier === 1
       ? 'The earlier one stays, with its notes.'
       : `The ${earlier} earlier ones stay, with their notes.`
-  return `End ${title}? ${date} and all later ones go. ${stays} ${FOR_GOOD}`
+  return `End ${title}? ${date} and all later ones go. ${stays} ${backWords('meeting', 'them')}`
 }

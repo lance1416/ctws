@@ -2,6 +2,7 @@ import { api, idFrom, projectId as projectIdSchema } from '@ctws/contracts'
 import { KeptPlace } from './KeptPlace'
 import { PhoneBack } from './PhoneBack'
 import { useNoteDrafts } from '../notes'
+import { useFollowPlace } from '../deletions'
 import { PinLink } from '../webLinks/PinLink'
 import { forgetDrafts } from '../../platform/ui/drafts'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -154,6 +155,7 @@ export function Layout() {
 
 function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () => void }) {
   const { pathname } = useLocation()
+  useFollowPlace()
   const navigate = useNavigate()
   const [searching, setSearching] = useState(false)
   const [help, setHelp] = useState(false)

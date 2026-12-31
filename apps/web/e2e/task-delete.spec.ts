@@ -56,7 +56,7 @@ test('deleting a parent states how many descendants go, cancel deletes nothing, 
   const ask = page.getByRole('alertdialog', { name: 'Confirm deleting this task' })
   // Two children and one grandchild: three, not two (direct children only) and not four.
   await expect(ask).toContainText(
-    'Delete “大块” and its 3 subtasks? 1 web link and 1 reminder on it and its subtasks go too. This cannot be undone.',
+    'Delete “大块” and its 3 subtasks? 1 web link and 1 reminder on it and its subtasks go too. You can get it back for 30 days.',
   )
   expect(deletes).toHaveLength(0) // the first click only asks
 
@@ -103,12 +103,12 @@ test('deleting a leaf does not claim descendants, and works from the Today panel
   await page.locator('[data-today-row]').filter({ hasText: '在做的' }).click()
   await taskMore(page, 'Delete…')
   const ask = page.getByRole('alertdialog', { name: 'Confirm deleting this task' })
-  await expect(ask).toContainText('Delete “在做的”? This cannot be undone.')
+  await expect(ask).toContainText('Delete “在做的”? You can get it back for 30 days.')
   await expect(ask).not.toContainText('subtask')
   await ask.getByRole('button', { name: 'Delete' }).click()
 
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(page.getByText('在做的')).toHaveCount(0)
+  await expect(page.locator('[data-today-row]').filter({ hasText: '在做的' })).toHaveCount(0)
   await expect(page.getByText('另一个')).toBeVisible()
   expect((await serverTasks(page, pid)).map((t) => t.title)).toEqual(['另一个'])
   const today = (await (await page.request.get('/api/v1/tasks?view=today')).json()).tasks as {

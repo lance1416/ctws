@@ -35,7 +35,7 @@ import {
 import { deleteForEver, deletionKeys, deletionPagesQuery, emptyDeletions } from './api'
 import { deletedIcon } from './DeletedMark'
 import { DELETED_COLS, DELETED_HEADS, DeletionRow, MORE, RESTORE } from './DeletionRow'
-import { useRestore, useSayBack } from './useRestore'
+import { useRestore, useSayBack, useSayBackAlready } from './useRestore'
 import { DELETED_WORDS, emptiedWords, emptyQuestion, forEverQuestion, goneWords } from './words'
 
 const TITLE = 'Recently deleted'
@@ -59,6 +59,7 @@ export function RecentlyDeleted() {
   const [restoring, setRestoring] = useState<ReadonlySet<DeletionId>>(new Set())
   const say = useUndo()
   const sayBack = useSayBack()
+  const sayBackAlready = useSayBackAlready()
   const restore = useRestore()
 
   // The focus moves on once the row has gone from the list, and its question from the page.
@@ -86,7 +87,7 @@ export function RecentlyDeleted() {
       owner: d.in?.title || null,
       onBack: (back) => {
         isBusy(false)
-        sayBack.back(back)
+        sayBack(back)
       },
       onFailed: () => isBusy(false),
     })
@@ -101,7 +102,7 @@ export function RecentlyDeleted() {
     },
     onError: (e, d) => {
       setAsking(null)
-      if (e instanceof ApiError && e.type === DELETION_REFUSALS.isBack) return sayBack.already(d)
+      if (e instanceof ApiError && e.type === DELETION_REFUSALS.isBack) return sayBackAlready(d)
       // Gone already: what was asked for.
       if (e instanceof ApiError && e.status === 404) return say.note(goneWords(d.title))
       say.failed(() => drop.mutate(d), refusalText(e), `Couldn’t delete ${d.title}.`)

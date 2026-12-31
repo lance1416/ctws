@@ -1,4 +1,4 @@
-import { OBJECT_TYPES } from '@ctws/contracts'
+import { type DeletedResponse, OBJECT_TYPES } from '@ctws/contracts'
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -9,6 +9,7 @@ import { DeleteConfirm } from '../../platform/ui/DeleteConfirm'
 import { CopyLinkIcon, OpenFullIcon, RemindIcon, DeleteIcon } from '../../platform/ui/icons'
 import { useUndo } from '../../platform/ui/undo'
 import { ABOUT, useActions } from '../actions'
+import { useSayDeleted } from '../deletions'
 import { useOpenFull } from '../inspector'
 import type { Subject } from '../layout/subject'
 import { useRegistry } from '../registry'
@@ -42,7 +43,7 @@ export function ThingMenu({
   remove?: {
     /** What goes and what stays: "Delete Monzo? …"; read as it is asked for where it takes that. */
     question: string | (() => Promise<string>)
-    run: () => Promise<unknown>
+    run: () => Promise<DeletedResponse>
     onDeleted: () => void
   }
 }) {
@@ -51,22 +52,23 @@ export function ThingMenu({
   const copyLink = useCopyLink()
   const navigate = useNavigate()
   const say = useUndo()
+  const sayDeleted = useSayDeleted()
   const forget = useForgetRecent()
   const relation = useRegistry().relationFor(thing.type)
   const to = address ?? relation.to(thing.id)
   const [asking, setAsking] = useState<string | null>(null)
   const drop = useMutation({
-    mutationFn: async () => remove?.run(),
+    mutationFn: async () => (remove ? remove.run() : { undo: null }),
     // Whatever was connected to it shows it no more.
     meta: { changes: OBJECT_TYPES, ownsError: true },
-    onSuccess: () => {
+    onSuccess: (answer) => {
       forget(thing.type, thing.id)
       // Not said to be unsaved once there is nothing to save it on.
       forgetForms(`${thing.type}:${thing.id}`)
       forgetForms(`connect:${thing.id}`)
       setAsking(null)
+      sayDeleted({ id: thing.id, name: thing.title, answers: [answer] })
       remove?.onDeleted()
-      say.note(`Deleted ${thing.title}`)
     },
     onError: (e) => {
       setAsking(null)
