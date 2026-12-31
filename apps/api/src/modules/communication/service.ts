@@ -15,9 +15,10 @@ import {
   type Turn,
   turnFits,
   type UpdateCommunicationBody,
+  type DeletedResponse,
 } from '@ctws/contracts'
 import { messageName, turnDay } from '@ctws/core'
-import { asc, desc, eq, ne } from 'drizzle-orm'
+import { asc, desc, eq, ne, sql } from 'drizzle-orm'
 import type { Db, Queryable, Tx } from '../../platform/db/client'
 import { newId } from '../../platform/db/ids'
 import { lockDeletions, lockMessages } from '../../platform/db/locks'
@@ -26,9 +27,9 @@ import { replaceRows } from '../../platform/db/replace'
 import { within, scoped, type Actor } from '../../platform/db/scope'
 import { eventLog } from '../../shell/events'
 import { madeBefore } from '../../shell/made'
-import { bury, handOver, leaveMessages, namesOfDeleted } from '../../shell/tombstones'
+import { bury, handOverNoting, leaveMessages, namesOfDeleted } from '../../shell/tombstones'
 import type { LinkRegistry } from '../../shell/links'
-import { assertProjectsVisible } from '../../shell/projects'
+import { assertProjectsVisible, projectPresent } from '../../shell/projects'
 import { syncMentions } from '../../shell/relations'
 import { partyNamer } from './names'
 import { getCommunication, lockCommunication, stillSaid, type CommunicationRow } from './queries'
@@ -545,8 +546,8 @@ export async function deleteCommunication(
   db: Db,
   ctx: Actor,
   id: CommunicationId,
-): Promise<void> {
-  await db.transaction(async (tx) => {
+): Promise<DeletedResponse['undo']> {
+  return db.transaction(async (tx) => {
     await lockDeletions(tx, ctx.workspaceId)
     await lockMessages(tx, ctx.workspaceId)
     const row = await lockCommunication(tx, ctx.workspaceId, id)
@@ -565,16 +566,49 @@ export async function deleteCommunication(
       )
       .orderBy(desc(communications.occurredAt), desc(communications.id))
       .limit(1)
-    if (kept) await handOver(tx, ctx, 'communication', id, kept.id)
-    await bury(tx, ctx, [
+    const moved = kept ? await handOverNoting(tx, ctx, 'communication', id, kept.id) : []
+    const parties = name(message.parties)
+    const title = messageName({ ...message, parties })
+    const project = row.projectId ? await projectPresent(tx, ctx.workspaceId, row.projectId) : null
+    const undo = await bury(
+      tx,
+      ctx,
+      [{ type: 'communication', id, title, place: { projectId: row.projectId } }],
       {
         type: 'communication',
         id,
-        title: messageName({ ...message, parties: name(message.parties) }),
-        place: { projectId: row.projectId },
+        title,
+        facts: {
+          in: project ? { type: 'project', id: row.projectId!, title: project.name } : null,
+          message: {
+            channel: row.channel,
+            direction: row.direction,
+            names: parties.map((p) => p.name),
+          },
+        },
+        rows: [
+          // Its thread too: it goes with the last message of it.
+          { table: 'communication_threads', where: sql`t.id = ${row.threadId}` },
+          { table: 'communications', where: sql`t.id = ${id}` },
+          { table: 'communication_parties', where: sql`t.communication_id = ${id}` },
+        ],
+        changed: [
+          ...moved,
+          // Nothing changes: it says that the thread stayed, so that its going since is known.
+          ...(kept
+            ? [
+                {
+                  table: 'communication_threads',
+                  where: sql`t.id = ${row.threadId}`,
+                  now: { id: row.threadId },
+                },
+              ]
+            : []),
+        ],
       },
-    ])
+    )
     await tx.delete(communications).where(eq(communications.id, row.id))
     await dropIfEmpty(tx, ctx, row.threadId)
+    return undo
   })
 }

@@ -107,6 +107,15 @@ const MAKE: Partial<Record<DeletedKind, (ctx: Harness) => Promise<string>>> = {
     await ok(ctx, 'PUT', `/people/${lena.id}/roles`, { roles: [{ organisationId: firm.id }] })
     return `/organisations/${firm.id}`
   },
+  communication: async (ctx) => {
+    const { id } = await ok(ctx, 'POST', '/communication', {
+      direction: 'sent',
+      channel: 'email',
+      subject: 'Keys',
+      parties: [{ type: 'address', address: 'a@example.org', role: 'to' }],
+    })
+    return `/communication/${id}`
+  },
 }
 
 /**
