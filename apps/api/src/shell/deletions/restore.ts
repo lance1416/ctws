@@ -18,12 +18,13 @@ import { DeletedAgainError, IsBackError, RestoreExpiredError, TooOldError } from
 import { forget } from './forget'
 import { keptSchema, rowsIn, type Kept } from './kept'
 import type { Restorable, Told } from './kinds'
-import { partLinks } from './links'
+import { type EndsOf, partLinks, SHELL_LINKS } from './links'
 import { mentionAgain } from './mentions'
 import { changeBack, putBack } from './rows'
 import { type DeletionRow, deletions } from './tables'
 import { type End, keyOf } from './things'
 import { upgraded } from './upgrades'
+import { handChanges, type Waiting } from './waits'
 
 export type Restorables = ReadonlyMap<DeletedKind, Restorable>
 
@@ -38,7 +39,8 @@ async function lockEntry(tx: Tx, workspaceId: WorkspaceId, id: DeletionId): Prom
   return row
 }
 
-const isOver = (row: DeletionRow, now: Date) => row.until < now || row.kept === null
+const isOver = (row: { until: Date; hasCopy: boolean }, now: Date) =>
+  row.until < now || !row.hasCopy
 
 /**
  * An entry that was brought back, whose thing is not there: it was deleted again. Says so where
@@ -46,7 +48,7 @@ const isOver = (row: DeletionRow, now: Date) => row.until < now || row.kept === 
  */
 async function refuseAsNewer(tx: Tx, { workspaceId, now }: Actor, row: DeletionRow) {
   const [newer] = await tx
-    .select()
+    .select({ until: deletions.until, hasCopy: sql<boolean>`${deletions.kept} is not null` })
     .from(deletions)
     .where(
       within(
@@ -99,7 +101,7 @@ export async function restoreDeletion(
     if (!kind) throw new NotFound('Deleted thing')
     const answer = async (told: Told, missingConnections: number): Promise<RestoredResponse> => {
       const present = await kind.present(tx, workspaceId, row.objectId)
-      if (!present) throw new Error(`${row.objectType} is not there after its restore`)
+      if (!present) throw new Error(`${row.objectType} ${row.objectId} is not there now`)
       return {
         type: row.objectType,
         objectId: row.objectId,
@@ -118,34 +120,47 @@ export async function restoreDeletion(
       if (!(await kind.present(tx, workspaceId, row.objectId))) await refuseAsNewer(tx, ctx, row)
       return answer({}, 0)
     }
-    if (isOver(row, now)) throw new RestoreExpiredError()
+    if (isOver({ until: row.until, hasCopy: row.kept !== null }, now))
+      throw new RestoreExpiredError()
 
     await kind.lock?.(tx, workspaceId)
     const kept = readKept(row)
+    const things = await thingsOf(tx, row)
+    const ours = new Set(things.map(keyOf))
+    if (isThing(row.objectType)) ours.add(keyOf({ type: row.objectType, id: row.objectId }))
     const what = {
       id: row.objectId,
       kept,
       zone: await zoneOf(tx, workspaceId),
+      isOurs: (thing: End) => ours.has(keyOf(thing)),
     }
-    const things = await thingsOf(tx, row)
-    const ours = new Set(things.map(keyOf))
-    if (isThing(row.objectType)) ours.add(keyOf({ type: row.objectType, id: row.objectId }))
+    const tables: Record<string, EndsOf> = Object.assign(
+      { ...SHELL_LINKS },
+      ...[...kinds.values()].map((k) => k.links),
+    )
 
     const placed = await kind.place?.(tx, ctx, what)
-    const missing = await partLinks(tx, ctx, kept, ours, kind.links)
+    const missing = await partLinks(tx, ctx, kept, ours, tables)
     // Those by mention are read again below, from the texts of now.
+    const waiting: Waiting[] = []
     const links = rowsIn(kept.rows, 'relations')
     for (const group of kept.rows) {
       const rows =
         group.table === 'relations' ? group.rows.filter((r) => r.origin !== 'mention') : group.rows
-      await putBack(tx, { ...group, rows })
+      const unlessThere = group.table in tables || group.table === 'save_marks'
+      waiting.push(...(await putBack(tx, { ...group, rows }, unlessThere)))
     }
     await tx.execute(sql`delete from tombstones where deletion_id = ${row.id}`)
-    const back = await changeBack(tx, ctx, kept.changed)
+    const changes = await changeBack(tx, ctx, kept.changed)
+    await handChanges(tx, ctx, [...waiting, ...changes.waiting])
+    for (const k of kinds.values()) await k.checkLinks?.(tx, ctx, what)
     await mentionAgain(tx, ctx, things, links)
+    // One whose row did not come back stays due.
+    const text = kept.files.length > 0 ? JSON.stringify(kept.rows) : ''
+    const used = kept.files.filter((file) => text.includes(file))
     await tx.execute(sql`
-      delete from file_deletes where file_id = any(${sql.param(kept.files)}::uuid[])`)
-    const settled = await kind.settle?.(tx, ctx, { ...what, back })
+      delete from file_deletes where file_id = any(${sql.param(used)}::uuid[])`)
+    const settled = await kind.settle?.(tx, ctx, { ...what, back: changes.back })
 
     // No name and no text of it stays here; what of a series is back says neither.
     const facts = row.facts?.meeting ? { ...BARE, meeting: row.facts.meeting } : null

@@ -20,6 +20,8 @@ export type Restoring = {
   id: string
   kept: Kept
   zone: string
+  /** Whether a thing is one of those that come back here. */
+  isOurs: (thing: End) => boolean
 }
 
 /** The same once the rows are in, with how many rows of each table `changed` could set back. */
@@ -32,9 +34,11 @@ export type Restorable = {
   lock?: (tx: Tx, workspaceId: WorkspaceId) => Promise<void>
   /**
    * Its tables whose rows join two things. One whose other end is deleted too is handed to that
-   * thing's copy.
+   * thing's copy, so such rows can be in the copy of any kind.
    */
   links?: Readonly<Record<string, (row: SavedRow) => readonly [End, End]>>
+  /** After a copy's rows are in, of whichever kind: takes out the links that cannot be now. */
+  checkLinks?: (tx: Tx, ctx: Actor, what: Restoring) => Promise<void>
   /** Before the rows go in: puts them right in `kept` for what has changed since. */
   place?: (tx: Tx, ctx: Actor, what: Restoring) => Promise<Told>
   /** After they are in: what is worked out from them, and what the delete had made. */

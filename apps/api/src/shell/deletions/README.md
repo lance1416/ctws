@@ -10,7 +10,7 @@ moment for that; the sweep then removes the copy and the names.
 `modules/tasks` is the example: `deleteTask` in `service.ts`, and `restorable.ts`.
 
 1. **Its delete.** `lockDeletions` is the first statement of the transaction, before any other
-   lock; every delete takes it already. Then give `bury` an `entry`:
+   lock; every delete that a person asks for takes it already. Then give `bury` an `entry`:
    - `rows`: the kind's own tables, in the order they go back. A child table is copied too, also
      when the database deletes it by cascade. `t` is the table in `where`.
    - `changed`: columns that the delete empties or moves in rows that stay, with the values it
@@ -26,14 +26,22 @@ moment for that; the sweep then removes the copy and the names.
 2. **Its restore.** A `Restorable`, given in the module's `restorables`:
    - `lock`: the locks its own writes take.
    - `links`: its tables that join two things. When the other thing is deleted too, the row goes
-     to that thing's copy and comes back with it.
+     to that thing's copy and comes back with it. `checkLinks` then takes out what cannot be now:
+     a dependency that would close a loop with one made since.
    - `place`: before the rows go in. Changes them in `kept` for what is not there any more: the
      parent, the project, a taken name, a taken rank.
    - `settle`: after they are in: what is worked out from them, and what the delete had made.
    - `present`: the thing as it is now, for the answer.
 
-   `place` and `settle` answer only with what is not as it was. A pointer to a row that is gone
-   needs no code: it is emptied, or its row left out, as the foreign key says for a delete.
+   `place` and `settle` answer only with what is not as it was. A foreign key to a row that is
+   gone needs no code: it is emptied, or its row left out, as the key says for a delete; and when
+   that row comes back itself, the emptied one points at it again. Three things do need code in
+   `place`:
+   - an owner named by type and id, which has no foreign key: a note's anchor, a message's
+     parties, a web link's owner;
+   - a value that only one row can have and another may have now: a folder's name, a note's day, a
+     project's pinned key. The insert fails on it, on purpose, and the restore with it;
+   - after a merge, two rows that have become the same: two parties of one message.
 
 3. **The promise.** Add the kind to `RESTORABLE` in the contracts in the same commit. A test holds
    the two together. Until then its delete answers `undo: null`, and it is in no list.

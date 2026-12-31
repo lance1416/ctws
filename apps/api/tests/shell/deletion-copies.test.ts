@@ -121,6 +121,25 @@ describe.each([...RESTORABLE])('a saved copy of a %s', (kind) => {
   })
 })
 
+/** Tables that point at a kept one and need no copy, each with its reason. */
+const NOT_KEPT: Partial<Record<DeletedKind, readonly string[]>> = {}
+
+describe.each([...RESTORABLE])('the tables that point at those of a %s', (kind) => {
+  it('are all copied: a new child table goes with its row, unseen by any other test', async () => {
+    const ctx = await setup()
+    const { saved } = await copyOf(ctx, kind)
+    const copied = [...saved.kept.rows, ...saved.kept.changed].map((g) => g.table)
+    const own = saved.kept.rows.map((g) => g.table)
+    const { rows } = await ctx.db.execute(sql`
+      select distinct c.conrelid::regclass::text as "table" from pg_constraint c
+      where c.contype = 'f' and c.confrelid::regclass::text = any(${sql.param(own)}::text[])`)
+    const missing = rows
+      .map((r) => (r as { table: string }).table)
+      .filter((t) => !copied.includes(t) && !NOT_KEPT[kind]?.includes(t))
+    expect(missing).toEqual([])
+  })
+})
+
 describe('every copy saved before', () => {
   it.each(files)('%s comes back on the database of now', async (file) => {
     const ctx = await setup()
@@ -174,6 +193,8 @@ describe('the steps of later migrations', () => {
     }
     expect(upgraded(kept, steps).rows[0]!.rows).toEqual([{ id: 'x', position: 'a0!' }])
     expect(upgraded(kept, steps).made[0]!.rows).toEqual([{ id: 'x', position: 'a0!' }])
+    // Handed to another copy and read again there, it has no step twice.
+    expect(upgraded(upgraded(kept, steps), steps)).toEqual(upgraded(kept, steps))
     const later = { ...kept, rows: [{ ...group, schema: 75 }] }
     expect(upgraded(later, steps).rows[0]!.rows).toEqual(group.rows)
   })

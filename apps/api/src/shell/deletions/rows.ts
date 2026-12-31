@@ -7,6 +7,7 @@ import { ident } from '../../platform/db/sql'
 import { editedAt } from '../../platform/db/time'
 import { TooOldError } from './errors'
 import type { Change, Group } from './kept'
+import { rowAt, type Waiting } from './waits'
 
 /** The columns a table has now; none when there is no such table. */
 async function columnsNow(q: Queryable, table: string): Promise<ReadonlySet<string>> {
@@ -19,17 +20,18 @@ async function columnsNow(q: Queryable, table: string): Promise<ReadonlySet<stri
   return new Set(found.map((f) => f.name))
 }
 
-const pointer = z.object({
+const foreignKey = z.object({
   /** What a delete of the row pointed at does here: `n` empties the columns, else the row goes. */
   ondelete: z.string(),
   target: z.string(),
   columns: z.array(z.string()),
   keys: z.array(z.string()),
 })
+type ForeignKey = z.infer<typeof foreignKey>
 
-/** The foreign keys of a table. */
-async function pointersOf(q: Queryable, table: string) {
-  return rowsOf(
+/** The foreign keys of a table, of those whose columns are all in `columns`. */
+async function pointersOf(q: Queryable, table: string, columns: readonly string[]) {
+  const all = rowsOf(
     await q.execute(sql`
       select c.confdeltype::text as ondelete, r.relname as target,
         (select array_agg(a.attname::text order by k.n)
@@ -40,29 +42,43 @@ async function pointersOf(q: Queryable, table: string) {
          join pg_attribute a on a.attrelid = c.confrelid and a.attnum = k.num) as keys
       from pg_constraint c join pg_class r on r.oid = c.confrelid
       where c.contype = 'f' and c.conrelid = to_regclass(${table})`),
-    pointer,
+    foreignKey,
   )
+  return all.filter((p) => p.columns.every((c) => c === 'workspace_id' || columns.includes(c)))
 }
+
+const isThere = ({ target, columns, keys }: ForeignKey, r: SQL) =>
+  sql`exists (select 1 from ${ident(target)} x where ${sql.join(
+    columns.map((c, i) => sql`x.${ident(keys[i]!)} = ${r}.${ident(c)}`),
+    sql` and `,
+  )})`
+
+/** The one column that says which row: the workspace is in a key only to hold both rows to it. */
+const own = ({ columns }: ForeignKey) => columns.find((c) => c !== 'workspace_id')
 
 /**
  * Puts saved rows back in their table. What they point at may have gone since, and then they are
- * as that delete would have left them: the pointer empty, or the row gone. A column that is not
- * there any more means a migration without its step.
+ * as that delete would have left them: the pointer empty, or the row gone. Answers with the
+ * pointers it emptied. A column that is not there any more means a migration without its step.
+ *
+ * `unlessThere` is for links and marks, of which one made since is as good. Any other row whose
+ * place is taken fails the restore: its kind must have put that right.
  */
-export async function putBack(tx: Tx, { table, rows }: Group): Promise<void> {
+export async function putBack(
+  tx: Tx,
+  { schema, table, rows }: Group,
+  unlessThere: boolean,
+): Promise<Waiting[]> {
   const columns = [...new Set(rows.flatMap((r) => Object.keys(r)))]
-  if (columns.length === 0) return
+  if (columns.length === 0) return []
   const now = await columnsNow(tx, table)
   if (columns.some((c) => !now.has(c))) throw new TooOldError()
 
   const conditions: SQL[] = []
   const emptied = new Map<string, SQL>()
-  for (const { ondelete, target, columns: from, keys } of await pointersOf(tx, table)) {
-    if (from.some((c) => !columns.includes(c))) continue
-    const isThere = sql`exists (select 1 from ${ident(target)} x where ${sql.join(
-      from.map((c, i) => sql`x.${ident(keys[i]!)} = r.${ident(c)}`),
-      sql` and `,
-    )})`
+  const lost: SQL[] = []
+  for (const pointer of await pointersOf(tx, table, columns)) {
+    const { ondelete, target, columns: from, keys } = pointer
     // The rows of one statement may point at each other.
     const isWithUs =
       target === table
@@ -74,20 +90,31 @@ export async function putBack(tx: Tx, { table, rows }: Group): Promise<void> {
             sql`, `,
           )} from batch b)`
         : sql`false`
-    const points = sql`(${isThere} or ${isWithUs})`
+    const points = sql`(${isThere(pointer, sql`r`)} or ${isWithUs})`
     if (ondelete !== 'n') {
       const isNull = from.map((c) => sql`r.${ident(c)} is null`)
       conditions.push(sql`(${sql.join([...isNull, points], sql` or `)})`)
       continue
     }
-    // The workspace is in the key to hold both rows to it, and is never what goes.
-    for (const c of from.filter((c) => c !== 'workspace_id')) {
-      emptied.set(c, sql`case when r.${ident(c)} is not null and ${points} then r.${ident(c)} end`)
-    }
+    const column = own(pointer)!
+    const value = sql`r.${ident(column)}`
+    emptied.set(column, sql`case when ${value} is not null and ${points} then ${value} end`)
+    lost.push(sql`
+      select r.id::text as id, ${column}::text as "column", ${target}::text as target,
+        ${value}::text as value
+      from batch r where ${value} is not null and not ${points}`)
   }
+  const batch = sql`with batch as materialized (
+    select * from jsonb_populate_recordset(null::${ident(table)}, ${JSON.stringify(rows)}::jsonb))`
+  const pointers =
+    lost.length === 0 || !now.has('id')
+      ? []
+      : rowsOf(
+          await tx.execute(sql`${batch} ${sql.join(lost, sql` union all `)}`),
+          z.object({ id: z.string(), column: z.string(), target: z.string(), value: z.string() }),
+        )
   await tx.execute(sql`
-    with batch as materialized (
-      select * from jsonb_populate_recordset(null::${ident(table)}, ${JSON.stringify(rows)}::jsonb))
+    ${batch}
     insert into ${ident(table)} (${sql.join(columns.map(ident), sql`, `)})
     select ${sql.join(
       columns.map((c) => emptied.get(c) ?? sql`r.${ident(c)}`),
@@ -95,30 +122,66 @@ export async function putBack(tx: Tx, { table, rows }: Group): Promise<void> {
     )}
     from batch r
     ${conditions.length > 0 ? sql`where ${sql.join(conditions, sql` and `)}` : sql``}
-    on conflict do nothing`)
+    ${unlessThere ? sql`on conflict do nothing` : sql``}`)
+  return pointers.map(({ id, column, target, value }) => ({
+    for: { table: target, id: value },
+    change: {
+      schema,
+      table,
+      id,
+      was: { [column]: value },
+      now: { [column]: null },
+      edited: false,
+    },
+  }))
 }
 
 /**
- * Sets back what the delete changed in rows that stay, where that is still as the delete left it:
- * a change somebody made since is not written over. Answers with how many of each table are back.
+ * Sets back what a delete changed in rows that stay, where that is still as the delete left it:
+ * a change somebody made since is not written over. One whose row, or what it points at, is not
+ * there waits for that. Answers with how many of each table are back, and with those that wait.
  */
 export async function changeBack(
   tx: Tx,
   { workspaceId, now }: Actor,
   changes: readonly Change[],
-): Promise<ReadonlyMap<string, number>> {
+): Promise<{ back: ReadonlyMap<string, number>; waiting: Waiting[] }> {
   const alike = new Map<string, Change[]>()
   for (const c of changes) {
     const key = JSON.stringify([c.table, Object.keys(c.was).sort(), c.edited])
     alike.set(key, [...(alike.get(key) ?? []), c])
   }
   const back = new Map<string, number>()
+  const waiting: Waiting[] = []
   for (const group of alike.values()) {
     const { table, was, edited } = group[0]!
     const columns = Object.keys(was)
     const has = await columnsNow(tx, table)
     if (columns.some((c) => !has.has(c))) throw new TooOldError()
-    const done = await tx.execute(sql`
+    const pointers = await pointersOf(tx, table, columns)
+    const lacks = pointers.map(
+      (p) => sql`
+        when r.${ident(own(p)!)} is not null and not ${isThere(p, sql`w`)}
+        then jsonb_build_object('table', ${p.target}::text, 'id', r.${ident(own(p)!)})`,
+    )
+    const found = rowsOf(
+      await tx.execute(sql`
+        select e.n::int - 1 as n, t.id is null or to_jsonb(t) @> (e.change -> 'now') as still,
+          case when t.id is null
+            then jsonb_build_object('table', ${table}::text, 'id', e.change ->> 'id')
+            ${sql.join(lacks, sql` `)} end as lacks
+        from jsonb_array_elements(${JSON.stringify(group)}::jsonb) with ordinality e(change, n)
+        cross join lateral jsonb_populate_record(null::${ident(table)}, e.change -> 'was') r
+        cross join lateral jsonb_populate_record(null::${ident(table)},
+          (e.change -> 'was') || jsonb_build_object('workspace_id', ${workspaceId}::uuid)) w
+        left join ${ident(table)} t
+          on t.id = (e.change ->> 'id')::uuid and t.workspace_id = ${workspaceId}`),
+      z.object({ n: z.number(), still: z.boolean(), lacks: rowAt.nullable() }),
+    ).filter((f) => f.still)
+    waiting.push(...found.flatMap((f) => (f.lacks ? [{ for: f.lacks, change: group[f.n]! }] : [])))
+    const ready = found.filter((f) => !f.lacks).map((f) => group[f.n]!)
+    if (ready.length === 0) continue
+    await tx.execute(sql`
       update ${ident(table)} t set ${sql.join(
         [
           ...columns.map((c) => sql`${ident(c)} = r.${ident(c)}`),
@@ -126,11 +189,11 @@ export async function changeBack(
         ],
         sql`, `,
       )}
-      from jsonb_array_elements(${JSON.stringify(group)}::jsonb) e,
+      from jsonb_array_elements(${JSON.stringify(ready)}::jsonb) e,
         lateral jsonb_populate_record(null::${ident(table)}, e -> 'was') r
       where t.id = (e ->> 'id')::uuid and t.workspace_id = ${workspaceId}
         and to_jsonb(t) @> (e -> 'now')`)
-    back.set(table, (back.get(table) ?? 0) + (done.rowCount ?? 0))
+    back.set(table, (back.get(table) ?? 0) + ready.length)
   }
-  return back
+  return { back, waiting }
 }

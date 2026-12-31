@@ -1,10 +1,4 @@
-import {
-  MAX_TASK_DEPTH,
-  type ProjectId,
-  taskId,
-  type TaskId,
-  type WorkspaceId,
-} from '@ctws/contracts'
+import { MAX_TASK_DEPTH, type ProjectId, taskId, type WorkspaceId } from '@ctws/contracts'
 import { eq, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Tx } from '../../platform/db/client'
@@ -13,7 +7,6 @@ import { type Actor, scoped, within } from '../../platform/db/scope'
 import { editedAt } from '../../platform/db/time'
 import {
   type End,
-  type Kept,
   type Restorable,
   type Restoring,
   rowsIn,
@@ -32,6 +25,7 @@ export const taskRestorable: Restorable = {
   links: {
     task_dependencies: (row) => [task(row.blocker_id), task(row.blocked_id)],
   },
+  checkLinks,
   place,
   settle,
   present: async (q, workspaceId, id) => {
@@ -121,47 +115,59 @@ async function place(tx: Tx, ctx: Actor, { id, kept }: Restoring): Promise<Told>
   return told
 }
 
-/** After the rows are in: the next one it had made, the loops its waits would close, its parent. */
-async function settle(tx: Tx, ctx: Actor, what: Restoring): Promise<Told> {
-  const { id, kept, zone } = what
-  const ours = new Set(rowsIn(kept.rows, 'tasks').map((r) => String(r.id)))
+/** A wait made since stands: one that would close a loop with it does not come back. */
+async function checkLinks(tx: Tx, ctx: Actor, { kept, isOurs }: Restoring): Promise<void> {
   for (const row of rowsIn(kept.rows, 'task_dependencies')) {
     const [blockerId, blockedId] = [taskId.parse(row.blocker_id), taskId.parse(row.blocked_id)]
     // Only one that leaves these rows can have a new way round.
-    if (ours.has(blockerId) && ours.has(blockedId)) continue
+    if (isOurs(task(blockerId)) && isOurs(task(blockedId))) continue
     if (!(await wouldCycle(tx, ctx.workspaceId, { blockedId, blockerId }))) continue
     await tx.execute(sql`
       delete from task_dependencies
       where blocker_id = ${blockerId} and blocked_id = ${blockedId}`)
   }
+}
+
+/** After the rows are in: its series, and its parent. */
+async function settle(tx: Tx, ctx: Actor, what: Restoring): Promise<Told> {
   const [root] = await tx
     .select()
     .from(tasks)
-    .where(eq(tasks.id, taskId.parse(id)))
-  const [made] = rowsIn(kept.made, 'tasks')
-  const told = made ? await settleSeries(tx, ctx, root!, made, kept, zone) : {}
+    .where(eq(tasks.id, taskId.parse(what.id)))
+  const told = root!.repeat ? await settleSeries(tx, ctx, root!, what) : {}
   await settleAncestors(tx, ctx, root!.parentId)
   return told
 }
 
 /**
- * "Delete this one" had made the next one. Untouched, that goes again, and all is as it was. One
- * somebody changed stays and has the series; the task that is back is then a plain one, unless
- * nothing of the series is open any more.
+ * A series has one open occurrence. "Delete this one" had made the next: untouched, that goes
+ * again, and all is as it was. Where another goes on, that one or one the occurrence before made
+ * in its place, it has the series, and the task that is back is a plain one.
  */
 async function settleSeries(
   tx: Tx,
   ctx: Actor,
   root: typeof tasks.$inferSelect,
-  made: SavedRow,
-  kept: Kept,
-  zone: string,
+  { kept, zone }: Restoring,
 ): Promise<Told> {
-  if (await isAsMade(tx, made, rowsIn(kept.made, 'resources'))) {
+  const { workspaceId } = ctx
+  const [made] = rowsIn(kept.made, 'tasks')
+  const isUndone =
+    made !== undefined &&
+    (await isAsMade(tx, made, rowsIn(kept.made, 'resources'))) &&
     // `today` is of no use to it: it only holds the repeat of the two against each other.
-    if (await takeBackNext(tx, ctx, root, { today: '', zone })) return {}
+    (await takeBackNext(tx, ctx, root, { today: '', zone }))
+  const others = made && !isUndone ? [String(made.id)] : []
+  for (const { table, id, was } of kept.changed) {
+    if (table !== 'tasks' || was.next_id !== root.id) continue
+    const next = await nextOf(tx, workspaceId, id)
+    if (next !== null && next !== root.id) others.push(next)
   }
-  const goesOn = await hasOpenOne(tx, ctx.workspaceId, String(made.id))
+  let goesOn = false
+  for (const id of others) goesOn ||= await hasOpenOne(tx, workspaceId, id)
+  // The next one made is gone, and it makes its own again.
+  const isFirst = made !== undefined && !isUndone && !goesOn
+  if (!goesOn && !isFirst) return {}
   await tx
     .update(tasks)
     .set({
@@ -172,11 +178,14 @@ async function settleSeries(
   return goesOn ? { repeatsNoMore: true } : {}
 }
 
-/** Whether the next one is as it was made, in what its log does not say: its values, its links. */
+/**
+ * Whether the next one is as it was made, in what its log does not say: its values, its links. A
+ * column that came since is not held against it.
+ */
 async function isAsMade(tx: Tx, made: SavedRow, links: readonly SavedRow[]): Promise<boolean> {
   const [found] = rowsOf(
     await tx.execute(sql`
-      select to_jsonb(t) - 'updated_at' = ${JSON.stringify(made)}::jsonb - 'updated_at'
+      select to_jsonb(t) @> (${JSON.stringify(made)}::jsonb - 'updated_at')
         and not exists (
           (select r.url, r.name, r.rank from resources r
            where r.owner_type = 'task' and r.owner_id = t.id
@@ -199,18 +208,23 @@ async function hasOpenOne(tx: Tx, workspaceId: WorkspaceId, from: string): Promi
   let at: string | null = from
   for (let i = 0; at !== null && i < MOST; i++) {
     const [row] = await tx
-      .select({ status: tasks.status, nextId: tasks.nextId })
+      .select({ status: tasks.status })
       .from(tasks)
-      .where(within(scoped(tasks, workspaceId), eq(tasks.id, at as TaskId)))
+      .where(within(scoped(tasks, workspaceId), eq(tasks.id, taskId.parse(at))))
     if (row && row.status !== 'done' && row.status !== 'cancelled') return true
-    at = row ? row.nextId : await nextOfDeleted(tx, workspaceId, at)
+    at = await nextOf(tx, workspaceId, at)
   }
   return false
 }
 
-/** The one that came after a deleted occurrence, as its copy says. */
-async function nextOfDeleted(tx: Tx, workspaceId: WorkspaceId, id: string): Promise<string | null> {
-  const [row] = rowsOf(
+/** The one that came after an occurrence, or after a deleted one as its copy says. */
+async function nextOf(tx: Tx, workspaceId: WorkspaceId, id: string): Promise<string | null> {
+  const [row] = await tx
+    .select({ nextId: tasks.nextId })
+    .from(tasks)
+    .where(within(scoped(tasks, workspaceId), eq(tasks.id, taskId.parse(id))))
+  if (row) return row.nextId
+  const [copy] = rowsOf(
     await tx.execute(sql`
       select r ->> 'next_id' as "nextId"
       from tombstones t join deletions d on d.id = t.deletion_id,
@@ -219,5 +233,5 @@ async function nextOfDeleted(tx: Tx, workspaceId: WorkspaceId, id: string): Prom
         and g ->> 'table' = 'tasks' and r ->> 'id' = ${id}`),
     z.object({ nextId: z.string().nullable() }),
   )
-  return row?.nextId ?? null
+  return copy?.nextId ?? null
 }
