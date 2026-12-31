@@ -27,13 +27,7 @@ import { replaceRows } from '../../platform/db/replace'
 import { within, scoped, type Actor } from '../../platform/db/scope'
 import { eventLog } from '../../shell/events'
 import { madeBefore } from '../../shell/made'
-import {
-  bury,
-  carrying,
-  handOverNoting,
-  leaveMessages,
-  namesOfDeleted,
-} from '../../shell/tombstones'
+import { bury, handOverNoting, leaveMessages, namesOfDeleted } from '../../shell/tombstones'
 import type { LinkRegistry } from '../../shell/links'
 import { assertProjectsVisible, projectPresent } from '../../shell/projects'
 import { syncMentions } from '../../shell/relations'
@@ -572,7 +566,7 @@ export async function deleteCommunication(
       )
       .orderBy(desc(communications.occurredAt), desc(communications.id))
       .limit(1)
-    const moved = kept ? await handOverNoting(tx, ctx, 'communication', [id], kept.id) : null
+    const held = kept ? await handOverNoting(tx, ctx, 'communication', [id], kept.id) : []
     const parties = name(message.parties)
     const title = messageName({ ...message, parties })
     const project = row.projectId ? await projectPresent(tx, ctx.workspaceId, row.projectId) : null
@@ -599,9 +593,16 @@ export async function deleteCommunication(
           { table: 'communication_parties', where: sql`t.communication_id = ${id}` },
         ],
         changed: [
-          // The one on the thread says too that it stayed, so that its going since is known.
-          ...(moved
-            ? [...moved.changed, carrying('communication_threads', row.threadId, moved.reminder)]
+          ...held,
+          // Changed in nothing: it says that the thread stayed, so that its going since is known.
+          ...(kept
+            ? [
+                {
+                  table: 'communication_threads',
+                  where: sql`t.id = ${row.threadId}`,
+                  now: { id: row.threadId },
+                },
+              ]
             : []),
         ],
       },

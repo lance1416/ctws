@@ -64,7 +64,21 @@ step a restore of an older copy is refused, and the saved copies in `tests/fixtu
 No test sees a value that only means something else: that one is yours to remember.
 A new column needs a default and a new saved copy, and no step.
 
-The rows of `reminders` are in a second place too. A reminder that a delete moved to the message or
-meeting that stays is in a change of the table that carries it, `communication_threads` or
-`meetings`: `was.reminder`, with rows in `gone`, `had` and `left`. A step for `reminders` must
-change those as well.
+The rows of `reminders` are in a second place too: `parts` of a reminder has them as they were on
+other things, in the table and in the copies. The migration changes those in the table as well, and
+the step those in the copies.
+
+## What a thing is held for
+
+Of a thread or a series, a part that is deleted gives what a person put on it to one that stays:
+its web links, its connections and its reminder (`handOver`). That one may be deleted next, and
+they are given on. So nothing notes where they went:
+
+- A web link or a connection that is the thing's own is in `changed` with `held: true`. Its restore
+  takes it back from whatever has it, a thing that is there or the copy of a later delete
+  (`held.ts`). One that it only held for another is not its own, and not in the list.
+- A reminder that was given others has all of them as its `parts`, each with the thing it is of. A
+  restore takes its own part out and the rest is summed again (`reminders/lent.ts`). A reminder that
+  a person changes has no parts any more: it is of the thing it is on.
+- What is deleted for ever takes nothing of others with it (`handOnHeld`), and leaves what it lent
+  to those that have it (`keepLent`).

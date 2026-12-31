@@ -12,6 +12,7 @@ import type { Actor } from '../../platform/db/scope'
 import { textMatches } from '../../platform/db/sql'
 import { type Entry, filesDue, keep } from '../deletions/keep'
 import { foldRelations, moveByHand } from '../relations'
+import { keepLent, lendReminder } from '../reminders/lent'
 import { moveResources } from '../resources/store'
 import { forgetMarks } from '../saves'
 import { tombstones } from './tables'
@@ -157,19 +158,6 @@ export async function leaveMessages(
           where t.object_type = p.party_type and t.object_id = p.party_id))`)
 }
 
-/** One reminder a thing: of two, the sooner day stands, with its line or else the other's. */
-async function moveReminder(tx: Tx, type: ObjectType, goneId: string, keptId: string) {
-  await tx.execute(sql`
-    with taken as (
-      delete from reminders where object_type = ${type} and object_id = ${goneId} returning *)
-    insert into reminders as r (workspace_id, object_type, object_id, on_day, why, created_at)
-    select workspace_id, object_type, ${keptId}::uuid, on_day, why, created_at from taken
-    on conflict (object_type, object_id) do update set
-      on_day = least(r.on_day, excluded.on_day),
-      why = case when excluded.on_day < r.on_day
-        then coalesce(excluded.why, r.why) else coalesce(r.why, excluded.why) end`)
-}
-
 /**
  * Before one row of a thing is deleted and others of it stay, gives one of those what a person has
  * put on it: its connections, web links and reminder were shown on the whole thing.
@@ -187,7 +175,7 @@ export async function handOver(
   ]
   await moveByHand(tx, ctx, gone, kept)
   await moveResources(tx, ctx, gone, kept)
-  await moveReminder(tx, type, goneId, keptId)
+  await lendReminder(tx, type, goneId, keptId)
 }
 
 /**
@@ -206,7 +194,8 @@ export async function fold(
   await tx.execute(sql`
     update resources set owner_id = ${keptId}
     where owner_type = ${type} and owner_id = ${goneId}`)
-  await moveReminder(tx, type, goneId, keptId)
+  await lendReminder(tx, type, goneId, keptId)
+  await keepLent(tx, ctx, type, [goneId])
   // Where the thing goes, the text is not: nothing here stamps a note or a task as edited.
   await tx.execute(sql`
     update notes set anchor_id = ${keptId}

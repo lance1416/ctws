@@ -14,15 +14,17 @@ import { rowsOf } from '../../platform/db/raw'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { NotFound } from '../../platform/errors'
 import { zoneOf } from '../auth/zone'
+import { takeRemindersBack } from '../reminders/lent'
 import { DeletedAgainError, IsBackError, RestoreExpiredError, TooOldError } from './errors'
 import { forget } from './forget'
+import { takeHeldBack } from './held'
 import { keptSchema, rowsIn, type Kept } from './kept'
 import type { Restorable, Told } from './kinds'
 import { type EndsOf, partLinks, SHELL_LINKS } from './links'
 import { mentionAgain } from './mentions'
 import { changeBack, putBack } from './rows'
 import { type DeletionRow, deletions } from './tables'
-import { type End, keyOf } from './things'
+import { type End, keyOf, tableOf } from './things'
 import { upgraded } from './upgrades'
 import { handChanges, type Waiting } from './waits'
 
@@ -141,6 +143,7 @@ export async function restoreDeletion(
     )
 
     const placed = await kind.place?.(tx, ctx, what)
+    await takeHeldBack(tx, ctx, row.id, kept)
     const missing = await partLinks(tx, ctx, kept, ours, tables)
     // Those by mention are read again below, from the texts of now.
     const waiting: Waiting[] = []
@@ -152,6 +155,10 @@ export async function restoreDeletion(
       waiting.push(...(await putBack(tx, { ...group, rows }, unlessThere)))
     }
     await tx.execute(sql`delete from tombstones where deletion_id = ${row.id}`)
+    for (const type of ['communication', 'meeting'] as const) {
+      const ids = rowsIn(kept.rows, tableOf(type)).map((r) => String(r.id))
+      await takeRemindersBack(tx, ctx, type, ids)
+    }
     const changes = await changeBack(tx, ctx, kept.changed)
     await handChanges(tx, ctx, [...waiting, ...changes.waiting])
     for (const k of kinds.values()) await k.checkLinks?.(tx, ctx, what)
