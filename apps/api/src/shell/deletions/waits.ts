@@ -1,9 +1,9 @@
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
-import type { Tx } from '../../platform/db/client'
+import type { Queryable, Tx } from '../../platform/db/client'
 import { rowsOf } from '../../platform/db/raw'
 import type { Actor } from '../../platform/db/scope'
-import { canComeBack } from './keep'
+import { canComeBack, ofWorkspace } from './keep'
 import type { Change, Group } from './kept'
 
 /** One row, by its table and its id. */
@@ -77,3 +77,28 @@ export const inACopy = async (
   row: RowAt,
   { but }: { but?: string } = {},
 ): Promise<boolean> => (await copiesOf(tx, ctx, [row], but)).size > 0
+
+/**
+ * The thing whose delete took this row, while that can be undone, or null. A copy can have a row
+ * that stayed: that one is among its changes too.
+ */
+export async function wentWith(
+  q: Queryable,
+  { workspaceId, now }: Actor,
+  { table, id }: RowAt,
+): Promise<string | null> {
+  const [last] = rowsOf(
+    await q.execute(sql`
+      select d.object_id::text as id,
+        exists (select 1 from jsonb_array_elements(d.kept -> 'changed') c
+          where c ->> 'table' = ${table} and c ->> 'id' = ${id}) as stayed
+      from deletions d
+      where ${ofWorkspace(workspaceId)} and ${canComeBack(now)}
+        and exists (
+          select 1 from jsonb_array_elements(d.kept -> 'rows') g, jsonb_array_elements(g -> 'rows') r
+          where g ->> 'table' = ${table} and r ->> 'id' = ${id})
+      order by d.id desc limit 1`),
+    z.object({ id: z.string(), stayed: z.boolean() }),
+  )
+  return last && !last.stayed ? last.id : null
+}

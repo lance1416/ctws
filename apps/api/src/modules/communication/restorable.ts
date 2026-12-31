@@ -15,6 +15,7 @@ import {
   rowsIn,
   type SavedRow,
   type Told,
+  wentWith,
 } from '../../shell/deletions'
 import type { LinkRegistry } from '../../shell/links'
 import { inProject, projectGone } from '../../shell/projects'
@@ -31,6 +32,8 @@ export const communicationRestorable = (registry: LinkRegistry): Restorable => (
   lock: lockMessages,
   place,
   settle,
+  // A thread has an address, and goes with the last message of it.
+  lastAt: (q, ctx, id) => wentWith(q, ctx, { table: 'communication_threads', id }),
   present: async (q, workspaceId, id) => {
     const [row] = await q
       .select({ projectId: communications.projectId })
@@ -120,7 +123,7 @@ const HOLDERS = { person: 'people', organisation: 'organisations' } as const
  * left it, and the turn goes to their copies to come back with them.
  */
 async function settle(tx: Tx, ctx: Actor, { id, kept }: Restoring): Promise<Told> {
-  await giveRemindersBack(tx, ctx, kept)
+  await giveRemindersBack(tx, ctx, { id, kept })
   const [was] = rowsOf(
     await tx.execute(sql`
       select awaiting_reply, follow_up_on::text, turn, turn_on::text from communications
