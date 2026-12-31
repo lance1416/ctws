@@ -284,6 +284,19 @@ describe('a restore that cannot be done', () => {
     expect(await contents(target)).toEqual(before)
   })
 
+  it('changes nothing when it is killed half way', async () => {
+    const { file, target, before } = await setup()
+    const killed: StartTool = (name, args, url) => {
+      const child = tool(name, args, url)
+      child.stdin.end = (() => child.kill('SIGKILL')) as unknown as typeof child.stdin.end
+      return child
+    }
+    await expect(putBack(file, target, { replace: true, tool: killed })).rejects.toThrow(
+      /psql failed/,
+    )
+    expect(await contents(target)).toEqual(before)
+  })
+
   it('refuses while something is using the database', async () => {
     const { file, target } = await setup()
     const db = createDb(target)

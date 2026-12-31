@@ -262,10 +262,11 @@ read -rs DUMP_PASSPHRASE && export DUMP_PASSPHRASE
 It takes 12 characters or more; `openssl rand -base64 24` makes a good one. **Keep it in a password
 manager, not beside the file: without it nobody can open the dump.**
 
-**Dump**, with the api running; people can go on working:
+**Dump**, with the api running; people can go on working. The new file takes the place of the last
+one only once it is whole:
 
 ```sh
-docker compose -f compose.prod.yaml exec -T -e DUMP_PASSPHRASE api node dist/data.js dump > ctws.age
+docker compose -f compose.prod.yaml exec -T -e DUMP_PASSPHRASE api node dist/data.js dump > ctws.age.new && mv ctws.age.new ctws.age
 ```
 
 **Check** that a file opens with your passphrase and is complete. It changes nothing. Do it once
@@ -289,9 +290,11 @@ docker compose -f compose.prod.yaml up -d
 - It is all or nothing. With a wrong passphrase, a damaged or cut-off file, or an error half way,
   the database stays as it was.
 - The dump may come from this version or an older one; an older one is upgraded when the api
-  starts. A dump from a newer version is refused.
+  starts. One whose database has changes this version does not know is refused.
 - If the dump has photos and this server has no file storage, it stops. Set storage up first
   (section 1), or add `--without-photos`.
+- A photo changed or removed while the dump was being made may not be in it. The dump command says
+  how many are not; whoever it was shows as initials.
 - Photos that were here before and are not in the dump stay in the file storage, unused.
 
 The file is a gzipped tar in the [age](https://age-encryption.org) format, so it can be opened

@@ -53,7 +53,10 @@ async function run(): Promise<void> {
     const made = await dump({ databaseUrl, store, passphrase, version, commit, out })
     say(`Dumped the database and ${photos(made.manifest.files - (store ? made.missing : 0))}.`)
     if (made.missing > 0) {
-      say(`Not in the dump: ${photos(made.missing)} the file storage does not have.`)
+      say(
+        `Not in the dump: ${photos(made.missing)} not in the file storage, removed while this ran ` +
+          'or missing before.',
+      )
     }
     return
   }

@@ -25,6 +25,8 @@ export type DumpOptions = {
 export async function dump(opts: DumpOptions): Promise<{ manifest: Manifest; missing: number }> {
   const { store, tool = installedTool } = opts
   const client = new Client({ connectionString: opts.databaseUrl })
+  // Idle once pg_dump has the snapshot. Losing it later costs nothing; before, the next query fails.
+  client.on('error', () => undefined)
   await client.connect()
   try {
     await client.query('begin isolation level repeatable read read only')

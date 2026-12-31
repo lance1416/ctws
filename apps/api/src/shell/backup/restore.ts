@@ -1,5 +1,6 @@
 import { once } from 'node:events'
 import type { Readable } from 'node:stream'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { Client } from 'pg'
 import type { ObjectStore } from '../../platform/storage'
 import { bytesOf, type Manifest, openArchive } from './archive'
@@ -62,6 +63,15 @@ async function checkTarget(databaseUrl: string, replace: boolean): Promise<void>
   }
 }
 
+/** A store that was started along with this command may need a moment. */
+async function answering(store: ObjectStore): Promise<void> {
+  for (let tries = 0; tries < 10; tries++) {
+    if ((await store.probe()) === 'ready') return
+    await sleep(1000)
+  }
+  throw new DumpError('The file storage isn’t answering. Start it, then restore.')
+}
+
 /**
  * Makes the database what the dump says, all of it or nothing: the old contents are dropped and
  * the dump read in one transaction, which is committed only once the file is known to be whole.
@@ -84,6 +94,7 @@ export async function restore(
         'first, or add --without-photos to restore everything else.',
     )
   }
+  if (manifest.files > 0 && store) await answering(store)
   await checkTarget(opts.databaseUrl, opts.replace)
 
   const psql = tool(
