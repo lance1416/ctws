@@ -1,0 +1,294 @@
+import { execFileSync, spawn } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { PassThrough, Readable, Writable } from 'node:stream'
+import { sql } from 'drizzle-orm'
+import { afterEach, describe, expect, inject, it } from 'vitest'
+import { closeDb, createDb } from '../../src/platform/db/client'
+import { knownMigrations } from '../../src/platform/db/migrations'
+import type { ObjectStore } from '../../src/platform/storage'
+import { check, dump, restore } from '../../src/shell/backup'
+import type { StartTool } from '../../src/shell/backup/tools'
+import { createPerson, createProject, createTask } from '../helpers/builders'
+import { withDatabase } from '../helpers/db'
+import { appWithUser, type Harness } from '../helpers/harness'
+
+/** A dump put into another instance gives the same instance; one that cannot be, changes nothing. */
+
+const PASSPHRASE = 'correct horse battery staple'
+const known = knownMigrations()
+
+const cleanups: (() => Promise<unknown>)[] = []
+afterEach(async () => {
+  for (const stop of cleanups.splice(0).reverse()) await stop()
+})
+
+/** The Postgres programs inside the test server's container: this machine may have none. */
+const port = () => new URL(inject('adminConnectionString')).port
+let container: string | undefined
+const tool: StartTool = (name, args, databaseUrl) => {
+  container ??= execFileSync('docker', ['ps', '-q', '--filter', `publish=${port()}`])
+    .toString()
+    .trim()
+  const url = new URL(databaseUrl)
+  url.host = 'localhost:5432'
+  return spawn('docker', ['exec', '-i', container, name, `--dbname=${url}`, ...args])
+}
+
+function memoryStore(): ObjectStore & { kept: Map<string, { body: Buffer; contentType: string }> } {
+  const kept = new Map<string, { body: Buffer; contentType: string }>()
+  return {
+    kept,
+    put: async (key, body, contentType) => void kept.set(key, { body, contentType }),
+    get: async (key) => kept.get(key) ?? null,
+    remove: async (key) => void kept.delete(key),
+    probe: async () => 'ready',
+  }
+}
+
+/** Every row of every table, in a fixed order. */
+async function contents(connectionString: string): Promise<Record<string, string[]>> {
+  const db = createDb(connectionString)
+  try {
+    const tables = await db.execute<{ name: string }>(sql`
+      select format('%I.%I', schemaname, tablename) as name from pg_tables
+      where schemaname in ('public', 'drizzle') order by 1`)
+    const all: Record<string, string[]> = {}
+    for (const { name } of tables.rows) {
+      const rows = await db.execute<{ r: string }>(
+        sql.raw(`select t::text as r from ${name} t order by 1`),
+      )
+      all[name] = rows.rows.map((x) => x.r)
+    }
+    return all
+  } finally {
+    await closeDb(db)
+  }
+}
+
+async function instance(email?: string): Promise<Harness> {
+  const ctx = await appWithUser(email)
+  cleanups.push(ctx.stop)
+  return ctx
+}
+
+/** A migrated database nothing is connected to: its own pool connects at its first query. */
+async function empty(): Promise<string> {
+  const database = await withDatabase()
+  cleanups.push(database.stop)
+  return database.connectionString
+}
+
+async function dumped(databaseUrl: string, store: ObjectStore | null = null) {
+  const chunks: Buffer[] = []
+  const out = new PassThrough()
+  out.on('data', (c: Buffer) => chunks.push(c))
+  const made = await dump({
+    databaseUrl,
+    store,
+    passphrase: PASSPHRASE,
+    version: 'v9.9.9',
+    commit: 'abc',
+    out,
+    tool,
+  })
+  return { ...made, file: Buffer.concat(chunks) }
+}
+
+const putBack = (
+  file: Buffer,
+  databaseUrl: string,
+  more: Partial<Parameters<typeof restore>[0]> = {},
+) =>
+  restore({
+    // In pieces, as a pipe gives it.
+    input: Readable.from(
+      (function* () {
+        for (let i = 0; i < file.length; i += 60_000) yield file.subarray(i, i + 60_000)
+      })(),
+    ),
+    passphrase: PASSPHRASE,
+    databaseUrl,
+    store: null,
+    replace: false,
+    withoutPhotos: false,
+    known,
+    tool,
+    ...more,
+  })
+
+describe('a dump', () => {
+  it('restores to the same rows and photos, with nobody signed in, and can be dumped again', async () => {
+    const ctx = await instance()
+    const project = await createProject(ctx, '搬家 “quotes” \\. $$ \t tab')
+    await createTask(ctx, project, "it's; drop table users; --")
+    await createPerson(ctx)
+    const store = memoryStore()
+    // More than one part of the archive, and nothing gzip can shrink.
+    const big = randomBytes(5 * 1024 * 1024)
+    const key = 'avatars/w/1.webp'
+    await store.put(key, big, 'image/webp')
+    await ctx.db.execute(sql`
+      insert into files (id, workspace_id, key, created_at)
+      select gen_random_uuid(), id, k, now() from workspaces, (values (${key}), ('avatars/w/gone.webp')) v(k)`)
+    await ctx.db.execute(sql`
+      update tasks set notes = (select string_agg(md5(i::text), ' ') from generate_series(1, 200000) i)`)
+
+    const first = await dumped(ctx.env.databaseUrl, store)
+    expect(first.missing).toBe(1)
+    expect(first.manifest).toMatchObject({ version: 'v9.9.9', commit: 'abc', files: 2 })
+
+    const before = await contents(ctx.env.databaseUrl)
+    expect(before['public.sessions']).toHaveLength(1)
+    const target = await empty()
+    const there = memoryStore()
+    await expect(putBack(first.file, target, { store: there })).resolves.toMatchObject({ files: 1 })
+    expect(await contents(target)).toEqual({ ...before, 'public.sessions': [] })
+    expect(there.kept.get(key)).toEqual({ body: big, contentType: 'image/webp' })
+
+    const second = await dumped(target)
+    const again = await empty()
+    await putBack(second.file, again)
+    expect(await contents(again)).toEqual({ ...before, 'public.sessions': [] })
+  })
+
+  it('opens with the passphrase only, and shows nothing of what is in it', async () => {
+    const ctx = await instance('someone@example.com')
+    const { file } = await dumped(ctx.env.databaseUrl)
+    expect(file.subarray(0, 21).toString()).toBe('age-encryption.org/v1')
+    expect(file.includes('someone@example.com')).toBe(false)
+    await expect(check(Readable.from([file]), PASSPHRASE)).resolves.toMatchObject({ files: 0 })
+    await expect(check(Readable.from([file]), 'not the passphrase')).rejects.toThrow(
+      'The passphrase does not open this file.',
+    )
+  })
+
+  it('fails when pg_dump fails, and leaves nothing that opens', async () => {
+    const ctx = await instance()
+    const chunks: Buffer[] = []
+    const out = new PassThrough()
+    out.on('data', (c: Buffer) => chunks.push(c))
+    const broken: StartTool = (name, args, url) => tool(name, [...args, '--table=no_such'], url)
+    await expect(
+      dump({
+        databaseUrl: ctx.env.databaseUrl,
+        store: null,
+        passphrase: PASSPHRASE,
+        version: 'dev',
+        commit: undefined,
+        out,
+        tool: broken,
+      }),
+    ).rejects.toThrow(/pg_dump failed.*no matching tables/s)
+    await expect(check(Readable.from([Buffer.concat(chunks)]), PASSPHRASE)).rejects.toThrow()
+  })
+
+  it('stops when there is nowhere left to write', async () => {
+    const ctx = await instance()
+    await ctx.db.execute(sql`create table filler as
+      select md5(random()::text) from generate_series(1, 300000)`)
+    let room = 200_000
+    const out = new Writable({
+      write: (chunk: Buffer, _enc, done) =>
+        done((room -= chunk.length) < 0 ? new Error('no space left') : null),
+    })
+    await expect(
+      dump({
+        databaseUrl: ctx.env.databaseUrl,
+        store: null,
+        passphrase: PASSPHRASE,
+        version: 'dev',
+        commit: undefined,
+        out,
+        tool,
+      }),
+    ).rejects.toThrow('no space left')
+  })
+})
+
+describe('a restore that cannot be done', () => {
+  /** An instance with nothing connected to it, and a dump of another. */
+  async function setup() {
+    const source = await instance('source@example.com')
+    await source.db.execute(sql`create table filler as
+      select md5(random()::text) from generate_series(1, 100000)`)
+    const { file } = await dumped(source.env.databaseUrl)
+    const target = await empty()
+    const db = createDb(target)
+    await db.execute(sql`insert into users (id, email, password_hash, timezone, created_at)
+      values (gen_random_uuid(), 'target@example.com', 'x', 'UTC', now())`)
+    await closeDb(db)
+    return { file, target, before: await contents(target) }
+  }
+
+  it('asks before it replaces an instance with accounts, then replaces all of it', async () => {
+    const { file, target, before } = await setup()
+    await expect(putBack(file, target)).rejects.toThrow(/already has accounts/)
+    expect(await contents(target)).toEqual(before)
+    await putBack(file, target, { replace: true })
+    const after = await contents(target)
+    expect(after['public.users']).toHaveLength(1)
+    expect(after['public.users']![0]).toContain('source@example.com')
+  })
+
+  it('changes nothing when the file is cut short or altered, wherever that is', async () => {
+    const { file, target, before } = await setup()
+    const altered = Buffer.from(file)
+    altered[altered.length - 100]! ^= 1
+    const early = Buffer.from(file)
+    early[70_000]! ^= 1
+    const cases = [
+      file.subarray(0, file.length - 1),
+      file.subarray(0, Math.floor(file.length / 2)),
+      file.subarray(0, 100),
+      Buffer.alloc(0),
+      altered,
+      early,
+      Buffer.concat([file, Buffer.from('x')]),
+    ]
+    for (const bad of cases) {
+      await expect(putBack(bad, target, { replace: true })).rejects.toThrow(/damaged/)
+      expect(await contents(target)).toEqual(before)
+    }
+  })
+
+  it('changes nothing when the database refuses the dump half way', async () => {
+    const { file, target, before } = await setup()
+    // psql ends at the first error; a statement it cannot run is put before the last one.
+    const failing: StartTool = (name, args, url) => {
+      const child = tool(name, args, url)
+      const end = child.stdin.end.bind(child.stdin)
+      child.stdin.end = ((text: string) => end(`select no_such;${text}`)) as typeof child.stdin.end
+      return child
+    }
+    await expect(putBack(file, target, { replace: true, tool: failing })).rejects.toThrow(
+      /psql failed.*no_such/s,
+    )
+    expect(await contents(target)).toEqual(before)
+  })
+
+  it('refuses while something is using the database', async () => {
+    const { file, target } = await setup()
+    const db = createDb(target)
+    await db.execute(sql`select 1`)
+    await expect(putBack(file, target, { replace: true })).rejects.toThrow(/Stop the api first/)
+    await closeDb(db)
+  })
+
+  it('refuses a dump of a newer version, and photos with nowhere to go', async () => {
+    const { file, target, before } = await setup()
+    await expect(putBack(file, target, { replace: true, known: new Set() })).rejects.toThrow(
+      /made by a newer CTWS \(v9\.9\.9\)/,
+    )
+    const ctx = await instance()
+    await ctx.db.execute(sql`insert into files (id, workspace_id, key, created_at)
+      select gen_random_uuid(), id, 'avatars/w/1.webp', now() from workspaces`)
+    const store = memoryStore()
+    await store.put('avatars/w/1.webp', Buffer.from('x'), 'image/webp')
+    const withPhoto = await dumped(ctx.env.databaseUrl, store)
+    await expect(putBack(withPhoto.file, target, { replace: true })).rejects.toThrow(
+      /1 photos?.*no file storage/s,
+    )
+    expect(await contents(target)).toEqual(before)
+    await putBack(withPhoto.file, target, { replace: true, withoutPhotos: true })
+  })
+})

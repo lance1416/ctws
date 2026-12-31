@@ -33,6 +33,9 @@ RUN rm -rf /deploy/node_modules/.pnpm/@img+sharp-linux-* /deploy/node_modules/.p
   && node -e "require('/deploy/node_modules/sharp')({create:{width:4,height:4,channels:3,background:'#c00'}}).png().toBuffer().then(p=>require('/deploy/node_modules/sharp')(p).webp().toBuffer()).then(w=>{if(w.subarray(8,12).toString()!=='WEBP')throw new Error('sharp round trip failed');console.log('sharp ok on musl')})"
 
 FROM node:24-alpine
+# pg_dump and psql, for `node dist/data.js`. A pg_dump older than the server refuses to run, so this
+# is the major version of the compose files' postgres image, and moves with it.
+RUN apk add --no-cache postgresql18-client
 WORKDIR /app
 ENV NODE_ENV=production
 # The same two, for the API to say at /api/v1/health.

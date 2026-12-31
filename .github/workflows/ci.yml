@@ -97,6 +97,17 @@ jobs:
       # :3000 has Garage behind it and :3001 has no storage at all; the suite relies on both.
       - run: curl --fail --retry 10 --retry-delay 2 --retry-connrefused http://localhost:3000/api/v1/health | jq -e '.storage == "ready"'
       - run: curl --fail --retry 10 --retry-delay 2 --retry-connrefused http://localhost:3001/api/v1/health | jq -e '.storage == "off"'
+      # The image's own pg_dump and psql against the compose files' Postgres: the API tests borrow
+      # the database container's, so only this notices the two drifting apart.
+      - name: a dump restores in the image
+        if: matrix.part == 1
+        env:
+          DUMP_PASSPHRASE: for this run only
+        run: |
+          docker compose exec -T -e DUMP_PASSPHRASE api node dist/data.js dump > "$RUNNER_TEMP/ctws.age"
+          docker compose --profile pinned stop api-pinned api
+          docker compose run --rm -T -e DUMP_PASSPHRASE api node dist/data.js restore < "$RUNNER_TEMP/ctws.age"
+          docker compose --profile pinned up -d --wait api api-pinned
       - run: pnpm --filter @ctws/web e2e --shard=${{ matrix.part }}/4
       - if: failure()
         run: docker compose --profile pinned logs api api-pinned storage

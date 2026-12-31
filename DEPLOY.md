@@ -92,9 +92,9 @@ people see depends on how it stands:
 - **Set up but not answering** (the container is down, the key is wrong): photos that cannot be
   read show as initials, an upload fails with the usual "couldn't save", and everything else keeps
   working. `/api/v1/health` says `"storage":"unreachable"` (below).
-- **Not backed up.** The database dump the `backup` service makes does not include photos, and
-  nothing else backs them up. After restoring a database backup, anyone whose photo file is not
-  in the store shows as initials again, and has to upload it again.
+- **In a dump you make** (section 6), and not in the database dump the `backup` service makes.
+  After restoring one of those, anyone whose photo file is not in the store shows as initials
+  again, and has to upload it again.
 
 **On this server, with Garage** (one extra container, nothing published): add to `.env`
 
@@ -243,3 +243,54 @@ the new api starts, named by its time (UTC). Take the last one from before the u
 docker compose -f compose.prod.yaml run --rm -T --no-deps backup ls /backups
 docker compose -f compose.prod.yaml run --rm -T --no-deps backup cat /backups/<name> > ctws-before-0.33.dump
 ```
+
+## 6. Dump and restore
+
+One encrypted file with everything in the instance: every account and all its data, and the
+photos. Use it to keep a copy somewhere else, or to move to another server. It does not hold
+`.env`, and it leaves out sessions, so everyone signs in again after a restore.
+
+Give the passphrase once per terminal. Typed this way it is in neither the shell's history nor
+the process list:
+
+```sh
+read -rs DUMP_PASSPHRASE && export DUMP_PASSPHRASE
+```
+
+It takes 12 characters or more; `openssl rand -base64 24` makes a good one. **Keep it in a password
+manager, not beside the file: without it nobody can open the dump.**
+
+**Dump**, with the api running; people can go on working:
+
+```sh
+docker compose -f compose.prod.yaml exec -T -e DUMP_PASSPHRASE api node dist/data.js dump > ctws.age
+```
+
+**Check** that a file opens with your passphrase and is complete. It changes nothing. Do it once
+after each dump, giving the passphrase again from where you keep it:
+
+```sh
+docker compose -f compose.prod.yaml exec -T -e DUMP_PASSPHRASE api node dist/data.js check < ctws.age
+```
+
+**Restore**, with the api stopped. The instance becomes what the dump holds; nothing is merged:
+
+```sh
+docker compose -f compose.prod.yaml stop api
+docker compose -f compose.prod.yaml run --rm -T -e DUMP_PASSPHRASE api node dist/data.js restore < ctws.age
+docker compose -f compose.prod.yaml up -d
+```
+
+- On an instance that already has accounts it stops, and asks for `--replace` after `restore`.
+  **Everything there now is then deleted.** Before it starts, the `backup` service writes the
+  database as it was to the `backups` volume (section 5 says how to go back to one).
+- It is all or nothing. With a wrong passphrase, a damaged or cut-off file, or an error half way,
+  the database stays as it was.
+- The dump may come from this version or an older one; an older one is upgraded when the api
+  starts. A dump from a newer version is refused.
+- If the dump has photos and this server has no file storage, it stops. Set storage up first
+  (section 1), or add `--without-photos`.
+- Photos that were here before and are not in the dump stay in the file storage, unused.
+
+The file is a gzipped tar in the [age](https://age-encryption.org) format, so it can be opened
+without CTWS: `age -d ctws.age | tar xz` gives the database as SQL (`cat database/*`) and the photos.

@@ -1,7 +1,7 @@
 import { defineConfig } from 'tsup'
 
 export default defineConfig({
-  entry: ['src/server.ts', 'src/platform/db/migrate.ts'],
+  entry: ['src/server.ts', 'src/platform/db/migrate.ts', 'src/data.ts'],
   format: ['esm'],
   outDir: 'dist',
   // Stale chunks from an earlier build would otherwise linger in dist.
