@@ -60,6 +60,10 @@ export type NoteId = z.infer<typeof noteId>
 export const noteFolderId = idOf<'NoteFolderId'>()
 export type NoteFolderId = z.infer<typeof noteFolderId>
 
+/** One delete, which may have taken many things: what brings them back. */
+export const deletionId = idOf<'DeletionId'>()
+export type DeletionId = z.infer<typeof deletionId>
+
 export const workspaceId = idOf<'WorkspaceId'>()
 export type WorkspaceId = z.infer<typeof workspaceId>
 

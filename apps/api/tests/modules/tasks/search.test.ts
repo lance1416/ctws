@@ -193,7 +193,7 @@ describe('GET /search', () => {
       url: `/api/v1/tasks/${gone}`,
       headers: ctx.authed,
     })
-    expect(res.statusCode).toBe(204)
+    expect(res.statusCode).toBe(200)
 
     expect((await search(ctx, 'ghost')).map((r) => r.id)).toEqual([kept])
   })
@@ -209,7 +209,7 @@ describe('GET /search', () => {
       url: `/api/v1/projects/${doomed}`,
       headers: ctx.authed,
     })
-    expect(res.statusCode).toBe(204)
+    expect(res.statusCode).toBe(200)
 
     // A project delete does not soft-delete its tasks, so this tests the project-join filter and
     // nothing else.

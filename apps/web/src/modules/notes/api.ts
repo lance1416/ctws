@@ -1,5 +1,6 @@
 import {
   api,
+  type DeletedResponse,
   type CreateNoteBody,
   type NoteFolderId,
   type NoteFolderPatch,
@@ -70,7 +71,7 @@ export function patchNote(id: NoteId, body: UpdateNoteBody): Promise<NoteRespons
   return call(api.notes.update, { params: { id }, body })
 }
 
-export function deleteNote(id: NoteId): Promise<void> {
+export function deleteNote(id: NoteId): Promise<DeletedResponse> {
   return call(api.notes.remove, { params: { id } })
 }
 
@@ -92,6 +93,6 @@ export function patchFolder(id: NoteFolderId, body: NoteFolderPatch): Promise<No
   return call(api.noteFolders.update, { params: { id }, body })
 }
 
-export function deleteFolder(id: NoteFolderId): Promise<void> {
+export function deleteFolder(id: NoteFolderId): Promise<DeletedResponse> {
   return call(api.noteFolders.remove, { params: { id } })
 }

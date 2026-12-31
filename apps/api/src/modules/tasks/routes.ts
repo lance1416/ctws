@@ -255,6 +255,7 @@ export const taskRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
         series: req.query.series,
         cal: calendarOf(req),
       })
+      return { undo: null }
     }),
 
     on(api.tasks.dependencies, async (req) =>

@@ -287,7 +287,7 @@ describe('read one', () => {
     const ctx = await setup()
     const projectId = await createProject(ctx, 'p')
     const id = await createTask(ctx, projectId, 'gone')
-    expect((await del(ctx, id)).statusCode).toBe(204)
+    expect((await del(ctx, id)).statusCode).toBe(200)
     for (const at of [id, randomUUID()]) {
       const res = await ctx.app.inject({
         method: 'GET',
@@ -315,7 +315,7 @@ describe('delete', () => {
     const ctx = await setup()
     const projectId = await createProject(ctx, 'P')
     const id = await createTask(ctx, projectId, 'x')
-    expect((await del(ctx, id)).statusCode).toBe(204)
+    expect((await del(ctx, id)).statusCode).toBe(200)
     expect(await rowOf(ctx, id))!.toBeUndefined()
     expect((await patch(ctx, id, { title: 'y' })).statusCode).toBe(404)
     expect((await del(ctx, id)).statusCode).toBe(404)
@@ -328,7 +328,7 @@ describe('delete', () => {
     const [root, child, grandchild] = await createChain(ctx, projectId, 3)
     const sibling = await createTask(ctx, projectId, 'sibling')
 
-    expect((await del(ctx, root!)).statusCode).toBe(204)
+    expect((await del(ctx, root!)).statusCode).toBe(200)
 
     expect(await rowOf(ctx, child!))!.toBeUndefined()
     expect(await rowOf(ctx, grandchild!))!.toBeUndefined()
@@ -341,7 +341,7 @@ describe('delete', () => {
     const projectId = await createProject(ctx, 'P')
     const [root, child] = await createChain(ctx, projectId, 2)
 
-    expect((await del(ctx, root!.toUpperCase())).statusCode).toBe(204)
+    expect((await del(ctx, root!.toUpperCase())).statusCode).toBe(200)
 
     expect(await rowOf(ctx, root!))!.toBeUndefined()
     expect(await rowOf(ctx, child!))!.toBeUndefined()
@@ -496,7 +496,7 @@ describe('guards that must not be silently dropped', () => {
     const childId = await createTask(ctx, projectId, 'child', parentId)
 
     const res = await expectBlockedByTreeLock(ctx, () => del(ctx, parentId))
-    expect(res.statusCode).toBe(204)
+    expect(res.statusCode).toBe(200)
     expect(await rowOf(ctx, childId))!.toBeUndefined()
   })
 
@@ -509,7 +509,7 @@ describe('guards that must not be silently dropped', () => {
       url: `/api/v1/projects/${projectId}`,
       headers: ctx.authed,
     })
-    expect(gone.statusCode).toBe(204)
+    expect(gone.statusCode).toBe(200)
     expect((await patch(ctx, id, { title: 'y' })).statusCode).toBe(404)
     expect((await post(ctx, { projectId, title: 'new' })).statusCode).toBe(404)
   })

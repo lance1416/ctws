@@ -213,7 +213,7 @@ describe('projects', () => {
           headers: ctx.authed,
         })
       ).statusCode,
-    ).toBe(204)
+    ).toBe(200)
 
     const list = await ctx.app.inject({
       method: 'GET',
@@ -392,7 +392,7 @@ describe('project visibility', () => {
           url: `/api/v1/projects/${id}`,
           headers: owner.authed,
         })
-        expect(res.statusCode).toBe(204)
+        expect(res.statusCode).toBe(200)
       },
     },
   ]
@@ -518,7 +518,7 @@ describe('project open-task counts', () => {
           headers: ctx.authed,
         })
       ).statusCode,
-    ).toBe(204)
+    ).toBe(200)
     // A task in the other project, so the subquery cannot be counting the whole workspace.
     await createTask(ctx, b, 'elsewhere')
 

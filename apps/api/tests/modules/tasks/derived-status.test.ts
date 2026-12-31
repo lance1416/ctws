@@ -155,7 +155,7 @@ describe('a leaf becoming a parent, and back', () => {
       url: `/api/v1/tasks/${child}`,
       headers: ctx.authed,
     })
-    expect(del.statusCode).toBe(204)
+    expect(del.statusCode).toBe(200)
     expect(await statusOf(ctx, parent)).toBe('todo')
     const types = (await eventsOf(ctx, parent)).map((e) => e.type)
     expect(types).toEqual(['created', 'became_parent', 'status_changed', 'became_leaf'])

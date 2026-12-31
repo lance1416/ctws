@@ -89,7 +89,7 @@ describe('the reading calendar', () => {
       url: `/api/v1/projects/${pid}`,
       headers: web(ctx),
     })
-    expect(del.statusCode).toBe(204)
+    expect(del.statusCode).toBe(200)
     expect((await entries(ctx, '2026-10-01', '2026-10-31'))[0]).toMatchObject({
       projectId: null,
       projectName: null,

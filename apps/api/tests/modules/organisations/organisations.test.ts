@@ -239,7 +239,7 @@ describe('roles', () => {
       url: `/api/v1/organisations/${a.id}`,
       headers: ctx.authed,
     })
-    expect(gone.statusCode).toBe(204)
+    expect(gone.statusCode).toBe(200)
     expect((await old()).statusCode).toBe(404)
     const person = await ctx.app.inject({
       method: 'GET',

@@ -90,6 +90,7 @@ export const projectRoutes: FastifyPluginAsyncZod<{
 
     on(api.projects.remove, async (req) => {
       await deleteProject(app.db, actorOf(req), req.params.id, graves)
+      return { undo: null }
     }),
   ])
 }

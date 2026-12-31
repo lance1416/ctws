@@ -86,6 +86,7 @@ export const resourceRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> =
 
     on(api.resources.remove, async (req) => {
       await app.db.transaction((tx) => removeResource(tx, actorOf(req), req.params.id))
+      return { undo: null }
     }),
   ])
 }

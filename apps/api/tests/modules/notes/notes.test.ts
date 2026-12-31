@@ -220,7 +220,7 @@ describe('a note on a meeting that is later deleted', () => {
       url: `/api/v1/meetings/${meeting.meetingId}`,
       headers: ctx.authed,
     })
-    expect(gone.statusCode).toBe(204)
+    expect(gone.statusCode).toBe(200)
     const read = await ctx.app.inject({
       method: 'GET',
       url: `/api/v1/notes/${id}`,

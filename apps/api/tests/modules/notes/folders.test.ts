@@ -102,7 +102,7 @@ describe('folders', () => {
     // Moving it is not writing it: its edited time stays.
     expect(kept.updatedAt).toBe(n.updatedAt)
 
-    expect((await call(ctx, 'DELETE', `/notes/folders/${reading.id}`)).statusCode).toBe(204)
+    expect((await call(ctx, 'DELETE', `/notes/folders/${reading.id}`)).statusCode).toBe(200)
     const after = (await call(ctx, 'GET', `/notes/${n.id}`)).json() as NoteResponse
     expect(after.folderId).toBeNull()
     expect(after.body).toBe('Appetite, not estimates.')
@@ -238,7 +238,7 @@ describe('folders in folders', () => {
     const same = await folder(ctx, 'Ideas', ideas)
     const n = await note(ctx, { title: 'Kept', body: 'x' })
     await call(ctx, 'PATCH', `/notes/${n.id}`, { folderId: ideas.id })
-    expect((await call(ctx, 'DELETE', `/notes/folders/${ideas.id}`)).statusCode).toBe(204)
+    expect((await call(ctx, 'DELETE', `/notes/folders/${ideas.id}`)).statusCode).toBe(200)
     const now = await list(ctx)
     expect(now.map((f) => [f.name, f.parentId]).sort()).toEqual(
       [

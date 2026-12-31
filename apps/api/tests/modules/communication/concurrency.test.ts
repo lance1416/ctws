@@ -89,7 +89,7 @@ describe('two writes at once', () => {
         ...messages.map((m) => () => call(ctx, 'DELETE', `/communication/${m.id}`)),
       ]
     })
-    expect(statuses).toEqual([200, 204])
+    expect(statuses).toEqual([200])
   }, 60_000)
 
   it('merge two organisations, each into the other', async () => {

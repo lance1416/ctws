@@ -194,6 +194,15 @@ import {
   updateResourceBody,
 } from './resource'
 import { tombstoneParams, tombstoneResponse } from './tombstone'
+import {
+  deletedResponse,
+  deletionParams,
+  deletionsQuery,
+  deletionsResponse,
+  emptiedResponse,
+  emptyDeletionsQuery,
+  restoredResponse,
+} from './deletion'
 import { unlinkedParams, unlinkedPlaceBody, unlinkedQuery, unlinkedResponse } from './unlinked'
 import {
   reminderOfResponse,
@@ -425,7 +434,8 @@ export const api = {
         'Delete a project. Its tasks, which live in it, go with it; what was filed in it by a ' +
         'link stays, filed nowhere.',
       params: projectParams,
-      ok: 204,
+      ok: 200,
+      response: deletedResponse,
       refusals: [404, 409],
     }),
     lines: endpoint({
@@ -750,6 +760,44 @@ export const api = {
       refusals: [404],
     }),
   },
+  deletions: {
+    list: endpoint({
+      method: 'GET',
+      path: '/deletions',
+      summary: 'What was deleted in the last 30 days and can be brought back, the newest first.',
+      query: deletionsQuery,
+      ok: 200,
+      response: deletionsResponse,
+    }),
+    restore: endpoint({
+      method: 'POST',
+      path: '/deletions/:id/restore',
+      summary:
+        'Bring back what one delete took, with all that went with it. The answer says where it is ' +
+        'now and what could not come back. Nothing changed since is written over. Not found once ' +
+        'it is gone for ever.',
+      params: deletionParams,
+      ok: 200,
+      response: restoredResponse,
+      refusals: [404, 409],
+    }),
+    remove: endpoint({
+      method: 'DELETE',
+      path: '/deletions/:id',
+      summary: 'Delete one of them for ever, its name too. This cannot be undone.',
+      params: deletionParams,
+      ok: 204,
+      refusals: [404],
+    }),
+    empty: endpoint({
+      method: 'DELETE',
+      path: '/deletions',
+      summary: 'Delete all of them for ever, up to the newest one seen. This cannot be undone.',
+      query: emptyDeletionsQuery,
+      ok: 200,
+      response: emptiedResponse,
+    }),
+  },
   resources: {
     of: endpoint({
       method: 'GET',
@@ -795,7 +843,8 @@ export const api = {
       path: '/resources/:id',
       summary: 'Remove a resource.',
       params: resourceParams,
-      ok: 204,
+      ok: 200,
+      response: deletedResponse,
       refusals: [404],
     }),
     refreshPreview: endpoint({
@@ -1023,7 +1072,8 @@ export const api = {
         'its next is made first; with series=stop, or none, it is the last.',
       params: taskParams,
       query: deleteTaskQuery,
-      ok: 204,
+      ok: 200,
+      response: deletedResponse,
       refusals: [404],
     }),
     dependencies: endpoint({
@@ -1206,7 +1256,8 @@ export const api = {
       summary: 'Cancel a series: with parts=all, every part of one changed from a date on.',
       params: meetingParams,
       query: cancelSeriesQuery,
-      ok: 204,
+      ok: 200,
+      response: deletedResponse,
       refusals: [404],
     }),
     cancelOccurrence: endpoint({
@@ -1214,7 +1265,8 @@ export const api = {
       path: '/meetings/:id/occurrences/:recurrenceId',
       summary: 'Cancel one occurrence. A meeting that happens once is cancelled whole.',
       params: occurrenceParams,
-      ok: 204,
+      ok: 200,
+      response: deletedResponse,
       refusals: [404],
     }),
     restoreOccurrence: endpoint({
@@ -1235,7 +1287,8 @@ export const api = {
         'and `held` does not say how many.',
       params: meetingParams,
       query: occurrencesFromQuery,
-      ok: 204,
+      ok: 200,
+      response: deletedResponse,
       refusals: [404, 409],
     }),
   },
@@ -1384,7 +1437,8 @@ export const api = {
       path: '/people/:id',
       summary: 'Delete a person.',
       params: personParams,
-      ok: 204,
+      ok: 200,
+      response: deletedResponse,
       refusals: [404],
     }),
     setPhoto: endpoint({
@@ -1679,7 +1733,8 @@ export const api = {
       path: '/communication/:id',
       summary: 'Delete an exchange.',
       params: communicationParams,
-      ok: 204,
+      ok: 200,
+      response: deletedResponse,
       refusals: [404],
     }),
   },
@@ -1739,7 +1794,8 @@ export const api = {
       path: '/notes/:id',
       summary: 'Delete a note.',
       params: noteParams,
-      ok: 204,
+      ok: 200,
+      response: deletedResponse,
       refusals: [404],
     }),
     day: endpoint({
@@ -1838,7 +1894,8 @@ export const api = {
       path: '/notes/folders/:id',
       summary: 'Delete a folder; its folders and notes stay, one level up.',
       params: noteFolderParams,
-      ok: 204,
+      ok: 200,
+      response: deletedResponse,
       refusals: [404],
     }),
   },
@@ -1924,7 +1981,8 @@ export const api = {
       path: '/organisations/:id',
       summary: 'Delete an organisation. The roles people held there go with it.',
       params: organisationParams,
-      ok: 204,
+      ok: 200,
+      response: deletedResponse,
       refusals: [404],
     }),
   },
@@ -1995,7 +2053,8 @@ export const api = {
       path: '/reading/:id',
       summary: 'Delete a reading item.',
       params: readingParams,
-      ok: 204,
+      ok: 200,
+      response: deletedResponse,
       refusals: [404],
     }),
   },

@@ -254,5 +254,6 @@ export async function getTombstone(
     title: row.title,
     deletedAt: row.deletedAt.toISOString(),
     place: row.place,
+    restore: null,
   }
 }

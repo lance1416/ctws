@@ -102,7 +102,7 @@ describe('reading list', () => {
       url: `/api/v1/projects/${pid}`,
       headers: web(ctx),
     })
-    expect(del.statusCode).toBe(204)
+    expect(del.statusCode).toBe(200)
 
     const kept = (await list(ctx)).find((i) => i.id === item.id)
     expect(kept).toMatchObject({ title: '留下来的书', projectId: null, projectName: null })
@@ -175,7 +175,7 @@ describe('reading list', () => {
     const item = await createReading(ctx, { kind: 'book', title: '不要了' })
     const del = () =>
       ctx.app.inject({ method: 'DELETE', url: `/api/v1/reading/${item.id}`, headers: web(ctx) })
-    expect((await del()).statusCode).toBe(204)
+    expect((await del()).statusCode).toBe(200)
     expect((await del()).statusCode).toBe(404)
     expect(await list(ctx)).toEqual([])
   })

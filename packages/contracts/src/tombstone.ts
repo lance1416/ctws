@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { instant } from './common'
-import { objectId, projectId } from './id'
+import { deletionId, objectId, projectId } from './id'
 import { objectType } from './object'
 
 /**
@@ -25,8 +25,19 @@ export const tombstoneParams = z.object({ type: objectType, id: objectId }).stri
 export const tombstoneResponse = z.object({
   type: objectType,
   id: objectId,
+  /** Empty once it was deleted for ever: then only that it was deleted is known. */
   title: z.string(),
   deletedAt: instant,
   place: tombstonePlace,
+  /** What brings it back, or null when nothing does. */
+  restore: z
+    .object({
+      deletionId,
+      /** The last moment it can be brought back. */
+      until: instant,
+      /** The thing it was deleted with, which comes back too; null when it was deleted itself. */
+      with: z.object({ type: objectType, id: objectId, title: z.string() }).nullable(),
+    })
+    .nullable(),
 })
 export type TombstoneResponse = z.infer<typeof tombstoneResponse>

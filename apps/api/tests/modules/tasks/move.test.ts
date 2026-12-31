@@ -119,7 +119,7 @@ describe('moving a task: PATCH /tasks/:id with a position', () => {
       url: `/api/v1/tasks/${chain[1]}`,
       headers: ctx.authed,
     })
-    expect(deleted.statusCode).toBe(204)
+    expect(deleted.statusCode).toBe(200)
 
     // The descendant is gone from sight but still a row, so the cycle would still be real.
     // Not-found wins over conflict here (the parent itself is invisible), but either way the
@@ -238,7 +238,7 @@ describe('moving a task: PATCH /tasks/:id with a position', () => {
       url: `/api/v1/tasks/${subtree[2]}`,
       headers: ctx.authed,
     })
-    expect(deleted.statusCode).toBe(204)
+    expect(deleted.statusCode).toBe(200)
 
     const res = await move(ctx, subtree[0]!, { projectId: p, parentId: deep[7]! })
     expect(res.statusCode).toBe(200)
@@ -376,7 +376,7 @@ describe('moving a task: PATCH /tasks/:id with a position', () => {
       url: `/api/v1/tasks/${parent}`,
       headers: ctx.authed,
     })
-    expect(deleted.statusCode).toBe(204)
+    expect(deleted.statusCode).toBe(200)
 
     // Succeeding would create a live task under a deleted parent: the one state the two guards
     // in softDeleteTask cannot tell apart.

@@ -1,5 +1,6 @@
 import {
   api,
+  type DeletedResponse,
   idFrom,
   type BirthdayPreviewResponse,
   type CircleId,
@@ -169,7 +170,7 @@ export function patchPerson(
   return call(api.people.update, { params: { id }, body }, how)
 }
 
-export function deletePerson(id: PersonId): Promise<void> {
+export function deletePerson(id: PersonId): Promise<DeletedResponse> {
   return call(api.people.remove, { params: { id } })
 }
 

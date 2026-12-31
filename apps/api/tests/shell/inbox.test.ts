@@ -77,7 +77,7 @@ describe('deleting the inbox', () => {
   it('still deletes an ordinary project', async () => {
     const ctx = await setup()
     const id = await createProject(ctx, 'ordinary')
-    expect((await del(ctx, id)).statusCode).toBe(204)
+    expect((await del(ctx, id)).statusCode).toBe(200)
   })
 
   // Archiving has the same user-visible consequence as deleting: the inbox leaves the default

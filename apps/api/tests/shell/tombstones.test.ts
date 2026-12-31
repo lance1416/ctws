@@ -54,7 +54,7 @@ describe('a deleted task', () => {
       payload: { owner: { type: 'task', id: child }, url: 'https://example.com/brief' },
     })
 
-    expect((await del(ctx, `/tasks/${child}`)).statusCode).toBe(204)
+    expect((await del(ctx, `/tasks/${child}`)).statusCode).toBe(200)
 
     // The rows are gone, not flagged; so is what the shell kept about them.
     expect(await countOf(ctx, `tasks where id in ('${child}', '${grandchild}')`)).toBe(0)
@@ -104,7 +104,7 @@ describe('a deleted project', () => {
       projectId: project,
     })
 
-    expect((await del(ctx, `/projects/${project}`)).statusCode).toBe(204)
+    expect((await del(ctx, `/projects/${project}`)).statusCode).toBe(200)
 
     expect(await countOf(ctx, `projects where id = '${project}'`)).toBe(0)
     expect(await countOf(ctx, `tasks where project_id = '${project}'`)).toBe(0)
@@ -145,7 +145,7 @@ describe('a deleted person', () => {
       attendeeIds: [person.id],
     })
 
-    expect((await del(ctx, `/people/${person.id}`)).statusCode).toBe(204)
+    expect((await del(ctx, `/people/${person.id}`)).statusCode).toBe(200)
     expect((await del(ctx, `/people/${person.id}`)).statusCode).toBe(404)
     expect((await tombstone(ctx, 'person', person.id)).body).toMatchObject({ title: '陈颖' })
     const read = await ctx.app.inject({
@@ -176,7 +176,7 @@ describe('a deleted person who was the only party of a message', () => {
     })
     expect(logged.statusCode, logged.body).toBe(201)
     const id = (logged.json() as { id: string }).id
-    expect((await del(ctx, `/people/${person.id}`)).statusCode).toBe(204)
+    expect((await del(ctx, `/people/${person.id}`)).statusCode).toBe(200)
     const read = await ctx.app.inject({
       method: 'GET',
       url: `/api/v1/communication/${id}`,

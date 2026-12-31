@@ -545,7 +545,7 @@ describe('mentions in the notes of a person and an organisation', () => {
 async function remove(ctx: Harness, id: string) {
   const url = `/api/v1/communication/${id}`
   const res = await ctx.app.inject({ method: 'DELETE', url, headers: ctx.authed })
-  expect(res.statusCode, res.body).toBe(204)
+  expect(res.statusCode, res.body).toBe(200)
 }
 
 const byHand = async (ctx: Harness) =>

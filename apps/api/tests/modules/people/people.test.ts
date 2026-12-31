@@ -236,7 +236,7 @@ describe('people', () => {
     const person = await createPerson(ctx, { name: '删掉的' })
     const del = () =>
       ctx.app.inject({ method: 'DELETE', url: `/api/v1/people/${person.id}`, headers: web(ctx) })
-    expect((await del()).statusCode).toBe(204)
+    expect((await del()).statusCode).toBe(200)
     expect((await del()).statusCode).toBe(404)
     expect(await list(ctx)).toEqual([])
   })

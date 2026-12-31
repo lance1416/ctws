@@ -92,7 +92,7 @@ describe('the number of the last save written', () => {
   it('goes with a note that is deleted', async () => {
     const ctx = await setupWith(cleanups)
     await send(ctx, 'POST', '/notes', { id: ID, title: 'Plan', body: 'a' }, 1)
-    expect((await send(ctx, 'DELETE', `/notes/${ID}`)).statusCode).toBe(204)
+    expect((await send(ctx, 'DELETE', `/notes/${ID}`)).statusCode).toBe(200)
     expect(await marks(ctx)).toEqual([])
   })
 
@@ -106,7 +106,7 @@ describe('the number of the last save written', () => {
     expect(late.json()).toEqual({ note: null })
     // Deleted by its id too.
     await send(ctx, 'PUT', `/notes/days/${DAY}`, { id: OTHER, body: 'again' }, 5)
-    expect((await send(ctx, 'DELETE', `/notes/${OTHER}`)).statusCode).toBe(204)
+    expect((await send(ctx, 'DELETE', `/notes/${OTHER}`)).statusCode).toBe(200)
     const after = await send(ctx, 'PUT', `/notes/days/${DAY}`, { id: OTHER, body: 'old' }, 4)
     expect(after.json()).toEqual({ note: null })
   })
@@ -188,8 +188,8 @@ describe('the number of the last save written', () => {
     const inGone = await createTask(ctx, gone, 'G')
     for (const id of [task, child, kept, inGone])
       await send(ctx, 'PATCH', `/tasks/${id}`, { notes: 'words' }, 1, `editor-of-${id}`)
-    expect((await send(ctx, 'DELETE', `/tasks/${task}`)).statusCode).toBe(204)
-    expect((await send(ctx, 'DELETE', `/projects/${gone}`)).statusCode).toBe(204)
+    expect((await send(ctx, 'DELETE', `/tasks/${task}`)).statusCode).toBe(200)
+    expect((await send(ctx, 'DELETE', `/projects/${gone}`)).statusCode).toBe(200)
     expect(await marks(ctx)).toEqual([{ wrote: kept, save: 1, title: null }])
   })
 

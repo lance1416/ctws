@@ -191,10 +191,11 @@ describe('the OpenAPI document', () => {
       Object.keys(doc.paths[path]?.[method]?.responses ?? {}).filter((s) => s.startsWith('2'))
 
     expect(success('/api/v1/tasks', 'post')).toEqual(['201'])
-    expect(success('/api/v1/tasks/{id}', 'delete')).toEqual(['204'])
+    expect(success('/api/v1/tasks/{id}', 'delete')).toEqual(['200'])
     expect(success('/api/v1/tasks/{id}', 'patch')).toEqual(['200'])
     // A 204 has nothing to describe.
-    expect(doc.paths['/api/v1/tasks/{id}']!.delete!.responses['204']!.content).toBeUndefined()
+    const stopWaiting = doc.paths['/api/v1/tasks/{id}/dependencies/{blockerId}']!.delete!
+    expect(stopWaiting.responses['204']!.content).toBeUndefined()
   })
 
   it('documents the views of one collection as one operation that names them', async () => {

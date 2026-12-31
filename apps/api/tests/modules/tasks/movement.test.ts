@@ -144,7 +144,7 @@ describe('GET /tasks/movement', () => {
           headers: ctx.authed,
         })
       ).statusCode,
-    ).toBe(204)
+    ).toBe(200)
     expect(open).toBeTruthy()
 
     expect(rowFor(await movement(), pid).remaining).toBe(1)
@@ -316,7 +316,7 @@ describe('GET /tasks/movement', () => {
           headers: ctx.authed,
         })
       ).statusCode,
-    ).toBe(204)
+    ).toBe(200)
     // A deadline a long way off is not overdue.
     await dueAt(await createTask(ctx, pid, 'next decade'), '2099-01-01T09:00:00Z')
     // Late and planned for a day to come: still a deadline missed.

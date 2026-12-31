@@ -278,7 +278,7 @@ describe('deleting one of them', () => {
       scheduledOn: '2026-11-01',
       repeat: MONTHLY_1ST,
     })
-    expect((await remove(ctx, rent, 'keep')).statusCode).toBe(204)
+    expect((await remove(ctx, rent, 'keep')).statusCode).toBe(200)
     const left = await tasksOf(ctx, p)
     expect(left).toHaveLength(1)
     expect(await read(ctx, left[0]!.id)).toMatchObject({
@@ -295,7 +295,7 @@ describe('deleting one of them', () => {
         scheduledOn: '2026-11-01',
         repeat: MONTHLY_1ST,
       })
-      expect((await remove(ctx, rent, series)).statusCode).toBe(204)
+      expect((await remove(ctx, rent, series)).statusCode).toBe(200)
     }
     expect(await tasksOf(ctx, p)).toHaveLength(0)
   })

@@ -1,5 +1,6 @@
 import {
   api,
+  type DeletedResponse,
   idFrom,
   type CreateReadingItemBody,
   type ReadingItemResponse,
@@ -103,6 +104,6 @@ export function patchReadingItem(
   return call(api.reading.update, { params: { id }, body }, how)
 }
 
-export function deleteReadingItem(id: ReadingId): Promise<void> {
+export function deleteReadingItem(id: ReadingId): Promise<DeletedResponse> {
   return call(api.reading.remove, { params: { id } })
 }

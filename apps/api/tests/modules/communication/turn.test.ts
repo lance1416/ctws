@@ -176,7 +176,7 @@ describe('whose turn it is', () => {
       turn: 'them',
     })
     const res = await call(ctx, 'DELETE', `/people/${james.id}`)
-    expect(res.statusCode, res.body).toBe(204)
+    expect(res.statusCode, res.body).toBe(200)
     for (const id of ids) {
       expect(await stored(ctx, id)).toEqual({
         awaiting_reply: false,

@@ -305,7 +305,7 @@ describe('editing one occurrence', () => {
     const ctx = await setup()
     const series = await arrange(ctx)
     const res = await cancelOne(ctx, series.meetingId, '2026-10-27T09:00')
-    expect(res.statusCode, res.body).toBe(204)
+    expect(res.statusCode, res.body).toBe(200)
     expect(days(await listed(ctx, '?from=2026-10-20&to=2026-11-10'))).toEqual([
       '2026-10-20',
       '2026-11-03',
@@ -561,7 +561,7 @@ describe('editing from one occurrence on', () => {
   it('cancels the whole series from its first occurrence on', async () => {
     const ctx = await setup('p@example.com', BEFORE)
     const series = await arrange(ctx)
-    expect((await cancelFrom(ctx, series.meetingId, WEEKLY.startsLocal)).statusCode).toBe(204)
+    expect((await cancelFrom(ctx, series.meetingId, WEEKLY.startsLocal)).statusCode).toBe(200)
     expect((await cancel(ctx, series.meetingId)).statusCode).toBe(404)
   })
 
@@ -569,7 +569,7 @@ describe('editing from one occurrence on', () => {
     const ctx = await setup('p@example.com', BEFORE)
     const series = await arrange(ctx)
     const res = await cancelFrom(ctx, series.meetingId, '2026-11-03T09:00')
-    expect(res.statusCode, res.body).toBe(204)
+    expect(res.statusCode, res.body).toBe(200)
     expect(days(await listed(ctx, '?from=2026-10-20&to=2026-11-18'))).toEqual([
       '2026-10-20',
       '2026-10-27',
@@ -662,14 +662,14 @@ describe('editing the whole series', () => {
     )
     // An occurrence it does not have is not one to cancel.
     expect((await cancelOne(ctx, one.meetingId, '2026-10-27T09:00')).statusCode).toBe(404)
-    expect((await cancelOne(ctx, one.meetingId, one.recurrenceId)).statusCode).toBe(204)
+    expect((await cancelOne(ctx, one.meetingId, one.recurrenceId)).statusCode).toBe(200)
     expect((await cancel(ctx, one.meetingId)).statusCode).toBe(404)
   })
 
   it('cancels the whole thing', async () => {
     const ctx = await setup()
     const series = await arrange(ctx)
-    expect((await cancel(ctx, series.meetingId)).statusCode).toBe(204)
+    expect((await cancel(ctx, series.meetingId)).statusCode).toBe(200)
     expect((await cancel(ctx, series.meetingId)).statusCode).toBe(404)
     expect(await entries(ctx, '2026-10-01', '2026-12-01')).toEqual([])
   })

@@ -136,10 +136,12 @@ export const meetingRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = 
     on(api.meetings.cancel, async (req) => {
       const whole = req.query.parts === 'all'
       await cancelMeeting(app.db, actorOf(req), req.params.id, 'all', undefined, { whole })
+      return { undo: null }
     }),
 
     on(api.meetings.cancelOccurrence, async (req) => {
       await cancelMeeting(app.db, actorOf(req), req.params.id, 'one', req.params.recurrenceId)
+      return { undo: null }
     }),
 
     on(api.meetings.restoreOccurrence, async (req) => {
@@ -152,6 +154,7 @@ export const meetingRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = 
     on(api.meetings.cancelFrom, async (req) => {
       const { from, held } = req.query
       await cancelMeeting(app.db, actorOf(req), req.params.id, 'following', from, { held })
+      return { undo: null }
     }),
   ])
 }

@@ -37,7 +37,7 @@ type Timeline = z.infer<typeof timelineResponse>
 
 const gone = async (ctx: Harness, url: string) => {
   const res = await call(ctx, 'DELETE', url)
-  expect(res.statusCode, res.body).toBe(204)
+  expect(res.statusCode, res.body).toBe(200)
 }
 const message = (ctx: Harness, id: string) => ok<CommunicationResponse>(ctx, `/communication/${id}`)
 /** Each party as its place, its name and whether it is deleted. */

@@ -276,7 +276,7 @@ describe('waiting for a reply', () => {
       [false, null],
     ])
     // Gone again, the first is the last and waits as before.
-    expect((await call(ctx, 'DELETE', `/communication/${second.id}`)).statusCode).toBe(204)
+    expect((await call(ctx, 'DELETE', `/communication/${second.id}`)).statusCode).toBe(200)
     expect((await waiting(ctx)).map((r) => r.id)).toEqual([first.id])
   })
 
@@ -300,7 +300,7 @@ describe('waiting for a reply', () => {
     expect(saved.statusCode, saved.body).toBe(200)
     // The reply was logged by mistake: the wait is as it was.
     const gone = (reply.json() as CommunicationResponse).id
-    expect((await call(ctx, 'DELETE', `/communication/${gone}`)).statusCode).toBe(204)
+    expect((await call(ctx, 'DELETE', `/communication/${gone}`)).statusCode).toBe(200)
     expect((await waiting(ctx)).map((r) => [r.id, r.awaitingReply, r.followUpOn])).toEqual([
       [sent.id, true, '2026-10-25'],
     ])

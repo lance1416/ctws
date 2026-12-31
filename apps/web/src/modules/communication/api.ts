@@ -1,5 +1,6 @@
 import {
   api,
+  type DeletedResponse,
   type CommunicationId,
   type CommunicationResponse,
   type CommunicationThreadId,
@@ -187,7 +188,7 @@ export function assignAddress(address: string, personId: PersonId) {
   return call(api.communication.assignAddress, { body: { address, personId } })
 }
 
-export function deleteMessage(id: CommunicationId): Promise<void> {
+export function deleteMessage(id: CommunicationId): Promise<DeletedResponse> {
   return call(api.communication.remove, { params: { id } })
 }
 

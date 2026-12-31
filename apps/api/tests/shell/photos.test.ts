@@ -265,7 +265,7 @@ describe("a person's photo", () => {
     const lena = await createPerson(ctx, { name: 'Lena' })
     const res = await put(ctx, `/api/v1/people/${lena.id}/avatar?${CROP}`, await phonePhoto())
     const key = await keyOf(ctx, res.json().avatarId)
-    expect((await call(ctx, 'DELETE', `/api/v1/people/${lena.id}`)).statusCode).toBe(204)
+    expect((await call(ctx, 'DELETE', `/api/v1/people/${lena.id}`)).statusCode).toBe(200)
     expect(await sweepFiles(ctx.db, store, clock.now)).toBe(1)
     expect(await store.get(key)).toBeNull()
   })

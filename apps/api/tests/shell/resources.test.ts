@@ -80,7 +80,7 @@ describe('resources', () => {
       url: `/api/v1/resources/${id}`,
       headers: ctx.authed,
     })
-    expect(gone.statusCode).toBe(204)
+    expect(gone.statusCode).toBe(200)
     expect(await listed(ctx, 'task', task)).toEqual([])
     expect((await eventsOf(ctx, task)).map((e) => e.type)).toContain('resource_removed')
   })

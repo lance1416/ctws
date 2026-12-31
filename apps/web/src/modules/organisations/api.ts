@@ -1,5 +1,6 @@
 import {
   api,
+  type DeletedResponse,
   idFrom,
   type CreateOrganisationBody,
   organisationId,
@@ -95,6 +96,6 @@ export function patchOrganisation(
   return call(api.organisations.update, { params: { id }, body }, how)
 }
 
-export function deleteOrganisation(id: OrganisationId): Promise<void> {
+export function deleteOrganisation(id: OrganisationId): Promise<DeletedResponse> {
   return call(api.organisations.remove, { params: { id } })
 }

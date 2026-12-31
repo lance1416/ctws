@@ -33,7 +33,7 @@ describe('a message without a subject', () => {
       ]),
     )
 
-    expect((await call(ctx, 'DELETE', `/communication/${id}`)).statusCode).toBe(204)
+    expect((await call(ctx, 'DELETE', `/communication/${id}`)).statusCode).toBe(200)
     const gone = await call(ctx, 'GET', `/tombstones/communication/${id}`)
     expect(gone.json()).toMatchObject({ title: 'Call with Sarah' })
   })

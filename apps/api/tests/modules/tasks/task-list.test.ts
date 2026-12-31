@@ -100,7 +100,7 @@ describe('GET /tasks?projectId', () => {
     const p = await createProject(ctx, 'P')
     const keep = await createTask(ctx, p, 'keep')
     const gone = await createTask(ctx, p, 'gone')
-    expect((await del(ctx, gone)).statusCode).toBe(204)
+    expect((await del(ctx, gone)).statusCode).toBe(200)
     expect((await tasksOf(ctx, p)).map((t) => t.id)).toEqual([keep])
   })
 
@@ -110,7 +110,7 @@ describe('GET /tasks?projectId', () => {
     const keep = await createTask(ctx, p, 'keep')
     const chain = await createChain(ctx, p, 4)
     await createTask(ctx, p, 'child2', chain[0])
-    expect((await del(ctx, chain[0]!)).statusCode).toBe(204)
+    expect((await del(ctx, chain[0]!)).statusCode).toBe(200)
     const ids = (await tasksOf(ctx, p)).map((t) => t.id)
     expect(ids).toEqual([keep])
   })

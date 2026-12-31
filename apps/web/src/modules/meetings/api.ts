@@ -1,5 +1,6 @@
 import {
   api,
+  type DeletedResponse,
   type CreateMeetingBody,
   idFrom,
   type LostBody,
@@ -465,7 +466,7 @@ export function cancelMeeting(
   id: MeetingId,
   scope: EditScope,
   recurrenceId: string,
-): Promise<void> {
+): Promise<DeletedResponse> {
   if (scope === 'one') return call(api.meetings.cancelOccurrence, { params: { id, recurrenceId } })
   if (scope === 'following') {
     return call(api.meetings.cancelFrom, { params: { id }, query: { from: recurrenceId } })

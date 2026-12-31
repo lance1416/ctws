@@ -1,6 +1,7 @@
 import {
   type ObjectType,
   api,
+  type DeletedResponse,
   type ProjectId,
   type ResponseOf,
   type TaskId,
@@ -232,6 +233,6 @@ export function moveTask(id: TaskId, position: TaskPosition): Promise<TaskRespon
 }
 
 /** A repeating one with `keep` is skipped and its series goes on; `stop` makes it the last. */
-export function deleteTask(id: TaskId, series: 'keep' | 'stop' = 'stop'): Promise<void> {
+export function deleteTask(id: TaskId, series: 'keep' | 'stop' = 'stop'): Promise<DeletedResponse> {
   return call(api.tasks.remove, { params: { id }, query: { series } })
 }

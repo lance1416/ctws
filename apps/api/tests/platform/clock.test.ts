@@ -70,7 +70,7 @@ describe('what a write stores', () => {
     expect((await send('PATCH', `/api/v1/tasks/${taskId}`, { status: 'done' })).statusCode).toBe(
       200,
     )
-    expect((await send('DELETE', `/api/v1/tasks/${taskId}`)).statusCode).toBe(204)
+    expect((await send('DELETE', `/api/v1/tasks/${taskId}`)).statusCode).toBe(200)
     expect(
       (await send('PATCH', `/api/v1/projects/${projectId}`, { archived: true })).json(),
     ).toMatchObject({ archivedAt: NOW.toISOString(), createdAt: NOW.toISOString() })

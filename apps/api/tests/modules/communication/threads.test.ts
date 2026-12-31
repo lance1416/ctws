@@ -243,7 +243,7 @@ describe('a thread', () => {
       where object_id = ${second.id} and type = 'thread_changed'`)
     expect((events.rows[0] as { n: number }).n).toBe(2)
 
-    expect((await call(ctx, 'DELETE', `/communication/${second.id}`)).statusCode).toBe(204)
+    expect((await call(ctx, 'DELETE', `/communication/${second.id}`)).statusCode).toBe(200)
     expect((await call(ctx, 'GET', `/communication/threads/${out.threadId}`)).statusCode).toBe(404)
   })
 

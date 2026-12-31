@@ -37,7 +37,7 @@ const ALL = ['12-07', '12-14', '12-21', '12-28', '01-04']
 describe('cancelling this one and all later', () => {
   it('needs nothing more from a date still to come', async () => {
     const { ctx, id } = await setup()
-    expect((await cancelFrom(ctx, id, '2026-12-28T09:00')).statusCode).toBe(204)
+    expect((await cancelFrom(ctx, id, '2026-12-28T09:00')).statusCode).toBe(200)
     expect(await days(ctx, id)).toEqual(ALL.slice(0, 3))
   })
 
@@ -51,7 +51,7 @@ describe('cancelling this one and all later', () => {
       })
     }
     expect(await days(ctx, id)).toEqual(ALL)
-    expect((await cancelFrom(ctx, id, '2026-12-14T09:00', 2)).statusCode).toBe(204)
+    expect((await cancelFrom(ctx, id, '2026-12-14T09:00', 2)).statusCode).toBe(200)
     expect(await days(ctx, id)).toEqual(['12-07'])
   })
 
@@ -59,7 +59,7 @@ describe('cancelling this one and all later', () => {
     const { ctx, id } = await setup()
     expect((await cancelFrom(ctx, id, '2026-12-07T09:00')).statusCode).toBe(409)
     expect(await days(ctx, id)).toEqual(ALL)
-    expect((await cancelFrom(ctx, id, '2026-12-07T09:00', 3)).statusCode).toBe(204)
+    expect((await cancelFrom(ctx, id, '2026-12-07T09:00', 3)).statusCode).toBe(200)
     expect(await days(ctx, id)).toBeNull()
   })
 
@@ -70,7 +70,7 @@ describe('cancelling this one and all later', () => {
       url: `/api/v1/meetings/${id}/occurrences/2026-12-07T09:00`,
       headers: ctx.authed,
     })
-    expect(off.statusCode).toBe(204)
+    expect(off.statusCode).toBe(200)
     const split = await ctx.app.inject({
       method: 'POST',
       url: `/api/v1/meetings/${id}/successors`,
@@ -79,12 +79,12 @@ describe('cancelling this one and all later', () => {
     })
     expect(split.statusCode, split.body).toBe(201)
     expect((await cancelFrom(ctx, id, '2026-12-07T09:00', 1)).statusCode).toBe(409)
-    expect((await cancelFrom(ctx, id, '2026-12-07T09:00', 2)).statusCode).toBe(204)
+    expect((await cancelFrom(ctx, id, '2026-12-07T09:00', 2)).statusCode).toBe(200)
   })
 
   it('asks the same of a meeting that happens once', async () => {
     const { ctx, id } = await setup(null)
     expect((await cancelFrom(ctx, id, '2026-12-07T09:00')).statusCode).toBe(409)
-    expect((await cancelFrom(ctx, id, '2026-12-07T09:00', 1)).statusCode).toBe(204)
+    expect((await cancelFrom(ctx, id, '2026-12-07T09:00', 1)).statusCode).toBe(200)
   })
 })

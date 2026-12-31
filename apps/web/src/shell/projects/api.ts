@@ -1,5 +1,6 @@
 import {
   api,
+  type DeletedResponse,
   type CreateProjectBody,
   type ProjectId,
   type ProjectResponse,
@@ -76,7 +77,7 @@ export function createProject(body: CreateProjectBody): Promise<ProjectResponse>
 export const readProject = (id: ProjectId): Promise<ProjectResponse> =>
   call(api.projects.get, { params: { id } })
 
-export function deleteProject(id: ProjectId): Promise<void> {
+export function deleteProject(id: ProjectId): Promise<DeletedResponse> {
   return call(api.projects.remove, { params: { id } })
 }
 
