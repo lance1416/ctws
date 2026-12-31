@@ -19,6 +19,9 @@ export const DELETED_KINDS = [...OBJECT_TYPES, 'folder', 'resource'] as const
 export const deletedKind = z.enum(DELETED_KINDS)
 export type DeletedKind = z.infer<typeof deletedKind>
 
+/** The kinds whose delete can be undone: what the question before a delete may promise. */
+export const RESTORABLE: readonly DeletedKind[] = []
+
 /**
  * What a delete answers with. `undo` is what brings the thing back, for the Undo beside the message
  * and for as long as the list keeps it; null when this delete cannot be undone here.
@@ -65,7 +68,7 @@ export const deletion = z.object({
   /** How many tasks went with it: a project's, or those under a task. */
   tasks: count,
   deletedAt: instant,
-  /** The last moment it can be brought back. */
+  /** The last moment it can be brought back: the end of the account's day, 30 days on. */
   until: instant,
   /** The account's days from today to the day of `until`: 30 on the first day, 0 on the last. */
   daysLeft: count,
@@ -86,6 +89,8 @@ export type DeletionsQuery = z.input<typeof deletionsQuery>
 export const deletionsResponse = z.object({
   deletions: z.array(deletion),
   ...listTotals,
+  /** When the newest of `all` was deleted, whatever is asked; null when there is none. */
+  newest: instant.nullable(),
   /** Each kind's own number, the same whatever is asked; a kind with none is left out. */
   kinds: z.array(z.object({ type: deletedKind, count })),
   page: pageInfo,
@@ -122,7 +127,10 @@ export const restoredResponse = z.object({
   elsewhere: z
     .object({
       why: z.enum(NOT_BACK_THERE),
-      /** The kind of what held it, with `gone`; a message's thread is a `communication`. */
+      /**
+       * With `gone`, the kind of what held it, a message's thread being a `communication`; with
+       * `new_note`, `meeting` for the note of a meeting's date and null for a day's.
+       */
       lost: deletedKind.nullable(),
     })
     .nullable(),
@@ -139,23 +147,34 @@ export const restoredResponse = z.object({
 })
 export type RestoredResponse = z.infer<typeof restoredResponse>
 
-/** Why a thing cannot be brought back: the `type` of the refusal, whose `detail` says it. */
-export const RESTORE_REFUSALS = {
+/**
+ * Why an entry cannot be brought back, or deleted for ever: the `type` of the refusal, whose
+ * `detail` is the sentence for the person.
+ */
+export const DELETION_REFUSALS = {
   /** Its days are over. */
   expired: 'urn:ctws:problem:restore-expired',
-  /** A web link whose page is deleted too, and must be brought back first. */
+  /** It was brought back and deleted again since: another entry has it. */
+  deletedAgain: 'urn:ctws:problem:deleted-again',
+  /** What it belongs to is deleted too and comes first: a web link's page, an end's series. */
   ownerDeleted: 'urn:ctws:problem:restore-owner-deleted',
-  /** A web link whose page is gone for ever. */
+  /** What it belongs to is gone for ever. */
   ownerGone: 'urn:ctws:problem:restore-owner-gone',
   /** The end of a series that was changed so that it does not fit. */
   seriesChanged: 'urn:ctws:problem:restore-series-changed',
   /** An older version kept it in a way that can no longer be read. */
   tooOld: 'urn:ctws:problem:restore-too-old',
+  /** To be deleted for ever, but it was brought back in the meantime. */
+  isBack: 'urn:ctws:problem:already-restored',
+  /** To be emptied, but there are more than the person was asked about. */
+  moreThanAsked: 'urn:ctws:problem:more-than-asked',
 } as const
 
 /**
- * Empties the list as the person saw it: what was deleted up to `upTo`, the `deletedAt` of the
- * newest entry shown. One deleted after that, in another tab, stays.
+ * Empties the list as the person was asked about it: `newest` and `all` of one answer of the list.
+ * What was deleted later stays; more than `count` of them up to `upTo` is refused.
  */
-export const emptyDeletionsQuery = z.object({ upTo: instant }).strict()
+export const emptyDeletionsQuery = z
+  .object({ upTo: instant, count: z.coerce.number().int().nonnegative() })
+  .strict()
 export const emptiedResponse = z.object({ count })

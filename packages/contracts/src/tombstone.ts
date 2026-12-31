@@ -35,7 +35,7 @@ export const tombstoneResponse = z.object({
       deletionId,
       /** The last moment it can be brought back. */
       until: instant,
-      /** The thing it was deleted with, which comes back too; null when it was deleted itself. */
+      /** What it was deleted with, and comes back with; null when it was deleted itself. */
       with: z.object({ type: objectType, id: objectId, title: z.string() }).nullable(),
     })
     .nullable(),

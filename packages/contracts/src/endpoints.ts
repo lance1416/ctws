@@ -784,18 +784,23 @@ export const api = {
     remove: endpoint({
       method: 'DELETE',
       path: '/deletions/:id',
-      summary: 'Delete one of them for ever, its name too. This cannot be undone.',
+      summary:
+        'Delete one of them for ever, its name too. This cannot be undone. Refused when it was ' +
+        'brought back in the meantime.',
       params: deletionParams,
       ok: 204,
-      refusals: [404],
+      refusals: [404, 409],
     }),
     empty: endpoint({
       method: 'DELETE',
       path: '/deletions',
-      summary: 'Delete all of them for ever, up to the newest one seen. This cannot be undone.',
+      summary:
+        'Delete all of them for ever, up to the newest one asked about. This cannot be undone. ' +
+        'Refused, with nothing deleted, when there are more than were asked about.',
       query: emptyDeletionsQuery,
       ok: 200,
       response: emptiedResponse,
+      refusals: [409],
     }),
   },
   resources: {
