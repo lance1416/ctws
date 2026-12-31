@@ -3,7 +3,7 @@ export { OwnerDeletedError, OwnerGoneError, SeriesChangedError } from './errors'
 export { type Changing, type Entry, filesDue, keep, type RowsOf } from './keep'
 export { type Change, rowsIn, type SavedRow, takeOwnChanges } from './kept'
 export { bringBackWaiting } from './rows'
-export { handChanges, inACopy } from './waits'
+export { handChanges, inACopy, wentWith } from './waits'
 export type { Present, Restorable, Restoring, Told } from './kinds'
 export { type End, keyOf, tableOf, whichAreThere } from './things'
 

@@ -49,6 +49,10 @@ export type Restorable = {
   place?: (tx: Tx, ctx: Actor, what: Restoring) => Promise<Told>
   /** After they are in: what is worked out from them, and what the delete had made. */
   settle?: (tx: Tx, ctx: Actor, what: Restored) => Promise<Told>
+  /**
+   * For an old address that is not a thing's own: the deleted thing that it showed last, or null.
+   */
+  lastAt?: (q: Queryable, ctx: Actor, id: string) => Promise<string | null>
   /** The thing as it is now, or null when it is not there. */
   present: (q: Queryable, workspaceId: WorkspaceId, id: string) => Promise<Present | null>
 }

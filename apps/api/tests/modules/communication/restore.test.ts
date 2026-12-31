@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { sql } from 'drizzle-orm'
 import { createOrganisation, createPerson, createProject, createTask } from '../../helpers/builders'
 import { listed, ok, remove, restore, send } from '../../helpers/deletions'
-import { type Harness, setupWith } from '../../helpers/harness'
+import { type Harness, secondUser, setupWith } from '../../helpers/harness'
 import { everything } from '../../helpers/snapshot'
 
 /** A message brought back: into its thread, with what was on it and whose turn it was. */
@@ -287,5 +287,52 @@ describe('a message brought back', () => {
     expect(res.statusCode, res.body).toBe(200)
     const { rows } = await ctx.db.execute(sql`select party_id, role from communication_parties`)
     expect(rows).toEqual([{ party_id: b.id, role: 'to' }])
+  })
+})
+
+describe('the old address of a thread', () => {
+  const at = async (ctx: Harness, id: string) => {
+    const res = await send(ctx, 'GET', `/tombstones/communication/${id}`)
+    return res.statusCode === 200 ? res.json() : res.statusCode
+  }
+
+  it('has what the address of its last message has, until that is back', async () => {
+    const ctx = await setup()
+    const { first, second } = await two(ctx)
+    // The older one goes last.
+    await remove(ctx, `/communication/${second.id}`)
+    expect(await at(ctx, first.threadId)).toBe(404)
+    const last = await remove(ctx, `/communication/${first.id}`)
+    const there = await at(ctx, first.threadId)
+    expect(there).toMatchObject({ id: first.id, title: 'Keys', restore: { deletionId: last } })
+    expect(there).toEqual(await at(ctx, first.id))
+    await restore(ctx, last)
+    expect(await at(ctx, first.threadId)).toBe(404)
+  })
+
+  it('has nothing once its last message was deleted for ever', async () => {
+    const ctx = await setup()
+    const { first, second } = await two(ctx)
+    await remove(ctx, `/communication/${first.id}`)
+    const last = await remove(ctx, `/communication/${second.id}`)
+    await ok(ctx, 'DELETE', `/deletions/${last}`)
+    expect(await at(ctx, first.threadId)).toBe(404)
+  })
+
+  it('has nothing when its last message went to another thread', async () => {
+    const ctx = await setup()
+    const { lena, first, second } = await two(ctx)
+    const other = await log(ctx, [to(lena.id)], { subject: 'Lease' })
+    await remove(ctx, `/communication/${first.id}`)
+    await ok(ctx, 'PATCH', `/communication/${second.id}`, { threadId: other.threadId })
+    expect(await at(ctx, first.threadId)).toBe(404)
+  })
+
+  it('is the workspace’s own', async () => {
+    const ctx = await setup()
+    const { first, second } = await two(ctx)
+    for (const one of [first, second]) await remove(ctx, `/communication/${one.id}`)
+    expect(await at(ctx, first.threadId)).toMatchObject({ id: second.id })
+    expect(await at(await secondUser(ctx), first.threadId)).toBe(404)
   })
 })

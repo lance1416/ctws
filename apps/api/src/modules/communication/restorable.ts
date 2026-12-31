@@ -15,6 +15,7 @@ import {
   rowsIn,
   type SavedRow,
   type Told,
+  wentWith,
 } from '../../shell/deletions'
 import type { LinkRegistry } from '../../shell/links'
 import { inProject, projectGone } from '../../shell/projects'
@@ -31,6 +32,8 @@ export const communicationRestorable = (registry: LinkRegistry): Restorable => (
   lock: lockMessages,
   place,
   settle,
+  // A thread has an address, and goes with the last message of it.
+  lastAt: (q, ctx, id) => wentWith(q, ctx, { table: 'communication_threads', id }),
   present: async (q, workspaceId, id) => {
     const [row] = await q
       .select({ projectId: communications.projectId })
