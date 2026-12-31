@@ -3,7 +3,6 @@ export {
   deletedNamed,
   fold,
   getTombstone,
-  handOver,
   leaveMessages,
   namesOfDeleted,
   type Grave,

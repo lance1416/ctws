@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import {
   type CreateMeetingBody,
+  type DeletedResponse,
   type LostBody,
   type LostResponse,
   type SuccessorBody,
@@ -19,7 +20,6 @@ import { replaceRows } from '../../platform/db/replace'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { eventLog } from '../../shell/events'
 import { madeBefore } from '../../shell/made'
-import { bury, handOver } from '../../shell/tombstones'
 import { assertProjectsVisible } from '../../shell/projects'
 import { assertPeopleVisible } from '../people'
 import { recomputeBounds } from './bounds'
@@ -28,8 +28,9 @@ import { instantOf, type LocalTime } from '../../platform/zone'
 import { rowsOf } from '../../platform/db/raw'
 import { z } from 'zod'
 import { endedBefore, keysMade, ruleProblem, type Series, seriesBounds } from './occurrences'
-import { closeGap, nextPartFrom, partsOf } from './parts'
+import { nextPartFrom, partsOf } from './parts'
 import { asItWas, isKept, wholeAsItIs, wholeAsItWas } from './rejoin'
+import { remove } from './removal'
 import { type Edited, keptBefore, type Plan, plan, rekey } from './rekey'
 import {
   assertOccurs,
@@ -432,8 +433,10 @@ async function editAll(e: Edit): Promise<EditedAll> {
   }
 }
 
-/** One occurrence, as an `EXDATE`. */
-async function cancelOne({ tx, workspaceId, now, series, recurrenceId }: Cancel) {
+type Undo = DeletedResponse['undo']
+
+/** One occurrence, as an `EXDATE`. It has its own way back, so the delete keeps no copy. */
+async function cancelOne({ tx, workspaceId, now, series, recurrenceId }: Cancel): Promise<Undo> {
   assertOccurs(series, recurrenceId!)
   // A move of its own is kept under the cancellation, for taking it back.
   await tx
@@ -445,6 +448,7 @@ async function cancelOne({ tx, workspaceId, now, series, recurrenceId }: Cancel)
     })
   await touch(tx, { workspaceId, now }, series.id)
   await recomputeBounds(tx, series.id)
+  return null
 }
 
 /**
@@ -481,53 +485,53 @@ function assertHeldKnown(parts: readonly SeriesRow[], { series, recurrenceId, no
   if (begun !== (held ?? 0)) throw new AlreadyHeldError(begun)
 }
 
-async function cancelFollowing(c: Cancel) {
+/** A whole meeting, or all the parts of its series that are `gone`. */
+const removeParts = ({ tx, workspaceId, now, series }: Cancel, gone: readonly SeriesRow[]) =>
+  remove({
+    tx,
+    ctx: { workspaceId, now },
+    series,
+    gone,
+    span: { span: series.rrule ? 'whole' : 'once' },
+  })
+
+async function cancelFollowing(c: Cancel): Promise<Undo> {
   const { tx, workspaceId, now, series, recurrenceId } = c
   assertOccurs(series, recurrenceId!)
   // Every one after it includes those of the parts that took over later.
   const later: SeriesRow[] = []
-  for (const id of await partsOf(tx, workspaceId, series.id)) {
+  const all = await partsOf(tx, workspaceId, series.id)
+  for (const id of all) {
     const part = id === series.id ? null : await lockMeeting(tx, workspaceId, id)
     if (part && part.startsLocal > recurrenceId!) later.push(part)
   }
   assertHeldKnown([series, ...later], c)
-  for (const part of later) await cancelAll({ ...c, series: part })
-  // From the first occurrence on is all of it: ending the rule there leaves a series that never
-  // happens.
-  if (recurrenceId === series.startsLocal) return cancelAll(c)
+  const ctx = { workspaceId, now }
+  const span = { span: 'end', from: recurrenceId! } as const
+  // From the first occurrence on is all of this part: ending the rule there leaves a series that
+  // never happens. With no part before it, that is the whole series.
+  if (recurrenceId === series.startsLocal) {
+    const gone = [...later, series]
+    if (gone.length === all.length) return removeParts(c, gone)
+    return remove({ tx, ctx, series, gone, span })
+  }
+  const rrule = endedBefore(series, recurrenceId!)
+  const ended = { from: recurrenceId!, rrule }
+  const undo = await remove({ tx, ctx, series, gone: later, span, ended })
   await tx
     .update(meetings)
-    .set({ rrule: endedBefore(series, recurrenceId!), updatedAt: now })
+    .set({ rrule, updatedAt: now })
     .where(within(scoped(meetings, workspaceId), eq(meetings.id, series.id)))
   await tx.execute(sql`
     delete from meeting_exceptions
     where meeting_id = ${series.id} and recurrence_id >= ${recurrenceId!}
   `)
   await recomputeBounds(tx, series.id)
+  return undo
 }
 
-/**
- * The whole series goes, for good: a tombstone, and the row with its exceptions. Where it is one
- * part of a series changed from a date on, the others stay, with its tasks and links: they were
- * shown on all of them.
- */
-async function cancelAll({ tx, workspaceId, now, series }: Cancel) {
-  const others = (await partsOf(tx, workspaceId, series.id)).filter((id) => id !== series.id)
-  const kept = others.at(-1)
-  if (kept) {
-    await handOver(tx, { workspaceId, now }, 'meeting', series.id, kept)
-    await closeGap(tx, workspaceId, series.id)
-  }
-  await bury(tx, { workspaceId, now }, [
-    {
-      type: 'meeting',
-      id: series.id,
-      title: series.title,
-      place: { projectId: series.projectId, projectName: series.projectName },
-    },
-  ])
-  await tx.delete(meetings).where(eq(meetings.id, series.id))
-}
+/** The series, or the one part of it that was named: the others stay. */
+const cancelAll = (c: Cancel): Promise<Undo> => removeParts(c, [c.series])
 
 export async function createMeeting(
   db: Db,
@@ -691,7 +695,7 @@ export async function lostBy(
   }
 }
 
-const CANCELS: Record<Scope, (c: Cancel) => Promise<void>> = {
+const CANCELS: Record<Scope, (c: Cancel) => Promise<Undo>> = {
   one: cancelOne,
   following: cancelFollowing,
   all: cancelAll,
@@ -709,21 +713,19 @@ export async function cancelMeeting(
   recurrenceId?: LocalTime,
   /** `whole`, with `all`: every part of the series; else the one named. `held` as in `Cancel`. */
   { whole = false, held }: { whole?: boolean; held?: number | undefined } = {},
-): Promise<void> {
-  await db.transaction(async (tx) => {
+): Promise<Undo> {
+  return db.transaction(async (tx) => {
     await lockDeletions(tx, workspaceId)
     const series = await lockMeeting(tx, workspaceId, id)
     if (recurrenceId !== undefined && !series.rrule) assertOccurs(series, recurrenceId)
     const reach = series.rrule ? scope : 'all'
-    if (whole && reach === 'all') {
-      for (const part of await partsOf(tx, workspaceId, id)) {
-        if (part === id) continue
-        const other = await lockMeeting(tx, workspaceId, part)
-        await cancelAll({ tx, workspaceId, now, series: other, recurrenceId: undefined })
-      }
-    }
     const cancel = { tx, workspaceId, now, series, recurrenceId, held }
     if (scope === 'following' && reach === 'all') assertHeldKnown([series], cancel)
-    await CANCELS[reach](cancel)
+    if (!whole || reach !== 'all') return CANCELS[reach](cancel)
+    const parts: SeriesRow[] = []
+    for (const part of await partsOf(tx, workspaceId, id)) {
+      if (part !== id) parts.push(await lockMeeting(tx, workspaceId, part))
+    }
+    return removeParts(cancel, [...parts, series])
   })
 }
