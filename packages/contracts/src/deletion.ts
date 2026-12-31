@@ -21,7 +21,18 @@ const deletedKind = z.enum(DELETED_KINDS)
 export type DeletedKind = z.infer<typeof deletedKind>
 
 /** The kinds whose delete can be undone: what the question before a delete may promise. */
-export const RESTORABLE: readonly DeletedKind[] = ['task']
+export const RESTORABLE: readonly DeletedKind[] = [
+  'folder',
+  'note',
+  'project',
+  'reading',
+  'task',
+  'person',
+  'organisation',
+  'communication',
+  'meeting',
+  'resource',
+]
 
 /**
  * What a delete answers with. `undo` is what brings the thing back, for the Undo beside the message

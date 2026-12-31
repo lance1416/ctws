@@ -2,6 +2,7 @@ import {
   idFrom,
   MAX_NOTE,
   type CreateOrganisationBody,
+  type DeletedResponse,
   type OrganisationId,
   organisationId,
   type PersonId,
@@ -23,7 +24,7 @@ import { madeBefore } from '../../shell/made'
 import { syncMentions } from '../../shell/relations'
 import { reminderOf } from '../../shell/reminders'
 import { markOf } from '../../shell/saves'
-import { bury, fold, leaveMessages } from '../../shell/tombstones'
+import { bury, fold, leaveMessages, turnsLeft } from '../../shell/tombstones'
 import { asOne, reminderLeftOut } from './asOne'
 import { MergeIntoItself, NotesTooLong } from './errors'
 import {
@@ -123,14 +124,28 @@ export async function updateOrganisation(
  * Deletes an organisation for good: a tombstone, by which the messages with it go on naming it;
  * the roles at it go with it.
  */
-export async function deleteOrganisation(db: Db, ctx: Actor, id: OrganisationId): Promise<void> {
-  await db.transaction(async (tx) => {
+export async function deleteOrganisation(
+  db: Db,
+  ctx: Actor,
+  id: OrganisationId,
+): Promise<DeletedResponse['undo']> {
+  return db.transaction(async (tx) => {
     await lockDeletions(tx, ctx.workspaceId)
     await lockMessages(tx, ctx.workspaceId)
     const row = await lockOrganisation(tx, ctx.workspaceId, id)
-    await bury(tx, ctx, [{ type: 'organisation', id, title: row.name }])
+    const undo = await bury(tx, ctx, [{ type: 'organisation', id, title: row.name }], {
+      type: 'organisation',
+      id,
+      title: row.name,
+      rows: [
+        { table: 'organisations', where: sql`t.id = ${id}` },
+        { table: 'person_roles', where: sql`t.organisation_id = ${id}` },
+      ],
+      changed: [turnsLeft({ type: 'organisation', id })],
+    })
     await leaveMessages(tx, ctx, { type: 'organisation', id })
     await tx.delete(organisations).where(eq(organisations.id, row.id))
+    return undo
   })
 }
 

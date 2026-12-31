@@ -30,7 +30,7 @@ export const lockMessages = (tx: Tx, workspaceId: string): Promise<void> =>
   lockFor(tx, LOCKS.messages, workspaceId)
 
 /**
- * Every delete that can be undone, and every restore, takes this before any other lock. A restore
+ * Every delete a person asks for, and every restore, takes this before any other lock. A restore
  * hands what it cannot put back to the copy of another delete, so the two must not run at once.
  */
 export const lockDeletions = (tx: Tx, workspaceId: string): Promise<void> =>

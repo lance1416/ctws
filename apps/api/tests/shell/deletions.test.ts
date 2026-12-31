@@ -3,6 +3,8 @@ import { sql } from 'drizzle-orm'
 import { afterEach, describe, expect, it } from 'vitest'
 import { apiModules } from '../../src/modules'
 import { deletions as table } from '../../src/shell/deletions/tables'
+import { projectRestorable } from '../../src/shell/projects'
+import { resourceRestorable } from '../../src/shell/resources'
 import { sweepDeletions } from '../../src/shell/deletions'
 import { createChain, createProject, createTask } from '../helpers/builders'
 import { listed, ok, remove, restore, send } from '../helpers/deletions'
@@ -37,19 +39,13 @@ const tombstone = (ctx: Harness, id: string) => ok(ctx, 'GET', `/tombstones/task
 
 describe('the kinds that can be brought back', () => {
   it('are those that a delete may promise', () => {
-    const kinds = apiModules({}).flatMap((m) => m.restorables ?? [])
+    const names = null as never
+    const kinds = [
+      projectRestorable,
+      resourceRestorable(names),
+      ...apiModules({}).flatMap((m) => m.restorables?.(names) ?? []),
+    ]
     expect(kinds.map((k) => k.type).sort()).toEqual([...RESTORABLE].sort())
-  })
-
-  it('leave out one whose delete keeps no copy', async () => {
-    const { ctx } = await setup()
-    const project = await createProject(ctx, 'Old flat')
-    const task = await createTask(ctx, project, 'Pack')
-    const { undo } = await ok(ctx, 'DELETE', `/projects/${project}`)
-    if ((RESTORABLE as readonly string[]).includes('project')) return
-    expect(undo).toBeNull()
-    expect((await listed(ctx)).all).toBe(0)
-    expect((await tombstone(ctx, task)).restore).toBeNull()
   })
 })
 

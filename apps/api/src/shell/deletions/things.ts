@@ -48,3 +48,6 @@ export async function whichAreThere(
   )
   return new Set(found.map((f) => `${f.type}:${f.id}`))
 }
+
+/** The table a kind's things are in. */
+export const tableOf = (type: ObjectType): string => THINGS.find(([t]) => t === type)![1]

@@ -11,8 +11,9 @@ import {
   type UpdateNoteBody,
   type WrittenFrom,
   type WorkspaceId,
+  type DeletedResponse,
 } from '@ctws/contracts'
-import { asc, between, desc, eq, gte, inArray, lt } from 'drizzle-orm'
+import { asc, between, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm'
 import type { Db, Queryable, Tx } from '../../platform/db/client'
 import { lockDeletions, lockFor } from '../../platform/db/locks'
 import type { Save } from '../../platform/http/saveOrder'
@@ -36,6 +37,8 @@ import { DomainError, NotFound } from '../../platform/errors'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { instantOf } from '../../platform/zone'
 import { eventLog } from '../../shell/events'
+import type { Entry } from '../../shell/deletions'
+import { notePresent } from './present'
 import { bury, getTombstone } from '../../shell/tombstones'
 import { idsOf, type LinkRegistry } from '../../shell/links'
 import { syncMentions } from '../../shell/relations'
@@ -81,13 +84,13 @@ async function anchorColumns(
 const NOTE_MADE_LOCK = 7_301_007
 
 /** Held by a first save of a meeting's note, for its workspace, meeting and occurrence. */
-const MEETING_NOTE_LOCK = 7_301_006
+export const MEETING_NOTE_LOCK = 7_301_006
 
 /**
  * The note of one occurrence of a meeting, if written: the one its page shows, where there are
  * several from before there could be only one.
  */
-async function occurrenceNote(
+export async function occurrenceNote(
   q: Queryable,
   workspaceId: WorkspaceId,
   meetingId: string,
@@ -357,38 +360,47 @@ async function editNote(
   return updated!
 }
 
-/** Deletes a note for good: a tombstone that says what it hung on, and the row goes. */
-export async function deleteNote(db: Db, ctx: Actor, id: NoteId): Promise<void> {
-  await db.transaction(async (tx) => {
+/** Deletes a note: a tombstone that says what it hung on, and the row goes. */
+export async function deleteNote(
+  registry: LinkRegistry,
+  db: Db,
+  ctx: Actor,
+  id: NoteId,
+): Promise<DeletedResponse['undo']> {
+  return db.transaction(async (tx) => {
     await lockDeletions(tx, ctx.workspaceId)
-    const { day, occurrenceId } = await removeNote(tx, ctx, id)
-    await forgetMarks(tx, ctx.workspaceId, [id], {
-      keepNumbers: day !== null || occurrenceId !== null,
+    const [note] = await tx
+      .select()
+      .from(notes)
+      .where(within(scoped(notes, ctx.workspaceId), eq(notes.id, id)))
+      .for('update')
+    if (!note) throw new NotFound('Note')
+    const present = (await notePresent(registry, tx, ctx.workspaceId, id))!
+    const undo = await removeNote(tx, ctx, note, {
+      type: 'note',
+      id,
+      title: note.day ? graveTitle(note) : present.title,
+      facts: { in: present.in },
+      rows: [{ table: 'notes', where: sql`t.id = ${id}` }],
     })
+    await forgetMarks(tx, ctx.workspaceId, [id], {
+      keepNumbers: note.day !== null || note.occurrenceId !== null,
+    })
+    return undo
   })
 }
 
-/** Buries a note and takes its row away; answers with what it was. */
-async function removeNote(tx: Tx, ctx: Actor, id: NoteId): Promise<Note> {
-  const [current] = await tx
-    .select()
-    .from(notes)
-    .where(within(scoped(notes, ctx.workspaceId), eq(notes.id, id)))
-    .for('update')
-  if (!current) throw new NotFound('Note')
-  await bury(tx, ctx, [
-    {
-      type: 'note',
-      id,
-      // A day's note is its date's, with the year: what is left of it is read in later years too.
-      title: current.day
-        ? dayNoteTitle(current.day, '')
-        : (current.title ?? firstLine(current.body)?.slice(0, 80) ?? ''),
-      place: { parentType: current.anchorType, parentId: current.anchorId },
-    },
-  ])
-  await tx.delete(notes).where(eq(notes.id, id))
-  return current
+/** A day's note is its date's, with the year: what is left of it is read in later years too. */
+const graveTitle = (note: Note) =>
+  note.day ? dayNoteTitle(note.day, '') : (note.title ?? firstLine(note.body)?.slice(0, 80) ?? '')
+
+/** Buries a note and takes its row away; without `entry` it does not come back. */
+async function removeNote(tx: Tx, ctx: Actor, note: Note, entry?: Entry) {
+  const place = { parentType: note.anchorType, parentId: note.anchorId }
+  const grave = { type: 'note' as const, id: note.id, title: graveTitle(note), place }
+  const undo = await bury(tx, ctx, [grave], entry)
+  await tx.delete(notes).where(eq(notes.id, note.id))
+  return undo
 }
 
 /** A day's note, if one was written. */
@@ -404,7 +416,7 @@ export async function dayNote(q: Queryable, workspaceId: WorkspaceId, day: strin
  * Held by a write of a day's note, for its workspace and day: whether there is one yet is read
  * before it is written, and there may be none to lock.
  */
-const DAY_NOTE_LOCK = 7_301_005
+export const DAY_NOTE_LOCK = 7_301_005
 
 /**
  * Writes a day's note: the first words make it, later ones change it, and emptying it takes it
@@ -432,14 +444,14 @@ export async function putDayNote(
     if (current && id !== undefined) {
       const met = await meet(registry, tx, ctx, current, { id, body: sent, from }, mark)
       if (met.body.trim() !== '') return met
-      await removeNote(tx, ctx, current.id)
+      await removeNote(tx, ctx, current)
       return null
     }
     const body = current ? carryFrom(current.body, sent, from, mark.of(current.id).last) : sent
     // Emptied or none, the save counts: an earlier one is not to make a note after it.
     if (current || body.trim() === '') await mark.written(current?.id ?? null)
     if (body.trim() === '') {
-      if (current) await removeNote(tx, ctx, current.id)
+      if (current) await removeNote(tx, ctx, current)
       return null
     }
     if (current) return editNote(registry, tx, ctx, current.id, { body })

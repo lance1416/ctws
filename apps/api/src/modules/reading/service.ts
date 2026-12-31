@@ -4,17 +4,18 @@ import {
   type WorkspaceId,
   type ReadingId,
   readingId,
+  type DeletedResponse,
 } from '@ctws/contracts'
 import { lockDeletions } from '../../platform/db/locks'
 import { newId } from '../../platform/db/ids'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import type { Db, Queryable } from '../../platform/db/client'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { eventLog } from '../../shell/events'
 import { madeBefore } from '../../shell/made'
 import { bury, namesOfDeleted } from '../../shell/tombstones'
 import type { LinkRegistry } from '../../shell/links'
-import { assertProjectsVisible } from '../../shell/projects'
+import { assertProjectsVisible, inProject } from '../../shell/projects'
 import { WrongKindError } from './errors'
 import { getReadingItem, lockReadingItem, type ReadingItemRow } from './queries'
 
@@ -120,19 +121,25 @@ export async function updateReadingItem(
 }
 
 /** Deletes an item for good: a tombstone, and the row goes. */
-export async function deleteReadingItem(db: Db, ctx: Actor, id: ReadingId): Promise<void> {
-  await db.transaction(async (tx) => {
+export async function deleteReadingItem(
+  db: Db,
+  ctx: Actor,
+  id: ReadingId,
+): Promise<DeletedResponse['undo']> {
+  return db.transaction(async (tx) => {
     await lockDeletions(tx, ctx.workspaceId)
-    const current = await lockReadingItem(tx, ctx.workspaceId, id)
-    await bury(tx, ctx, [
-      {
-        type: 'reading',
-        id,
-        title: current.title ?? current.fetchedTitle ?? current.url ?? '',
-        place: { projectId: current.projectId, projectName: current.projectName },
-      },
-    ])
+    const { projectId, projectName, ...current } = await lockReadingItem(tx, ctx.workspaceId, id)
+    const title = current.title ?? current.fetchedTitle ?? current.url ?? ''
+    const grave = { type: 'reading' as const, id, title, place: { projectId, projectName } }
+    const undo = await bury(tx, ctx, [grave], {
+      type: 'reading',
+      id,
+      title,
+      facts: { in: (await inProject(tx, ctx.workspaceId, projectId)).in },
+      rows: [{ table: 'reading_items', where: sql`t.id = ${id}` }],
+    })
     await tx.delete(readingItems).where(eq(readingItems.id, id))
+    return undo
   })
 }
 

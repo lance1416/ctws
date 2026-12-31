@@ -18,19 +18,19 @@ export function upgraded(kept: Kept, steps: Readonly<Record<number, Step>> = UPG
   const numbers = Object.keys(steps)
     .map(Number)
     .sort((a, b) => a - b)
+  // Each says which step it had last: it may be handed to another copy and be read again there.
+  const run = <T extends { schema: number }>(first: T, step: (n: number, one: T) => T[]) =>
+    numbers
+      .filter((n) => n > first.schema)
+      .reduce(
+        (now, n) => now.flatMap((one) => step(n, one)).map((t) => ({ ...t, schema: n })),
+        [first],
+      )
   const groups = (all: Group[]) =>
-    all.flatMap((g) =>
-      numbers
-        .filter((n) => n > g.schema)
-        .reduce((now, n) => now.flatMap((one) => steps[n]!.rows?.(one) ?? [one]), [g]),
-    )
+    all.flatMap((g) => run(g, (n, one) => steps[n]!.rows?.(one) ?? [one]))
   return {
     rows: groups(kept.rows),
-    changed: kept.changed.flatMap((c) =>
-      numbers
-        .filter((n) => n > c.schema)
-        .reduce((now, n) => now.flatMap((one) => steps[n]!.change?.(one) ?? [one]), [c]),
-    ),
+    changed: kept.changed.flatMap((c) => run(c, (n, one) => steps[n]!.change?.(one) ?? [one])),
     made: groups(kept.made),
     files: kept.files,
   }

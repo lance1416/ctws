@@ -66,7 +66,8 @@ export async function bury(
   }
   const pictures = sql`
     select f.id from resources t cross join lateral (values (t.icon_id), (t.image_id)) as f(id)
-    where ${has.resources} and f.id is not null`
+    where ${has.resources} and f.id is not null
+    ${entry?.files ? sql`union ${entry.files}` : sql``}`
   const undo = entry
     ? await keep(tx, ctx, entry, {
         rows: Object.entries(has).map(([table, where]) => ({ table, where })),
@@ -74,7 +75,14 @@ export async function bury(
           {
             table: 'notes',
             where: sql`(t.anchor_type, t.anchor_id) in ${them}`,
-            now: { anchor_type: null, anchor_id: null, occurrence_id: null },
+            // Put in a folder or pinned since, it is not hung up again: no note is both.
+            now: {
+              anchor_type: null,
+              anchor_id: null,
+              occurrence_id: null,
+              folder_id: null,
+              pinned_at: null,
+            },
             edited: true,
           },
         ],

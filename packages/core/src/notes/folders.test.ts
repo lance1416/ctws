@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { depthOf, freeName, heightOf, mayGoInto, subtreeOf } from './folders'
+import { depthOf, freeName, heightOf, mayGoInto, subtreeOf, restoredName } from './folders'
 
 const tree = [
   { id: 'a', parentId: null },
@@ -29,5 +29,15 @@ describe('folders of notes, three deep', () => {
     expect(freeName('Talks', new Set(['Ideas']))).toBe('Talks')
     expect(freeName('Talks', new Set(['Talks']))).toBe('Talks 2')
     expect(freeName('Talks', new Set(['Talks', 'Talks 2']))).toBe('Talks 3')
+  })
+})
+
+describe('restoredName', () => {
+  it('is its own, or says that it is back, and is cut to fit', () => {
+    expect(restoredName('Talks', new Set(['Ideas']), 200)).toBe('Talks')
+    expect(restoredName('Talks', new Set(['Talks']), 200)).toBe('Talks (restored)')
+    const taken = new Set(['Talks', 'Talks (restored)', 'Talks (restored) 2'])
+    expect(restoredName('Talks', taken, 200)).toBe('Talks (restored) 3')
+    expect(restoredName('Long talks', new Set(['Long talks']), 16)).toBe('Long (restored)')
   })
 })

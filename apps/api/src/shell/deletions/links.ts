@@ -1,4 +1,4 @@
-import type { ObjectType, WorkspaceId } from '@ctws/contracts'
+import type { ObjectType } from '@ctws/contracts'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Tx } from '../../platform/db/client'
@@ -7,13 +7,14 @@ import type { Actor } from '../../platform/db/scope'
 import { canComeBack } from './keep'
 import type { Group, Kept, SavedRow } from './kept'
 import { type End, keyOf, whichAreThere } from './things'
+import { handTo } from './waits'
 
-type EndsOf = (row: SavedRow) => readonly [End, End]
+export type EndsOf = (row: SavedRow) => readonly [End, End]
 
 const end = (type: unknown, id: unknown): End => ({ type: type as ObjectType, id: String(id) })
 
 /** The shell's own tables whose rows join two things. */
-const SHELL_LINKS: Readonly<Record<string, EndsOf>> = {
+export const SHELL_LINKS: Readonly<Record<string, EndsOf>> = {
   relations: (r) => [end(r.from_type, r.from_id), end(r.to_type, r.to_id)],
   unlinked_dismissed: (r) => [end(r.target_type, r.target_id), end(r.source_type, r.source_id)],
 }
@@ -40,14 +41,6 @@ async function deletionsOf(
   return new Map(found.map((f) => [`${f.type}:${f.id}`, f.deletionId]))
 }
 
-/** Adds rows to the copy of another delete, to go back with it. */
-async function handTo(tx: Tx, workspaceId: WorkspaceId, id: string, groups: readonly Group[]) {
-  await tx.execute(sql`
-    update deletions
-    set kept = jsonb_set(kept, '{rows}', (kept -> 'rows') || ${JSON.stringify(groups)}::jsonb)
-    where id = ${id} and workspace_id = ${workspaceId}`)
-}
-
 /**
  * Takes out of `kept` the links that cannot be back, their other end being gone. Where that thing
  * can come back itself the link goes to its copy, and is back with it. A mention is not handed
@@ -58,9 +51,8 @@ export async function partLinks(
   ctx: Actor,
   kept: Kept,
   ours: ReadonlySet<string>,
-  ofKind: Readonly<Record<string, EndsOf>> = {},
+  tables: Readonly<Record<string, EndsOf>>,
 ): Promise<number> {
-  const tables = { ...SHELL_LINKS, ...ofKind }
   const far = (ends: readonly [End, End]) => ends.filter((e) => !ours.has(keyOf(e)))
   const ends = kept.rows.flatMap((g) => {
     const endsOf = tables[g.table]
@@ -95,6 +87,6 @@ export async function partLinks(
     }
     g.rows = stay
   }
-  for (const [id, groups] of handed) await handTo(tx, ctx.workspaceId, id, groups)
+  for (const [id, groups] of handed) await handTo(tx, ctx, id, { rows: groups })
   return missing
 }

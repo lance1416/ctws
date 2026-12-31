@@ -389,8 +389,8 @@ export const communicationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry
     }),
 
     on(api.communication.remove, async (req) => {
-      await deleteCommunication(registry, app.db, actorOf(req), req.params.id)
-      return { undo: null }
+      const undo = await deleteCommunication(registry, app.db, actorOf(req), req.params.id)
+      return { undo }
     }),
   ])
 }

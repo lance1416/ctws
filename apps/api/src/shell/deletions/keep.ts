@@ -20,8 +20,11 @@ import { deletions, type Facts } from './tables'
 /** Rows to copy: those of `table`, named `t` in `where`. */
 export type RowsOf = { table: string; where: SQL }
 
-/** Rows that stay and are about to get `now` in some columns; the table has an `id`. */
-export type Changing = RowsOf & { now: SavedRow; edited?: boolean }
+/**
+ * Rows that stay and are about to get `now` in some columns; the table has an `id`. `was` is for
+ * columns that this delete has changed already, and what they had before.
+ */
+export type Changing = RowsOf & { now: SavedRow; was?: SavedRow; edited?: boolean }
 
 /** What a delete says of itself, so that it can be undone. */
 export type Entry = {
@@ -34,6 +37,8 @@ export type Entry = {
   changed?: readonly Changing[]
   /** What this delete has just made. */
   made?: readonly RowsOf[]
+  /** Files of its own that go, as `id`s: a person's photo. Those of its web links are known. */
+  files?: SQL
 }
 
 /** The last moment to bring back what is deleted now: the end of the account's day 30 days on. */
@@ -46,19 +51,29 @@ async function lastMoment(q: Queryable, { workspaceId, now }: Actor): Promise<Da
 /** The number of the database's last migration, whichever version of the app writes. */
 const SCHEMA = sql`(select count(*)::int - 1 from drizzle.__drizzle_migrations)`
 
-const groupOf = ({ table, where }: RowsOf) => sql`
+/** Locked as they are read: a save that is under way ends first, and is in the copy. */
+const lockedRows = ({ table, where }: RowsOf) =>
+  sql`(select t.* from ${ident(table)} t where ${where} for update)`
+
+const partOf = (table: string, from: SQL) => sql`
   select jsonb_build_object('schema', ${SCHEMA}, 'table', ${table}::text, 'rows',
     coalesce(jsonb_agg(to_jsonb(t)), '[]')) as part
-  from ${ident(table)} t where ${where}`
+  from ${from} t`
 
-const changesOf = ({ table, where, now, edited = false }: Changing) => sql`
+const groupOf = (rows: RowsOf) => partOf(rows.table, lockedRows(rows))
+
+/** The shell's own: nobody saves those of a thing whose row is locked. */
+const shellGroupOf = ({ table, where }: RowsOf) =>
+  partOf(table, sql`(select t.* from ${ident(table)} t where ${where})`)
+
+const changesOf = ({ table, where, now, was = {}, edited = false }: Changing) => sql`
   select jsonb_build_object('schema', ${SCHEMA}, 'table', ${table}::text, 'id', t.id,
     'was', jsonb_build_object(${sql.join(
       Object.keys(now).map((column) => sql`${column}::text, t.${ident(column)}`),
       sql`, `,
-    )}),
+    )}) || ${JSON.stringify(was)}::jsonb,
     'now', ${JSON.stringify(now)}::jsonb, 'edited', ${edited}::boolean) as part
-  from ${ident(table)} t where ${where}`
+  from ${lockedRows({ table, where })} t`
 
 /** The parts in the order given, as one array; an empty table leaves none. */
 const arrayOf = (parts: readonly SQL[], keep: SQL) =>
@@ -97,7 +112,7 @@ export async function keep(
     select ${id}, ${ctx.workspaceId}, ${entry.type}, ${entry.id}, ${entry.title},
       ${instant(ctx.now)}, ${instant(until)}, ${JSON.stringify(facts)}::jsonb,
       jsonb_build_object(
-        'rows', ${arrayOf([...entry.rows, ...shell.rows].map(groupOf), some)},
+        'rows', ${arrayOf([...entry.rows.map(groupOf), ...shell.rows.map(shellGroupOf)], some)},
         'changed', ${arrayOf([...(entry.changed ?? []), ...shell.changed].map(changesOf), sql`true`)},
         'made', ${arrayOf((entry.made ?? []).map(groupOf), some)},
         'files', (select coalesce(jsonb_agg(f.id), '[]') from (${shell.files}) f))`)

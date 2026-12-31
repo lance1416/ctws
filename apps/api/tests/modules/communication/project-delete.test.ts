@@ -59,13 +59,7 @@ describe('a project being deleted', () => {
     const res = await expectBlockedWhile(
       ctx,
       // The delete itself, its transaction held open.
-      (tx) =>
-        deleteProject(
-          tx as unknown as Db,
-          { workspaceId, now: new Date() },
-          project,
-          async () => [],
-        ),
+      (tx) => deleteProject(tx as unknown as Db, { workspaceId, now: new Date() }, project, []),
       async () => call(ctx, method, url, body),
     )
     expect(res.statusCode, res.body).toBe(404)

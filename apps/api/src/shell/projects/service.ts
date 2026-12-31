@@ -5,6 +5,7 @@ import {
   type ProjectId,
   projectId,
   type WorkspaceId,
+  type DeletedResponse,
 } from '@ctws/contracts'
 import { newId } from '../../platform/db/ids'
 import { initialsOf, leastUsedColor, rankBetween } from '@ctws/core'
@@ -15,6 +16,7 @@ import { madeBefore } from '../made'
 import { bury, type Grave } from '../tombstones'
 import type { Db, Queryable, Tx } from '../../platform/db/client'
 import { type Actor, scoped } from '../../platform/db/scope'
+import type { Changing, RowsOf } from '../deletions'
 import { lockDeletions, lockMessages } from '../../platform/db/locks'
 import { instant } from '../../platform/db/time'
 import { InboxProtectedError } from './errors'
@@ -126,34 +128,73 @@ export async function updateProject(
   })
 }
 
-/**
- * Deletes a project and every task in it, for good: a tombstone each, then the rows go.
- * What was filed in it from other modules (meetings, reading, people, messages) stays, unfiled,
- * by their foreign keys. `graves` is how the tasks module names its tasks' tombstones: the shell
- * cannot read a module's table.
- */
 export type ProjectGraves = (
   tx: Tx,
   workspaceId: WorkspaceId,
   projectId: ProjectId,
 ) => Promise<Grave[]>
 
+/**
+ * What of a module goes with a project, or stays and loses it: the tombstones of its things, and
+ * the rows to copy. The shell cannot read a module's table.
+ */
+export type GoesWithProject = {
+  graves?: ProjectGraves
+  rows?: (projectId: ProjectId) => readonly RowsOf[]
+  changed?: (projectId: ProjectId) => readonly Changing[]
+}
+
+/** The tombstones of all that goes with a project. */
+export const gravesOf =
+  (parts: readonly GoesWithProject[]): ProjectGraves =>
+  async (tx, workspaceId, id) => {
+    const all: Grave[] = []
+    for (const part of parts) all.push(...((await part.graves?.(tx, workspaceId, id)) ?? []))
+    return all
+  }
+
+/** Things of `table` that are filed in a project by its `project_id`, and stay without one. */
+export const unfiled = (table: string): GoesWithProject => ({
+  changed: (id) => [{ table, where: sql`t.project_id = ${id}`, now: { project_id: null } }],
+})
+
+/**
+ * Deletes a project and every task in it: a tombstone each, then the rows go. What was filed in it
+ * from other modules (meetings, reading, people, messages) stays, unfiled, by their foreign keys.
+ */
 export async function deleteProject(
   db: Db,
   ctx: Actor,
   id: ProjectId,
-  graves: ProjectGraves,
-): Promise<void> {
+  parts: readonly GoesWithProject[],
+): Promise<DeletedResponse['undo']> {
   const { workspaceId } = ctx
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     await lockDeletions(tx, workspaceId)
     // It unfiles messages, so no write to a message may be half done meanwhile.
     await lockMessages(tx, workspaceId)
     const existing = await lockProject(tx, workspaceId, id)
     if (existing.isInbox) throw new InboxProtectedError()
-    const tasks = await graves(tx, workspaceId, id)
-    await bury(tx, ctx, [...tasks, { type: 'project', id, title: existing.name }])
+    const gone = await gravesOf(parts)(tx, workspaceId, id)
+    const { name, color, initials } = existing
+    const undo = await bury(tx, ctx, [...gone, { type: 'project', id, title: name }], {
+      type: 'project',
+      id,
+      title: name,
+      facts: {
+        square: { color, initials },
+        tasks: gone.filter((g) => g.type === 'task').length,
+      },
+      rows: [
+        { table: 'projects', where: sql`t.id = ${id}` },
+        { table: 'project_stages', where: sql`t.project_id = ${id}` },
+        { table: 'project_lines', where: sql`t.project_id = ${id}` },
+        ...parts.flatMap((p) => p.rows?.(id) ?? []),
+      ],
+      changed: parts.flatMap((p) => p.changed?.(id) ?? []),
+    })
     await tx.execute(sql`delete from tasks where project_id = ${id}`)
     await tx.delete(projects).where(eq(projects.id, id))
+    return undo
   })
 }

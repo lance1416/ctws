@@ -28,6 +28,7 @@ import {
   previewPending,
   refetchFor,
   resourceMatches,
+  resourceRestorable,
   resourceRoutes,
   type Previewer,
 } from './shell/resources'
@@ -36,9 +37,10 @@ import { tombstoneRoutes } from './shell/tombstones'
 import { deletionRoutes, sweepDeletions } from './shell/deletions'
 import { acceptFileBodies, photoRoutes, sweepFiles } from './shell/files'
 import {
-  type ProjectGraves,
   projectConnections,
   projectLinkable,
+  gravesOf,
+  projectRestorable,
   projectRoutes,
 } from './shell/projects'
 import { cityRoutes } from './shell/cities'
@@ -161,12 +163,13 @@ export async function buildApp(opts: {
   const things = modules.flatMap((m) => m.timelineSources?.(registry) ?? [])
   const sources = [...things, mentionSource(registry, things), relatedStageChanges(registry)]
   const restorables = new Map(
-    modules.flatMap((m) => m.restorables ?? []).map((r) => [r.type, r] as const),
+    [
+      projectRestorable,
+      resourceRestorable(registry),
+      ...modules.flatMap((m) => m.restorables?.(registry) ?? []),
+    ].map((r) => [r.type, r] as const),
   )
-  const graves: ProjectGraves = async (tx, workspaceId, projectId) =>
-    (
-      await Promise.all(modules.map((m) => m.projectGraves?.(tx, workspaceId, projectId) ?? []))
-    ).flat()
+  const goesWith = modules.flatMap((m) => m.goesWithProject ?? [])
 
   await app.register(
     async (api) => {
@@ -179,10 +182,10 @@ export async function buildApp(opts: {
           onMissing: (id) => refetchFor(app.db, id, app.clock()),
         })
         await authed.register(adminRoutes)
-        await authed.register(projectRoutes, { columns, graves })
+        await authed.register(projectRoutes, { columns, goesWith })
         await authed.register(linkRoutes, { registry, sources: connections })
         await authed.register(timelineRoutes, { registry, sources })
-        await authed.register(relationRoutes, { registry, graves })
+        await authed.register(relationRoutes, { registry, graves: gravesOf(goesWith) })
         await authed.register(connectionRoutes, { registry, sources: connections })
         await authed.register(resourceRoutes, { registry })
         await authed.register(reminderRoutes, { registry })

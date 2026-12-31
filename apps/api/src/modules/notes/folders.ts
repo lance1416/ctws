@@ -1,4 +1,5 @@
 import {
+  type DeletedResponse,
   type NoteFolderBody,
   type NoteFolderId,
   noteFolderId,
@@ -6,12 +7,13 @@ import {
   type WorkspaceId,
 } from '@ctws/contracts'
 import { depthOf, FOLDER_DEPTH, freeName, mayGoInto } from '@ctws/core'
-import { and, asc, eq, isNull, ne } from 'drizzle-orm'
+import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm'
 import type { Db, Queryable, Tx } from '../../platform/db/client'
 import { newId } from '../../platform/db/ids'
-import { lockFor } from '../../platform/db/locks'
+import { lockDeletions, lockFor } from '../../platform/db/locks'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { DomainError, NotFound } from '../../platform/errors'
+import { type Entry, keep } from '../../shell/deletions'
 import { type NoteFolder, noteFolders, notes } from './tables'
 
 /** A folder's name is its own among the folders beside it: two "Ideas" could not be told apart. */
@@ -53,6 +55,8 @@ export async function folderOf(
 
 /** What is checked of the tree holds until it is written: two moves at once could make a loop. */
 const FOLDER_LOCK = 7_301_008
+export const lockFolders = (tx: Tx, workspaceId: WorkspaceId): Promise<void> =>
+  lockFor(tx, FOLDER_LOCK, workspaceId)
 
 const inParent = (parentId: NoteFolderId | null) =>
   parentId === null ? isNull(noteFolders.parentId) : eq(noteFolders.parentId, parentId)
@@ -82,7 +86,7 @@ async function refuseTaken(
 
 export function createFolder(db: Db, ctx: Actor, body: NoteFolderBody): Promise<NoteFolder> {
   return db.transaction(async (tx) => {
-    await lockFor(tx, FOLDER_LOCK, ctx.workspaceId)
+    await lockFolders(tx, ctx.workspaceId)
     const parentId = body.parentId ?? null
     if (parentId !== null) {
       await folderOf(tx, ctx.workspaceId, parentId)
@@ -116,7 +120,7 @@ export function updateFolder(
   patch: NoteFolderPatch,
 ): Promise<NoteFolder> {
   return db.transaction(async (tx) => {
-    await lockFor(tx, FOLDER_LOCK, ctx.workspaceId)
+    await lockFolders(tx, ctx.workspaceId)
     const was = await folderOf(tx, ctx.workspaceId, id)
     const parentId = patch.parentId === undefined ? was.parentId : patch.parentId
     const name = patch.name ?? was.name
@@ -145,22 +149,56 @@ export function updateFolder(
  * Deletes a folder: the folders and notes in it move up a level, nothing goes with it. A
  * folder moving up whose name is taken there takes the first number free ("Talks 2").
  */
-export async function deleteFolder(db: Db, ctx: Actor, id: NoteFolderId): Promise<void> {
-  await db.transaction(async (tx) => {
-    await lockFor(tx, FOLDER_LOCK, ctx.workspaceId)
+export async function deleteFolder(
+  db: Db,
+  ctx: Actor,
+  id: NoteFolderId,
+): Promise<DeletedResponse['undo']> {
+  return db.transaction(async (tx) => {
+    await lockDeletions(tx, ctx.workspaceId)
+    await lockFolders(tx, ctx.workspaceId)
     const gone = await folderOf(tx, ctx.workspaceId, id)
     const all = await listFolders(tx, ctx.workspaceId)
+    const parent = all.find((f) => f.id === gone.parentId)
+    // Its own name is free for what moves up into its place.
     const taken = new Set(
       all.filter((f) => f.parentId === gone.parentId && f.id !== id).map((f) => f.name),
     )
-    // Its own name is free for what moves up into its place: it gives it up first.
+    const up = all
+      .filter((f) => f.parentId === id)
+      .map((child) => {
+        const name = freeName(child.name, taken)
+        taken.add(name)
+        return { id: child.id, name }
+      })
+    const entry: Entry = {
+      type: 'folder',
+      id,
+      title: gone.name,
+      facts: { in: parent ? { type: 'folder', id: parent.id, title: parent.name } : null },
+      rows: [{ table: 'note_folders', where: sql`t.id = ${id}` }],
+      changed: [
+        ...up.map((child) => ({
+          table: 'note_folders',
+          where: sql`t.id = ${child.id}`,
+          now: { parent_id: gone.parentId, name: child.name },
+          edited: true,
+        })),
+        {
+          table: 'notes',
+          where: sql`t.folder_id = ${id}`,
+          // Hung on a thing since, it goes back into no folder: no note is both.
+          now: { folder_id: gone.parentId, anchor_type: null },
+        },
+      ],
+    }
+    const noFiles = sql`select null::uuid as id where false`
+    const undo = await keep(tx, ctx, entry, { rows: [], changed: [], files: noFiles })
     await tx.update(noteFolders).set({ name: id }).where(eq(noteFolders.id, id))
-    for (const child of all.filter((f) => f.parentId === id)) {
-      const name = freeName(child.name, taken)
-      taken.add(name)
+    for (const child of up) {
       await tx
         .update(noteFolders)
-        .set({ parentId: gone.parentId, name, updatedAt: ctx.now })
+        .set({ parentId: gone.parentId, name: child.name, updatedAt: ctx.now })
         .where(eq(noteFolders.id, child.id))
     }
     await tx
@@ -168,5 +206,6 @@ export async function deleteFolder(db: Db, ctx: Actor, id: NoteFolderId): Promis
       .set({ folderId: gone.parentId })
       .where(within(scoped(notes, ctx.workspaceId), eq(notes.folderId, id)))
     await tx.delete(noteFolders).where(eq(noteFolders.id, id))
+    return undo
   })
 }

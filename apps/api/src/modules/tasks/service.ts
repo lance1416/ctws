@@ -13,7 +13,20 @@ import {
   projectId,
 } from '@ctws/contracts'
 import { carryFrom, derivedStatus, rankBetween } from '@ctws/core'
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm'
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  ne,
+  sql,
+  type SQL,
+} from 'drizzle-orm'
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core'
 import { z } from 'zod'
 import type { Db, Queryable, Tx } from '../../platform/db/client'
@@ -27,7 +40,12 @@ import { type Actor, scoped, within } from '../../platform/db/scope'
 import { bury, type Grave } from '../../shell/tombstones'
 import { editedAt } from '../../platform/db/time'
 import { isoOrNull } from '../../platform/values'
-import { assertProjectsVisible, getStage, stagesOf } from '../../shell/projects'
+import {
+  assertProjectsVisible,
+  getStage,
+  type GoesWithProject,
+  stagesOf,
+} from '../../shell/projects'
 import { moveLaterLinks, syncMentions } from '../../shell/relations'
 import { reminderOf } from '../../shell/reminders'
 import {
@@ -602,8 +620,24 @@ async function rankFor(
   return rankBetween(neighbour.rank, next?.rank ?? null)
 }
 
+/** What is copied of the tasks that a delete takes, `gone` being `any` of their ids. */
+const rowsOfTasks = (gone: SQL) => ({
+  rows: [
+    { table: 'tasks', where: sql`t.id = ${gone}` },
+    { table: 'task_dependencies', where: sql`(t.blocker_id = ${gone} or t.blocked_id = ${gone})` },
+  ],
+  // The occurrence before one of these points at it as the next it made.
+  changed: [
+    {
+      table: 'tasks',
+      where: sql`t.next_id = ${gone} and not t.id = ${gone}`,
+      now: { next_id: null },
+    },
+  ],
+})
+
 /**
- * Deletes a task and everything under it, for good: each node leaves a tombstone that
+ * Deletes a task and everything under it: each node leaves a tombstone that
  * says where it was, and the rows go with their log, relations and resources. A finished task is
  * history in the review; deleting one takes it out of that history too. A repeating one deleted
  * with `series: 'keep'` is skipped rather than ended: its next is made first, as if it were done.
@@ -633,21 +667,7 @@ export async function deleteTask(
           : { type: 'project', id: task.projectId, title: place.projectName! },
         tasks: graves.length - 1,
       },
-      rows: [
-        { table: 'tasks', where: sql`t.id = ${gone}` },
-        {
-          table: 'task_dependencies',
-          where: sql`(t.blocker_id = ${gone} or t.blocked_id = ${gone})`,
-        },
-      ],
-      // The occurrence before one of these points at it as the next it made.
-      changed: [
-        {
-          table: 'tasks',
-          where: sql`t.next_id = ${gone} and not t.id = ${gone}`,
-          now: { next_id: null },
-        },
-      ],
+      ...rowsOfTasks(gone),
       made: next
         ? [
             { table: 'tasks', where: sql`t.id = ${next}` },
@@ -733,7 +753,7 @@ export async function subtreeGraves(
 }
 
 /** The tombstones of every task in a project, for the project's own deletion. */
-export const projectGraves = async (
+const projectGraves = async (
   tx: Tx,
   workspaceId: WorkspaceId,
   projectId: ProjectId,
@@ -749,6 +769,15 @@ export const projectGraves = async (
     workspaceId,
     roots.map((r) => r.id),
   )
+}
+
+const inProject = (id: ProjectId) => sql`any(array(select id from tasks where project_id = ${id}))`
+
+/** The tasks of a deleted project go with it, and come back with it. */
+export const goesWithProject: GoesWithProject = {
+  graves: projectGraves,
+  rows: (id) => rowsOfTasks(inProject(id)).rows,
+  changed: (id) => rowsOfTasks(inProject(id)).changed,
 }
 
 /** `blockedId` waits for `blockerId`. */

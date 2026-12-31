@@ -128,8 +128,7 @@ export const noteRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
     ),
 
     on(api.notes.remove, async (req) => {
-      await deleteNote(app.db, actorOf(req), req.params.id)
-      return { undo: null }
+      return { undo: await deleteNote(registry, app.db, actorOf(req), req.params.id) }
     }),
 
     on(api.notes.earlier, async (req) => {
@@ -211,8 +210,7 @@ export const noteRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
     ),
 
     on(api.noteFolders.remove, async (req) => {
-      await deleteFolder(app.db, actorOf(req), req.params.id)
-      return { undo: null }
+      return { undo: await deleteFolder(app.db, actorOf(req), req.params.id) }
     }),
   ])
 }

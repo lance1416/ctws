@@ -448,6 +448,82 @@ describe('a repeating task that was skipped', () => {
     expect(await all(ctx, project)).toHaveLength(2)
   })
 
+  const nextOf = async (ctx: Harness, id: string) =>
+    (await ctx.db.execute(sql`select next_id from tasks where id = ${id}`)).rows[0]!.next_id
+  const twoOf = async (ctx: Harness) => {
+    const { project, id } = await rent(ctx)
+    await ok(ctx, 'PATCH', `/tasks/${id}`, { status: 'done' })
+    return { project, id, next: (await nextOf(ctx, id)) as TaskId }
+  }
+
+  it.each([
+    ['next', 'id', 'next', 'id'],
+    ['id', 'next', 'id', 'next'],
+    ['next', 'id', 'id', 'next'],
+    ['id', 'next', 'next', 'id'],
+  ] as const)(
+    'is linked to its next again: %s and %s deleted, %s and %s back',
+    async (a, b, c, d) => {
+      const { ctx } = await setup()
+      const { project, ...two } = await twoOf(ctx)
+      const gone = { [a]: await remove(ctx, `/tasks/${two[a]}?series=stop`) } as Record<
+        string,
+        DeletionId
+      >
+      gone[b] = await remove(ctx, `/tasks/${two[b]}?series=stop`)
+      await restore(ctx, gone[c]!)
+      await restore(ctx, gone[d]!)
+      expect(await nextOf(ctx, two.id)).toBe(two.next)
+      await ok(ctx, 'PATCH', `/tasks/${two.id}`, { status: 'todo' })
+      await ok(ctx, 'PATCH', `/tasks/${two.id}`, { status: 'done' })
+      expect(await all(ctx, project)).toHaveLength(2)
+    },
+  )
+
+  it('is linked again also when one goes a second time in between', async () => {
+    const { ctx } = await setup()
+    const { id, next } = await twoOf(ctx)
+    const first = await remove(ctx, `/tasks/${id}?series=stop`)
+    const second = await remove(ctx, `/tasks/${next}?series=stop`)
+    await restore(ctx, first)
+    const third = await remove(ctx, `/tasks/${id}?series=stop`)
+    await restore(ctx, second)
+    await restore(ctx, third)
+    expect(await nextOf(ctx, id)).toBe(next)
+  })
+
+  it('has no repeat when the one before it was done again and made another', async () => {
+    const { ctx } = await setup()
+    const { project, id, next } = await twoOf(ctx)
+    const deletion = await remove(ctx, `/tasks/${next}?series=stop`)
+    await ok(ctx, 'PATCH', `/tasks/${id}`, { status: 'todo' })
+    await ok(ctx, 'PATCH', `/tasks/${id}`, { status: 'done' })
+    expect(await again(ctx, deletion)).toBe(true)
+    expect((await taskOf(ctx, next)).repeat).toBeNull()
+    expect((await all(ctx, project)).filter((t) => t.repeat && t.status === 'todo')).toHaveLength(1)
+  })
+
+  it('makes no second when the skipped one and its next are both back', async () => {
+    const { ctx } = await setup()
+    const { project, id } = await rent(ctx)
+    const { deletion, next } = await skipped(ctx, project, id)
+    const later = await remove(ctx, `/tasks/${next}?series=stop`)
+    await restore(ctx, deletion)
+    await restore(ctx, later)
+    expect(await nextOf(ctx, id)).toBe(next)
+    await ok(ctx, 'PATCH', `/tasks/${id}`, { status: 'done' })
+    expect(await all(ctx, project)).toHaveLength(2)
+  })
+
+  it('takes the place of its next also after a version that added a column', async () => {
+    const { ctx } = await setup()
+    const { project, id } = await rent(ctx)
+    const { deletion } = await skipped(ctx, project, id)
+    await ctx.db.execute(sql`alter table tasks add column added text not null default 'new'`)
+    expect(await again(ctx, deletion)).toBe(false)
+    expect(await all(ctx, project)).toHaveLength(1)
+  })
+
   it('has its repeat again after "Delete and stop"', async () => {
     const { ctx } = await setup()
     const { id } = await rent(ctx)
@@ -476,6 +552,15 @@ describe('a repeating task that was skipped', () => {
 })
 
 describe('a restore that cannot be made', () => {
+  it('leaves all as it is when the place of a row is taken', async () => {
+    const { ctx } = await setup()
+    const id = await remove(ctx, `/tasks/${await createTask(ctx, await createProject(ctx), 'a')}`)
+    await ctx.db.execute(sql`create unique index one_rank on tasks (project_id, rank)`)
+    await createTask(ctx, (await listed(ctx)).deletions[0]!.in!.id as never, 'b')
+    expect((await send(ctx, 'POST', `/deletions/${id}/restore`)).statusCode).toBe(500)
+    expect((await listed(ctx)).all).toBe(1)
+  })
+
   it('is refused as too old when the copy has a column that is gone, and the entry stays', async () => {
     const { ctx } = await setup()
     const id = await remove(ctx, `/tasks/${await createTask(ctx, await createProject(ctx), 'a')}`)
