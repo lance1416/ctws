@@ -1,22 +1,22 @@
 import { Client } from 'pg'
-
-/**
- * Shared by every server on a database for as long as it runs, and held alone by a restore, so
- * neither starts under the other. Open connections do not tell: a quiet server's pool has none.
- */
-const IN_USE = 7_301_010
+import { LOCKS } from './locks'
 
 const RETRY_MS = 5_000
 
-async function taken(client: Client, how: '' | '_shared'): Promise<boolean> {
-  const { rows } = await client.query<{ got: boolean }>(
-    `select pg_try_advisory_lock${how}(${IN_USE}) as got`,
-  )
+/*
+ * `LOCKS.inUse` is shared by every server on a database for as long as it runs, and held alone by
+ * a restore, so neither starts under the other. Open connections do not tell: a quiet server's
+ * pool has none.
+ */
+
+async function got(client: Client, lock: string): Promise<boolean> {
+  const { rows } = await client.query<{ got: boolean }>(`select ${lock}(${LOCKS.inUse}) as got`)
   return rows[0]!.got
 }
 
-/** Takes the lock alone on `client`, until its connection ends; false while a server runs. */
-export const takeAlone = (client: Client): Promise<boolean> => taken(client, '')
+/** Takes the lock alone until `client`'s open transaction ends; false while a server runs. */
+export const takeAlone = (client: Client): Promise<boolean> =>
+  got(client, 'pg_try_advisory_xact_lock')
 
 /**
  * Says this database has a server, on a connection of its own that is made again when it is lost.
@@ -32,7 +32,7 @@ export async function holdInUse(connectionString: string): Promise<() => Promise
     next.on('error', () => undefined)
     try {
       await next.connect()
-      if (!(await taken(next, '_shared'))) {
+      if (!(await got(next, 'pg_try_advisory_lock_shared'))) {
         await next.end()
         return false
       }

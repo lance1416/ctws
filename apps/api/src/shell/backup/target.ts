@@ -22,11 +22,16 @@ export async function claim(
       select count(*)::int as others from pg_stat_activity
       where datname = current_database() and pid <> pg_backend_pid()
         and backend_type = 'client backend'`)
+    // In a transaction, so that the lock ends with it even through a pooler.
+    await client.query('begin')
     // Connections as well as the lock: a version before this one takes no lock.
     if (rows[0]!.others > 0 || !(await takeAlone(client))) {
       throw new DumpError('The database is in use. Stop the api first, then restore.')
     }
+    // Reading a table locks it until the transaction ends, or goes back to before: psql drops them.
+    await client.query('savepoint before_reading')
     const held = await contentsOf(client, opts.known)
+    await client.query('rollback to savepoint before_reading')
     if (held === 'other') {
       throw new DumpError(
         'This database holds something that is not CTWS. Restore into an empty one.',

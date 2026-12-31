@@ -10,6 +10,7 @@ export const LOCKS = {
   adminSet: 7_301_002,
   messages: 7_301_004,
   deletions: 7_301_010,
+  inUse: 7_301_012,
 } as const
 
 /** Holds a transaction-scoped advisory lock, optionally per `scope`, until the transaction ends. */
