@@ -154,6 +154,17 @@ describe('a person brought back', () => {
     },
   )
 
+  it('is in their project again after it and they were deleted and restored in turn', async () => {
+    const ctx = await setup()
+    const { lena, project } = await full(ctx)
+    const before = await everything(ctx)
+    const gone = await remove(ctx, `/projects/${project}`)
+    const p = await remove(ctx, `/people/${lena.id}`)
+    await restore(ctx, gone)
+    await restore(ctx, p)
+    expect(await everything(ctx)).toEqual(before)
+  })
+
   it.each(['the first deleted first', 'the second deleted first'])(
     'gives a shared message its turn back when both of its people were deleted, %s',
     async (order) => {
