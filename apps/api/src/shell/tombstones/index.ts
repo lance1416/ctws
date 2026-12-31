@@ -8,5 +8,6 @@ export {
   namesOfDeleted,
   type Grave,
 } from './store'
+export { handOverNoting } from './handed'
 export { tombstoneRoutes } from './routes'
 export { messagesWith, turnsLeft } from './turns'

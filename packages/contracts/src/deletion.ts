@@ -29,6 +29,7 @@ export const RESTORABLE: readonly DeletedKind[] = [
   'task',
   'person',
   'organisation',
+  'communication',
 ]
 
 /**

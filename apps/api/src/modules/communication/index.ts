@@ -9,6 +9,7 @@ import { communicationConnections } from './connections'
 import { communicationLinkable } from './linkable'
 import { partyNamer } from './names'
 import { communicationIdsWith, communicationsWith } from './queries'
+import { communicationRestorable } from './restorable'
 import { communicationRoutes } from './routes'
 import { communications } from './tables'
 import { communicationWeekCounts } from './weekCounts'
@@ -59,6 +60,7 @@ export const communicationModule = fixedModule({
   timelineSources: (registry) => [messages(registry)],
   weekCounts: communicationWeekCounts,
   goesWithProject: unfiled('communications'),
+  restorables: (registry) => [communicationRestorable(registry)],
   texts: textSourceOf({
     type: 'communication',
     table: communications,
