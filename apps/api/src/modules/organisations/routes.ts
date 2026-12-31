@@ -135,8 +135,7 @@ export const organisationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry 
     ),
 
     on(api.organisations.remove, async (req) => {
-      await deleteOrganisation(app.db, actorOf(req), req.params.id)
-      return { undo: null }
+      return { undo: await deleteOrganisation(app.db, actorOf(req), req.params.id) }
     }),
   ])
 }

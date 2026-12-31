@@ -26,6 +26,7 @@ async function setup() {
 
 const person = (id: string) => ({ type: 'person' as const, id })
 const to = (id: string) => ({ ...person(id), role: 'to' })
+const organisation = (id: string) => ({ type: 'organisation' as const, id })
 
 const send = (ctx: Harness, parties: object[], fields: object = {}) =>
   ok<{ id: string }>(ctx, 'POST', '/communication', {
@@ -124,6 +125,19 @@ describe('a person brought back', () => {
     expect(await everything(ctx)).toEqual(before)
   })
 
+  it.each(['person first', 'organisation first'])(
+    'has their job again when the organisation was deleted after, the %s restored',
+    async (order) => {
+      const ctx = await setup()
+      const { lena, firm } = await full(ctx)
+      const before = await everything(ctx)
+      const p = await remove(ctx, `/people/${lena.id}`)
+      const o = await remove(ctx, `/organisations/${firm.id}`)
+      for (const id of order === 'person first' ? [p, o] : [o, p]) await restore(ctx, id)
+      expect(await everything(ctx)).toEqual(before)
+    },
+  )
+
   it.each(['person first', 'task first'])(
     'is joined again to a task deleted after them, the %s restored',
     async (order) => {
@@ -155,4 +169,16 @@ describe('a person brought back', () => {
       expect(await everything(ctx)).toEqual(before)
     },
   )
+})
+
+describe('an organisation brought back', () => {
+  it('is as before, with the jobs at it and its turns', async () => {
+    const ctx = await setup()
+    const { firm } = await full(ctx)
+    await send(ctx, [{ ...organisation(firm.id), role: 'to' }], { subject: 'Lease' })
+    const before = await everything(ctx)
+    const id = await remove(ctx, `/organisations/${firm.id}`)
+    expect(await restore(ctx, id)).toMatchObject({ type: 'organisation', missingConnections: 0 })
+    expect(await everything(ctx)).toEqual(before)
+  })
 })

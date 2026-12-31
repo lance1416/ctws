@@ -101,7 +101,30 @@ const MAKE: Partial<Record<DeletedKind, (ctx: Harness) => Promise<string>>> = {
     await createMeeting(ctx, { title: 'Viewing', attendeeIds: [lena.id] })
     return `/people/${lena.id}`
   },
+  organisation: async (ctx) => {
+    const firm = await createOrganisation(ctx, { name: 'Marsh Lane' })
+    const lena = await createPerson(ctx, { name: 'Lena Fischer' })
+    await ok(ctx, 'PUT', `/people/${lena.id}/roles`, { roles: [{ organisationId: firm.id }] })
+    return `/organisations/${firm.id}`
+  },
 }
+
+/**
+ * What a copy needs to find there beside what it holds: the id it has for it, and the id of one
+ * made now.
+ */
+const THERE: Partial<
+  Record<DeletedKind, (ctx: Harness, saved: Saved) => Promise<[string, string]>>
+> = {
+  // A job is a person's: without them it does not come back.
+  organisation: async (ctx, saved) => [
+    String(rowOf(saved, 'person_roles').person_id),
+    (await createPerson(ctx, { name: 'Lena Fischer' })).id,
+  ],
+}
+
+const rowOf = (saved: Saved, table: string) =>
+  saved.kept.rows.find((g) => g.table === table)!.rows[0]!
 
 async function taskIn(ctx: Harness, project: ProjectId): Promise<TaskId> {
   const repeat = { kind: 'rule' as const, rule: 'FREQ=MONTHLY;BYMONTHDAY=28' }
@@ -212,9 +235,10 @@ describe('every copy saved before', () => {
   it.each(files)('%s comes back on the database of now', async (file) => {
     const ctx = await setup()
     const workspaceId = await workspaceOf(ctx)
-    const saved = JSON.parse(
-      JSON.stringify(read(file)).replaceAll(NO_WORKSPACE, workspaceId),
-    ) as Saved
+    let text = JSON.stringify(read(file)).replaceAll(NO_WORKSPACE, workspaceId)
+    const needs = await THERE[read(file).type]?.(ctx, read(file))
+    if (needs) text = text.replaceAll(...needs)
+    const saved = JSON.parse(text) as Saved
     const id = '019f0000-0000-7000-8000-0000000000aa' as DeletionId
     await ctx.db.execute(sql`
       insert into deletions
