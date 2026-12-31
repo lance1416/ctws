@@ -8,7 +8,7 @@ import { described, type Facts, factsOf } from './facts'
  * Checks that a restore may have this database, and keeps servers off it until `release`. One with
  * no tables will do, or a CTWS with no accounts; a CTWS that has them only when `replace` is the
  * e-mail of its first admin, so that nobody replaces an instance they took for another. Never
- * another app's.
+ * another app's. `replacesAt` is the database's time, and null when no account goes.
  */
 export async function claim(
   databaseUrl: string,
@@ -19,14 +19,14 @@ export async function claim(
     /** What the dump holds, said beside what it would replace. */
     dumped: Facts
   },
-): Promise<{ release: () => Promise<void> }> {
+): Promise<{ replacesAt: Date | null; release: () => Promise<void> }> {
   const client = new Client({ connectionString: databaseUrl })
   // Its queries say so when it is lost.
   client.on('error', () => undefined)
   await client.connect()
   try {
-    const { rows } = await client.query<{ others: number; restoring: boolean }>(
-      `select (select count(*)::int from pg_stat_activity
+    const { rows } = await client.query<{ now: Date; others: number; restoring: boolean }>(
+      `select now() as now, (select count(*)::int from pg_stat_activity
           where datname = current_database() and pid <> pg_backend_pid()
             and backend_type = 'client backend') as others,
         exists (select 1 from pg_locks
@@ -53,24 +53,25 @@ export async function claim(
         'This database holds something that is not CTWS. Restore into an empty one.',
       )
     }
-    if (held !== 'empty' && held.admin !== null) {
+    const admin = held === 'empty' ? null : held.admin
+    if (held !== 'empty' && admin !== null) {
       const { host, pathname } = new URL(databaseUrl)
       const both =
         `  here:     ${described(held)} (database ${decodeURIComponent(pathname.slice(1))} on ${host})\n` +
         `  the dump: ${described(opts.dumped)}`
-      if (opts.replace?.trim().toLowerCase() !== held.admin.toLowerCase()) {
+      if (opts.replace?.trim().toLowerCase() !== admin.toLowerCase()) {
         const why =
           opts.replace === null
             ? 'This instance already has accounts.'
-            : `--replace says ${opts.replace}, and this instance is ${held.admin}’s.`
+            : `--replace says ${opts.replace}, and this instance is ${admin}’s.`
         throw new DumpError(
           `${why}\n${both}\nRestoring deletes everything that is here. If that is what you want, ` +
-            `add: --replace ${held.admin}`,
+            `add: --replace ${admin}`,
         )
       }
       opts.say(`Replacing what is here with the dump.\n${both}`)
     }
-    return { release: () => client.end() }
+    return { replacesAt: admin === null ? null : rows[0]!.now, release: () => client.end() }
   } catch (error) {
     await client.end()
     throw error

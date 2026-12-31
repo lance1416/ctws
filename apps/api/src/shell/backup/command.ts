@@ -29,7 +29,8 @@ export function parseCommand(args: string[]) {
   const { positionals, values } = parsed
   const command = COMMANDS.find((c) => c === positionals[0])
   const isForRestore = Object.keys(values).length > 0
-  if (!command || positionals.length > 1 || (isForRestore && command !== 'restore')) {
+  const isBlank = values.replace?.trim() === ''
+  if (!command || positionals.length > 1 || isBlank || (isForRestore && command !== 'restore')) {
     throw new DumpError(USAGE)
   }
   return {

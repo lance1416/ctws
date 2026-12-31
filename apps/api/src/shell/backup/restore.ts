@@ -19,9 +19,18 @@ export type RestoreOptions = {
   withoutPhotos: boolean
   /** The migrations this build has. */
   known: ReadonlySet<number>
-  /** Told what is about to be replaced, and with what. */
+  /** Told what is about to be replaced, and with what; and then the way back. */
   say: (line: string) => void
   tool?: StartTool
+}
+
+/** compose.prod.yaml writes a backup before this command starts, and names it by its time. */
+function wayBack(began: Date): string {
+  const time = began.toISOString().replace(/[-:]|\.\d+/g, '')
+  return (
+    `This restore began at ${time}. To go back, use the last file in the backups volume from ` +
+    'before that time, not the newest: DEPLOY.md section 6, “Go back”.'
+  )
 }
 
 /** A store that was started along with this command may need a moment. */
@@ -121,6 +130,7 @@ async function run(
     if (!script.committed(output)) {
       throw new DumpError('The dump did not run to its end.')
     }
+    if (target.replacesAt) opts.say(wayBack(target.replacesAt))
     return { manifest, files }
   } finally {
     await target.release()

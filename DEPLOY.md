@@ -286,7 +286,8 @@ docker compose -f compose.prod.yaml exec -T -e DUMP_PASSPHRASE api node dist/dat
 ```
 
 For a script: it exits with 0 when all is well, 1 when the file does not open or is damaged, and 2
-when the file is good but a newer version made it, so this one cannot restore it.
+when the file is good but a newer version made it, so this one cannot restore it. A later version may
+change the format of the file; this one then exits with 1.
 
 **Restore.** To move to another server, first set that one up with sections 1 and 2, with an `IMAGE`
 of the same version or a newer one, make no account there, and copy the file to it. Then stop the
@@ -319,9 +320,9 @@ docker compose -f compose.prod.yaml up -d
 
 **Go back** after a `restore --replace`. Each `docker compose run api` and `up` first writes the
 database as it is then to the `backups` volume, **whole and unencrypted**, named by its time (UTC).
-The file to go back to is the one that `restore --replace` wrote before it began. Look for it before
-you start the api: it is then the last in the list. After that it is not, because `up` writes one of
-the new data; take the last one from before the restore.
+The restore says when it began, written as in those names: `This restore began at
+20261231T192301Z`. **The file to go back to is the last one from before that time, not the newest**:
+`up` writes one of the new data.
 
 ```sh
 docker compose -f compose.prod.yaml run --rm -T --no-deps backup ls /backups

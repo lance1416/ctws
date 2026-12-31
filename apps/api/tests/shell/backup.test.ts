@@ -614,7 +614,7 @@ describe('the database a restore is given', () => {
       `(database ${new URL(target).pathname.slice(1)} on `,
       'the dump: source@example.com, 1 account, 1 project, 1 task, 0 notes, last used 20',
     ]
-    for (const replace of [null, 'another@example.com', '']) {
+    for (const replace of [null, 'another@example.com']) {
       const refused = await putBack(file, target, { replace }).catch((e: Error) => e.message)
       for (const part of [...both, 'add: --replace first@example.com', 'Nothing was changed'])
         expect(refused).toContain(part)
@@ -624,7 +624,8 @@ describe('the database a restore is given', () => {
     const said: string[] = []
     const say = (line: string) => said.push(line)
     await putBack(file, target, { replace: ' First@Example.com', say })
-    for (const part of both) expect(said.join()).toContain(part)
+    for (const part of both) expect(said[0]).toContain(part)
+    expect(said[1]).toMatch(/began at \d{8}T\d{6}Z\. To go back, use the last file .* before/)
     expect((await contents(target))['public.users']![0]).toContain('source@example.com')
   })
 
@@ -677,6 +678,8 @@ describe('the command', () => {
     ['restore', 'ctws.age'],
     ['restore', '--repalce', 'a@example.com'],
     ['restore', '--replace'],
+    ['restore', '--replace', ' '],
+    ['restore', '--replace='],
     ['dump', '--without-photos'],
   ])('is answered with the usage when it is not understood: %j', (...args) => {
     expect(() => parseCommand(args)).toThrow(/^usage: /)
