@@ -13,6 +13,7 @@ import { type Step, upgraded } from '../../src/shell/deletions/upgrades'
 import type { Group, Kept } from '../../src/shell/deletions/kept'
 import {
   createMeeting,
+  createOrganisation,
   createPerson,
   createProject,
   createReading,
@@ -82,6 +83,23 @@ const MAKE: Partial<Record<DeletedKind, (ctx: Harness) => Promise<string>>> = {
       projectId: project,
     })
     return `/projects/${project}`
+  },
+  person: async (ctx) => {
+    const project = await createProject(ctx, 'Flat')
+    const firm = await createOrganisation(ctx, { name: 'Marsh Lane' })
+    const { circles } = await ok(ctx, 'PUT', '/people/circles', { circles: [{ name: 'Flat' }] })
+    const lena = await createPerson(ctx, {
+      name: 'Lena Fischer',
+      projectIds: [project],
+      circleIds: [circles[0].id],
+    })
+    await ok(ctx, 'PATCH', `/people/${lena.id}`, {
+      aliases: [{ name: 'Lenchen' }],
+      channels: [{ kind: 'email', value: 'lena@example.org' }],
+    })
+    await ok(ctx, 'PUT', `/people/${lena.id}/roles`, { roles: [{ organisationId: firm.id }] })
+    await createMeeting(ctx, { title: 'Viewing', attendeeIds: [lena.id] })
+    return `/people/${lena.id}`
   },
 }
 
@@ -222,7 +240,8 @@ describe('every copy saved before', () => {
     for (const { table, rows } of kept) {
       if (open.has(table)) continue
       const { rows: found } = await ctx.db.execute(
-        sql.raw(`select count(*)::int as n from ${table} where workspace_id = '${workspaceId}'`),
+        // The database is this test's own, and a child table has no workspace of its own.
+        sql.raw(`select count(*)::int as n from ${table}`),
       )
       expect((found[0] as { n: number }).n, table).toBeGreaterThanOrEqual(rows.length)
     }

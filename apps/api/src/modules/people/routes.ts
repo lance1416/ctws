@@ -97,8 +97,7 @@ export const personRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = a
     }),
 
     on(api.people.remove, async (req) => {
-      await deletePerson(app.db, actorOf(req), req.params.id)
-      return { undo: null }
+      return { undo: await deletePerson(app.db, actorOf(req), req.params.id) }
     }),
 
     on(

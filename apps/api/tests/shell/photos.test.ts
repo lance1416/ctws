@@ -266,7 +266,10 @@ describe("a person's photo", () => {
     const res = await put(ctx, `/api/v1/people/${lena.id}/avatar?${CROP}`, await phonePhoto())
     const key = await keyOf(ctx, res.json().avatarId)
     expect((await call(ctx, 'DELETE', `/api/v1/people/${lena.id}`)).statusCode).toBe(200)
-    expect(await sweepFiles(ctx.db, store, clock.now)).toBe(1)
+    // Kept while they can be brought back.
+    expect(await sweepFiles(ctx.db, store, clock.now)).toBe(0)
+    const later = new Date(clock.now.getTime() + 33 * 86_400_000)
+    expect(await sweepFiles(ctx.db, store, later)).toBe(1)
     expect(await store.get(key)).toBeNull()
   })
 
