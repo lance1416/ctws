@@ -242,16 +242,28 @@ describe('a folder brought back', () => {
     expect(c).toBeDefined()
   })
 
+  it('is beside its parent when that is as deep as folders go now', async () => {
+    const { ctx } = await setup()
+    const a = await folder(ctx, 'A')
+    const deletion = await removeFolder(ctx, await folder(ctx, 'B', a))
+    const second = await folder(ctx, 'Second', await folder(ctx, 'Top'))
+    await patchFolder(ctx, a, { parentId: second })
+    expect((await restore(ctx, deletion)).in).toMatchObject({ id: second })
+    expect(await tree(ctx)).toContain('Top/Second/B')
+  })
+
   it('has two of one name back in it, one of them numbered', async () => {
     const { ctx } = await setup()
+    const top = await folder(ctx, 'Ideas')
     const a = await folder(ctx, 'A')
     const first = await removeFolder(ctx, await folder(ctx, 'Ideas', a))
     await folder(ctx, 'Ideas', a)
     const whole = await removeFolder(ctx, a)
+    await patchFolder(ctx, top, { name: 'Other' })
     await restore(ctx, first)
+    expect(await tree(ctx)).toEqual(['Ideas', 'Ideas 2', 'Other'])
     await restore(ctx, whole)
-    expect((await tree(ctx)).length).toBe(3)
-    expect((await tree(ctx)).filter((p) => p.startsWith('A/'))).toHaveLength(2)
+    expect(await tree(ctx)).toEqual(['A', 'A/Ideas', 'A/Ideas 2', 'Other'])
   })
 
   it('has back in it the note that was deleted meanwhile, once that is back', async () => {
