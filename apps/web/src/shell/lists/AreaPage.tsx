@@ -30,9 +30,11 @@ export function AreaPage({
   back,
   action,
   more,
+  about,
   search,
   filters,
   sort,
+  end,
   narrowed,
   children,
 }: {
@@ -49,9 +51,14 @@ export function AreaPage({
    * desk's: a ref or a hidden input goes outside.
    */
   more?: ReactNode
-  search: ListText & { label: string }
+  /** A line under the title on what the list holds. */
+  about?: string
+  /** Left out while there is nothing to find. */
+  search?: (ListText & { label: string }) | undefined
   filters?: ReactNode
   sort?: ReactNode
+  /** What acts on the whole list, at the end of the tools. */
+  end?: ReactNode
   /**
    * Set while a search or a filter is on: how many it leaves, once known; `says` where that is not
    * "20 of 115 people".
@@ -90,17 +97,22 @@ export function AreaPage({
           {more}
           {action && <ActionButton action={action} />}
         </div>
-        <div ref={tools} className="flex flex-wrap items-start gap-2">
-          <SearchBox box={box} {...search} />
-          {/* On a phone one line that moves sideways; the room above and below is a finger's. */}
-          <div
-            role="group"
-            aria-label="Filters"
-            className="flex min-w-0 flex-1 flex-wrap items-center gap-2 max-lg:-mx-4 max-lg:-my-1.5 max-lg:basis-full max-lg:flex-nowrap max-lg:overflow-x-auto max-lg:px-4 max-lg:py-1.5 max-lg:[scrollbar-width:none]"
-          >
-            {filters}
-            {sort && <span className="flex shrink-0 lg:ml-auto">{sort}</span>}
-          </div>
+        {about && <p className="-mt-1.5 text-ui text-muted">{about}</p>}
+        {/* On a phone the filters are one line that moves sideways; the room above and below is a
+        finger's. */}
+        <div ref={tools} className="flex flex-wrap items-start gap-2 empty:-mt-2.5">
+          {search && <SearchBox box={box} {...search} />}
+          {(filters || sort) && (
+            <div
+              role="group"
+              aria-label="Filters"
+              className="flex min-w-0 flex-1 flex-wrap items-center gap-2 max-lg:-mx-4 max-lg:-my-1.5 max-lg:basis-full max-lg:flex-nowrap max-lg:overflow-x-auto max-lg:px-4 max-lg:py-1.5 max-lg:[scrollbar-width:none]"
+            >
+              {filters}
+              {sort && <span className="flex shrink-0 lg:ml-auto">{sort}</span>}
+            </div>
+          )}
+          {end}
         </div>
         {/* Always there, so that a reader hears what a search or a filter leaves. */}
         <div role="status" className="empty:-mt-2.5">
@@ -133,18 +145,20 @@ export function AreaPage({
           <span className="flex-1 text-ui text-muted tabular-nums">
             {total?.toLocaleString('en-US')}
           </span>
-          <button
-            type="button"
-            aria-label={search.label}
-            onClick={() => {
-              // Focus in the press itself, or a phone's keyboard stays down.
-              box.current?.focus({ preventScroll: true })
-              page.current?.closest('main')?.scrollTo({ top: 0 })
-            }}
-            className={ICON_BUTTON}
-          >
-            <PLACE_ICON.search size={18} aria-hidden="true" />
-          </button>
+          {search && (
+            <button
+              type="button"
+              aria-label={search.label}
+              onClick={() => {
+                // Focus in the press itself, or a phone's keyboard stays down.
+                box.current?.focus({ preventScroll: true })
+                page.current?.closest('main')?.scrollTo({ top: 0 })
+              }}
+              className={ICON_BUTTON}
+            >
+              <PLACE_ICON.search size={18} aria-hidden="true" />
+            </button>
+          )}
         </div>
       )}
     </div>

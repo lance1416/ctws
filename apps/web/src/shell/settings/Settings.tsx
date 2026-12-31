@@ -6,6 +6,7 @@ import { MORE_PATH } from '../layout/BottomBar'
 import { PhoneBackTo } from '../layout/PhoneBackTo'
 import { AccountSection } from './AccountSection'
 import { DataSection } from './DataSection'
+import { RecentlyDeleted } from '../deletions/RecentlyDeleted'
 import { Preferences } from './Preferences'
 import { SECTIONS, SETTINGS_PATH, settingsPath, type SectionId } from './paths'
 import { Profile } from './Profile'
@@ -17,6 +18,7 @@ const PAGE: Record<SectionId, ComponentType> = {
   preferences: Preferences,
   shortcuts: ShortcutsSection,
   data: DataSection,
+  deleted: RecentlyDeleted,
 }
 
 /**

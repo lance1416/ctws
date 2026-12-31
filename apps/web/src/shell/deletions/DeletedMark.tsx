@@ -1,0 +1,37 @@
+import type { DeletedKind, Deletion } from '@ctws/contracts'
+import { initialsOf } from '@ctws/core'
+import { Avatar } from '../../platform/ui/Avatar'
+import {
+  KIND_ICON,
+  messageIcon,
+  NoteFolderIcon,
+  ToDoIcon,
+  WebAddressIcon,
+  type IconComponent,
+} from '../../platform/ui/icons'
+import { KIND_TEXT, KIND_TINT } from '../../platform/ui/kinds'
+
+/** A deleted thing's kind, as its filter and its row show it. */
+export const deletedIcon = (type: DeletedKind): IconComponent =>
+  type === 'folder' ? NoteFolderIcon : type === 'resource' ? WebAddressIcon : KIND_ICON[type]
+
+/** What a row starts with: a person's initials, a task's open circle, else its kind's badge. */
+export function DeletedMark({ deletion: d }: { deletion: Deletion }) {
+  if (d.type === 'person') return <Avatar initials={initialsOf(d.title)} size={24} />
+  if (d.type === 'task')
+    return (
+      <span aria-hidden="true" className="inline-grid size-6 shrink-0 place-items-center">
+        <ToDoIcon size={16} className="text-muted" />
+      </span>
+    )
+  const kind = d.type === 'folder' ? 'note' : d.type === 'resource' ? 'project' : d.type
+  const Icon = d.message ? messageIcon(d.message.channel, d.message.direction) : deletedIcon(d.type)
+  return (
+    <span
+      aria-hidden="true"
+      className={`inline-grid size-6 shrink-0 place-items-center rounded-control ${KIND_TINT[kind]} ${KIND_TEXT[kind]}`}
+    >
+      <Icon size={14} />
+    </span>
+  )
+}

@@ -71,28 +71,7 @@ export function ActionMenu({
         >
           <MoreIcon size={20} aria-hidden="true" />
         </button>
-        {open && (
-          <BottomSheet title={about.title} head={false} onClose={() => setOpen(false)}>
-            <div className="flex items-center gap-3 border-b border-line px-4 pt-1 pb-3">
-              {about.mark}
-              <span className="flex min-w-0 flex-col">
-                <span className="text-prose font-medium wrap-anywhere text-ink">{about.title}</span>
-                {about.says && (
-                  <span className="text-ui wrap-anywhere whitespace-pre-line text-muted">
-                    {about.says}
-                  </span>
-                )}
-              </span>
-            </div>
-            {shown.map((group, i) => (
-              <div key={i} className={`py-1 ${i > 0 ? 'border-t border-line' : ''}`}>
-                {group.map((a) => (
-                  <SheetRow key={a.label} action={a} close={() => setOpen(false)} />
-                ))}
-              </div>
-            ))}
-          </BottomSheet>
-        )}
+        {open && <ActionSheet about={about} groups={shown} onClose={() => setOpen(false)} />}
       </>
     )
   return (
@@ -137,6 +116,40 @@ export function ActionMenu({
         </MenuContent>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
+  )
+}
+
+/** What a phone shows for a "…", or for a row that is itself the way to its actions. */
+export function ActionSheet({
+  about,
+  groups,
+  onClose,
+}: {
+  about: { mark?: ReactNode; title: string; says?: string | null }
+  groups: readonly (readonly Action[])[]
+  onClose: () => void
+}) {
+  return (
+    <BottomSheet title={about.title} head={false} onClose={onClose}>
+      <div className="flex items-center gap-3 border-b border-line px-4 pt-1 pb-3">
+        {about.mark}
+        <span className="flex min-w-0 flex-col">
+          <span className="text-prose font-medium wrap-anywhere text-ink">{about.title}</span>
+          {about.says && (
+            <span className="text-ui wrap-anywhere whitespace-pre-line text-muted">
+              {about.says}
+            </span>
+          )}
+        </span>
+      </div>
+      {groups.map((group, i) => (
+        <div key={i} className={`py-1 ${i > 0 ? 'border-t border-line' : ''}`}>
+          {group.map((a) => (
+            <SheetRow key={a.label} action={a} close={onClose} />
+          ))}
+        </div>
+      ))}
+    </BottomSheet>
   )
 }
 

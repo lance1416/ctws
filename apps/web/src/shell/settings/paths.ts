@@ -9,6 +9,7 @@ export const SECTIONS: readonly { id: SectionId; label: string }[] = [
   { id: 'preferences', label: 'Preferences' },
   { id: 'shortcuts', label: 'Shortcuts' },
   { id: 'data', label: 'Data' },
+  { id: 'deleted', label: 'Recently deleted' },
 ]
 
 export const SETTINGS_PATH = '/settings'
