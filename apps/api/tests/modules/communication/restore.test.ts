@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { sql } from 'drizzle-orm'
-import { createOrganisation, createPerson, createProject } from '../../helpers/builders'
+import { createOrganisation, createPerson, createProject, createTask } from '../../helpers/builders'
 import { listed, ok, remove, restore, send } from '../../helpers/deletions'
 import { type Harness, setupWith } from '../../helpers/harness'
 import { everything } from '../../helpers/snapshot'
@@ -165,6 +165,44 @@ describe('a message brought back', () => {
     expect(await reminders(ctx)).toEqual([])
     await restore(ctx, b)
     expect(await everything(ctx)).toEqual(before)
+  })
+
+  it('has its connection to another message of the thread again', async () => {
+    const ctx = await setup()
+    const { first, second } = await two(ctx)
+    await ok(ctx, 'POST', '/relations', {
+      from: message(first.id),
+      to: message(second.id),
+      note: 'answers it',
+    })
+    const before = await everything(ctx)
+    await restore(ctx, await remove(ctx, `/communication/${first.id}`))
+    expect(await everything(ctx)).toEqual(before)
+    const a = await remove(ctx, `/communication/${first.id}`)
+    const b = await remove(ctx, `/communication/${second.id}`)
+    await restore(ctx, a)
+    await restore(ctx, b)
+    expect(await everything(ctx)).toEqual(before)
+  })
+
+  it('leaves the line that a text said of another thing as the text says it', async () => {
+    const ctx = await setup()
+    const { lena, first } = await two(ctx)
+    const home = await createProject(ctx, 'Move to Hackney')
+    await createTask(ctx, home, 'Call', undefined, {
+      notes: `Tell [@Lena](ctws://person/${lena.id}) about [@Keys](ctws://communication/${first.id}).`,
+    })
+    const lines = async () =>
+      (
+        await ctx.db.execute(
+          sql`select excerpt from relations where to_type = 'person' and origin = 'mention'`,
+        )
+      ).rows
+    const said = await lines()
+    const id = await remove(ctx, `/communication/${first.id}`)
+    expect(await lines()).toEqual(said)
+    await restore(ctx, id)
+    expect(await lines()).toEqual(said)
   })
 
   it('says so when its thread is gone for good', async () => {

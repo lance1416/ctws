@@ -141,7 +141,8 @@ async function refuseWithout(tx: Tx, ctx: Actor, owner: Owner): Promise<never> {
           and object_id = ${owner.id}`),
       z.object({ title: z.string() }),
     )
-    throw new OwnerDeletedError(`Restore ${gone!.title} first.`)
+    // A note can be empty, and then has no name to be called by.
+    throw new OwnerDeletedError(`Restore ${gone!.title || 'the page it was on'} first.`)
   }
   throw new OwnerGoneError('The page it was on is gone.')
 }

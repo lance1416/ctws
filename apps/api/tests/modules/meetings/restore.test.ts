@@ -129,6 +129,23 @@ describe('a meeting brought back', () => {
     },
   )
 
+  it.each(['the earlier', 'the later'])(
+    'one part on its own, %s, is connected to the other again',
+    async (which) => {
+      const ctx = await setup()
+      const made = await split(ctx)
+      const gone = which === 'the earlier' ? made.id : made.later
+      await ok(ctx, 'POST', '/relations', {
+        from: meeting(made.id),
+        to: meeting(made.later),
+        note: 'the same',
+      })
+      const before = await everything(ctx)
+      await restore(ctx, await remove(ctx, `/meetings/${gone}`))
+      expect(await everything(ctx)).toEqual(before)
+    },
+  )
+
   it('ended and then changed, is not restored when only its rule went', async () => {
     const ctx = await setup()
     const { id } = await series(ctx)

@@ -219,7 +219,7 @@ export async function moveByHand(
         ),
       ),
     )
-  await foldRelations(tx, ctx, gone, kept)
+  await foldRelations(tx, ctx, gone, kept, { handedOver: true })
 }
 
 /**
@@ -316,16 +316,20 @@ export async function moveLaterLinks(
  * Moves what relates `gone` onto `kept`, the thing it is folded into, mentions reading as the
  * rewritten text will. A relation that would then join a thing to itself, or repeat one already
  * there, goes; its line of why is kept on the one that stays, after any that one has.
+ *
+ * `handedOver`: `gone` goes as a row of a thing that stays, and no text is rewritten. A relation
+ * between the two rows themselves stays on `gone`, to go and come back with it.
  */
 export async function foldRelations(
   tx: Tx,
   ctx: Actor,
   gone: Endpoint,
   kept: Endpoint,
+  { handedOver = false }: { handedOver?: boolean } = {},
 ): Promise<void> {
   const [was, now] = [gone, kept].map((e) => mentionAddress(e.type, e.id)) as [string, string]
   const at = (type: ObjectType, id: string, e: Endpoint) => type === e.type && id === e.id
-  const rows = await tx
+  const found = await tx
     .select()
     .from(relations)
     .where(
@@ -336,16 +340,20 @@ export async function foldRelations(
             and(eq(relations.fromType, e.type), eq(relations.fromId, e.id)),
             and(eq(relations.toType, e.type), eq(relations.toId, e.id)),
           ]),
-          sql`strpos(${relations.excerpt}, ${was}) > 0`,
+          ...(handedOver ? [] : [sql`strpos(${relations.excerpt}, ${was}) > 0`]),
         ),
       ),
     )
+  const between = (r: Relation) =>
+    (at(r.fromType, r.fromId, gone) && at(r.toType, r.toId, kept)) ||
+    (at(r.fromType, r.fromId, kept) && at(r.toType, r.toId, gone))
+  const rows = handedOver ? found.filter((r) => !between(r)) : found
   const folded = rows.map((row) => {
     const next = {
       ...row,
       fromId: at(row.fromType, row.fromId, gone) ? kept.id : row.fromId,
       toId: at(row.toType, row.toId, gone) ? kept.id : row.toId,
-      excerpt: row.excerpt?.replaceAll(was, now) ?? null,
+      excerpt: (handedOver ? row.excerpt : row.excerpt?.replaceAll(was, now)) ?? null,
     }
     const moved =
       next.fromId !== row.fromId || next.toId !== row.toId || next.excerpt !== row.excerpt
