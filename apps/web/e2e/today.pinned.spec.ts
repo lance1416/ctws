@@ -188,6 +188,35 @@ test('deadlines at the same moment are each named, never a meeting', async ({ pa
     .toBe(true)
 })
 
+test('the timeline runs 08 to 20 and reaches out to anything earlier', async ({ page }) => {
+  await registerFreshUser(page)
+  const line = page.getByRole('region', { name: 'Timeline of the day' })
+  const hours = line.locator('[data-hour]')
+  const meet = (title: string, startsLocal: string) =>
+    apiPost(page, '/meetings', {
+      title,
+      startsLocal,
+      durationMinutes: 30,
+      timeZone: 'Europe/London',
+    })
+  await meet('Lunch', '2026-10-22T12:00')
+  // 14:00 in London.
+  await serverSaysNow(page, '2026-10-22T13:00:00Z')
+  await page.goto('/today')
+  await expect(hours.first()).toHaveText('08')
+  await expect(hours.last()).toHaveText('20')
+  await meet('Early call', '2026-10-22T07:00')
+  await page.reload()
+  await expect(hours.first()).toHaveText('07')
+  await expect(hours.last()).toHaveText('20')
+
+  // Close to the line's end, the time of now stands in the place of its hour.
+  await serverSaysNow(page, '2026-10-22T18:46:00Z')
+  await page.reload()
+  await expect(line.locator('[data-now-time]')).toHaveText('19:46')
+  await expect(hours.last()).toHaveText('18')
+})
+
 test('an hour that the current time touches is not under the line', async ({ page }) => {
   await registerFreshUser(page)
   await apiPost(page, '/meetings', {

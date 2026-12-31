@@ -9,6 +9,7 @@ import {
   registerFreshUser,
   WEB,
 } from './helpers'
+import { cell, turnTo } from './month'
 
 /**
  * Remind me: a thing brought back to Today on a day of its own, its own state untouched. Set from
@@ -99,7 +100,8 @@ test('a reminder come due is in Today; Later moves it, Dismiss takes it and Undo
     .click()
   // It comes back on a later day than today's.
   await expect(page.locator(`[data-cell="${dayOffset(0)}"]`)).toBeDisabled()
-  await page.locator(`[data-cell="${dayOffset(2)}"]`).click()
+  await turnTo(page, dayOffset(2))
+  await cell(page, dayOffset(2)).click()
   await expect(row(page, 'Lena Fischer')).toHaveCount(0)
   await expect
     .poll(() => kept(page, 'person', lena.id))
@@ -225,7 +227,8 @@ test('Later and Dismiss put the focus on the next row, and at the end on the lin
   await row(page, names[2]!)
     .getByRole('button', { name: /^Later/ })
     .press('Enter')
-  await page.locator(`[data-cell="${dayOffset(2)}"]`).press('Enter')
+  await turnTo(page, dayOffset(2))
+  await cell(page, dayOffset(2)).press('Enter')
   await expect(rows).toHaveCount(1)
   await expect(open(names[1]!).first()).toBeFocused()
 
@@ -246,7 +249,8 @@ test("a person's head shows its reminder, which is changed and removed from ther
   await page.getByRole('main').getByRole('button', { name: 'More', exact: true }).click()
   await page.getByRole('menuitem', { name: /Remind me/ }).click()
   const dialog = page.getByRole('dialog', { name: 'Remind me about Lena Fischer' })
-  await dialog.locator(`[data-cell="${dayOffset(3)}"]`).click()
+  await turnTo(page, dayOffset(3))
+  await cell(page, dayOffset(3)).click()
   await dialog.getByRole('textbox', { name: 'Reason (optional)' }).fill('Ask about the keys')
   await dialog.getByRole('button', { name: 'Remind me' }).click()
 
@@ -416,7 +420,8 @@ test('Reminders shows five, then All reminders opens every one beside Today', as
   // Set for a later day, one leaves the block and stays in the full list.
   const ada = inspector.locator('[data-reminder]').filter({ hasText: 'Ada' })
   await ada.getByRole('button', { name: /^Later/ }).click()
-  await page.locator(`[data-cell="${dayOffset(2)}"]`).click()
+  await turnTo(page, dayOffset(2))
+  await cell(page, dayOffset(2)).click()
   await expect(reminders(page).locator('[data-reminder]')).toHaveCount(4)
   await expect(inspector.locator('[data-reminder]')).toHaveCount(5)
   await expect(inspector.locator('[data-reminder]').last()).toContainText('Ada')
