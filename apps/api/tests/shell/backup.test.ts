@@ -4,12 +4,13 @@ import { PassThrough, Readable, Writable } from 'node:stream'
 import { sql } from 'drizzle-orm'
 import { afterEach, describe, expect, inject, it } from 'vitest'
 import { closeDb, createDb } from '../../src/platform/db/client'
+import { runMigrations } from '../../src/platform/db/migrate'
 import { knownMigrations } from '../../src/platform/db/migrations'
 import type { ObjectStore } from '../../src/platform/storage'
 import { check, dump, restore } from '../../src/shell/backup'
 import type { StartTool } from '../../src/shell/backup/tools'
 import { createPerson, createProject, createTask } from '../helpers/builders'
-import { withDatabase } from '../helpers/db'
+import { migratedTo, withDatabase } from '../helpers/db'
 import { appWithUser, type Harness } from '../helpers/harness'
 
 /** A dump put into another instance gives the same instance; one that cannot be, changes nothing. */
@@ -149,6 +150,23 @@ describe('a dump', () => {
     const again = await empty()
     await putBack(second.file, again)
     expect(await contents(again)).toEqual({ ...before, 'public.sessions': [] })
+  })
+
+  it('of an older version restores as that version left it, and is then upgraded', async () => {
+    const old = await migratedTo('0068_connect_ctws_addresses')
+    cleanups.push(old.stop)
+    await old.db.execute(sql`insert into users (id, email, password_hash, timezone, created_at)
+      values (gen_random_uuid(), 'old@example.com', 'x', 'UTC', now())`)
+    const { file } = await dumped(old.connectionString)
+
+    const target = await empty()
+    await putBack(file, target)
+    expect(await contents(target)).toEqual(await contents(old.connectionString))
+
+    await runMigrations(target)
+    const now = await contents(target)
+    expect(now['drizzle.__drizzle_migrations']).toHaveLength(known.size)
+    expect(now['public.users']![0]).toContain('old@example.com')
   })
 
   it('opens with the passphrase only, and shows nothing of what is in it', async () => {

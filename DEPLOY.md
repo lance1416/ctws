@@ -247,8 +247,10 @@ docker compose -f compose.prod.yaml run --rm -T --no-deps backup cat /backups/<n
 ## 6. Dump and restore
 
 One encrypted file with everything in the instance: every account and all its data, and the
-photos. Use it to keep a copy somewhere else, or to move to another server. It does not hold
-`.env`, and it leaves out sessions, so everyone signs in again after a restore.
+stored files (photos and link pictures). Use it to keep a copy somewhere else, or to move to
+another server. What was deleted and can still be brought back is in it too: a dump keeps that for
+as long as you keep the file. It does not hold `.env`, and it leaves out sessions, so everyone
+signs in again after a restore.
 
 Give the passphrase once per terminal. Typed this way it is in neither the shell's history nor
 the process list:
