@@ -145,6 +145,11 @@ export async function restoreDeletion(
     const placed = await kind.place?.(tx, ctx, what)
     await takeHeldBack(tx, ctx, row.id, kept)
     const missing = await partLinks(tx, ctx, kept, ours, tables)
+    // A thing that is not there has no reminder: one left on it gives way to its own.
+    await tx.execute(sql`
+      delete from reminders r using tombstones t
+      where t.deletion_id = ${row.id} and r.object_type = t.object_type
+        and r.object_id = t.object_id`)
     // Those by mention are read again below, from the texts of now.
     const waiting: Waiting[] = []
     const links = rowsIn(kept.rows, 'relations')

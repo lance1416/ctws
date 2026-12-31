@@ -2,6 +2,7 @@ import { api, type CalendarEntry, type LinkCandidate, type WorkspaceId } from '@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import type { Queryable } from '../../platform/db/client'
 import type { Actor } from '../../platform/db/scope'
+import { lockDeletions } from '../../platform/db/locks'
 import { DomainError, NotFound } from '../../platform/errors'
 import { on, serve } from '../../platform/http/serve'
 import { actorOf, currentUser, todayOf } from '../auth/authenticated'
@@ -89,6 +90,8 @@ export const reminderRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> =
     set: Parameters<typeof setReminder>[3],
   ) => {
     const [done] = await app.db.transaction(async (tx) => {
+      // Before the thing is looked for: one whose delete is under way is gone after it.
+      await lockDeletions(tx, ctx.workspaceId)
       if (!(await exists(registry, tx, ctx.workspaceId, thing))) throw new NotFound('Object')
       await partWithHidden(tx, ctx, thing, set)
       return named(registry, tx, ctx.workspaceId, [await setReminder(tx, ctx, thing, set)])
