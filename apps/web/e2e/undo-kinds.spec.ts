@@ -196,6 +196,25 @@ test.describe('message', () => {
     await expect(page.locator(`#message-${m.id}`)).toBeVisible()
   })
 
+  test('the old address of its thread has Restore', async ({ page }) => {
+    await registerFreshUser(page)
+    const m = await make(page, 'Quote for the van')
+    const path = `/communication/threads/${m.threadId}`
+    await page.goto(path)
+    await deleteIt(page, m.id)
+    await expect(page).toHaveURL(new RegExp(`/communication/${m.id}$`))
+
+    await page.goto(path)
+    await expect(card(page)).toContainText('“Quote for the van”')
+    await expect(card(page)).toContainText(/You can get it back until .+\./)
+    await card(page).getByRole('button', { name: 'Restore', exact: true }).click()
+    await expect(card(page)).toHaveCount(0)
+    await expect(page).toHaveURL(new RegExp(`${path}$`))
+    await expect(heading(page)).toContainText('Quote for the van')
+    await expect(heading(page)).toBeFocused()
+    await expect(page.locator(`#message-${m.id}`)).toBeVisible()
+  })
+
   test('from the list, at its place in the thread', async ({ page }) => {
     await registerFreshUser(page)
     const m = await make(page, 'Quote for the van')

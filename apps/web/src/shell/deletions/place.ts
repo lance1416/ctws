@@ -48,6 +48,7 @@ export function focusOnceThere(find: () => HTMLElement | null = pageTitle): void
   setTimeout(() => over.abort(), READ_MS)
   for (const type of ['pointerdown', 'keydown'])
     document.addEventListener(type, () => over.abort(), { signal: over.signal, capture: true })
-  seen.observe(document.body, { childList: true, subtree: true })
+  // `style` too: what is drawn while a part of it still loads is shown by that alone.
+  seen.observe(document.body, { childList: true, subtree: true, attributeFilter: ['style'] })
   take()
 }
