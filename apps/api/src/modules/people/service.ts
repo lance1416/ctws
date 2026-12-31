@@ -2,6 +2,7 @@ import {
   type BirthdayInput,
   type CircleId,
   type CreatePersonBody,
+  type DeletedResponse,
   MAX_CHANNELS,
   type PersonAlias,
   type PersonChannel,
@@ -22,11 +23,10 @@ import { editedAt } from '../../platform/db/time'
 import type { Save } from '../../platform/http/saveOrder'
 import { cityTimeZone } from '../../shell/cities'
 import { eventLog } from '../../shell/events'
-import { letGo } from '../../shell/files'
 import { madeBefore } from '../../shell/made'
 import { syncMentions } from '../../shell/relations'
 import { markOf } from '../../shell/saves'
-import { bury, leaveMessages } from '../../shell/tombstones'
+import { bury, leaveMessages, turnsLeft } from '../../shell/tombstones'
 import { assertProjectsVisible } from '../../shell/projects'
 import { DomainError } from '../../platform/errors'
 import { putRoles, removeRolesOf } from '../organisations'
@@ -358,15 +358,33 @@ export async function replaceRoles(
 }
 
 /** Deletes a person for good: a tombstone, and the rows go. */
-export async function deletePerson(db: Db, ctx: Actor, id: PersonId): Promise<void> {
+export async function deletePerson(
+  db: Db,
+  ctx: Actor,
+  id: PersonId,
+): Promise<DeletedResponse['undo']> {
   const { workspaceId } = ctx
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     await lockDeletions(tx, workspaceId)
     await lockMessages(tx, workspaceId)
     const current = await lockPerson(tx, workspaceId, id)
-    await bury(tx, ctx, [{ type: 'person', id, title: current.name }])
-    // Their photo goes with them, at the next sweep: a deleted person is not put back.
-    await letGo(tx, ctx.now, [current.avatarId])
+    const theirs = (table: string) => ({ table, where: sql`t.person_id = ${id}` })
+    const undo = await bury(tx, ctx, [{ type: 'person', id, title: current.name }], {
+      type: 'person',
+      id,
+      title: current.name,
+      rows: [
+        { table: 'people', where: sql`t.id = ${id}` },
+        theirs('person_aliases'),
+        theirs('person_channels'),
+        theirs('person_circles'),
+        theirs('person_projects'),
+        theirs('person_roles'),
+        theirs('meeting_attendees'),
+      ],
+      changed: [turnsLeft({ type: 'person', id })],
+      files: sql`select avatar_id as id from people where id = ${id} and avatar_id is not null`,
+    })
     // The roles have no foreign key to the person (another module's table): dropped here. The
     // messages and what they recommended keep their id, and name them by the tombstone.
     await removeRolesOf(tx, ctx, id)
@@ -378,6 +396,7 @@ export async function deletePerson(db: Db, ctx: Actor, id: PersonId): Promise<vo
       join meetings m on m.id = a.meeting_id
       where a.person_id = ${id} and m.first_starts_at <= ${ctx.now}`)
     await tx.delete(people).where(eq(people.id, id))
+    return undo
   })
 }
 
