@@ -35,12 +35,14 @@ const READ_MS = 10_000
  */
 export function focusOnceThere(find: () => HTMLElement | null = pageTitle): void {
   const over = new AbortController()
+  let given: HTMLElement | null = null
   const take = () => {
-    if (document.querySelector('[data-deleted-notice]')) return
+    // Drawn again on the way, it is given it again.
+    if (given?.isConnected || document.querySelector('[data-deleted-notice]')) return
     const to = find()
     // One drawn while the thing is read cannot take it.
     if (!to?.hasAttribute('tabindex')) return
-    over.abort()
+    given = to
     if (isFocusFree(null)) to.focus()
   }
   const seen = new MutationObserver(take)

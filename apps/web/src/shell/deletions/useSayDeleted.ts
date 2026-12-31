@@ -44,17 +44,19 @@ export function useSayDeleted() {
         gone: 'That can no longer be undone.',
         onBack: (back) => {
           if (n + 1 < undos.length) return void takeBack(n + 1)
-          // Gone elsewhere since, the person stays there.
-          if (placeNow().pathname !== landed.pathname) return sayBack(back)
+          const at = placeNow()
           const { said: words, asItWas } = restoredWords(back, today)
-          if (!wasOpen || landed.to === from.to) {
-            // Left on the page that says it was deleted, which shows it again.
-            if (document.querySelector('[data-deleted-notice]')) focusOnceThere()
+          // Gone elsewhere since, the person stays there.
+          if (at.pathname !== landed.pathname) return sayBack(back)
+          if (!wasOpen) {
             if (!asItWas) sayBack(back)
             return
           }
-          onNextPlace(() => focusOnceThere())
-          void navigate(from.to)
+          // Asked at once, its page may still be on its way out: it is called back all the same.
+          if (at.to === from.to) focusOnceThere()
+          else onNextPlace(() => focusOnceThere())
+          const { pathname, search, hash } = window.location
+          void navigate(from.to, { replace: `${pathname}${search}${hash}` === from.to })
           if (!asItWas) say.note(words)
         },
       })

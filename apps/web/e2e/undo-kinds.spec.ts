@@ -91,7 +91,7 @@ const KINDS: Record<string, Kind> = {
 
 const question = (page: Page) => page.getByRole('alertdialog')
 
-async function deleteFromPage(page: Page, kind: Kind) {
+async function askToDelete(page: Page, kind: Kind) {
   await main(page).getByRole('button', { name: 'More', exact: true }).first().click()
   await page.getByRole('menuitem', { name: kind.item }).click()
   await expect(question(page)).toContainText(
@@ -100,6 +100,10 @@ async function deleteFromPage(page: Page, kind: Kind) {
   await question(page)
     .getByRole('button', { name: /^Delete/ })
     .click()
+}
+
+async function deleteFromPage(page: Page, kind: Kind) {
+  await askToDelete(page, kind)
   await expect(foot(page)).toContainText(`Deleted ${kind.title}`)
   await expect(page).toHaveURL(kind.after)
 }
@@ -132,6 +136,35 @@ for (const [name, kind] of Object.entries(KINDS))
       await page.keyboard.press('ControlOrMeta+z')
       await expect(page).toHaveURL(new RegExp(path))
       await expect(heading(page)).toContainText(kind.title)
+    })
+
+    test('by a key pressed before its area is drawn', async ({ page }) => {
+      await registerFreshUser(page)
+      const path = await kind.make(page)
+      await page.goto(path)
+      await expect(heading(page)).toContainText(kind.title)
+      // The address changes first, and the page after it.
+      await page.evaluate((own) => {
+        const { pushState, replaceState } = history
+        const pressing = (write: typeof pushState) =>
+          function (this: History, ...to: Parameters<typeof pushState>) {
+            const left = location.pathname.startsWith(own)
+            write.apply(this, to)
+            if (left && !location.pathname.startsWith(own))
+              document.body.dispatchEvent(
+                new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }),
+              )
+          }
+        history.pushState = pressing(pushState)
+        history.replaceState = pressing(replaceState)
+      }, path)
+      const back = page.waitForResponse((r) => r.url().endsWith('/restore'))
+      await askToDelete(page, kind)
+      await back
+      await expect(page).toHaveURL(new RegExp(path))
+      await expect(heading(page)).toContainText(kind.title)
+      await expect((kind.focus ?? heading)(page)).toBeFocused()
+      await expect(foot(page)).toHaveCount(0)
     })
 
     test('from the list, and Open leads to it', async ({ page }) => {
