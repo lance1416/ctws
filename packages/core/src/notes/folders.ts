@@ -50,3 +50,16 @@ export function freeName(name: string, taken: ReadonlySet<string>): string {
   if (!taken.has(name)) return name
   for (let n = 2; ; n++) if (!taken.has(`${name} ${n}`)) return `${name} ${n}`
 }
+
+/**
+ * The name of a folder that is back among `taken`: its own, else "Talks (restored)", then
+ * "Talks (restored) 2". One too long for `max` letters is cut before that.
+ */
+export function restoredName(name: string, taken: ReadonlySet<string>, max: number): string {
+  if (!taken.has(name)) return name
+  for (let n = 1; ; n++) {
+    const end = n === 1 ? ' (restored)' : ` (restored) ${n}`
+    const free = `${name.slice(0, max - end.length).trimEnd()}${end}`
+    if (!taken.has(free)) return free
+  }
+}

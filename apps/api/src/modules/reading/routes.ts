@@ -124,8 +124,7 @@ export const readingRoutes =
       }),
 
       on(api.reading.remove, async (req) => {
-        await deleteReadingItem(app.db, actorOf(req), req.params.id)
-        return { undo: null }
+        return { undo: await deleteReadingItem(app.db, actorOf(req), req.params.id) }
       }),
     ])
   }

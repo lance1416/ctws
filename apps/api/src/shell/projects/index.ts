@@ -4,6 +4,8 @@ export {
   getProject,
   inboxId,
   inLiveProject,
+  inProject,
+  projectGone,
   projectPresent,
   projectNameSql,
   projectScope,

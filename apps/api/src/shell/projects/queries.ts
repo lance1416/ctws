@@ -1,6 +1,7 @@
 import { type WorkspaceId, type ProjectId } from '@ctws/contracts'
 import { asc, desc, eq, inArray, isNotNull, isNull, sql, type SQL } from 'drizzle-orm'
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
+import type { Told } from '../deletions'
 import type { Queryable, Tx } from '../../platform/db/client'
 import { type Scope, scoped, scopedRow, within } from '../../platform/db/scope'
 import type { ProjectColumns } from '../module'
@@ -98,6 +99,23 @@ export async function projectPresent(
     .from(projects)
     .where(within(scoped(projects, workspaceId), eq(projects.id, id)))
   return row ? { name: row.name, archived: row.archivedAt !== null } : null
+}
+
+/** The place of a thing that is filed in a project or in none. */
+export async function inProject(q: Queryable, workspaceId: WorkspaceId, id: ProjectId | null) {
+  const project = id && (await projectPresent(q, workspaceId, id))
+  if (!project) return { in: null, archived: false }
+  return { in: { type: 'project' as const, id, title: project.name }, archived: project.archived }
+}
+
+/** For the restore of such a thing: whether its project is gone. */
+export async function projectGone(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  id: unknown,
+): Promise<Told> {
+  if (id === null || (await projectPresent(q, workspaceId, id as ProjectId))) return {}
+  return { elsewhere: { why: 'gone', lost: 'project' } }
 }
 
 /** `getProject`, with the row locked for the rest of the transaction. */

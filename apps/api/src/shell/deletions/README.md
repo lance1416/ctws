@@ -38,8 +38,9 @@ moment for that; the sweep then removes the copy and the names.
    that row comes back itself, the emptied one points at it again. Three things do need code in
    `place`:
    - an owner named by type and id, which has no foreign key: a note's anchor, a message's
-     parties, a web link's owner. Look in `kept.changed` too: a change that names a gone owner
-     does not wait for it by itself;
+     parties, a web link's owner. `takeOwnChanges` first puts into the row what
+     other copies would set back in it, and `handChanges` then has the place kept for it until the
+     owner is back; the `now` of such a change names every column that must still be empty;
    - a value that only one row can have and another may have now: a folder's name, a note's day, a
      project's pinned key. The insert fails on it, on purpose, and the restore with it;
    - after a merge, two rows that have become the same: two parties of one message.

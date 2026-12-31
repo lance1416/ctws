@@ -161,7 +161,11 @@ export async function restoreDeletion(
     const used = kept.files.filter((file) => text.includes(file))
     await tx.execute(sql`
       delete from file_deletes where file_id = any(${sql.param(used)}::uuid[])`)
-    const settled = await kind.settle?.(tx, ctx, { ...what, stayed: changes.stayed })
+    const settled = await kind.settle?.(tx, ctx, {
+      ...what,
+      stayed: changes.stayed,
+      told: placed ?? {},
+    })
 
     // No name and no text of it stays here; what of a series is back says neither.
     const facts = row.facts?.meeting ? { ...BARE, meeting: row.facts.meeting } : null

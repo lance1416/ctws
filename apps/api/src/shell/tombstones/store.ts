@@ -75,7 +75,14 @@ export async function bury(
           {
             table: 'notes',
             where: sql`(t.anchor_type, t.anchor_id) in ${them}`,
-            now: { anchor_type: null, anchor_id: null, occurrence_id: null },
+            // Put in a folder or pinned since, it is not hung up again: no note is both.
+            now: {
+              anchor_type: null,
+              anchor_id: null,
+              occurrence_id: null,
+              folder_id: null,
+              pinned_at: null,
+            },
             edited: true,
           },
         ],

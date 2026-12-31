@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 
 /** A row as `to_jsonb` wrote it: by its columns' names, every value as the database prints it. */
@@ -39,3 +40,19 @@ export type Kept = z.infer<typeof keptSchema>
 /** All the saved rows of a table. */
 export const rowsIn = (groups: readonly Group[], table: string): SavedRow[] =>
   groups.filter((g) => g.table === table).flatMap((g) => g.rows)
+
+/**
+ * Puts into a saved row what others would set back in it, as far as that still fits, and takes it
+ * out of `changed`: its kind then sees the row as it will be, and what of that cannot be now.
+ */
+export function takeOwnChanges(kept: Kept, table: string, id: string): SavedRow {
+  const row = rowsIn(kept.rows, table).find((r) => r.id === id)!
+  const own = kept.changed.filter((c) => c.table === table && c.id === id)
+  for (const { was, now } of own) {
+    if (Object.entries(now).every(([c, v]) => isDeepStrictEqual(row[c] ?? null, v))) {
+      Object.assign(row, was)
+    }
+  }
+  kept.changed = kept.changed.filter((c) => !own.includes(c))
+  return row
+}

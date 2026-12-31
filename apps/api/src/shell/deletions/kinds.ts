@@ -13,7 +13,7 @@ export type Told = Partial<
 >
 
 /** A thing as it is now. */
-type Present = Pick<RestoredResponse, 'title' | 'in' | 'archived'>
+export type Present = Pick<RestoredResponse, 'title' | 'in' | 'archived'>
 
 /** One restore: the entry's own thing, and its copy as the database of now would have it. */
 export type Restoring = {
@@ -24,8 +24,11 @@ export type Restoring = {
   isOurs: (thing: End) => boolean
 }
 
-/** The same once the rows are in, with the changes that were not set back: changed since. */
-type Restored = Restoring & { stayed: readonly Change[] }
+/**
+ * The same once the rows are in, with the changes that were not set back, since somebody changed
+ * that again, and with what `place` told.
+ */
+type Restored = Restoring & { stayed: readonly Change[]; told: Told }
 
 /** How a kind comes back. The shell does what is the same for all; see the README beside this. */
 export type Restorable = {

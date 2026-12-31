@@ -7,6 +7,8 @@ import { fixedModule } from '../../shell/module'
 import { noteConnections } from './connections'
 import { noteLinkable } from './linkable'
 import { notesOn, wordCount } from './queries'
+import { folderRestorable } from './folderRestorable'
+import { noteRestorable } from './restorable'
 import { noteRoutes } from './routes'
 import { noteWeekCounts } from './weekCounts'
 
@@ -37,6 +39,7 @@ export const notesModule = fixedModule({
   connections: noteConnections,
   timelineSources: () => [hung],
   weekCounts: noteWeekCounts,
+  restorables: (registry) => [noteRestorable(registry), folderRestorable],
   texts: textSourceOf({
     type: 'note',
     table: notes,

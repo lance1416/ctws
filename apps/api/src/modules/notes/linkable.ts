@@ -259,5 +259,5 @@ const startsLine = (text: string): SQL =>
   wordsMatch(sql`left(split_part(ltrim(${notes.body}, E' \\t\\r\\n'), E'\\n', 1), 300)`, text)
 
 /** `Oct 19` from `2026-10-19`, as the web says a day. */
-const monthDay = (day: string) =>
+export const monthDay = (day: string) =>
   `${MONTHS[Number(day.slice(5, 7)) - 1]} ${Number(day.slice(8, 10))}`

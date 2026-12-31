@@ -46,6 +46,23 @@ type Saved = {
 /** One of each kind, with everything that a delete of it can take: returns its address. */
 const MAKE: Partial<Record<DeletedKind, (ctx: Harness) => Promise<string>>> = {
   task: async (ctx) => `/tasks/${await taskIn(ctx, await createProject(ctx, 'Flat'))}`,
+  reading: async (ctx) => {
+    const { id } = await createReading(ctx)
+    await ok(ctx, 'PATCH', `/reading/${id}`, { projectId: await createProject(ctx) })
+    return `/reading/${id}`
+  },
+  note: async (ctx) => {
+    const { id: folderId } = await ok(ctx, 'POST', '/notes/folders', { name: 'Talks' })
+    const { id } = await ok(ctx, 'POST', '/notes', { title: 'Packing', body: 'Tape', folderId })
+    await ok(ctx, 'PATCH', `/notes/${id}`, { pinned: true })
+    return `/notes/${id}`
+  },
+  folder: async (ctx) => {
+    const { id } = await ok(ctx, 'POST', '/notes/folders', { name: 'Talks' })
+    await ok(ctx, 'POST', '/notes/folders', { name: 'Ideas', parentId: id })
+    await ok(ctx, 'POST', '/notes', { body: 'In it', folderId: id })
+    return `/notes/folders/${id}`
+  },
   project: async (ctx) => {
     const project = await createProject(ctx, 'Flat')
     const { stages } = await ok(ctx, 'PUT', `/projects/${project}/stages`, {
