@@ -55,7 +55,7 @@ describe('when a note was edited', () => {
     expect(at(more.note)).toBeGreaterThan(at(day.note))
   })
 
-  it('is later when its meeting goes from under it', async () => {
+  it('stays when its meeting goes from under it: nobody wrote in it', async () => {
     const { ctx, clock } = await setup()
     const { meetingId } = await createMeeting(ctx)
     const made = (await send(ctx, 'POST', '/notes', {
@@ -71,7 +71,7 @@ describe('when a note was edited', () => {
     expect(gone.statusCode, gone.body).toBeLessThan(300)
     const after = await read(ctx, made.id)
     expect(after.anchor).toBeNull()
-    expect(at(after)).toBeGreaterThan(at(made))
+    expect(at(after)).toBe(at(made))
   })
 
   it('is latest on what is stored after forty writes at once', async () => {

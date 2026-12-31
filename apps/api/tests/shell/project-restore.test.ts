@@ -115,12 +115,7 @@ describe('a project brought back', () => {
       elsewhere: null,
       missingConnections: 0,
     })
-    const but = (rows: Record<string, any[]>) => ({
-      ...rows,
-      // The note was off it for a while, and says so in when it was last changed.
-      notes: rows.notes!.map((n) => ({ ...n, updated_at: null })),
-    })
-    expect(but(await rowsOfAll(ctx, TABLES))).toEqual(but(before))
+    expect(await rowsOfAll(ctx, TABLES)).toEqual(before)
   })
 
   it('takes nothing from the project that a thing has now', async () => {

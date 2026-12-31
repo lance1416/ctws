@@ -10,7 +10,6 @@ import { and, eq, inArray, sql } from 'drizzle-orm'
 import type { Queryable, Tx } from '../../platform/db/client'
 import type { Actor } from '../../platform/db/scope'
 import { textMatches } from '../../platform/db/sql'
-import { editedAt } from '../../platform/db/time'
 import { type Entry, filesDue, keep } from '../deletions/keep'
 import { foldRelations, moveByHand } from '../relations'
 import { moveResources } from '../resources/store'
@@ -83,7 +82,6 @@ export async function bury(
               folder_id: null,
               pinned_at: null,
             },
-            edited: true,
           },
         ],
         files: pictures,
@@ -123,9 +121,9 @@ export async function bury(
   )
   await tx.execute(sql`delete from reminders t where ${has.reminders}`)
   await tx.execute(sql`delete from unlinked_dismissed t where ${has.unlinked_dismissed}`)
+  // Where they are kept, not what they say: no edit, so their edited time stays.
   await tx.execute(sql`
-    update notes set anchor_type = null, anchor_id = null, occurrence_id = null,
-      updated_at = ${editedAt(ctx.now, sql`updated_at`)}
+    update notes set anchor_type = null, anchor_id = null, occurrence_id = null
     where (anchor_type, anchor_id) in ${them}`)
   return undo
 }
