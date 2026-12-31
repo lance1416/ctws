@@ -91,7 +91,7 @@ describe('call', () => {
   })
 
   it('fills path params and leaves undefined query values out', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+    const fetchMock = vi.fn().mockResolvedValue(json({ undo: null }))
     vi.stubGlobal('fetch', fetchMock)
 
     await call(api.projects.remove, { params: { id: ME.workspaceId as never } })
