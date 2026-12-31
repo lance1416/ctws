@@ -63,3 +63,8 @@ kept table, or changes what a value means, add its step to `UPGRADES` in `upgrad
 step a restore of an older copy is refused, and the saved copies in `tests/fixtures/deletions` fail.
 No test sees a value that only means something else: that one is yours to remember.
 A new column needs a default and a new saved copy, and no step.
+
+The rows of `reminders` are in a second place too. A reminder that a delete moved to the message or
+meeting that stays is in a change of the table that carries it, `communication_threads` or
+`meetings`: `was.reminder`, with rows in `gone`, `had` and `left`. A step for `reminders` must
+change those as well.

@@ -193,7 +193,7 @@ export async function buildApp(opts: {
           registry,
           sources: modules.flatMap((m) => (m.texts ? [m.texts] : [])),
         })
-        await authed.register(tombstoneRoutes)
+        await authed.register(tombstoneRoutes, { kinds: restorables })
         await authed.register(deletionRoutes, { kinds: restorables })
         await authed.register(migrationRoutes)
         await authed.register(calendarDayRoutes)
