@@ -123,7 +123,7 @@ const HOLDERS = { person: 'people', organisation: 'organisations' } as const
  * left it, and the turn goes to their copies to come back with them.
  */
 async function settle(tx: Tx, ctx: Actor, { id, kept }: Restoring): Promise<Told> {
-  await giveRemindersBack(tx, ctx, kept)
+  await giveRemindersBack(tx, ctx, { id, kept })
   const [was] = rowsOf(
     await tx.execute(sql`
       select awaiting_reply, follow_up_on::text, turn, turn_on::text from communications

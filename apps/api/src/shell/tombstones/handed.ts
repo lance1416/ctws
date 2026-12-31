@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import type { ObjectType } from '@ctws/contracts'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
@@ -5,8 +6,10 @@ import type { Tx } from '../../platform/db/client'
 import { rowsOf } from '../../platform/db/raw'
 import type { Actor } from '../../platform/db/scope'
 import { ident, sqlValues } from '../../platform/db/sql'
-import type { Changing } from '../deletions/keep'
+import { canComeBack, type Changing, ofWorkspace } from '../deletions/keep'
 import type { Change, Kept } from '../deletions/kept'
+import type { Restoring } from '../deletions/kinds'
+import { putBack } from '../deletions/rows'
 import { handChanges, inACopy } from '../deletions/waits'
 import { handOver } from './store'
 
@@ -119,15 +122,24 @@ export function setAsideReminders(kept: Kept): void {
 }
 
 /** For `settle`: moves them back, or on to the copy of what has to come back first. */
-export async function giveRemindersBack(tx: Tx, ctx: Actor, kept: Kept): Promise<void> {
+export async function giveRemindersBack(
+  tx: Tx,
+  ctx: Actor,
+  { id, kept }: Pick<Restoring, 'id' | 'kept'>,
+): Promise<void> {
   /** Whose own reminder is not back yet, and in whose copy it waits. */
   const waiting = new Map<string, string>()
-  for (const { reminder, change } of aside.get(kept) ?? []) {
+  const all = aside.get(kept) ?? []
+  for (const [i, { reminder, change }] of all.entries()) {
     const table = TABLES[reminder.type]
     const there = async (id: string) => (await present(tx, ctx, table, [id])).length > 0
     const on = waiting.get(reminder.to) ?? ((await there(reminder.to)) ? null : reminder.to)
     if (on === null) {
-      await giveBack(tx, ctx, reminder)
+      const next = [
+        ...all.slice(i + 1).map((c) => ({ reminder: c.reminder })),
+        ...(await waitingIn(tx, ctx, id)),
+      ].filter((n) => n.reminder.to === reminder.to)
+      await giveBack(tx, ctx, reminder, next, change.schema)
       continue
     }
     const to = { table, id: on }
@@ -147,26 +159,80 @@ async function present(tx: Tx, ctx: Actor, table: string, ids: readonly string[]
   ).map((r) => r.id)
 }
 
-/** Where it is still as the delete left it: one changed or finished since stays where it is. */
-async function giveBack(tx: Tx, ctx: Actor, moved: MovedReminder) {
+type Row = z.infer<typeof row>
+
+const isAs = (now: Row, saved: Row) =>
+  Object.entries(saved).every(([column, value]) => isDeepStrictEqual(now[column], value))
+
+/** What `kept` is once these have been moved to it: the sum of `moveReminder`. */
+function withMoved(kept: Row | null, to: string, gone: readonly Row[]): Row {
+  return gone.reduce<Row | null>((r, g) => {
+    if (!r) return { ...g, object_id: to }
+    const [first, then] = String(g.on_day) < String(r.on_day) ? [g, r] : [r, g]
+    return { ...r, on_day: first.on_day, why: first.why ?? then.why }
+  }, kept)!
+}
+
+type Next = { reminder: MovedReminder; at?: { deletion: string; change: number } }
+
+/** The reminders in the copies of other things than the one that is coming back, in order. */
+async function waitingIn(tx: Tx, ctx: Actor, but: string): Promise<Next[]> {
+  const found = rowsOf(
+    await tx.execute(sql`
+      select d.id::text as deletion, c.n::int - 1 as change, c.of -> 'was' -> 'reminder' as reminder
+      from deletions d, jsonb_array_elements(d.kept -> 'changed') with ordinality c(of, n)
+      where ${ofWorkspace(ctx.workspaceId)} and ${canComeBack(ctx.now)}
+        and d.object_id <> ${but} and c.of -> 'was' ? 'reminder'
+      order by d.id, c.n`),
+    z.object({ deletion: z.string(), change: z.number(), reminder: movedReminder }),
+  )
+  return found.map(({ reminder, ...at }) => ({ reminder, at }))
+}
+
+/**
+ * Where it is still as the deletes left it: one changed or finished since stays where it is.
+ * Those moved to the same one after this, `next` in this restore and others in their copies, are
+ * then as if this had never been there.
+ */
+async function giveBack(
+  tx: Tx,
+  ctx: Actor,
+  moved: MovedReminder,
+  next: readonly Next[],
+  schema: number,
+) {
   const ids = moved.gone.map((r) => String(r.object_id))
   const back = await present(tx, ctx, TABLES[moved.type], ids)
   // One set on it since is the newer.
   if (back.length === 0 || (await remindersOf(tx, ctx, moved.type, back)).length > 0) return
-  const asLeft = rowsOf(
+
+  const after: Next[] = []
+  let left = moved.left
+  for (const one of next) {
+    if (!one.reminder.had || !isAs(one.reminder.had, left)) continue
+    after.push(one)
+    left = one.reminder.left
+  }
+  const [there] = await remindersOf(tx, ctx, moved.type, [moved.to])
+  if (!there || !isAs(there, left)) return
+
+  let stays = moved.had
+  for (const { reminder, at } of after) {
+    reminder.had = stays
+    stays = reminder.left = withMoved(stays, moved.to, reminder.gone)
+    if (!at) continue
     await tx.execute(sql`
-      delete from reminders t
-      where t.workspace_id = ${ctx.workspaceId} and t.object_type = ${moved.type}
-        and t.object_id = ${moved.to} and to_jsonb(t) @> ${JSON.stringify(moved.left)}::jsonb
-      returning 1 as gone`),
-    z.object({ gone: z.number() }),
-  )
-  if (asLeft.length === 0) return
-  const rows = [
-    ...moved.gone.filter((r) => back.includes(String(r.object_id))),
-    ...(moved.had ? [moved.had] : []),
-  ]
+      update deletions set kept = jsonb_set(kept,
+        array['changed', ${String(at.change)}::text, 'was', 'reminder'],
+        ${JSON.stringify(reminder)}::jsonb)
+      where id = ${at.deletion} and workspace_id = ${ctx.workspaceId}`)
+  }
   await tx.execute(sql`
-    insert into reminders
-    select * from jsonb_populate_recordset(null::reminders, ${JSON.stringify(rows)}::jsonb)`)
+    delete from reminders
+    where workspace_id = ${ctx.workspaceId} and object_type = ${moved.type}
+      and object_id = ${moved.to}`)
+  const rows = moved.gone.filter((r) => back.includes(String(r.object_id)))
+  for (const one of stays ? [...rows, stays] : rows) {
+    await putBack(tx, { schema, table: 'reminders', rows: [one] }, false)
+  }
 }
