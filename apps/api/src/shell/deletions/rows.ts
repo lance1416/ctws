@@ -219,10 +219,10 @@ export async function bringBackWaiting(
       select c as change from deletions d, jsonb_array_elements(d.kept -> 'changed') c
       where d.workspace_id = ${ctx.workspaceId} and ${canComeBack(ctx.now)}
         and c ->> 'table' = ${table} and c ->> 'id' = any(${sql.param([...ids])}::text[])
-      order by d.deleted_at desc`),
+      order by d.id desc`),
     z.object({ change: changeSchema }),
   )
-  // The newest first: each fits what the one before it has set back.
+  // The last first, by the ids, given under the lock: each fits what the one before has set back.
   for (const { change } of found) {
     await changeBack(
       tx,

@@ -1,6 +1,7 @@
 import type { DeletionId } from '@ctws/contracts'
 import { sql } from 'drizzle-orm'
 import { afterEach, describe, expect, it } from 'vitest'
+import { bringBackWaiting } from '../../../src/shell/deletions'
 import { createMeeting, createProject, createReading, createTask } from '../../helpers/builders'
 import { listed, ok, remove, restore, rowsOfAll } from '../../helpers/deletions'
 import { type Harness, setupWith } from '../../helpers/harness'
@@ -284,6 +285,31 @@ describe('a folder brought back', () => {
     await remove(ctx, `/notes/${mine}`)
     await ok(ctx, 'DELETE', `/deletions/${await removeFolder(ctx, id)}`)
     expect((await listed(ctx)).deletions[0]!.in).toMatchObject({ type: 'folder', title: '' })
+  })
+})
+
+describe('what waits for a row in more than one copy', () => {
+  it('is set back from the last delete to the first, also when the last was asked for first', async () => {
+    const { ctx, at } = await setup()
+    const outer = await folder(ctx, 'Outer')
+    const inner = await folder(ctx, 'Inner', outer)
+    const { id } = await note(ctx, { folderId: inner })
+    await removeFolder(ctx, inner)
+    // It waited for the other: its time is the earlier one.
+    at('2026-12-28T08:59:59Z')
+    await removeFolder(ctx, outer)
+    const { workspaceId } = await ok(ctx, 'GET', '/auth/me')
+    await ctx.db.transaction(async (tx) => {
+      // Both folders are there again, and nothing has gone back into them yet.
+      await tx.execute(sql`
+        insert into note_folders (id, workspace_id, name, created_at, updated_at)
+        values (${outer}, ${workspaceId}, 'Outer', now(), now()),
+               (${inner}, ${workspaceId}, 'Inner', now(), now())`)
+      await bringBackWaiting(tx, { workspaceId, now: new Date('2026-12-28T10:00:00Z') }, 'notes', [
+        id,
+      ])
+    })
+    expect((await noteOf(ctx, id)).folderId).toBe(inner)
   })
 })
 
