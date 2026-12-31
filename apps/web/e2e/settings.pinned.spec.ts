@@ -28,6 +28,7 @@ test('they are reached from the account menu and by G then comma', async ({ page
     'Preferences',
     'Shortcuts',
     'Data',
+    'Recently deleted',
   ])
   await sections.getByRole('link', { name: 'Preferences' }).click()
   await expect(page).toHaveURL(/\/settings\/preferences$/)
