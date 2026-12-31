@@ -4,6 +4,7 @@ import { instant } from './common'
 import { deletionId, objectId } from './id'
 import { localTime } from './meeting'
 import { OBJECT_TYPES } from './object'
+import { projectColors } from './project'
 import { LIST_PAGE, listSearch, listTotals, pageInfo, pageQuery } from './page'
 
 /**
@@ -16,11 +17,11 @@ export const RESTORE_DAYS = 30
 
 /** What an entry can be: every kind of thing, a folder of notes, and a web link on a thing. */
 export const DELETED_KINDS = [...OBJECT_TYPES, 'folder', 'resource'] as const
-export const deletedKind = z.enum(DELETED_KINDS)
+const deletedKind = z.enum(DELETED_KINDS)
 export type DeletedKind = z.infer<typeof deletedKind>
 
 /** The kinds whose delete can be undone: what the question before a delete may promise. */
-export const RESTORABLE: readonly DeletedKind[] = []
+export const RESTORABLE: readonly DeletedKind[] = ['task']
 
 /**
  * What a delete answers with. `undo` is what brings the thing back, for the Undo beside the message
@@ -47,7 +48,7 @@ const meetingSpan = z.discriminatedUnion('span', [
   z.object({ span: z.literal('end'), from: localTime }),
 ])
 
-export const deletion = z.object({
+const deletion = z.object({
   id: deletionId,
   type: deletedKind,
   /** The thing's own id: its address is the same once it is back. */
@@ -65,6 +66,8 @@ export const deletion = z.object({
       names: z.array(z.string()),
     })
     .nullable(),
+  /** For a project only: its square, as it was. */
+  square: z.object({ color: z.enum(projectColors), initials: z.string() }).nullable(),
   /** How many tasks went with it: a project's, or those under a task. */
   tasks: count,
   deletedAt: instant,
@@ -100,7 +103,7 @@ export type DeletionsResponse = z.infer<typeof deletionsResponse>
 export const deletionParams = z.object({ id: deletionId }).strict()
 
 /** Why a thing is not back where it was. */
-export const NOT_BACK_THERE = [
+const NOT_BACK_THERE = [
   /** What held it is gone: `lost` says which kind of thing that was. */
   'gone',
   /** Its parent task repeats, or is as deep as tasks go, and can have no subtasks now. */
@@ -149,7 +152,7 @@ export type RestoredResponse = z.infer<typeof restoredResponse>
 
 /**
  * Why an entry cannot be brought back, or deleted for ever: the `type` of the refusal, whose
- * `detail` is the sentence for the person.
+ * `title` is the sentence for the person.
  */
 export const DELETION_REFUSALS = {
   /** Its days are over. */
