@@ -234,14 +234,20 @@ describe('a message brought back', () => {
     ])
   })
 
-  it('leaves one that was changed since where it is, however many were moved to it', async () => {
+  it('leaves one that was changed since where it is, and has the one that was behind it', async () => {
     const ctx = await setup()
-    const { last, ids } = await allOnOne(ctx, ['2027-01-04', '2027-01-06'], null)
+    const { last, gone, ids } = await allOnOne(ctx, ['2027-01-04', '2027-01-06'], null)
     await remind(ctx, last.id, '2027-01-20', 'mine')
     for (const id of ids) await restore(ctx, id)
-    expect(await reminders(ctx)).toEqual([
-      { object_id: last.id, on_day: '2027-01-20', why: 'mine' },
-    ])
+    const now = await reminders(ctx)
+    expect(now).toHaveLength(2)
+    // The first showed, and was changed. The second did not.
+    expect(now).toEqual(
+      expect.arrayContaining([
+        { object_id: last.id, on_day: '2027-01-20', why: 'mine' },
+        { object_id: gone[1], on_day: '2027-01-06', why: 'why 1' },
+      ]),
+    )
   })
 
   it('gives each its reminder again after the one that had them was deleted too', async () => {

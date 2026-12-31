@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { afterEach, describe, expect, it } from 'vitest'
+import { partsOf } from '../../src/modules/meetings/parts'
 import { sweepDeletions } from '../../src/shell/deletions'
 import { createMeeting, createPerson } from '../helpers/builders'
 import { ok, remove, send } from '../helpers/deletions'
@@ -88,6 +89,70 @@ const allOf = async (ctx: Harness) => ({
 
 const back = (ctx: Harness, deletion: string) => send(ctx, 'POST', `/deletions/${deletion}/restore`)
 
+/** What a person can do between the deletes and the restores, to what one that stays shows. */
+const ACTS = ['nothing', 'link', 'connection', 'reminder'] as const
+
+/**
+ * Does it to the first there is. Answers with what must be there in the end, and with what puts it
+ * back for the next: a web link by its own restore, which is a part of what is tried.
+ */
+async function act(
+  ctx: Harness,
+  what: (typeof ACTS)[number],
+  before: Awaited<ReturnType<typeof allOf>>,
+) {
+  const nothing = { expected: before, restoreLink: null, again: async () => {} }
+  if (what === 'link') {
+    const [row] = await rowsFrom(ctx, 'select id, owner_id from resources order by id limit 1')
+    if (!row) return nothing
+    // Where it was deleted: its own thing takes it back only while it is there.
+    const links = before.links.map((l) => (l.id === row.id ? { ...l, owner_id: row.owner_id } : l))
+    return {
+      expected: { ...before, links },
+      restoreLink: await remove(ctx, `/resources/${row.id}`),
+      again: async () => {
+        const own = before.links.find((l) => l.id === row.id)!.owner_id
+        await ctx.db.execute(sql`update resources set owner_id = ${own} where id = ${row.id}`)
+      },
+    }
+  }
+  if (what === 'connection') {
+    const [row] = await rowsFrom(ctx, 'select id from relations order by id limit 1')
+    if (!row) return nothing
+    const [saved] = await rowsFrom(ctx, `select * from relations where id = '${row.id}'`)
+    await ok(ctx, 'DELETE', `/relations/${row.id}`)
+    return {
+      ...nothing,
+      expected: { ...before, connections: before.connections.filter((c) => c.id !== row.id) },
+      again: async () => {
+        // On its own thing again, which it may not have been when it was removed.
+        const was = before.connections.find((c) => c.id === row.id)!
+        const row_ = JSON.stringify({ ...saved, from_id: was.from_id, to_id: was.to_id })
+        await ctx.db.execute(
+          sql`insert into relations select * from jsonb_populate_record(null::relations, ${row_}::jsonb)`,
+        )
+      },
+    }
+  }
+  if (what === 'reminder') {
+    const [row] = await rowsFrom(
+      ctx,
+      `select object_type as type, object_id as id, on_day::text as "onDay", why,
+         coalesce(parts, '[]') as parts
+       from reminders order by object_id limit 1`,
+    )
+    if (!row) return nothing
+    await ok(ctx, 'DELETE', `/reminders/${row.type}/${row.id}`)
+    // Finished, it is so for all that could be seen of it.
+    const parts = row.parts as { object_id: string; on_day: string; why: string | null }[]
+    const seen = parts.filter((p) => !isHidden({ onDay: p.on_day, why: p.why }, row as Reminder))
+    const of = [row.id, ...seen.map((p) => p.object_id)]
+    const reminders = before.reminders.filter((one) => !of.includes(one.object_id))
+    return { ...nothing, expected: { ...before, reminders } }
+  }
+  return nothing
+}
+
 /** What went wrong, by where, with the first of each. */
 class Wrong {
   readonly #found = new Map<string, { n: number; first: string }>()
@@ -146,8 +211,8 @@ const remindersFor = (n: number, subset: number, days: keyof typeof DAYS) =>
 
 describe('of a thread', () => {
   it.each([
-    [2, 1],
-    [3, 12],
+    [2, 4],
+    [3, 48],
     [4, 400],
   ])(
     '%i messages have their own again',
@@ -156,7 +221,16 @@ describe('of a thread', () => {
         (Object.keys(DAYS) as (keyof typeof DAYS)[]).flatMap((days) =>
           [n - 1, n].flatMap((k) =>
             orders(range(n), k).flatMap((gone) =>
-              orders(range(k)).map((restored) => ({ subset, days, gone, restored })),
+              orders(range(k)).flatMap((restored) =>
+                // Of four the mixes below have them.
+                ACTS.slice(0, n === 4 ? 1 : undefined).map((between) => ({
+                  subset,
+                  days,
+                  gone,
+                  restored,
+                  between,
+                })),
+              ),
             ),
           ),
         ),
@@ -170,12 +244,16 @@ describe('of a thread', () => {
         const before = await allOf(ctx)
         const deletions: string[] = []
         for (const i of one.gone) deletions.push(await remove(ctx, `/communication/${ids[i]}`))
-        for (const i of one.restored) {
-          const res = await back(ctx, deletions[i]!)
+        const { expected, restoreLink, again } = await act(ctx, one.between, before)
+        for (const deletion of [...one.restored.map((i) => deletions[i]!), restoreLink]) {
+          if (!deletion) continue
+          const res = await back(ctx, deletion)
           if (res.statusCode !== 200)
             wrong.add('status', `${res.statusCode} ${JSON.stringify(one)}`)
         }
-        if (!wrong.compare(before, await allOf(ctx), JSON.stringify(one))) continue
+        const isWrong = wrong.compare(expected, await allOf(ctx), JSON.stringify(one))
+        await again()
+        if (!isWrong) continue
         await cleanups.pop()!()
         ctx = await setup()
         ids = await thread(ctx, n)
@@ -184,71 +262,317 @@ describe('of a thread', () => {
     },
     TIME,
   )
+})
+
+type Value = Reminder & { of: number }
+
+/** Neither its day nor its words are what shows. */
+const isHidden = (one: Reminder, shows: Reminder) =>
+  one.onDay !== shows.onDay && (one.why === null || one.why !== shows.why)
+
+const KINDS = {
+  communication: { at: '/communication', make: thread },
+  meeting: { at: '/meetings', make: parts },
+} as const
+const STARTS = ['', '2027-01-05T10:00', '2027-02-02T11:00']
+
+/**
+ * A thread of some messages or a series of three parts, beside a model of who has what: the reminder, web link
+ * and connection of each are on it, or on the one they were given to.
+ */
+async function modelled(
+  ctx: Harness,
+  type: Kind,
+  n: number,
+  reminders: (Reminder | null)[],
+  onWrong: (at: string, steps: string) => void,
+) {
+  const kind = KINDS[type]
+  const ids = await kind.make(ctx, n)
+  const all = range(ids.length)
+  for (const [i, id] of ids.entries()) await put(ctx, type, id, reminders[i]!)
+  const mine = `in (${ids.map((id) => `'${id}'`).join()})`
+  const idsBy = async (table: string, column: string) => {
+    const rows = await rowsFrom(
+      ctx,
+      `select id, ${column} as on from ${table} where ${column} ${mine}`,
+    )
+    return ids.map((id) => String(rows.find((r) => r.on === id)!.id))
+  }
+  const links = await idsBy('resources', 'owner_id')
+  const connections = await idsBy('relations', 'from_id')
+
+  /** Whose each is, and on which it is. Null: it is no more. */
+  const things = () => all.map((i): { of: number; on: number } | null => ({ of: i, on: i }))
+  const link = things()
+  const connection = things()
+  /** The reminders that each has, its own first and the others as they were given. */
+  const has = all.map((i): Value[] => (reminders[i] ? [{ ...reminders[i], of: i }] : []))
+  const gone = new Map<number, string>()
+  const forEver = new Set<number>()
+  const linkGone = new Map<number, string>()
+  const steps: string[] = []
+  const wrong = (at: string) => onWrong(at, steps.join(', '))
+
+  const together = (values: readonly Value[], of: number): Value => {
+    const byDay = values.toSorted((a, b) => (a.onDay === b.onDay ? 0 : a.onDay < b.onDay ? -1 : 1))
+    return { of, onDay: byDay[0]!.onDay, why: byDay.find((v) => v.why !== null)?.why ?? null }
+  }
+
+  const check = async () => {
+    const say = (rows: string[]) => rows.sort().join(' ')
+    const placed = (which: typeof link, rowIds: string[], isGone = (_: number) => false) =>
+      say(
+        which.flatMap((w, i) =>
+          w && !gone.has(w.on) && !isGone(i) ? [`${rowIds[i]}@${ids[w.on]}`] : [],
+        ),
+      )
+    const expected = {
+      link: placed(link, links, (i) => linkGone.has(i)),
+      connection: placed(connection, connections),
+      reminder: say(
+        all.flatMap((m) => {
+          if (gone.has(m) || has[m]!.length === 0) return []
+          const { onDay, why } = together(has[m]!, m)
+          return [`${ids[m]}:${onDay}:${why}`]
+        }),
+      ),
+    }
+    const rows = async (query: string) => say((await rowsFrom(ctx, query)).map((r) => String(r.v)))
+    const now = {
+      link: await rows(`select id || '@' || owner_id as v from resources where owner_id ${mine}`),
+      connection: await rows(
+        `select id || '@' || from_id as v from relations where from_id ${mine}`,
+      ),
+      reminder: await rows(
+        `select object_id || ':' || on_day || ':' || coalesce(why, 'null') as v
+         from reminders where object_id ${mine}`,
+      ),
+    }
+    for (const what of ['link', 'connection', 'reminder'] as const) {
+      if (now[what] !== expected[what]) wrong(what)
+    }
+  }
+
+  const step = async (say: string, does: () => Promise<void>) => {
+    steps.push(say)
+    await does()
+    await check()
+  }
+  /** What moves with its thing: all but a link that a person deleted, which stays where it was. */
+  const moving = () => [
+    ...connection.flatMap((w) => w ?? []),
+    ...link.flatMap((w, i) => (w && !linkGone.has(i) ? w : [])),
+  ]
+  const deletedLinks = () => link.flatMap((w, i) => (w && linkGone.has(i) ? w : []))
+
+  return {
+    all,
+    gone,
+    forEver,
+    linkGone,
+
+    delete: (i: number) =>
+      step(`delete ${i}`, async () => {
+        // A part whose neighbour is gone can be a series of its own for as long.
+        const { workspaceId } = await ok(ctx, 'GET', '/auth/me')
+        const together = type === 'meeting' ? await partsOf(ctx.db, workspaceId, ids[i]!) : ids
+        // The last part there is goes by the end of the series, as the page does it.
+        const isEnd = type === 'meeting' && i > 0 && all.every((j) => j <= i || gone.has(j))
+        const end = isEnd ? `/occurrences?from=${STARTS[i]}` : ''
+        gone.set(i, await remove(ctx, `${kind.at}/${ids[i]}${end}`))
+        const to = all.findLast((j) => !gone.has(j) && (together as string[]).includes(ids[j]!))
+        if (to === undefined) return
+        has[to]!.push(...has[i]!)
+        has[i] = []
+        for (const w of moving()) if (w.on === i) w.on = to
+      }),
+
+    restore: (i: number) =>
+      step(`restore ${i}`, async () => {
+        const res = await back(ctx, gone.get(i)!)
+        if (res.statusCode !== 200) wrong(`status ${res.statusCode}`)
+        gone.delete(i)
+        for (const m of all) {
+          if (m === i) continue
+          has[i]!.unshift(...has[m]!.filter((v) => v.of === i))
+          has[m] = has[m]!.filter((v) => v.of !== i)
+        }
+        for (const w of moving()) if (w.of === i) w.on = i
+        // One deleted since comes back where it was deleted, and is of that then.
+        for (const w of deletedLinks()) if (w.of === i) w.of = w.on
+      }),
+
+    /** By a click, or 30 days later. */
+    forget: (i: number, how: 'click' | 'purge') =>
+      step(`${how} ${i} for ever`, async () => {
+        const deletion = gone.get(i)!
+        if (how === 'click') await ok(ctx, 'DELETE', `/deletions/${deletion}`)
+        else {
+          await ctx.db.execute(
+            sql`update deletions set until = '2026-11-30T00:00:00Z' where id = ${deletion}`,
+          )
+          await sweepDeletions(ctx.db, new Date('2026-12-01T09:00:00Z'))
+        }
+        forEver.add(i)
+        // What it had of others goes back to those, and its own is no more.
+        for (const v of has[i]!) if (v.of !== i) has[v.of]!.push(v)
+        has[i] = []
+        for (const which of [link, connection]) {
+          for (const [k, w] of which.entries()) {
+            if (w?.on === i) {
+              if (w.of !== i && !(which === link && linkGone.has(k))) w.on = w.of
+              else which[k] = null
+            } else if (w?.of === i) w.of = w.on
+          }
+        }
+        // What others have of it is theirs: one that shows it goes on as it is, and one that is
+        // deleted keeps it where it has none of its own.
+        for (const m of all) {
+          const its = has[m]!.filter((v) => v.of === i)
+          if (its.length === 0) continue
+          const own = has[m]!.filter((v) => v.of === m)
+          const rest = has[m]!.filter((v) => v.of !== i && v.of !== m)
+          const kept = gone.has(m) && own.length > 0 ? own[0]! : together([...own, ...its], m)
+          has[m] = [kept, ...rest]
+        }
+      }),
+
+    restoreLink: (i: number) =>
+      step(`restore link ${i}`, async () => {
+        const res = await back(ctx, linkGone.get(i)!)
+        const its = link[i]
+        const isThere = !!its && !gone.has(its.on)
+        if (res.statusCode !== (isThere ? 200 : 409)) wrong(`link status ${res.statusCode}`)
+        if (isThere) linkGone.delete(i)
+      }),
+    deleteLink: async (i: number) => {
+      const its = link[i]
+      if (!its || gone.has(its.on)) return
+      await step(`delete link ${i}`, async () => {
+        linkGone.set(i, await remove(ctx, `/resources/${links[i]}`))
+      })
+    },
+    removeConnection: async (i: number) => {
+      const its = connection[i]
+      if (!its || gone.has(its.on)) return
+      await step(`remove connection ${i}`, async () => {
+        await ok(ctx, 'DELETE', `/relations/${connections[i]}`)
+        connection[i] = null
+      })
+    },
+    /** Done, or set to another day. */
+    change: async (m: number, to: Reminder | null) => {
+      if (gone.has(m) || has[m]!.length === 0) return
+      await step(`${to ? 'change' : 'finish'} on ${m}`, async () => {
+        const url = `/reminders/${type}/${ids[m]}`
+        await (to ? ok(ctx, 'PUT', url, to) : ok(ctx, 'DELETE', url))
+        const shows = together(has[m]!, m)
+        if (to && to.onDay === shows.onDay && to.why === shows.why) return
+        // Of those of others, one that nobody could see is not what was changed.
+        for (const v of has[m]!) if (v.of !== m && isHidden(v, shows)) has[v.of]!.push(v)
+        has[m] = to ? [{ ...to, of: m }] : []
+      })
+    },
+  }
+}
+
+/** One harness for many, each with things of its own. */
+function harnesses() {
+  let ctx: Harness | undefined
+  let used = 0
+  return async () => {
+    if (used++ % 50 === 0) {
+      await cleanups.pop()?.()
+      ctx = await setup()
+    }
+    return ctx!
+  }
+}
+
+type Step = readonly ['delete' | 'restore' | 'click' | 'purge', number]
+
+/** One of the deleted goes for ever, at each place in each order. */
+const FOR_EVER = [2, 3].flatMap((k) =>
+  orders(range(3), k).flatMap((gone) =>
+    gone.flatMap((victim) =>
+      orders(gone.filter((i) => i !== victim)).flatMap((restored) => {
+        const steps: Step[] = [
+          ...gone.map((i): Step => ['delete', i]),
+          ...restored.map((i): Step => ['restore', i]),
+        ]
+        const from = gone.indexOf(victim) + 1
+        return range(steps.length - from + 1).flatMap((later) =>
+          (['click', 'purge'] as const).flatMap((how) =>
+            range(8).flatMap((subset) =>
+              (['rising', 'mixed'] as const).map((days) => ({
+                subset,
+                days,
+                steps: steps.toSpliced(from + later, 0, [how, victim]),
+              })),
+            ),
+          ),
+        )
+      }),
+    ),
+  ),
+)
+
+describe.each(['communication', 'meeting'] as const)('of each %s', (type) => {
+  it(
+    'nothing of the others is lost or changed when one goes for ever',
+    async () => {
+      const wrong = new Wrong()
+      const next = harnesses()
+      for (const one of some(FOR_EVER, 80)) {
+        const reminders = remindersFor(4, one.subset, one.days)
+        const m = await modelled(await next(), type, 3, reminders, (at, steps) =>
+          wrong.add(at, `${one.subset} ${one.days}: ${steps}`),
+        )
+        for (const [does, i] of one.steps) {
+          await (does === 'delete' || does === 'restore' ? m[does](i) : m.forget(i, does))
+        }
+      }
+      expect(wrong.all).toEqual({})
+    },
+    TIME,
+  )
 
   it(
-    'each shows its own and what it holds, at every step of any mix of deletes and restores',
+    'all is where it must be, at every step of any mix of what a person can do',
     async () => {
       const wrong = new Wrong()
       const roll = dice(10 + PART)
-      let ctx = await setup()
-      let ids = await thread(ctx, 4)
-      for (const walk of range(ALL ? Math.ceil(1500 / PARTS) : 12)) {
-        const reminders = remindersFor(
+      const next = harnesses()
+      for (const walk of range(ALL ? Math.ceil(2000 / PARTS) : 16)) {
+        const days = (['rising', 'mixed', 'equal'] as const)[roll(3)]!
+        const m = await modelled(
+          await next(),
+          type,
           4,
-          roll(16),
-          (['rising', 'mixed', 'equal'] as const)[roll(3)]!,
+          remindersFor(4, roll(16), days),
+          (at, steps) => wrong.add(at, `${walk}: ${steps}`),
         )
-        for (const [i, id] of ids.entries()) await put(ctx, 'communication', id, reminders[i]!)
-        const before = await allOf(ctx)
-        /** Whose reminders each message has, its own first. */
-        const has = range(4).map((i) => (reminders[i] ? [i] : []))
-        const gone = new Map<number, string>()
-        const steps: string[] = []
-        const restoreOne = async (i: number) => {
-          steps.push(`restore ${i}`)
-          const res = await back(ctx, gone.get(i)!)
-          if (res.statusCode !== 200) wrong.add('status', `${walk}: ${steps.join(', ')}`)
-          gone.delete(i)
-          for (const j of range(4)) if (j !== i) has[j] = has[j]!.filter((k) => k !== i)
-          has[i] = [...(reminders[i] ? [i] : []), ...has[i]!.filter((k) => k !== i)]
+        const does = [
+          async (i: number) => {
+            if (m.forEver.has(i)) return
+            await (m.gone.has(i) ? m.restore(i) : m.delete(i))
+          },
+          (i: number) => (m.linkGone.has(i) ? m.restoreLink(i) : m.deleteLink(i)),
+          m.removeConnection,
+          (i: number) =>
+            m.change(i, roll(2) ? null : { onDay: `2027-03-0${1 + roll(9)}`, why: 'changed' }),
+          async (i: number) => {
+            if (m.gone.has(i) && !m.forEver.has(i)) await m.forget(i, roll(2) ? 'click' : 'purge')
+          },
+        ]
+        for (const _ of range(12)) {
+          // Mostly deletes and restores, or there is soon nothing left to give.
+          await does[[0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 2, 3, 3, 4][roll(14)]!]!(roll(m.all.length))
         }
-        const check = async () => {
-          const expected = range(4)
-            .filter((i) => !gone.has(i) && has[i]!.length > 0)
-            .map((i) => {
-              const all = has[i]!.map((k) => reminders[k]!)
-              const byDay = all.toSorted((a, b) => (a.onDay < b.onDay ? -1 : 1))
-              const why = byDay.find((r) => r.why !== null)?.why ?? null
-              return { id: ids[i]!, onDay: byDay[0]!.onDay, why }
-            })
-            .sort((a, b) => (a.id < b.id ? -1 : 1))
-          const now = await shown(ctx)
-          if (JSON.stringify(now) !== JSON.stringify(expected)) {
-            wrong.add('a step', `${walk}: ${steps.join(', ')}`)
-          }
-        }
-        for (const _ of range(9)) {
-          const i = roll(4)
-          if (gone.has(i)) await restoreOne(i)
-          else {
-            steps.push(`delete ${i}`)
-            gone.set(i, await remove(ctx, `/communication/${ids[i]}`))
-            const to = range(4).findLast((j) => !gone.has(j))
-            if (to !== undefined) {
-              has[to]!.push(...has[i]!)
-              has[i] = []
-            }
-          }
-          await check()
-        }
-        while (gone.size > 0) {
-          await restoreOne([...gone.keys()][roll(gone.size)]!)
-          await check()
-        }
-        if (!wrong.compare(before, await allOf(ctx), `${walk}: ${steps.join(', ')}`)) continue
-        await cleanups.pop()!()
-        ctx = await setup()
-        ids = await thread(ctx, 4)
+        const left = () => [...m.gone.keys()].filter((i) => !m.forEver.has(i))
+        while (left().length > 0) await m.restore(left()[roll(left().length)]!)
+        for (const i of [...m.linkGone.keys()]) await m.restoreLink(i)
       }
       expect(wrong.all).toEqual({})
     },
@@ -307,7 +631,9 @@ describe('of a series', () => {
       const cases = [2, 3].flatMap((k) =>
         orders(names, k).flatMap((gone) =>
           (['rising', 'mixed'] as const).flatMap((days) =>
-            orders(range(k)).map((restored) => ({ gone, days, restored })),
+            orders(range(k)).flatMap((restored) =>
+              ACTS.map((between) => ({ gone, days, restored, between })),
+            ),
           ),
         ),
       )
@@ -320,8 +646,8 @@ describe('of a series', () => {
         ({ gone, days }) =>
           days === 'rising' && gone.join() === 'end at the third,end at the second,all',
       )
-      expect(ends).toHaveLength(6)
-      for (const one of [...ends, ...some(cases, 250)]) {
+      expect(ends).toHaveLength(24)
+      for (const one of [...ends, ...some(cases, 1000)]) {
         const reminders = remindersFor(3, 7, one.days)
         for (const [i, id] of ids.entries()) await put(ctx, 'meeting', id, reminders[i]!)
         const before = await allOf(ctx)
@@ -332,8 +658,9 @@ describe('of a series', () => {
           // What is gone, or ended before that date, cannot be deleted again.
           deletions.push(res.statusCode === 200 ? res.json().undo.deletionId : null)
         }
+        const { expected, restoreLink, again } = await act(ctx, one.between, before)
         // One that is refused comes back after what it is waiting for.
-        let left = one.restored.flatMap((i) => deletions[i] ?? [])
+        let left = [...one.restored.map((i) => deletions[i]), restoreLink].flatMap((d) => d ?? [])
         for (let isMoving = true; isMoving && left.length > 0;) {
           const refused: string[] = []
           for (const id of left) {
@@ -346,7 +673,9 @@ describe('of a series', () => {
         }
         if (left.length > 0) wrong.add('not back', JSON.stringify(one))
         ran += deletions.every((d) => d !== null) ? 1 : 0
-        if (!wrong.compare(before, await allOf(ctx), JSON.stringify(one))) {
+        const isWrong = wrong.compare(expected, await allOf(ctx), JSON.stringify(one))
+        await again()
+        if (!isWrong) {
           const { rows } = await ctx.db.execute(sql`select rrule from meetings order by id`)
           if (rows.length === 3 && left.length === 0) {
             if (rows.every((r, i) => String(r.rrule).includes('UNTIL') === i < 2)) continue
@@ -540,5 +869,100 @@ describe('changed by the version before, which leaves the parts', () => {
     await ok(again.ctx, 'DELETE', `/reminders/communication/${again.ids[2]}`)
     await back(again.ctx, again.deletion)
     expect(await shown(again.ctx)).toEqual([])
+  })
+})
+
+describe.each([
+  ['message', 'communication', (ctx: Harness) => thread(ctx, 3)],
+  ['part of a series', 'meeting', parts],
+] as const)('the web link of a deleted %s, deleted by itself since', (_, type, make) => {
+  /** The first is deleted and then its web link, which the third has. */
+  async function deleted() {
+    const ctx = await setup()
+    const ids = await make(ctx)
+    const at = type === 'communication' ? '/communication' : '/meetings'
+    const gone = (i: number) => remove(ctx, `${at}/${ids[i]}`)
+    const [link] = await rowsFrom(ctx, `select id from resources where owner_id = '${ids[0]}'`)
+    const first = await gone(0)
+    const itself = await remove(ctx, `/resources/${link!.id}`)
+    const owner = async () =>
+      (await rowsFrom(ctx, `select owner_id from resources where id = '${link!.id}'`))[0]?.owner_id
+    return { ctx, ids, first, itself, gone, owner }
+  }
+
+  it('stays deleted when its own is back, and then comes back where it was deleted', async () => {
+    const { ctx, ids, first, itself, owner } = await deleted()
+    expect((await back(ctx, first)).statusCode).toBe(200)
+    expect(await owner()).toBeUndefined()
+    expect((await back(ctx, itself)).statusCode).toBe(200)
+    expect(await owner()).toBe(ids[2])
+  })
+
+  it('goes back to its own when that is back after it', async () => {
+    const { ctx, ids, first, itself, owner } = await deleted()
+    expect((await back(ctx, itself)).statusCode).toBe(200)
+    expect(await owner()).toBe(ids[2])
+    expect((await back(ctx, first)).statusCode).toBe(200)
+    expect(await owner()).toBe(ids[0])
+  })
+
+  it('says so when the one it was deleted on is gone for ever', async () => {
+    const { ctx, itself, gone } = await deleted()
+    await ok(ctx, 'DELETE', `/deletions/${await gone(2)}`)
+    const res = await back(ctx, itself)
+    expect([res.statusCode, res.json().type]).toEqual([409, 'urn:ctws:problem:restore-owner-gone'])
+  })
+})
+
+describe.each([
+  ['message', 'communication', (ctx: Harness) => thread(ctx, 2)],
+  ['part of a series', 'meeting', parts],
+] as const)('a reminder of a deleted %s, behind a sooner one', (_, type, make) => {
+  const SOONER = { onDay: '2027-01-03', why: 'keys' }
+  const LATER = { onDay: '2027-01-30', why: 'rent' }
+  async function hidden(own: Reminder, lent: Reminder) {
+    const ctx = await setup()
+    const ids = await make(ctx)
+    const [stays, goes] = type === 'meeting' ? [ids[1]!, ids[2]!] : [ids[1]!, ids[0]!]
+    await put(ctx, type, stays, own)
+    await put(ctx, type, goes, lent)
+    const at =
+      type === 'meeting'
+        ? `/meetings/${goes}${CUTS['end at the third'][1]}`
+        : `/communication/${goes}`
+    const deletion = await remove(ctx, at)
+    return { ctx, stays, goes, deletion, url: `/reminders/${type}/${stays}` }
+  }
+
+  it('is back with it when the sooner one is done, and shows nowhere before', async () => {
+    const { ctx, goes, deletion, url } = await hidden(SOONER, LATER)
+    await ok(ctx, 'DELETE', url)
+    expect(await shown(ctx)).toEqual([])
+    await ok(ctx, 'POST', `/deletions/${deletion}/restore`)
+    expect(await shown(ctx)).toEqual([{ id: goes, ...LATER }])
+  })
+
+  it('is back with it when the sooner one was given another day', async () => {
+    const { ctx, stays, goes, deletion, url } = await hidden(SOONER, LATER)
+    const changed = { onDay: '2027-02-14', why: 'keys' }
+    await ok(ctx, 'PUT', url, changed)
+    expect(await shown(ctx)).toEqual([{ id: stays, ...changed }])
+    await ok(ctx, 'POST', `/deletions/${deletion}/restore`)
+    expect(await shown(ctx)).toEqual(
+      expect.arrayContaining([
+        { id: stays, ...changed },
+        { id: goes, ...LATER },
+      ]),
+    )
+  })
+
+  it.each([
+    ['its day', { onDay: SOONER.onDay, why: null }, { onDay: LATER.onDay, why: 'rent' }],
+    ['its words', { onDay: LATER.onDay, why: 'rent' }, { onDay: SOONER.onDay, why: null }],
+  ])('is done too where %s showed', async (_, lent, own) => {
+    const { ctx, deletion, url } = await hidden(own, lent)
+    await ok(ctx, 'DELETE', url)
+    await ok(ctx, 'POST', `/deletions/${deletion}/restore`)
+    expect(await shown(ctx)).toEqual([])
   })
 })

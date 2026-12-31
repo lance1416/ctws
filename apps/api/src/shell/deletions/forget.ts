@@ -1,4 +1,4 @@
-import { type DeletionId, OBJECT_TYPES, RESTORE_DAYS, type WorkspaceId } from '@ctws/contracts'
+import { type DeletionId, OBJECT_TYPES, RESTORE_DAYS, workspaceId } from '@ctws/contracts'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db, Tx } from '../../platform/db/client'
@@ -109,26 +109,31 @@ export async function emptyDeletions(
 
 /**
  * Takes the copy and the names out of what can no longer be brought back, in every workspace, and
- * the bare rows after as long again. One a restore holds just now waits for the next time.
+ * the bare rows after as long again.
  */
 export async function sweepDeletions(db: Db, now: Date): Promise<void> {
-  const over = rowsOf(
+  const isOver = sql`d.until < ${instant(now)}
+    and (d.kept is not null or d.facts is not null or d.title <> '')`
+  const found = rowsOf(
     await db.execute(sql`
-    with over as (
-      select id from deletions
-      where until < ${instant(now)} and (kept is not null or facts is not null or title <> '')
-      for update skip locked)
-    update deletions d set kept = null, facts = null, title = '' from over where d.id = over.id
-    returning d.id::text as id, d.workspace_id::text as "workspaceId"`),
-    z.object({ id: z.string(), workspaceId: z.string() }),
+      select distinct d.workspace_id::text as id from deletions d where ${isOver}`),
+    z.object({ id: workspaceId }),
   )
-  // Apart from that: a restore takes this lock before it waits for a row.
-  for (const workspaceId of new Set(over.map((o) => o.workspaceId))) {
-    const ctx = { workspaceId: workspaceId as WorkspaceId, now }
-    const theirs = over.filter((o) => o.workspaceId === workspaceId).map((o) => o.id)
+  for (const { id } of found) {
+    const ctx = { workspaceId: id, now }
     await db.transaction(async (tx) => {
-      await lockDeletions(tx, ctx.workspaceId)
-      await keepTheirs(tx, ctx, theirs)
+      await lockDeletions(tx, id)
+      const over = rowsOf(
+        await tx.execute(sql`
+          select d.id::text as id from deletions d
+          where ${ofWorkspace(id)} and ${isOver} for update`),
+        z.object({ id: z.string() }),
+      ).map((d) => d.id)
+      await handOnHeld(tx, ctx, over)
+      await keepTheirs(tx, ctx, over)
+      await tx.execute(sql`
+        update deletions set kept = null, facts = null, title = ''
+        where id = any(${sql.param(over)}::uuid[])`)
     })
   }
   await db.execute(sql`

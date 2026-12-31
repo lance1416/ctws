@@ -1,9 +1,10 @@
-import { sql } from 'drizzle-orm'
+import { type SQL, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Tx } from '../../platform/db/client'
 import { rowsOf } from '../../platform/db/raw'
 import type { Actor } from '../../platform/db/scope'
 import { ident } from '../../platform/db/sql'
+import { sendHome } from '../reminders/lent'
 import { canComeBack, ofWorkspace } from './keep'
 import {
   type Change,
@@ -17,13 +18,14 @@ import { upgraded } from './upgrades'
 import { handTo } from './waits'
 
 /**
- * Takes out of the copies of other deletes than `own` the rows of a table with these ids, as the
- * database of now would have them.
+ * Takes the rows of a table with these ids out of some copies, `d`, as the database of now would
+ * have them. A web link that a person deleted by itself is not held for anything: it stays in its
+ * own copy.
  */
 async function outOfCopies(
   tx: Tx,
   ctx: Actor,
-  own: string,
+  copies: SQL,
   table: string,
   ids: readonly string[],
 ): Promise<Group[]> {
@@ -35,8 +37,8 @@ async function outOfCopies(
         'table', g -> 'table', 'rows', jsonb_build_array(r))) as groups
       from deletions d, jsonb_array_elements(d.kept -> 'rows') g,
         jsonb_array_elements(g -> 'rows') r
-      where ${ofWorkspace(ctx.workspaceId)} and ${canComeBack(ctx.now)}
-        and d.id <> ${own} and g ->> 'table' = ${table} and r ->> 'id' = ${which}
+      where ${ofWorkspace(ctx.workspaceId)} and ${copies}
+        and d.object_type <> 'resource' and g ->> 'table' = ${table} and r ->> 'id' = ${which}
       group by d.id`),
     z.object({ deletion: z.string(), groups: z.array(groupSchema) }),
   )
@@ -66,16 +68,16 @@ function heldIn(changed: readonly Change[]) {
   return tables
 }
 
-/** The held rows of the delete `own` that are in the copies of others, taken out of them. */
+/** The held rows of a delete that are in these copies of others, taken out of them. */
 async function takeHeldRows(
   tx: Tx,
   ctx: Actor,
-  own: string,
+  copies: SQL,
   changed: readonly Change[],
 ): Promise<Group[]> {
   const taken: Group[] = []
   for (const [table, held] of heldIn(changed)) {
-    for (const group of await outOfCopies(tx, ctx, own, table, [...held.keys()])) {
+    for (const group of await outOfCopies(tx, ctx, copies, table, [...held.keys()])) {
       const rows = group.rows.map((r) => ({ ...r, ...held.get(String(r.id)) }))
       taken.push({ ...group, rows })
     }
@@ -91,7 +93,7 @@ const picturesIn = (groups: readonly Group[]) =>
 
 /**
  * Gives the things of a copy back the rows that were held for them, before its own rows go in. One
- * that somebody deleted since is not anywhere.
+ * that a person deleted since stays deleted.
  */
 export async function takeHeldBack(tx: Tx, ctx: Actor, own: string, kept: Kept): Promise<void> {
   for (const [table, held] of heldIn(kept.changed)) {
@@ -104,7 +106,8 @@ export async function takeHeldBack(tx: Tx, ctx: Actor, own: string, kept: Kept):
         where id = ${id} and workspace_id = ${ctx.workspaceId}`)
     }
   }
-  const groups = await takeHeldRows(tx, ctx, own, kept.changed)
+  const others = sql`d.id <> ${own} and ${canComeBack(ctx.now)}`
+  const groups = await takeHeldRows(tx, ctx, others, kept.changed)
   kept.rows.push(...groups)
   kept.files.push(...picturesIn(groups))
   kept.changed = kept.changed.filter((c) => !c.held)
@@ -134,7 +137,7 @@ export async function handOnHeld(tx: Tx, ctx: Actor, going: readonly string[]): 
     z.object({ id: z.string(), changed: z.array(changeSchema) }),
   )
   for (const { id, changed } of owners) {
-    const rows = await takeHeldRows(tx, ctx, id, changed)
+    const rows = await takeHeldRows(tx, ctx, sql`d.id = ${ids}`, changed)
     await handTo(tx, ctx, id, { rows })
     // The pictures are not due with the copy that goes.
     const files = JSON.stringify(picturesIn(rows))
@@ -148,18 +151,13 @@ export async function handOnHeld(tx: Tx, ctx: Actor, going: readonly string[]): 
 
   const parts = rowsOf(
     await tx.execute(sql`
-      select d.id::text as id, t -> 'schema' as schema, p as part
+      select t -> 'schema' as schema, p as part
       from deletions g, jsonb_array_elements(g.kept -> 'rows') t,
         jsonb_array_elements(t -> 'rows') r,
         jsonb_array_elements(
           case jsonb_typeof(r -> 'parts') when 'array' then r -> 'parts' else '[]' end) p
-        join tombstones s
-          on s.object_type = p ->> 'object_type' and s.object_id = (p ->> 'object_id')::uuid
-        join deletions d on d.id = s.deletion_id
-      where g.id = ${ids} and t ->> 'table' = 'reminders' and ${stays}`),
-    z.object({ id: z.string(), schema: z.number(), part: z.record(z.string(), z.unknown()) }),
+      where g.id = ${ids} and t ->> 'table' = 'reminders'`),
+    z.object({ schema: z.number(), part: z.record(z.string(), z.unknown()) }),
   )
-  for (const { id, schema, part } of parts) {
-    await handTo(tx, ctx, id, { rows: [{ schema, table: 'reminders', rows: [part] }] })
-  }
+  for (const { schema, part } of parts) await sendHome(tx, ctx, part, { schema, but: going })
 }

@@ -76,9 +76,12 @@ they are given on. So nothing notes where they went:
 
 - A web link or a connection that is the thing's own is in `changed` with `held: true`. Its restore
   takes it back from whatever has it, a thing that is there or the copy of a later delete
-  (`held.ts`). One that it only held for another is not its own, and not in the list.
+  (`held.ts`). One that it only held for another is not its own, and not in the list. A web link
+  that a person deleted by itself since stays deleted, and comes back where it was deleted.
 - A reminder that was given others has all of them as its `parts`, each with the thing it is of. A
   restore takes its own part out and the rest is summed again (`reminders/lent.ts`). A reminder that
-  a person changes has no parts any more: it is of the thing it is on.
-- What is deleted for ever takes nothing of others with it (`handOnHeld`), and leaves what it lent
-  to those that have it (`keepLent`).
+  a person changes has no parts any more: it is of the thing it is on. A part that did not show
+  then goes home, into the copy of its own thing (`partWithHidden`).
+- What is deleted for ever, or after 30 days, takes nothing of others with it (`handOnHeld`), and
+  leaves what it lent to those that have it. Only a reminder is one a thing: where the one that has
+  it is deleted too, that one's own comes back, not the lent one (`keepLent`).
