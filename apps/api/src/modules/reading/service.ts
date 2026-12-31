@@ -5,6 +5,7 @@ import {
   type ReadingId,
   readingId,
 } from '@ctws/contracts'
+import { lockDeletions } from '../../platform/db/locks'
 import { newId } from '../../platform/db/ids'
 import { eq } from 'drizzle-orm'
 import type { Db, Queryable } from '../../platform/db/client'
@@ -121,6 +122,7 @@ export async function updateReadingItem(
 /** Deletes an item for good: a tombstone, and the row goes. */
 export async function deleteReadingItem(db: Db, ctx: Actor, id: ReadingId): Promise<void> {
   await db.transaction(async (tx) => {
+    await lockDeletions(tx, ctx.workspaceId)
     const current = await lockReadingItem(tx, ctx.workspaceId, id)
     await bury(tx, ctx, [
       {

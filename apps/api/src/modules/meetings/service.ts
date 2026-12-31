@@ -11,6 +11,7 @@ import {
   type MeetingId,
   meetingId,
 } from '@ctws/contracts'
+import { lockDeletions } from '../../platform/db/locks'
 import { newId } from '../../platform/db/ids'
 import { eq, sql } from 'drizzle-orm'
 import type { Db, Queryable, Tx } from '../../platform/db/client'
@@ -710,6 +711,7 @@ export async function cancelMeeting(
   { whole = false, held }: { whole?: boolean; held?: number | undefined } = {},
 ): Promise<void> {
   await db.transaction(async (tx) => {
+    await lockDeletions(tx, workspaceId)
     const series = await lockMeeting(tx, workspaceId, id)
     if (recurrenceId !== undefined && !series.rrule) assertOccurs(series, recurrenceId)
     const reach = series.rrule ? scope : 'all'

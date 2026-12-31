@@ -1,5 +1,6 @@
 import {
   type CreateTaskBody,
+  type DeletedResponse,
   MAX_TASK_DEPTH,
   type ProjectId,
   type TaskEventType,
@@ -20,6 +21,7 @@ import type { Save } from '../../platform/http/saveOrder'
 import { markOf } from '../../shell/saves'
 import { madeBefore } from '../../shell/made'
 import { newId } from '../../platform/db/ids'
+import { lockDeletions } from '../../platform/db/locks'
 import { rowsOf } from '../../platform/db/raw'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { bury, type Grave } from '../../shell/tombstones'
@@ -74,7 +76,7 @@ const wasCompleted = (task: Task) =>
  * Runs inside the caller's transaction under the tree lock; a chain is at most MAX_TASK_DEPTH
  * long, so the walk is bounded.
  */
-async function settleAncestors(
+export async function settleAncestors(
   tx: Tx,
   ctx: Actor,
   parentId: TaskId | null,
@@ -121,7 +123,7 @@ async function settleAncestors(
  * child when that child has none, or is dropped. Returns the planned day the child should take.
  * Call before the child is written, while the parent is still a leaf.
  */
-async function becomeParent(tx: Tx, ctx: Actor, parent: Task): Promise<string | null> {
+export async function becomeParent(tx: Tx, ctx: Actor, parent: Task): Promise<string | null> {
   if ((await childStatuses(tx, parent.id)).length > 0) return null
   const log = taskLog(tx, ctx)
   await log.append(parent.id, 'became_parent', {})
@@ -611,20 +613,51 @@ export async function deleteTask(
   ctx: Actor,
   id: TaskId,
   opts: { series: 'keep' | 'stop'; cal: Calendar },
-): Promise<void> {
-  await db.transaction(async (tx) => {
+): Promise<DeletedResponse['undo']> {
+  return db.transaction(async (tx) => {
+    await lockDeletions(tx, ctx.workspaceId)
     await lockTaskTree(tx, ctx.workspaceId)
     const task = await lockTask(tx, ctx.workspaceId, id)
-    if (opts.series === 'keep') await comeRound(tx, ctx, task, opts.cal)
+    const next = opts.series === 'keep' ? await comeRound(tx, ctx, task, opts.cal) : null
     const graves = await subtreeGraves(tx, ctx.workspaceId, [task.id])
-    await bury(tx, ctx, graves)
-    await tx.execute(
-      sql`delete from tasks where id in (${sql.join(
-        graves.map((g) => sql`${g.id}::uuid`),
-        sql`, `,
-      )})`,
-    )
+    const gone = sql`any(${sql.param(graves.map((g) => g.id))}::uuid[])`
+    const [root] = graves as [Grave, ...Grave[]]
+    const place = root.place!
+    const undo = await bury(tx, ctx, graves, {
+      type: 'task',
+      id: task.id,
+      title: task.title,
+      facts: {
+        in: task.parentId
+          ? { type: 'task', id: task.parentId, title: place.path!.at(-1)! }
+          : { type: 'project', id: task.projectId, title: place.projectName! },
+        tasks: graves.length - 1,
+      },
+      rows: [
+        { table: 'tasks', where: sql`t.id = ${gone}` },
+        {
+          table: 'task_dependencies',
+          where: sql`(t.blocker_id = ${gone} or t.blocked_id = ${gone})`,
+        },
+      ],
+      // The occurrence before one of these points at it as the next it made.
+      changed: [
+        {
+          table: 'tasks',
+          where: sql`t.next_id = ${gone} and not t.id = ${gone}`,
+          now: { next_id: null },
+        },
+      ],
+      made: next
+        ? [
+            { table: 'tasks', where: sql`t.id = ${next}` },
+            { table: 'resources', where: sql`t.owner_type = 'task' and t.owner_id = ${next}` },
+          ]
+        : [],
+    })
+    await tx.execute(sql`delete from tasks where id = ${gone}`)
     await settleAncestors(tx, ctx, task.parentId, { removed: true })
+    return undo
   })
 }
 
@@ -726,7 +759,7 @@ type Edge = { blockedId: TaskId; blockerId: TaskId }
  * `union` keeps a diamond from being walked once per path. The walk goes through live tasks only,
  * as the reads do: a deleted task's edges stay stored but hold nobody up.
  */
-async function wouldCycle(
+export async function wouldCycle(
   q: Queryable,
   workspaceId: WorkspaceId,
   { blockedId, blockerId }: Edge,
@@ -830,7 +863,7 @@ export async function keepTask(db: Db, ctx: Actor, id: TaskId): Promise<void> {
  * and the task stays linked to it, so being done again makes no second. Answers whether the next
  * one went.
  */
-async function takeBackNext(tx: Tx, ctx: Actor, row: Task, cal: Calendar): Promise<boolean> {
+export async function takeBackNext(tx: Tx, ctx: Actor, row: Task, cal: Calendar): Promise<boolean> {
   if (row.nextId === null) return false
   const [next] = await tx.select().from(tasks).where(eq(tasks.id, row.nextId)).for('update')
   if (!next || next.status !== 'todo' || next.deletedAt !== null) return false

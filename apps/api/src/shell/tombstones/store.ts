@@ -1,10 +1,17 @@
-import type { ObjectType, TombstonePlace, TombstoneResponse, WorkspaceId } from '@ctws/contracts'
+import type {
+  DeletedResponse,
+  ObjectType,
+  TombstonePlace,
+  TombstoneResponse,
+  WorkspaceId,
+} from '@ctws/contracts'
 import { mentionAddress } from '@ctws/core'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import type { Queryable, Tx } from '../../platform/db/client'
 import type { Actor } from '../../platform/db/scope'
 import { textMatches } from '../../platform/db/sql'
 import { editedAt } from '../../platform/db/time'
+import { type Entry, filesDue, keep } from '../deletions/keep'
 import { foldRelations, moveByHand } from '../relations'
 import { moveResources } from '../resources/store'
 import { forgetMarks } from '../saves'
@@ -26,57 +33,93 @@ const NOWHERE: TombstonePlace = {
   path: [],
 }
 
+/** How many tombstones one insert writes, below the parameters a statement can have. */
+const AT_ONCE = 5000
+
 /**
  * Buries things: writes each one's tombstone and clears what the shell kept about it, its change
  * log, its relations at either end, its resources and its reminder. A note hung on it stays, on
  * its own. The caller deletes the rows themselves, in the same transaction, after this.
+ *
+ * With `entry` all of it is copied first, with the kind's own rows, and the answer is what brings
+ * it back; without, it is gone for good. The caller then holds `lockDeletions`.
  */
-export async function bury(tx: Tx, ctx: Actor, graves: readonly Grave[]): Promise<void> {
-  if (graves.length === 0) return
-  await tx
-    .insert(tombstones)
-    .values(
-      graves.map((g) => ({
-        workspaceId: ctx.workspaceId,
-        objectType: g.type,
-        objectId: g.id,
-        title: g.title,
-        deletedAt: ctx.now,
-        place: { ...NOWHERE, ...g.place },
-      })),
-    )
-    .onConflictDoNothing()
-  const ends = sql.join(
-    graves.map((g) => sql`(${g.type}, ${g.id}::uuid)`),
-    sql`, `,
-  )
-  await tx.execute(sql`delete from events where (object_type, object_id) in (${ends})`)
-  await tx.execute(sql`
-    delete from relations
-    where (from_type, from_id) in (${ends}) or (to_type, to_id) in (${ends})`)
-  // A resource's pictures go with it, at the next sweep.
+export async function bury(
+  tx: Tx,
+  ctx: Actor,
+  graves: readonly Grave[],
+  entry?: Entry,
+): Promise<DeletedResponse['undo']> {
+  if (graves.length === 0) return null
+  const them = sql`(select * from unnest(
+    ${sql.param(graves.map((g) => g.type))}::text[], ${sql.param(graves.map((g) => g.id))}::uuid[]))`
+  const has = {
+    events: sql`(t.object_type, t.object_id) in ${them}`,
+    resources: sql`(t.owner_type, t.owner_id) in ${them}`,
+    reminders: sql`(t.object_type, t.object_id) in ${them}`,
+    save_marks: sql`t.workspace_id = ${ctx.workspaceId} and t.wrote = any(${sql.param(
+      graves.map((g) => g.id),
+    )}::uuid[])`,
+    relations: sql`((t.from_type, t.from_id) in ${them} or (t.to_type, t.to_id) in ${them})`,
+    unlinked_dismissed: sql`((t.target_type, t.target_id) in ${them}
+      or (t.source_type, t.source_id) in ${them})`,
+  }
+  const pictures = sql`
+    select f.id from resources t cross join lateral (values (t.icon_id), (t.image_id)) as f(id)
+    where ${has.resources} and f.id is not null`
+  const undo = entry
+    ? await keep(tx, ctx, entry, {
+        rows: Object.entries(has).map(([table, where]) => ({ table, where })),
+        changed: [
+          {
+            table: 'notes',
+            where: sql`(t.anchor_type, t.anchor_id) in ${them}`,
+            now: { anchor_type: null, anchor_id: null, occurrence_id: null },
+            edited: true,
+          },
+        ],
+        files: pictures,
+      })
+    : null
+
+  for (let i = 0; i < graves.length; i += AT_ONCE) {
+    await tx
+      .insert(tombstones)
+      .values(
+        graves.slice(i, i + AT_ONCE).map((g) => ({
+          workspaceId: ctx.workspaceId,
+          objectType: g.type,
+          objectId: g.id,
+          title: g.title,
+          deletedAt: ctx.now,
+          place: { ...NOWHERE, ...g.place },
+          deletionId: undo?.deletionId ?? null,
+        })),
+      )
+      .onConflictDoNothing()
+  }
+  await tx.execute(sql`delete from events t where ${has.events}`)
+  await tx.execute(sql`delete from relations t where ${has.relations}`)
+  // A resource's pictures go with it: at the next sweep, or once nothing can bring them back.
   await tx.execute(sql`
     insert into file_deletes (id, file_id, owner_id, due_at)
-    select gen_random_uuid(), f.id, null, ${ctx.now}
-    from resources r
-    cross join lateral (values (r.icon_id), (r.image_id)) as f(id)
-    where (r.owner_type, r.owner_id) in (${ends}) and f.id is not null
+    select gen_random_uuid(), f.id, null, ${undo ? filesDue(undo) : ctx.now}
+    from (${pictures}) f
     on conflict (file_id) do nothing`)
-  await tx.execute(sql`delete from resources where (owner_type, owner_id) in (${ends})`)
+  await tx.execute(sql`delete from resources t where ${has.resources}`)
   // A note's are cleared where it is deleted: emptied by a save, its day has another to be written.
   await forgetMarks(
     tx,
     ctx.workspaceId,
     graves.filter((g) => g.type === 'task' || g.type === 'organisation').map((g) => g.id),
   )
-  await tx.execute(sql`delete from reminders where (object_type, object_id) in (${ends})`)
-  await tx.execute(sql`
-    delete from unlinked_dismissed
-    where (target_type, target_id) in (${ends}) or (source_type, source_id) in (${ends})`)
+  await tx.execute(sql`delete from reminders t where ${has.reminders}`)
+  await tx.execute(sql`delete from unlinked_dismissed t where ${has.unlinked_dismissed}`)
   await tx.execute(sql`
     update notes set anchor_type = null, anchor_id = null, occurrence_id = null,
       updated_at = ${editedAt(ctx.now, sql`updated_at`)}
-    where (anchor_type, anchor_id) in (${ends})`)
+    where (anchor_type, anchor_id) in ${them}`)
+  return undo
 }
 
 /**
@@ -189,6 +232,13 @@ export async function fold(
       source_type, source_id, replace(excerpt, ${was}, ${now}), created_at
     from taken
     on conflict do nothing`)
+  // What is deleted and named it comes back naming the one it is now.
+  await tx.execute(sql`
+    update deletions
+    set kept = replace(kept::text, ${goneId}, ${keptId})::jsonb,
+      facts = replace(facts::text, ${goneId}, ${keptId})::jsonb
+    where workspace_id = ${ctx.workspaceId} and kept is not null
+      and strpos(kept::text || facts::text, ${goneId}) > 0`)
 }
 
 /** What each of these was called, of those that are deleted. */
@@ -236,7 +286,7 @@ export async function getTombstone(
   q: Queryable,
   workspaceId: WorkspaceId,
   subject: { type: ObjectType; id: string },
-): Promise<TombstoneResponse | null> {
+): Promise<Omit<TombstoneResponse, 'restore'> | null> {
   const [row] = await q
     .select()
     .from(tombstones)
@@ -254,6 +304,5 @@ export async function getTombstone(
     title: row.title,
     deletedAt: row.deletedAt.toISOString(),
     place: row.place,
-    restore: null,
   }
 }

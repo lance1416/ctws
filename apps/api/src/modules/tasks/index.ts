@@ -6,6 +6,7 @@ import { fixedModule } from '../../shell/module'
 import { taskConnections } from './connections'
 import { taskLinkable } from './linkable'
 import { openTaskCountSql, parentTaskCountSql } from './queries'
+import { taskRestorable } from './restorable'
 import { taskRoutes } from './routes'
 import { projectGraves } from './service'
 
@@ -19,6 +20,7 @@ export const tasksModule = fixedModule({
     [PARENT_TASKS_COLUMN]: parentTaskCountSql(),
   },
   projectGraves,
+  restorables: [taskRestorable],
   texts: textSourceOf({
     type: 'task',
     table: tasks,

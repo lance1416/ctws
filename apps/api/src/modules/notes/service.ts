@@ -14,7 +14,7 @@ import {
 } from '@ctws/contracts'
 import { asc, between, desc, eq, gte, inArray, lt } from 'drizzle-orm'
 import type { Db, Queryable, Tx } from '../../platform/db/client'
-import { lockFor } from '../../platform/db/locks'
+import { lockDeletions, lockFor } from '../../platform/db/locks'
 import type { Save } from '../../platform/http/saveOrder'
 import {
   addDays,
@@ -360,6 +360,7 @@ async function editNote(
 /** Deletes a note for good: a tombstone that says what it hung on, and the row goes. */
 export async function deleteNote(db: Db, ctx: Actor, id: NoteId): Promise<void> {
   await db.transaction(async (tx) => {
+    await lockDeletions(tx, ctx.workspaceId)
     const { day, occurrenceId } = await removeNote(tx, ctx, id)
     await forgetMarks(tx, ctx.workspaceId, [id], {
       keepNumbers: day !== null || occurrenceId !== null,

@@ -33,6 +33,7 @@ import {
 } from './shell/resources'
 import { migrationRoutes } from './shell/migration'
 import { tombstoneRoutes } from './shell/tombstones'
+import { deletionRoutes, sweepDeletions } from './shell/deletions'
 import { acceptFileBodies, photoRoutes, sweepFiles } from './shell/files'
 import {
   type ProjectGraves,
@@ -159,6 +160,9 @@ export async function buildApp(opts: {
   const columns = Object.assign({}, ...modules.map((m) => m.projectColumns ?? {}))
   const things = modules.flatMap((m) => m.timelineSources?.(registry) ?? [])
   const sources = [...things, mentionSource(registry, things), relatedStageChanges(registry)]
+  const restorables = new Map(
+    modules.flatMap((m) => m.restorables ?? []).map((r) => [r.type, r] as const),
+  )
   const graves: ProjectGraves = async (tx, workspaceId, projectId) =>
     (
       await Promise.all(modules.map((m) => m.projectGraves?.(tx, workspaceId, projectId) ?? []))
@@ -187,6 +191,7 @@ export async function buildApp(opts: {
           sources: modules.flatMap((m) => (m.texts ? [m.texts] : [])),
         })
         await authed.register(tombstoneRoutes)
+        await authed.register(deletionRoutes, { kinds: restorables })
         await authed.register(migrationRoutes)
         await authed.register(calendarDayRoutes)
         await authed.register(reviewCountRoutes, {
@@ -218,6 +223,13 @@ export async function buildApp(opts: {
     timer.unref()
     app.addHook('onClose', async () => clearInterval(timer))
   }
+
+  // What can no longer be brought back loses its copy and its names a minute at most after that.
+  const purge = setInterval(() => {
+    sweepDeletions(app.db, app.clock()).catch((err: unknown) => app.log.error(err))
+  }, SWEEP_EVERY_MS)
+  purge.unref()
+  app.addHook('onClose', async () => clearInterval(purge))
 
   // Files let go of are removed a minute at a time. A sweep that fails (the store down) leaves
   // them for the next; one still running when the next is due is not started twice.

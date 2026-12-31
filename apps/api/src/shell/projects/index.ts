@@ -2,7 +2,9 @@
 export {
   assertProjectsVisible,
   getProject,
+  inboxId,
   inLiveProject,
+  projectPresent,
   projectNameSql,
   projectScope,
   unarchivedProjects,
