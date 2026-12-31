@@ -47,6 +47,9 @@ const turnOf = async (ctx: Harness, id: string) =>
       from communications where id = ${id}`)
   ).rows[0]
 
+const attendees = async (ctx: Harness, table = 'meeting_attendees') =>
+  (await ctx.db.execute(sql.raw(`select meeting_id, person_id from ${table} order by 1, 2`))).rows
+
 /** Someone with something of each kind that their delete takes. */
 async function full(ctx: Harness) {
   const project = await createProject(ctx, 'Move to Hackney')
@@ -169,6 +172,51 @@ describe('a person brought back', () => {
       expect(await everything(ctx)).toEqual(before)
     },
   )
+
+  it.each(['person first', 'meeting first'])(
+    'is at a meeting deleted after them, and is named there once, the %s restored',
+    async (order) => {
+      const ctx = await setup()
+      const { lena, held } = await full(ctx)
+      const before = await everything(ctx)
+      const p = await remove(ctx, `/people/${lena.id}`)
+      const m = await remove(ctx, `/meetings/${held.meetingId}`)
+      for (const id of order === 'person first' ? [p, m] : [m, p]) await restore(ctx, id)
+      expect(await everything(ctx)).toEqual(before)
+    },
+  )
+
+  it.each(['person first', 'meeting first'])(
+    'is at a meeting deleted before them, the %s restored',
+    async (order) => {
+      const ctx = await setup()
+      const { lena, held, coming } = await full(ctx)
+      const before = await everything(ctx)
+      const m = await remove(ctx, `/meetings/${held.meetingId}`)
+      const n = await remove(ctx, `/meetings/${coming.meetingId}`)
+      const p = await remove(ctx, `/people/${lena.id}`)
+      const ids = order === 'person first' ? [p, m, n] : [m, n, p]
+      for (const [i, id] of ids.entries()) {
+        await restore(ctx, id)
+        // Never both an attendee and a deleted one.
+        const named = await attendees(ctx, 'meeting_deleted_attendees')
+        for (const row of await attendees(ctx)) expect(named, `step ${i}`).not.toContainEqual(row)
+      }
+      expect(await everything(ctx)).toEqual(before)
+    },
+  )
+
+  it('is named on a meeting that was held, when the meeting comes back while they are gone', async () => {
+    const ctx = await setup()
+    const { lena, held } = await full(ctx)
+    const m = await remove(ctx, `/meetings/${held.meetingId}`)
+    await remove(ctx, `/people/${lena.id}`)
+    expect(await restore(ctx, m)).toMatchObject({ missingConnections: 1 })
+    expect(await attendees(ctx, 'meeting_deleted_attendees')).toContainEqual({
+      meeting_id: held.meetingId,
+      person_id: lena.id,
+    })
+  })
 })
 
 describe('an organisation brought back', () => {

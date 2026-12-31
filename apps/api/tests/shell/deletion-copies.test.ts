@@ -116,6 +116,21 @@ const MAKE: Partial<Record<DeletedKind, (ctx: Harness) => Promise<string>>> = {
     })
     return `/communication/${id}`
   },
+  meeting: async (ctx) => {
+    const [gone, lena] = [
+      await createPerson(ctx, { name: 'Tom Okafor' }),
+      await createPerson(ctx, { name: 'Lena Fischer' }),
+    ]
+    const { meetingId } = await createMeeting(ctx, {
+      title: 'Review',
+      startsLocal: '2026-12-01T09:00',
+      rrule: 'FREQ=WEEKLY;BYDAY=TU',
+      attendeeIds: [gone.id, lena.id],
+    })
+    await ok(ctx, 'DELETE', `/meetings/${meetingId}/occurrences/2027-01-05T09:00`)
+    await ok(ctx, 'DELETE', `/people/${gone.id}`)
+    return `/meetings/${meetingId}`
+  },
 }
 
 /**
