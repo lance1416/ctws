@@ -123,7 +123,7 @@ test('search shows the parent breadcrumb and the status, and skips deleted tasks
   const removed = await page.request.delete(`/api/v1/tasks/${ids.get('hint 删掉的')!}`, {
     headers: WEB,
   })
-  expect(removed.status()).toBe(204)
+  expect(removed.status()).toBe(200)
 
   await page.keyboard.press('Control+k')
   await query(page, 'hint')
