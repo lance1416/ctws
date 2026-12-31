@@ -18,7 +18,7 @@ import {
 } from '../../shell/deletions'
 import type { LinkRegistry } from '../../shell/links'
 import { inProject, projectGone } from '../../shell/projects'
-import { leaveMessages } from '../../shell/tombstones'
+import { giveRemindersBack, leaveMessages, setAsideReminders } from '../../shell/tombstones'
 import { partyNamer } from './names'
 import { getCommunication } from './queries'
 import { communications } from './tables'
@@ -52,6 +52,7 @@ export const communicationRestorable = (registry: LinkRegistry): Restorable => (
 })
 
 async function place(tx: Tx, ctx: Actor, { id, kept }: Restoring): Promise<Told> {
+  setAsideReminders(kept)
   const message = rowsIn(kept.rows, 'communications').find((r) => r.id === id)!
   const threadGone = await placeThread(tx, ctx, kept, id, String(message.thread_id))
   asOneParty(kept)
@@ -119,6 +120,7 @@ const HOLDERS = { person: 'people', organisation: 'organisations' } as const
  * left it, and the turn goes to their copies to come back with them.
  */
 async function settle(tx: Tx, ctx: Actor, { id, kept }: Restoring): Promise<Told> {
+  await giveRemindersBack(tx, ctx, kept)
   const [was] = rowsOf(
     await tx.execute(sql`
       select awaiting_reply, follow_up_on::text, turn, turn_on::text from communications

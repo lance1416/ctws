@@ -7,7 +7,7 @@ import type { Actor } from '../../platform/db/scope'
 import { sqlValues } from '../../platform/db/sql'
 import type { LocalTime } from '../../platform/zone'
 import { type Changing, keep } from '../../shell/deletions'
-import { bury, handOverNoting } from '../../shell/tombstones'
+import { bury, carrying, handOverNoting } from '../../shell/tombstones'
 import { closeGap, partsOf } from './parts'
 import type { SeriesRow } from './queries'
 
@@ -48,9 +48,9 @@ export async function remove({
   const stay = (await partsOf(tx, workspaceId, series.id)).filter((id) => !ids.includes(id))
   const kept = stay.at(-1)
   if (kept) {
-    for (const part of gone) {
-      changed.push(...(await handOverNoting(tx, ctx, 'meeting', part.id, kept)))
-    }
+    const moved = await handOverNoting(tx, ctx, 'meeting', ids, kept)
+    changed.push(...moved.changed)
+    if (moved.reminder) changed.push(carrying('meetings', kept, moved.reminder))
     // Only a part on its own has one that goes on from it: the later ones go together.
     if (gone.length === 1) changed.push(...(await closingGap(tx, workspaceId, gone[0]!.id)))
   }

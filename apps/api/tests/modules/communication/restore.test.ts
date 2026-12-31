@@ -97,6 +97,76 @@ describe('a message brought back', () => {
     },
   )
 
+  const remind = (ctx: Harness, id: string, onDay: string, why: string) =>
+    ok(ctx, 'PUT', `/reminders/communication/${id}`, { onDay, why })
+  const reminders = async (ctx: Harness) =>
+    (await ctx.db.execute(sql`select object_id, on_day::text, why from reminders order by on_day`))
+      .rows
+
+  it.each([
+    ['the other had none', null],
+    ['the other had an earlier one', '2027-01-02'],
+    ['the other had a later one', '2027-01-09'],
+  ])('takes its reminder back from the one that stayed, when %s', async (_, other) => {
+    const ctx = await setup()
+    const { first, second } = await two(ctx)
+    await remind(ctx, first.id, '2027-01-05', 'keys')
+    if (other) await remind(ctx, second.id, other, 'deposit')
+    const before = await everything(ctx)
+    const id = await remove(ctx, `/communication/${first.id}`)
+    expect(await reminders(ctx)).toMatchObject([{ object_id: second.id }])
+    await restore(ctx, id)
+    expect(await everything(ctx)).toEqual(before)
+  })
+
+  it.each(['changed', 'finished'])(
+    'leaves the reminder where it is when it was %s since',
+    async (what) => {
+      const ctx = await setup()
+      const { first, second } = await two(ctx)
+      await remind(ctx, first.id, '2027-01-05', 'keys')
+      const id = await remove(ctx, `/communication/${first.id}`)
+      if (what === 'changed') await remind(ctx, second.id, '2027-01-07', 'keys')
+      else await ok(ctx, 'DELETE', `/reminders/communication/${second.id}`)
+      const now = await reminders(ctx)
+      await restore(ctx, id)
+      expect(await reminders(ctx)).toEqual(now)
+    },
+  )
+
+  it.each(['the first deleted first', 'the last deleted first'])(
+    'has each reminder where it was when all of the thread went, %s restored',
+    async (order) => {
+      const ctx = await setup()
+      const { lena, first, second } = await two(ctx)
+      const third = await log(ctx, [to(lena.id)], { threadId: first.threadId })
+      await remind(ctx, first.id, '2027-01-05', 'keys')
+      await remind(ctx, third.id, '2027-01-08', 'rent')
+      const before = await everything(ctx)
+      const ids = []
+      for (const one of [first, third, second]) {
+        ids.push(await remove(ctx, `/communication/${one.id}`))
+      }
+      if (order === 'the last deleted first') ids.reverse()
+      for (const id of ids) await restore(ctx, id)
+      expect(await everything(ctx)).toEqual(before)
+    },
+  )
+
+  it('has its reminder again after the one it moved to was deleted and restored', async () => {
+    const ctx = await setup()
+    const { first, second } = await two(ctx)
+    await remind(ctx, first.id, '2027-01-05', 'keys')
+    const before = await everything(ctx)
+    const a = await remove(ctx, `/communication/${first.id}`)
+    const b = await remove(ctx, `/communication/${second.id}`)
+    await restore(ctx, a)
+    // It waits with the one that has it.
+    expect(await reminders(ctx)).toEqual([])
+    await restore(ctx, b)
+    expect(await everything(ctx)).toEqual(before)
+  })
+
   it('says so when its thread is gone for good', async () => {
     const ctx = await setup()
     const { first, second } = await two(ctx)

@@ -114,6 +114,21 @@ describe('a meeting brought back', () => {
     expect(await everything(ctx)).toEqual(before)
   })
 
+  it.each(['the earlier', 'the later'])(
+    'one part on its own, %s, takes its reminder back',
+    async (which) => {
+      const ctx = await setup()
+      const made = await split(ctx)
+      const gone = which === 'the earlier' ? made.id : made.later
+      await ok(ctx, 'PUT', `/reminders/meeting/${gone}`, { onDay: '2027-01-02', why: 'keys' })
+      const before = await everything(ctx)
+      const id = await remove(ctx, `/meetings/${gone}`)
+      expect(await rows(ctx, 'reminders')).toBe(1)
+      await restore(ctx, id)
+      expect(await everything(ctx)).toEqual(before)
+    },
+  )
+
   it('ended and then changed, is not restored when only its rule went', async () => {
     const ctx = await setup()
     const { id } = await series(ctx)
