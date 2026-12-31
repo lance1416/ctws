@@ -29,15 +29,19 @@ export function useFollowPlace(): void {
 /** How long a page may take to come. */
 const READ_MS = 10_000
 
-/** Puts the focus on the page's name once it is there, unless the person goes on first. */
-export function focusTitleOnceThere(): void {
+/**
+ * Puts the focus on the page's name once it is there, or on what `find` finds, unless the person
+ * goes on first.
+ */
+export function focusOnceThere(find: () => HTMLElement | null = pageTitle): void {
   const over = new AbortController()
   const take = () => {
     if (document.querySelector('[data-deleted-notice]')) return
-    const title = pageTitle()
-    if (!title) return
+    const to = find()
+    // One drawn while the thing is read cannot take it.
+    if (!to?.hasAttribute('tabindex')) return
     over.abort()
-    if (isFocusFree(null)) title.focus({ preventScroll: true })
+    if (isFocusFree(null)) to.focus()
   }
   const seen = new MutationObserver(take)
   over.signal.addEventListener('abort', () => seen.disconnect())

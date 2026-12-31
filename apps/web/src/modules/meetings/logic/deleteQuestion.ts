@@ -27,7 +27,7 @@ export function deleteQuestion({
     : held === 0
       ? ' The series goes.'
       : ` The series goes, with the ${meetings} already held. Their notes stay, as notes on their own.`
-  return `Delete ${title}?${said}${also} ${backWords('meeting')}`
+  return `Delete ${title}?${said}${also} ${backWords()}`
 }
 
 /** Before one meeting of a series is cancelled. */
@@ -40,5 +40,5 @@ export function endHereQuestion(title: string, date: string, earlier: number): s
     earlier === 1
       ? 'The earlier one stays, with its notes.'
       : `The ${earlier} earlier ones stay, with their notes.`
-  return `End ${title}? ${date} and all later ones go. ${stays} ${backWords('meeting', 'them')}`
+  return `End ${title}? ${date} and all later ones go. ${stays} ${backWords('them')}`
 }

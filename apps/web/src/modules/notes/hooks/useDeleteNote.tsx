@@ -49,7 +49,7 @@ export function useDeleteNote(note: Pick<NoteResponse, 'id'> | null, onDeleted: 
     question: asking !== null && (
       <DeleteConfirm
         label={`Delete ${asking}`}
-        message={`Delete ${asking}?${taken.goes ? goesWords(taken.goes) : ''} The people and things it mentions stay. ${backWords('note')}`}
+        message={`Delete ${asking}?${taken.goes ? goesWords(taken.goes) : ''} The people and things it mentions stay. ${backWords()}`}
         confirm={`Delete ${asking}`}
         busy={taken.goes === null || drop.isPending}
         onConfirm={run}

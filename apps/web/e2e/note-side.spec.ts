@@ -97,7 +97,7 @@ test('Delete… from a note’s row asks once, then shows the next note in the l
   await page.getByRole('menuitem', { name: 'Delete…' }).click()
   const ask = page.getByRole('alertdialog', { name: 'Delete Beta' })
   await expect(ask).toContainText(
-    'Delete Beta? The people and things it mentions stay. This cannot be undone.',
+    'Delete Beta? The people and things it mentions stay. You can get it back for 30 days.',
   )
   await ask.getByRole('button', { name: 'Delete Beta' }).click()
   await expect(page).toHaveURL(new RegExp(`/notes/${first.id}$`))

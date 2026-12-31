@@ -19,7 +19,7 @@ export function deleteQuestion(
       : o.roleCount === 1
         ? ' 1 person loses a job there.'
         : ` ${o.roleCount} people lose a job there.`
-  return `Delete ${o.name}? Its details and profile notes go.${goesWords(goes)}${roles}${namedWords(goes, 'Its')} The people, notes, projects, tasks, meetings and messages themselves stay. ${backWords('organisation')}`
+  return `Delete ${o.name}? Its details and profile notes go.${goesWords(goes)}${roles}${namedWords(goes, 'Its')} The people, notes, projects, tasks, meetings and messages themselves stay. ${backWords()}`
 }
 
 /** The "…" of an organisation. */

@@ -2,7 +2,6 @@ import {
   type DeletedKind,
   type Deletion,
   DELETION_REFUSALS,
-  RESTORABLE,
   RESTORE_DAYS,
   type RestoredResponse,
 } from '@ctws/contracts'
@@ -11,15 +10,12 @@ import { weekdayDay } from '../../platform/time/dates'
 import type { Said } from '../../platform/ui/undo'
 import { countWords } from '../lists'
 
-/** Whether a delete of this kind can be undone. */
-export const canComeBack = (kind: DeletedKind): boolean => RESTORABLE.includes(kind)
-
 /**
- * The last sentence of the question before a delete: whether the thing can come back. `them` for
+ * The last sentence of the question before a delete: that the thing can come back. `them` for
  * a person, and for several at once.
  */
-export const backWords = (kind: DeletedKind, it: 'it' | 'them' = 'it'): string =>
-  canComeBack(kind) ? `You can get ${it} back for ${RESTORE_DAYS} days.` : 'This cannot be undone.'
+export const backWords = (it: 'it' | 'them' = 'it'): string =>
+  `You can get ${it} back for ${RESTORE_DAYS} days.`
 
 /** Each kind as a row, a filter and a sentence say it. */
 export const DELETED_WORDS: Record<DeletedKind, { one: string; many: string; this: string }> = {

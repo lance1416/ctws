@@ -39,7 +39,7 @@ export function ReadingMore({
       }
       remove={{
         question: async () =>
-          `Delete ${label}?${goesWords(await goesWith(qc, { type: 'reading', id: item.id }))} Notes about it, and the people, tasks and projects it is connected to, stay. ${backWords('reading')}`,
+          `Delete ${label}?${goesWords(await goesWith(qc, { type: 'reading', id: item.id }))} Notes about it, and the people, tasks and projects it is connected to, stay. ${backWords()}`,
         run: () => deleteReadingItem(item.id),
         onDeleted,
       }}

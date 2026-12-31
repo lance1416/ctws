@@ -144,13 +144,8 @@ test('on a person, a link is changed and deleted on its own', async ({ page }) =
   ])
 
   await block(page).getByRole('button', { name: 'More for Launch plan' }).click()
-  await page.getByRole('menuitem', { name: 'Delete…' }).click()
-  const ask = page.getByRole('alertdialog', { name: 'Confirm deleting this web link' })
-  await expect(ask).toContainText(
-    'Delete Launch plan? Only the link goes; the document itself stays. This cannot be undone.',
-  )
-  await expect(ask.getByRole('button', { name: 'Cancel' })).toBeFocused()
-  await ask.getByRole('button', { name: 'Delete Launch plan' }).click()
+  await page.getByRole('menuitem', { name: 'Delete', exact: true }).click()
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
   await expect(link(page, 'Launch plan')).toHaveCount(0)
   expect((await held(page, 'person', lena.id)).map((r) => r.name)).toEqual(['Portfolio'])
 })

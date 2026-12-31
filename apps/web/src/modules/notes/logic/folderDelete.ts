@@ -29,5 +29,5 @@ export function deleteQuestion(
     taken.add(name)
     if (name !== f.name) renamed.push(` ${f.name} becomes ${name}.`)
   }
-  return `Delete ${folder.name}? Its ${what.join(' and ')} ${stays}, one level up.${renamed.join('')} ${backWords('folder')}`
+  return `Delete ${folder.name}? Its ${what.join(' and ')} ${stays}, one level up.${renamed.join('')} ${backWords()}`
 }

@@ -113,7 +113,9 @@ export function Note() {
     // it, `data-paper`), and its foot leaves room for the row over the keyboard, which sits on the
     // tab bar when there is no keyboard.
     <div data-paper className="flex min-h-full shrink-0 flex-col max-lg:pb-14">
-      <h1 className="sr-only">{note ? titleOf(note) : 'New note'}</h1>
+      <h1 tabIndex={-1} className="sr-only">
+        {note ? titleOf(note) : 'New note'}
+      </h1>
       {/* The one editor, on a phone too. */}
       <NoteEditor
         key={note && note.id !== seat.made ? note.id : `new:${seat.n}`}

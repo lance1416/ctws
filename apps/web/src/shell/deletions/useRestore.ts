@@ -13,20 +13,31 @@ import { useAccountToday } from '../auth'
 import { useRegistry } from '../registry'
 import { webLinkKeys } from '../webLinks/api'
 import { deletionKeys, restore } from './api'
+import { focusOnceThere, onNextPlace } from './place'
 import { couldNotRestore, refusedWords, restoredWords } from './words'
 
 /** Where a thing is opened once it is back. */
 type Place = Pick<RestoredResponse, 'type' | 'objectId' | 'in' | 'meeting'>
+
+/** A page has one place for its web links, and a phone's may draw another out of sight. */
+const webLinksHead = () =>
+  [...document.querySelectorAll<HTMLElement>('main section[aria-label="Web links"] h2')].find(
+    (h) => h.offsetParent !== null,
+  ) ?? null
 
 function useOpenBack() {
   const registry = useRegistry()
   const navigate = useNavigate()
   const to = (type: DeletedKind, id: string): string => {
     if (type === 'folder') return `/notes?folder=${id}`
+    // What a web link was on is known, or it could not come back.
     return type === 'resource' ? '/' : registry.relationFor(type).to(id)
   }
   return ({ type, objectId, in: held, meeting }: Place) => {
-    if (type === 'resource') return void navigate(held ? to(held.type, held.id) : '/')
+    if (type === 'resource' && held) {
+      onNextPlace(() => focusOnceThere(webLinksHead))
+      return void navigate(to(held.type, held.id))
+    }
     // The end of a series: the first date that is back.
     const at = meeting?.span === 'end' ? `?${new URLSearchParams({ at: meeting.from })}` : ''
     void navigate(`${to(type, objectId)}${at}`)

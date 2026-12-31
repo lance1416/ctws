@@ -33,9 +33,9 @@ export function deleteQuestion(
   const taken = goesWords(goes, under > 0 ? { on: 'it and its subtasks' } : {})
   if (series) {
     const copied = series.nextFollows ? copiedWords(goes) : ''
-    return `Delete “${title}”? It repeats ${series.said}.${taken}${copied} Delete this one, or stop the series too? ${backWords('task')}`
+    return `Delete “${title}”? It repeats ${series.said}.${taken}${copied} Delete this one, or stop the series too? ${backWords()}`
   }
   const subtasks = under === 1 ? 'its subtask' : `its ${under} subtasks`
   const what = under < 0 ? ' and all its subtasks' : under === 0 ? '' : ` and ${subtasks}`
-  return `Delete “${title}”${what}?${taken} ${backWords('task')}`
+  return `Delete “${title}”${what}?${taken} ${backWords()}`
 }

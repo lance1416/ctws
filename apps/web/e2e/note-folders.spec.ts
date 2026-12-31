@@ -150,7 +150,7 @@ test('renamed in its row; deleted, asked first, its notes left in none', async (
   await page.getByRole('menuitem', { name: 'Delete…' }).click()
   const ask = page.getByRole('alertdialog', { name: 'Delete Reading notes' })
   await expect(ask).toContainText(
-    'Delete Reading notes? Its 1 note stays, one level up. This cannot be undone.',
+    'Delete Reading notes? Its 1 note stays, one level up. You can get it back for 30 days.',
   )
   await ask.getByRole('button', { name: 'Delete Reading notes' }).click()
   await expect(row('Reading notes')).toHaveCount(0)
@@ -299,7 +299,7 @@ test('a folder deleted leaves what it held one level up, a name taken numbered',
   await page.getByRole('menuitem', { name: 'Delete…' }).click()
   const ask = page.getByRole('alertdialog', { name: 'Delete Offers' })
   await expect(ask).toContainText(
-    'Delete Offers? Its 1 folder and 1 note stay, one level up. Talks becomes Talks 2. This cannot be undone.',
+    'Delete Offers? Its 1 folder and 1 note stay, one level up. Talks becomes Talks 2. You can get it back for 30 days.',
   )
   await ask.getByRole('button', { name: 'Delete Offers' }).click()
   await expect(sidebar(page).getByRole('button', { name: 'Talks 2', exact: true })).toBeVisible()

@@ -189,7 +189,7 @@ test('a reading item is deleted from its “…”, after one question', async (
   await headMore(page, /^Delete 设计心理学/)
   const ask = page.getByRole('alertdialog', { name: 'Delete 设计心理学' })
   await expect(ask).toContainText(
-    'Delete 设计心理学? Notes about it, and the people, tasks and projects it is connected to, stay. This cannot be undone.',
+    'Delete 设计心理学? Notes about it, and the people, tasks and projects it is connected to, stay. You can get it back for 30 days.',
   )
   expect(deletes).toHaveLength(0)
   await ask.getByRole('button', { name: /^Delete/ }).click()

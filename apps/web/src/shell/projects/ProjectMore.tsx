@@ -92,5 +92,5 @@ export async function deleteQuestion(
   }
   // With tasks to go, what goes with them is counted here too.
   const also = goesWords(taken, tasks ? { on: 'it and its tasks' } : {})
-  return `Delete ${p.name}?${goes}${also} Its meetings, notes, people and reading stay, outside any project. ${backWords('project')}`
+  return `Delete ${p.name}?${goes}${also} Its meetings, notes, people and reading stay, outside any project. ${backWords()}`
 }

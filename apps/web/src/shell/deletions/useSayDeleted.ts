@@ -2,7 +2,7 @@ import type { DeletedResponse, DeletionId } from '@ctws/contracts'
 import { useNavigate } from 'react-router-dom'
 import { useUndo } from '../../platform/ui/undo'
 import { useAccountToday } from '../auth'
-import { focusTitleOnceThere, onNextPlace, placeNow } from './place'
+import { focusOnceThere, onNextPlace, placeNow } from './place'
 import { useRestore, useSayBack } from './useRestore'
 import { restoredWords } from './words'
 
@@ -48,10 +48,12 @@ export function useSayDeleted() {
           if (placeNow().pathname !== landed.pathname) return sayBack(back)
           const { said: words, asItWas } = restoredWords(back, today)
           if (!wasOpen || landed.to === from.to) {
+            // Left on the page that says it was deleted, which shows it again.
+            if (document.querySelector('[data-deleted-notice]')) focusOnceThere()
             if (!asItWas) sayBack(back)
             return
           }
-          onNextPlace(focusTitleOnceThere)
+          onNextPlace(() => focusOnceThere())
           void navigate(from.to)
           if (!asItWas) say.note(words)
         },
@@ -71,7 +73,7 @@ export function useRestoreHere() {
       ...asked,
       onBack: (back) => {
         say.note(restoredWords(back, today).said)
-        focusTitleOnceThere()
+        focusOnceThere()
       },
     })
 }

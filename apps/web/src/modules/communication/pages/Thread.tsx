@@ -265,10 +265,14 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
     id: removing?.id ?? '',
     remove: () => deleteMessage(removing!.id),
     awaits: [communicationKeys.all],
-    // The last one takes its thread: the address then says so (DeletedNotice).
     onDone: (answer) => {
-      if (removing) sayDeleted({ id: removing.id, name: nameOf(removing), answers: [answer] })
       setRemoving(null)
+      if (!removing) return
+      const last = messages.length === 1
+      const id = last ? thread.id : removing.id
+      sayDeleted({ id, name: nameOf(removing), answers: [answer] })
+      // The last one takes its thread: its own address says so, and has Restore.
+      if (last) void navigate(`/communication/${removing.id}`, { replace: true })
     },
   })
   const details = <ThreadValues data={data} title={title} turn={turn} />
@@ -376,7 +380,7 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
             messages.length === 1 ? ' It is the last in its thread, so the thread goes too.' : ''
           }${alsoGoes} ${
             messages.length === 1 ? 'The people it was with stay.' : 'The rest of the thread stays.'
-          } ${backWords('communication')}`}
+          } ${backWords()}`}
           confirm="Delete message"
           busy={goes === null || drop.isPending}
           onConfirm={() => drop.mutate()}

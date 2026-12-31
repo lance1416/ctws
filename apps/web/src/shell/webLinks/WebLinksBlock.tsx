@@ -21,7 +21,6 @@ import { isOffline, OFFLINE_WHY } from '../../platform/http/online'
 import { refusalText } from '../../platform/http/retry'
 import { Block, BlockFailed, SkeletonRows } from '../../platform/ui/Block'
 import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
-import { DeleteConfirm } from '../../platform/ui/DeleteConfirm'
 import { focusAfterSaved } from '../../platform/ui/focusAfter'
 import { isFocusFree } from '../../platform/ui/focusFree'
 import { useUndo } from '../../platform/ui/undo'
@@ -31,7 +30,7 @@ import { useHoldsBelow } from '../../platform/ui/InOrder'
 import { connect, JOINED } from '../connections/api'
 import { useTakeBack } from '../connections/useDisconnect'
 import { alreadyConnectedTo, connectedTo } from '../connections/words'
-import { canComeBack, useSayDeleted } from '../deletions'
+import { useSayDeleted } from '../deletions'
 import {
   addWebLink,
   followable,
@@ -104,7 +103,6 @@ export function WebLinksBlock({
   // The row an address already sits in, tinted until the next thing typed.
   const [hit, setHit] = useState<WebLink | null>(null)
   const [editing, setEditing] = useState<WebLink['id'] | null>(null)
-  const [deleting, setDeleting] = useState<WebLink | null>(null)
   const [dragged, setDragged] = useState<WebLink['id'] | null>(null)
   // A row's form gone, the focus goes back to the "…" it was opened from.
   const edited = useRef<WebLink['id'] | null>(null)
@@ -170,7 +168,6 @@ export function WebLinksBlock({
       return { goOn: focusAfterSaved(row, '[aria-haspopup]') }
     },
     onSuccess: (answer, gone, { goOn }) => {
-      setDeleting(null)
       sayDeleted({ id: gone.id, name: rowName(gone), answers: [answer] })
       setTimeout(goOn)
     },
@@ -335,8 +332,7 @@ export function WebLinksBlock({
                     onPin={() => togglePin(r)}
                     onEdit={() => setEditing(r.id)}
                     onRefresh={cards ? () => refresh.mutate(r.id) : null}
-                    // With Undo after it, it goes unasked.
-                    onDelete={() => (canComeBack('resource') ? remove.mutate(r) : setDeleting(r))}
+                    onDelete={() => remove.mutate(r)}
                     onStep={(step) => {
                       if (reorder(i, i + step))
                         setSaid(
@@ -414,16 +410,6 @@ export function WebLinksBlock({
         </Block>
       )}
       {note}
-      {deleting && (
-        <DeleteConfirm
-          label="Confirm deleting this web link"
-          message={`Delete ${rowName(deleting)}? Only the link goes; the document itself stays. This cannot be undone.`}
-          confirm={`Delete ${rowName(deleting)}`}
-          busy={remove.isPending}
-          onConfirm={() => remove.mutate(deleting)}
-          onCancel={() => setDeleting(null)}
-        />
-      )}
     </div>
   )
 }
