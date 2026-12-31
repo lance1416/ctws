@@ -96,6 +96,19 @@ describe('a web link brought back', () => {
     expect(await all(ctx)).toEqual(before)
   })
 
+  it('does not call a page by a name it has not', async () => {
+    const ctx = await setup()
+    const note = await ok<{ id: string }>(ctx, 'POST', '/notes', { body: '' })
+    const link = await add(ctx, { type: 'note', id: note.id })
+    const one = await remove(ctx, `/resources/${link.id}`)
+    await remove(ctx, `/notes/${note.id}`)
+    const res = await send(ctx, 'POST', `/deletions/${one}/restore`)
+    expect(res.json()).toMatchObject({
+      type: DELETION_REFUSALS.ownerDeleted,
+      title: 'Restore the page it was on first.',
+    })
+  })
+
   it('has no page to go to when that is gone for good', async () => {
     const ctx = await setup()
     const { call, link } = await made(ctx)
