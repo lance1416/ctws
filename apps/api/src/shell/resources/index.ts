@@ -1,4 +1,5 @@
 // For the app, which mounts the routes and runs the round of waiting cards.
+export { resourceRestorable } from './removal'
 export { resourceRoutes } from './routes'
 export { resourceMatches } from './store'
 export { unconnected } from './connected'

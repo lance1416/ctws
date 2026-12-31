@@ -395,7 +395,7 @@ describe('a picture lost from the store', () => {
 })
 
 describe('deleting', () => {
-  it('a resource lets its pictures go, and the thing it hung on once it cannot come back', async () => {
+  it('lets the pictures of what goes go once it cannot come back', async () => {
     const { ctx, projectId } = await setup()
     const one = await add(ctx, { type: 'project', id: projectId }, await aPage())
     await settled(ctx, projectId)
@@ -413,9 +413,9 @@ describe('deleting', () => {
       headers: ctx.authed,
     })
     const after = (days: number) => new Date(Date.now() + days * 86_400_000 + 1000)
-    expect(await sweepFiles(ctx.db, store, after(0))).toBe(2)
+    expect(await sweepFiles(ctx.db, store, after(0))).toBe(0)
     expect(await sweepFiles(ctx.db, store, after(30))).toBe(0)
-    expect(await sweepFiles(ctx.db, store, after(33))).toBe(2)
+    expect(await sweepFiles(ctx.db, store, after(33))).toBe(4)
   })
 })
 

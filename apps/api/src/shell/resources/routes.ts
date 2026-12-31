@@ -7,11 +7,11 @@ import { exists, idsOf } from '../links/read'
 import type { LinkRegistry } from '../links/registry'
 import { unconnected } from './connected'
 import { previewOne } from './preview'
+import { removeResource } from './removal'
 import {
   addResource,
   pinnedOnActiveProjects,
   refreshPreview,
-  removeResource,
   resourcesOf,
   toResourceResponse,
   updateResource,
@@ -85,8 +85,11 @@ export const resourceRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> =
     }),
 
     on(api.resources.remove, async (req) => {
-      await app.db.transaction((tx) => removeResource(tx, actorOf(req), req.params.id))
-      return { undo: null }
+      const ctx = actorOf(req)
+      const undo = await app.db.transaction((tx) =>
+        removeResource(registry, tx, ctx, req.params.id),
+      )
+      return { undo }
     }),
   ])
 }

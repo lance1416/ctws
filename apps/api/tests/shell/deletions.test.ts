@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { apiModules } from '../../src/modules'
 import { deletions as table } from '../../src/shell/deletions/tables'
 import { projectRestorable } from '../../src/shell/projects'
+import { resourceRestorable } from '../../src/shell/resources'
 import { sweepDeletions } from '../../src/shell/deletions'
 import { createChain, createProject, createTask } from '../helpers/builders'
 import { listed, ok, remove, restore, send } from '../helpers/deletions'
@@ -41,6 +42,7 @@ describe('the kinds that can be brought back', () => {
     const names = null as never
     const kinds = [
       projectRestorable,
+      resourceRestorable(names),
       ...apiModules({}).flatMap((m) => m.restorables?.(names) ?? []),
     ]
     expect(kinds.map((k) => k.type).sort()).toEqual([...RESTORABLE].sort())

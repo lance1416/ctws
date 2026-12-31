@@ -28,6 +28,7 @@ import {
   previewPending,
   refetchFor,
   resourceMatches,
+  resourceRestorable,
   resourceRoutes,
   type Previewer,
 } from './shell/resources'
@@ -162,9 +163,11 @@ export async function buildApp(opts: {
   const things = modules.flatMap((m) => m.timelineSources?.(registry) ?? [])
   const sources = [...things, mentionSource(registry, things), relatedStageChanges(registry)]
   const restorables = new Map(
-    [projectRestorable, ...modules.flatMap((m) => m.restorables?.(registry) ?? [])].map(
-      (r) => [r.type, r] as const,
-    ),
+    [
+      projectRestorable,
+      resourceRestorable(registry),
+      ...modules.flatMap((m) => m.restorables?.(registry) ?? []),
+    ].map((r) => [r.type, r] as const),
   )
   const goesWith = modules.flatMap((m) => m.goesWithProject ?? [])
 

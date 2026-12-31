@@ -131,6 +131,15 @@ const MAKE: Partial<Record<DeletedKind, (ctx: Harness) => Promise<string>>> = {
     await ok(ctx, 'DELETE', `/people/${gone.id}`)
     return `/meetings/${meetingId}`
   },
+  resource: async (ctx) => {
+    const project = await createProject(ctx, 'Flat')
+    const { id } = await ok(ctx, 'POST', '/resources', {
+      owner: { type: 'project', id: project },
+      url: 'https://example.com/',
+      name: 'Plan',
+    })
+    return `/resources/${id}`
+  },
 }
 
 /**
@@ -144,6 +153,11 @@ const THERE: Partial<
   organisation: async (ctx, saved) => [
     String(rowOf(saved, 'person_roles').person_id),
     (await createPerson(ctx, { name: 'Lena Fischer' })).id,
+  ],
+  // A web link needs the page it was on.
+  resource: async (ctx, saved) => [
+    String(rowOf(saved, 'resources').owner_id),
+    await createProject(ctx, 'Flat'),
   ],
 }
 
