@@ -1,7 +1,7 @@
-import { OBJECT_TYPES, type ObjectType, type WorkspaceId } from '@ctws/contracts'
+import { OBJECT_TYPES, type ObjectType, type UserId, type WorkspaceId } from '@ctws/contracts'
 import { check, index, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import { inList } from '../../platform/db/sql'
-import { workspaces } from '../auth/tables'
+import { users, workspaces } from '../auth/tables'
 
 /**
  * What happened to a thing: every kind of thing has a log here. A row names the thing by
@@ -24,6 +24,10 @@ export const events = pgTable(
     type: text('type').notNull(),
     payload: jsonb('payload').notNull(),
     occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
+    /** Who did it; empty from before teams, or when the account is gone. */
+    byId: uuid('by_id')
+      .$type<UserId>()
+      .references(() => users.id, { onDelete: 'set null' }),
   },
   (t) => [
     index('events_workspace_occurred_idx').on(t.workspaceId, t.occurredAt.desc()),

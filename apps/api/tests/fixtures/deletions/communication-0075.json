@@ -1,0 +1,105 @@
+{
+  "type": "communication",
+  "objectId": "01a2d1f6-e324-76b3-bb76-012867084280",
+  "title": "Keys",
+  "facts": {
+    "in": null,
+    "tasks": 0,
+    "square": null,
+    "meeting": null,
+    "message": {
+      "names": ["a@example.org"],
+      "channel": "email",
+      "direction": "sent"
+    }
+  },
+  "kept": {
+    "made": [],
+    "rows": [
+      {
+        "rows": [
+          {
+            "id": "01a2d1f6-e323-7607-a8e2-9725e5bb1624",
+            "title": null,
+            "created_at": "2026-12-28T09:00:00+00:00",
+            "updated_at": "2026-12-28T09:00:00+00:00",
+            "workspace_id": "00000000-0000-7000-8000-000000000000"
+          }
+        ],
+        "table": "communication_threads",
+        "schema": 75
+      },
+      {
+        "rows": [
+          {
+            "id": "01a2d1f6-e324-76b3-bb76-012867084280",
+            "body": null,
+            "turn": null,
+            "me_as": null,
+            "channel": "email",
+            "subject": "Keys",
+            "turn_on": null,
+            "direction": "sent",
+            "thread_id": "01a2d1f6-e323-7607-a8e2-9725e5bb1624",
+            "created_at": "2026-12-28T09:00:00+00:00",
+            "project_id": null,
+            "updated_at": "2026-12-28T09:00:00+00:00",
+            "attachments": [],
+            "occurred_at": "2026-12-28T09:00:00+00:00",
+            "follow_up_on": null,
+            "workspace_id": "00000000-0000-7000-8000-000000000000",
+            "awaiting_reply": false
+          }
+        ],
+        "table": "communications",
+        "schema": 75
+      },
+      {
+        "rows": [
+          {
+            "role": "to",
+            "label": null,
+            "address": "a@example.org",
+            "party_id": null,
+            "position": 0,
+            "kept_role": null,
+            "party_type": "address",
+            "communication_id": "01a2d1f6-e324-76b3-bb76-012867084280"
+          }
+        ],
+        "table": "communication_parties",
+        "schema": 75
+      },
+      {
+        "rows": [
+          {
+            "id": "01a2d1f6-e325-76cd-ba10-0d9df791fcce",
+            "type": "created",
+            "by_id": null,
+            "payload": {
+              "to": {
+                "channel": "email",
+                "subject": "Keys",
+                "direction": "sent"
+              }
+            },
+            "object_id": "01a2d1f6-e324-76b3-bb76-012867084280",
+            "object_type": "communication",
+            "occurred_at": "2026-12-28T09:00:00+00:00",
+            "workspace_id": "00000000-0000-7000-8000-000000000000"
+          }
+        ],
+        "table": "events",
+        "schema": 75
+      }
+    ],
+    "files": [],
+    "changed": []
+  },
+  "things": [
+    {
+      "id": "01a2d1f6-e324-76b3-bb76-012867084280",
+      "type": "communication"
+    }
+  ]
+}

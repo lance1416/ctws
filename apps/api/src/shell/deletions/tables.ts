@@ -3,11 +3,12 @@ import {
   type DeletedKind,
   type Deletion,
   type DeletionId,
+  type UserId,
   type WorkspaceId,
 } from '@ctws/contracts'
 import { index, check, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import { inList } from '../../platform/db/sql'
-import { workspaces } from '../auth/tables'
+import { users, workspaces } from '../auth/tables'
 import type { Kept } from './kept'
 
 /** What the list says of an entry beside its name and its days. */
@@ -32,6 +33,10 @@ export const deletions = pgTable(
     title: text('title').notNull(),
     /** When the thing was deleted. Not `deletedAt`, by which `scoped` knows a row that is gone. */
     wentAt: timestamp('deleted_at', { withTimezone: true }).notNull(),
+    /** Who did it; empty from before teams, or when the account is gone. */
+    byId: uuid('by_id')
+      .$type<UserId>()
+      .references(() => users.id, { onDelete: 'set null' }),
     until: timestamp('until', { withTimezone: true }).notNull(),
     facts: jsonb('facts').$type<Facts>(),
     kept: jsonb('kept').$type<Kept>(),

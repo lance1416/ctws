@@ -1,4 +1,4 @@
-import type { MeetingId, PersonId, ProjectId, WorkspaceId } from '@ctws/contracts'
+import type { MeetingId, PersonId, ProjectId, UserId, WorkspaceId } from '@ctws/contracts'
 import { sql } from 'drizzle-orm'
 import {
   boolean,
@@ -12,7 +12,7 @@ import {
   timestamp,
   uuid,
 } from 'drizzle-orm/pg-core'
-import { workspaceKeys } from '../../shell/auth'
+import { userKeys, workspaceKeys } from '../../shell/auth'
 import { projectKeys } from '../../shell/projects'
 import { personKeys } from '../people'
 
@@ -51,6 +51,13 @@ export const meetings = pgTable(
     firstStartsAt: timestamp('first_starts_at', { withTimezone: true }).notNull(),
     lastEndsAt: timestamp('last_ends_at', { withTimezone: true }),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    /** Who made it and who last changed it; empty from before teams, or when the account is gone. */
+    madeById: uuid('made_by_id')
+      .$type<UserId>()
+      .references(() => userKeys.id, { onDelete: 'set null' }),
+    changedById: uuid('changed_by_id')
+      .$type<UserId>()
+      .references(() => userKeys.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

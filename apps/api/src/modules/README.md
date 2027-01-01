@@ -10,7 +10,7 @@ the model; a module has these files, and only the ones it needs:
 - `routes.ts`: its operations from the contracts' endpoint table: who acts, then the service or a
   query, then the mapper.
 - `service.ts`: writes, each one transaction. `queries.ts`: reads. `mapper.ts`: rows to responses.
-- `tables.ts`: its tables, pointing at the shell through `workspaceKeys` and `projectKeys`.
+- `tables.ts`: its tables, pointing at the shell through `workspaceKeys`, `userKeys` and `projectKeys`.
 - `linkable.ts`: how the shell names its things on an object page. `errors.ts`: its refusals.
 - `config.ts`: its settings, read from the environment by the module itself.
 - One file or folder per topic of its own (`reading/unfurl/`, `meetings/occurrences.ts`).

@@ -1,11 +1,17 @@
 import {
+  projectColors,
   ROLES,
+  TEAM_ROLES,
   THEMES,
+  WORKSPACE_KINDS,
   type FileId,
+  type ProjectColor,
   type Role,
+  type TeamRole,
   type Theme,
   type UserId,
   type WorkspaceId,
+  type WorkspaceKind,
 } from '@ctws/contracts'
 import { sql } from 'drizzle-orm'
 import { inList } from '../../platform/db/sql'
@@ -93,16 +99,31 @@ export const sessions = pgTable(
   ],
 )
 
-export const workspaces = pgTable('workspaces', {
-  id: uuid('id').$type<WorkspaceId>().primaryKey(),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  /**
-   * When this workspace came to be in the new layout: at registration for a new one, at the end
-   * of its move for one from before the redesign. Null means the move is still owed, and the
-   * server will not serve it until then.
-   */
-  movedAt: timestamp('moved_at', { withTimezone: true }),
-})
+export const workspaces = pgTable(
+  'workspaces',
+  {
+    id: uuid('id').$type<WorkspaceId>().primaryKey(),
+    kind: text('kind').$type<WorkspaceKind>().notNull().default('private'),
+    /** A team's only: a private workspace goes by its account. */
+    name: text('name'),
+    color: text('color').$type<ProjectColor>(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    /**
+     * When this workspace came to be in the new layout: at registration for a new one, at the end
+     * of its move for one from before the redesign. Null means the move is still owed, and the
+     * server will not serve it until then.
+     */
+    movedAt: timestamp('moved_at', { withTimezone: true }),
+  },
+  (t) => [
+    check('workspaces_kind_check', inList(t.kind, WORKSPACE_KINDS)),
+    check('workspaces_color_check', inList(t.color, projectColors)),
+    check(
+      'workspaces_team_named',
+      sql`(${t.kind} = 'team') = (${t.name} is not null) and (${t.kind} = 'team') = (${t.color} is not null)`,
+    ),
+  ],
+)
 
 export const workspaceMembers = pgTable(
   'workspace_members',
@@ -115,14 +136,19 @@ export const workspaceMembers = pgTable(
       .$type<UserId>()
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
+    /** The default is right for a private workspace: its one member owns it. */
+    role: text('role').$type<TeamRole>().notNull().default('owner'),
     joinedAt: timestamp('joined_at', { withTimezone: true }).notNull().defaultNow(),
   },
   // Every request finds its account's workspace by the user, not by the workspace.
   (t) => [
     primaryKey({ columns: [t.workspaceId, t.userId] }),
     index('workspace_members_user_idx').on(t.userId),
+    check('workspace_members_role_check', inList(t.role, TEAM_ROLES)),
   ],
 )
 
 /** What a module's own table points at with a foreign key: the workspace that owns its rows. */
 export const workspaceKeys = { id: workspaces.id }
+/** The same, for who made, changed or deleted something: an account. */
+export const userKeys = { id: users.id }

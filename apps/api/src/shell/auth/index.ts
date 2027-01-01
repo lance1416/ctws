@@ -1,6 +1,6 @@
 /** What modules may use of auth: who a request acts for, and the key their rows hang off. */
 export { actorOf, currentUser, todayOf } from './authenticated'
-export { workspaceKeys } from './tables'
+export { userKeys, workspaceKeys } from './tables'
 export { todayIn } from './zone'
 
 // For the app, which mounts the routes and guards the rest.

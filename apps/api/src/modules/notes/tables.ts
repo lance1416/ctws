@@ -2,6 +2,7 @@ import {
   NOTE_ANCHOR_TYPES,
   type NoteFolderId,
   type NoteId,
+  type UserId,
   type WorkspaceId,
 } from '@ctws/contracts'
 import { sql } from 'drizzle-orm'
@@ -19,7 +20,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core'
 import { inList } from '../../platform/db/sql'
-import { workspaceKeys } from '../../shell/auth'
+import { userKeys, workspaceKeys } from '../../shell/auth'
 
 /**
  * A folder of notes: up to three deep, its name its own among the folders
@@ -80,6 +81,13 @@ export const notes = pgTable(
     day: date('day'),
     /** When it was pinned to the top of the list, a note on its own only. */
     pinnedAt: timestamp('pinned_at', { withTimezone: true }),
+    /** Who made it and who last changed it; empty from before teams, or when the account is gone. */
+    madeById: uuid('made_by_id')
+      .$type<UserId>()
+      .references(() => userKeys.id, { onDelete: 'set null' }),
+    changedById: uuid('changed_by_id')
+      .$type<UserId>()
+      .references(() => userKeys.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

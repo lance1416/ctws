@@ -5,6 +5,7 @@ import {
   type Repeat,
   type StageId,
   type TaskId,
+  type UserId,
   type WorkspaceId,
 } from '@ctws/contracts'
 import { sql } from 'drizzle-orm'
@@ -23,7 +24,7 @@ import {
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core'
 import { inList } from '../../platform/db/sql'
-import { workspaceKeys } from '../../shell/auth'
+import { userKeys, workspaceKeys } from '../../shell/auth'
 import { projectKeys, stageKeys } from '../../shell/projects'
 
 export const tasks = pgTable(
@@ -60,6 +61,13 @@ export const tasks = pgTable(
       .$type<TaskId>()
       .references((): AnyPgColumn => tasks.id, { onDelete: 'set null' }),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    /** Who made it and who last changed it; empty from before teams, or when the account is gone. */
+    madeById: uuid('made_by_id')
+      .$type<UserId>()
+      .references(() => userKeys.id, { onDelete: 'set null' }),
+    changedById: uuid('changed_by_id')
+      .$type<UserId>()
+      .references(() => userKeys.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

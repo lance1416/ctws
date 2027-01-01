@@ -1,0 +1,602 @@
+{
+  "type": "project",
+  "objectId": "01a2d1f6-e065-7126-926a-aeb4c8735df4",
+  "title": "Flat",
+  "facts": {
+    "in": null,
+    "tasks": 4,
+    "square": {
+      "color": "amber",
+      "initials": "FL"
+    },
+    "meeting": null,
+    "message": null
+  },
+  "kept": {
+    "made": [],
+    "rows": [
+      {
+        "rows": [
+          {
+            "id": "01a2d1f6-e065-7126-926a-aeb4c8735df4",
+            "name": "Flat",
+            "rank": "a1",
+            "color": "amber",
+            "purpose": null,
+            "end_date": null,
+            "initials": "FL",
+            "is_inbox": false,
+            "created_at": "2026-12-28T09:00:00+00:00",
+            "deleted_at": null,
+            "archived_at": null,
+            "workspace_id": "00000000-0000-7000-8000-000000000000"
+          }
+        ],
+        "table": "projects",
+        "schema": 75
+      },
+      {
+        "rows": [
+          {
+            "id": "01a2d1f6-e06c-7660-b4a4-4406c6a810b0",
+            "name": "Booked",
+            "rank": 0,
+            "collapsed": false,
+            "created_at": "2026-12-28T09:00:00+00:00",
+            "project_id": "01a2d1f6-e065-7126-926a-aeb4c8735df4",
+            "workspace_id": "00000000-0000-7000-8000-000000000000"
+          }
+        ],
+        "table": "project_stages",
+        "schema": 75
+      },
+      {
+        "rows": [
+          {
+            "line": "Keys on Friday",
+            "week": "2026-12-28",
+            "project_id": "01a2d1f6-e065-7126-926a-aeb4c8735df4",
+            "updated_at": "2026-12-28T09:00:00+00:00",
+            "workspace_id": "00000000-0000-7000-8000-000000000000"
+          }
+        ],
+        "table": "project_lines",
+        "schema": 75
+      },
+      {
+        "rows": [
+          {
+            "id": "01a2d1f6-e083-7459-b993-4f3be7d01abd",
+            "rank": "a0V",
+            "notes": null,
+            "title": "Pay the rent",
+            "due_at": "2027-01-28T16:00:00+00:00",
+            "repeat": {
+              "kind": "rule",
+              "rule": "FREQ=MONTHLY;BYMONTHDAY=28"
+            },
+            "status": "todo",
+            "kept_at": null,
+            "next_id": null,
+            "stage_id": null,
+            "parent_id": "01a2d1f6-e073-7443-b601-2641ee20bb1e",
+            "created_at": "2026-12-28T09:00:00+00:00",
+            "deleted_at": null,
+            "made_by_id": null,
+            "project_id": "01a2d1f6-e065-7126-926a-aeb4c8735df4",
+            "updated_at": "2026-12-28T09:00:00+00:00",
+            "stage_since": null,
+            "completed_at": null,
+            "scheduled_on": "2027-01-28",
+            "workspace_id": "00000000-0000-7000-8000-000000000000",
+            "changed_by_id": null
+          },
+          {
+            "id": "01a2d1f6-e076-7375-9b15-88698eb84b7f",
+            "rank": "a0",
+            "notes": null,
+            "title": "Pay the rent",
+            "due_at": "2026-12-28T16:00:00+00:00",
+            "repeat": {
+              "kind": "rule",
+              "rule": "FREQ=MONTHLY;BYMONTHDAY=28"
+            },
+            "status": "done",
+            "kept_at": null,
+            "next_id": "01a2d1f6-e083-7459-b993-4f3be7d01abd",
+            "stage_id": null,
+            "parent_id": "01a2d1f6-e073-7443-b601-2641ee20bb1e",
+            "created_at": "2026-12-28T09:00:00+00:00",
+            "deleted_at": null,
+            "made_by_id": null,
+            "project_id": "01a2d1f6-e065-7126-926a-aeb4c8735df4",
+            "updated_at": "2026-12-28T09:00:00.001+00:00",
+            "stage_since": null,
+            "completed_at": "2026-12-28T09:00:00+00:00",
+            "scheduled_on": "2026-12-28",
+            "workspace_id": "00000000-0000-7000-8000-000000000000",
+            "changed_by_id": null
+          },
+          {
+            "id": "01a2d1f6-e07a-726d-b265-d46134a0ca79",
+            "rank": "a1",
+            "notes": "After [@rent](ctws://task/01a2d1f6-e076-7375-9b15-88698eb84b7f).",
+            "title": "Pack",
+            "due_at": null,
+            "repeat": null,
+            "status": "todo",
+            "kept_at": null,
+            "next_id": null,
+            "stage_id": null,
+            "parent_id": "01a2d1f6-e073-7443-b601-2641ee20bb1e",
+            "created_at": "2026-12-28T09:00:00+00:00",
+            "deleted_at": null,
+            "made_by_id": null,
+            "project_id": "01a2d1f6-e065-7126-926a-aeb4c8735df4",
+            "updated_at": "2026-12-28T09:00:00.001+00:00",
+            "stage_since": null,
+            "completed_at": null,
+            "scheduled_on": null,
+            "workspace_id": "00000000-0000-7000-8000-000000000000",
+            "changed_by_id": null
+          },
+          {
+            "id": "01a2d1f6-e073-7443-b601-2641ee20bb1e",
+            "rank": "a0",
+            "notes": null,
+            "title": "Move",
+            "due_at": null,
+            "repeat": null,
+            "status": "in_progress",
+            "kept_at": null,
+            "next_id": null,
+            "stage_id": "01a2d1f6-e06c-7660-b4a4-4406c6a810b0",
+            "parent_id": null,
+            "created_at": "2026-12-28T09:00:00+00:00",
+            "deleted_at": null,
+            "made_by_id": null,
+            "project_id": "01a2d1f6-e065-7126-926a-aeb4c8735df4",
+            "updated_at": "2026-12-28T09:00:00.002+00:00",
+            "stage_since": "2026-12-28T09:00:00+00:00",
+            "completed_at": null,
+            "scheduled_on": null,
+            "workspace_id": "00000000-0000-7000-8000-000000000000",
+            "changed_by_id": null
+          }
+        ],
+        "table": "tasks",
+        "schema": 75
+      },
+      {
+        "rows": [
+          {
+            "blocked_id": "01a2d1f6-e07a-726d-b265-d46134a0ca79",
+            "blocker_id": "01a2d1f6-e076-7375-9b15-88698eb84b7f",
+            "created_at": "2026-12-28T09:00:00+00:00",
+            "workspace_id": "00000000-0000-7000-8000-000000000000"
+          }
+        ],
+        "table": "task_dependencies",
+        "schema": 75
+      },
+      {
+        "rows": [
+          {
+            "person_id": "01a2d1f6-e0a4-7460-9150-79e1d64acbe5",
+            "project_id": "01a2d1f6-e065-7126-926a-aeb4c8735df4",
+            "workspace_id": "00000000-0000-7000-8000-000000000000"
+          }
+        ],
+        "table": "person_projects",
+        "schema": 75
+      },
+      {
+        "rows": [
+          {
+            "id": "01a2d1f6-e066-747d-b3eb-47891c01a11a",
+            "type": "created",
+            "by_id": null,
+            "payload": {
+              "to": {
+                "name": "Flat"
+              }
+            },
+            "object_id": "01a2d1f6-e065-7126-926a-aeb4c8735df4",
+            "object_type": "project",
+            "occurred_at": "2026-12-28T09:00:00+00:00",
+            "workspace_id": "00000000-0000-7000-8000-000000000000"
+          },
+          {
+            "id": "01a2d1f6-e074-750a-a823-3021feb69bb3",
+            "type": "created",
+            "by_id": null,
+            "payload": {
+              "to": {
+                "title": "Move",
+                "status": "todo",
+                "parentId": null,
+                "projectId": "01a2d1f6-e065-7126-926a-aeb4c8735df4"
+              },
+              "from": null
+            },
+            "object_id": "01a2d1f6-e073-7443-b601-2641ee20bb1e",
+            "object_type": "task",
+            "occurred_at": "2026-12-28T09:00:00+00:00",
+            "workspace_id": "00000000-0000-7000-8000-000000000000"
+          },
+          {
+            "id": "01a2d1f6-e077-73ee-9565-2e64492822a6",
+            "type": "became_parent",
+            "by_id": null,
+            "payload": {},
+            "object_id": "01a2d1f6-e073-7443-b601-2641ee20bb1e",
+            "object_type": "task",
+            "occurred_at": "2026-12-28T09:00:00+00:00",
+            "workspace_id": "00000000-0000-7000-8000-000000000000"
+          },
+          {
+            "id": "01a2d1f6-e078-7782-a61c-9588d18f1f03",
+            "type": "created",
+            "by_id": null,
+            "payload": {
+              "to": {
+                "title": "Pay the rent",
+                "status": "todo",
+                "parentId": "01a2d1f6-e073-7443-b601-2641ee20bb1e",
+                "projectId": "01a2d1f6-e065-7126-926a-aeb4c8735df4"
+              },
+              "from": null
+            },
+            "object_id": "01a2d1f6-e076-7375-9b15-88698eb84b7f",
+            "object_type": "task",
+            "occurred_at": "2026-12-28T09:00:00+00:00",
+            "workspace_id": "00000000-0000-7000-8000-000000000000"
+          },
+          {
+            "id": "01a2d1f6-e07c-7770-85ab-fcd0d2d4f633",
+            "type": "created",
+            "by_id": null,
+            "payload": {
+              "to": {
+                "title": "Pack",
+                "status": "todo",
+                "parentId": "01a2d1f6-e073-7443-b601-2641ee20bb1e",
+                "projectId": "01a2d1f6-e065-7126-926a-aeb4c8735df4"
+              },
+              "from": null
+            },
+            "object_id": "01a2d1f6-e07a-726d-b265-d46134a0ca79",
+            "object_type": "task",
+            "occurred_at": "2026-12-28T09:00:00+00:00",
+            "workspace_id": "00000000-0000-7000-8000-000000000000"
+          },
+          {
+            "id": "01a2d1f6-e081-70ae-a17a-83604b9e6ce2",
+            "type": "status_changed",
+            "by_id": null,
+            "payload": {
+              "to": "done",
+              "from": "todo"
+            },
+            "object_id": "01a2d1f6-e076-7375-9b15-88698eb84b7f",
+            "object_type": "task",
+            "occurred_at": "2026-12-28T09:00:00+00:00",
+            "workspace_id": "00000000-0000-7000-8000-000000000000"
+          },
+          {
+            "id": "01a2d1f6-e085-760f-9a41-277ed94e1f28",
+            "type": "created",
+            "by_id": null,
+            "payload": {
+              "to": {
+                "title": "Pay the rent",
+                "status": "todo",
+                "parentId": "01a2d1f6-e073-7443-b601-2641ee20bb1e",
+                "projectId": "01a2d1f6-e065-7126-926a-aeb4c8735df4"
+              },
+              "from": null
+            },
+            "object_id": "01a2d1f6-e083-7459-b993-4f3be7d01abd",
+            "object_type": "task",
+            "occurred_at": "2026-12-28T09:00:00+00:00",
+            "workspace_id": "00000000-0000-7000-8000-000000000000"
+          },
+          {
+            "id": "01a2d1f6-e087-72ba-8bf6-b13c26481518",
+            "type": "status_changed",
+            "by_id": null,
+            "payload": {
+              "to": "in_progress",
+              "from": "todo",
+              "derived": true
+            },
+            "object_id": "01a2d1f6-e073-7443-b601-2641ee20bb1e",
+            "object_type": "task",
+            "occurred_at": "2026-12-28T09:00:00+00:00",
+            "workspace_id": "00000000-0000-7000-8000-000000000000"
+          },
+          {
+            "id": "01a2d1f6-e08d-7245-bffa-e949792611f8",
+            "type": "dependency_added",
+            "by_id": null,
+            "payload": {
+              "title": "Pay the rent",
+              "blockerId": "01a2d1f6-e076-7375-9b15-88698eb84b7f"
+            },
+            "object_id": "01a2d1f6-e07a-726d-b265-d46134a0ca79",
+            "object_type": "task",
+            "occurred_at": "2026-12-28T09:00:00+00:00",
+            "workspace_id": "00000000-0000-7000-8000-000000000000"
+          },
+          {
+            "id": "01a2d1f6-e092-76f3-bc33-063583a8be6c",
+            "type": "relation_added",
+            "by_id": null,
+            "payload": {
+              "to": {
+                "id": "01a2d1f6-e07a-726d-b265-d46134a0ca79",
+                "type": "task"
+              },
+              "origin": "manual"
+            },
+            "object_id": "01a2d1f6-e076-7375-9b15-88698eb84b7f",
+            "object_type": "task",
+            "occurred_at": "2026-12-28T09:00:00+00:00",
+            "workspace_id": "00000000-0000-7000-8000-000000000000"
+          },
+          {
+            "id": "01a2d1f6-e092-76f3-bc33-088a8666cf92",
+            "type": "relation_added",
+            "by_id": null,
+            "payload": {
+              "to": {
+                "id": "01a2d1f6-e076-7375-9b15-88698eb84b7f",
+                "type": "task"
+              },
+              "origin": "manual"
+            },
+            "object_id": "01a2d1f6-e07a-726d-b265-d46134a0ca79",
+            "object_type": "task",
+            "occurred_at": "2026-12-28T09:00:00+00:00",
+            "workspace_id": "00000000-0000-7000-8000-000000000000"
+          },
+          {
+            "id": "01a2d1f6-e094-7595-b6ab-1b5ead3822c6",
+            "type": "notes_changed",
+            "by_id": null,
+            "payload": {
+              "to": "After [@rent](ctws://task/01a2d1f6-e076-7375-9b15-88698eb84b7f).",
+              "from": null
+            },
+            "object_id": "01a2d1f6-e07a-726d-b265-d46134a0ca79",
+            "object_type": "task",
+            "occurred_at": "2026-12-28T09:00:00+00:00",
+            "workspace_id": "00000000-0000-7000-8000-000000000000"
+          },
+          {
+            "id": "01a2d1f6-e096-75e7-9c0a-2d8a1ac05772",
+            "type": "relation_added",
+            "by_id": null,
+            "payload": {
+              "to": {
+                "id": "01a2d1f6-e076-7375-9b15-88698eb84b7f",
+                "type": "task"
+              },
+              "origin": "mention"
+            },
+            "object_id": "01a2d1f6-e07a-726d-b265-d46134a0ca79",
+            "object_type": "task",
+            "occurred_at": "2026-12-28T09:00:00+00:00",
+            "workspace_id": "00000000-0000-7000-8000-000000000000"
+          },
+          {
+            "id": "01a2d1f6-e096-75e7-9c0a-33de474f2a2a",
+            "type": "relation_added",
+            "by_id": null,
+            "payload": {
+              "to": {
+                "id": "01a2d1f6-e07a-726d-b265-d46134a0ca79",
+                "type": "task"
+              },
+              "origin": "mention"
+            },
+            "object_id": "01a2d1f6-e076-7375-9b15-88698eb84b7f",
+            "object_type": "task",
+            "occurred_at": "2026-12-28T09:00:00+00:00",
+            "workspace_id": "00000000-0000-7000-8000-000000000000"
+          },
+          {
+            "id": "01a2d1f6-e099-76b7-beb9-ddcc464a3e25",
+            "type": "resource_added",
+            "by_id": null,
+            "payload": {
+              "url": "https://example.com/",
+              "name": "Plan"
+            },
+            "object_id": "01a2d1f6-e073-7443-b601-2641ee20bb1e",
+            "object_type": "task",
+            "occurred_at": "2026-12-28T09:00:00+00:00",
+            "workspace_id": "00000000-0000-7000-8000-000000000000"
+          },
+          {
+            "id": "01a2d1f6-e0a1-75de-ad3a-e20b9d172459",
+            "type": "stage_changed",
+            "by_id": null,
+            "payload": {
+              "to": "Booked",
+              "from": null
+            },
+            "object_id": "01a2d1f6-e073-7443-b601-2641ee20bb1e",
+            "object_type": "task",
+            "occurred_at": "2026-12-28T09:00:00+00:00",
+            "workspace_id": "00000000-0000-7000-8000-000000000000"
+          }
+        ],
+        "table": "events",
+        "schema": 75
+      },
+      {
+        "rows": [
+          {
+            "id": "01a2d1f6-e098-7385-8250-a3c65151d7e8",
+            "url": "https://example.com/",
+            "name": "Plan",
+            "rank": "a0",
+            "icon_id": null,
+            "image_id": null,
+            "owner_id": "01a2d1f6-e073-7443-b601-2641ee20bb1e",
+            "created_at": "2026-12-28T09:00:00+00:00",
+            "owner_type": "task",
+            "pinned_rank": null,
+            "preview_site": null,
+            "workspace_id": "00000000-0000-7000-8000-000000000000",
+            "preview_state": "pending",
+            "preview_title": null
+          }
+        ],
+        "table": "resources",
+        "schema": 75
+      },
+      {
+        "rows": [
+          {
+            "why": "boxes",
+            "parts": null,
+            "on_day": "2027-01-02",
+            "object_id": "01a2d1f6-e07a-726d-b265-d46134a0ca79",
+            "created_at": "2026-12-28T09:00:00+00:00",
+            "object_type": "task",
+            "workspace_id": "00000000-0000-7000-8000-000000000000"
+          }
+        ],
+        "table": "reminders",
+        "schema": 75
+      },
+      {
+        "rows": [
+          {
+            "save": 7,
+            "title": null,
+            "wrote": "01a2d1f6-e07a-726d-b265-d46134a0ca79",
+            "editor": "editor-1",
+            "placed": false,
+            "workspace_id": "00000000-0000-7000-8000-000000000000"
+          }
+        ],
+        "table": "save_marks",
+        "schema": 75
+      },
+      {
+        "rows": [
+          {
+            "id": "01a2d1f6-e091-77e2-b4ae-eb09bc858d5f",
+            "note": "first this",
+            "field": null,
+            "to_id": "01a2d1f6-e07a-726d-b265-d46134a0ca79",
+            "origin": "manual",
+            "excerpt": null,
+            "from_id": "01a2d1f6-e076-7375-9b15-88698eb84b7f",
+            "to_type": "task",
+            "from_type": "task",
+            "created_at": "2026-12-28T09:00:00+00:00",
+            "workspace_id": "00000000-0000-7000-8000-000000000000"
+          },
+          {
+            "id": "01a2d1f6-e095-7391-acc9-e7da59b25267",
+            "note": null,
+            "field": "notes",
+            "to_id": "01a2d1f6-e076-7375-9b15-88698eb84b7f",
+            "origin": "mention",
+            "excerpt": "After [@rent](ctws://task/01a2d1f6-e076-7375-9b15-88698eb84b7f).",
+            "from_id": "01a2d1f6-e07a-726d-b265-d46134a0ca79",
+            "to_type": "task",
+            "from_type": "task",
+            "created_at": "2026-12-28T09:00:00+00:00",
+            "workspace_id": "00000000-0000-7000-8000-000000000000"
+          }
+        ],
+        "table": "relations",
+        "schema": 75
+      },
+      {
+        "rows": [
+          {
+            "excerpt": "the rent",
+            "source_id": "01a2d1f6-e07a-726d-b265-d46134a0ca79",
+            "target_id": "01a2d1f6-e076-7375-9b15-88698eb84b7f",
+            "created_at": "2026-12-28T09:00:00+00:00",
+            "source_type": "task",
+            "target_type": "task",
+            "workspace_id": "00000000-0000-7000-8000-000000000000"
+          }
+        ],
+        "table": "unlinked_dismissed",
+        "schema": 75
+      }
+    ],
+    "files": [],
+    "changed": [
+      {
+        "id": "01a2d1f6-e0ad-75fd-b55d-9b95267a8400",
+        "now": {
+          "project_id": null
+        },
+        "was": {
+          "project_id": "01a2d1f6-e065-7126-926a-aeb4c8735df4"
+        },
+        "held": false,
+        "table": "meetings",
+        "edited": false,
+        "schema": 75
+      },
+      {
+        "id": "01a2d1f6-e0bc-77d8-a716-2b6e752cfd20",
+        "now": {
+          "project_id": null
+        },
+        "was": {
+          "project_id": "01a2d1f6-e065-7126-926a-aeb4c8735df4"
+        },
+        "held": false,
+        "table": "communications",
+        "edited": false,
+        "schema": 75
+      },
+      {
+        "id": "01a2d1f6-e0b3-7683-a3a8-612326ba2658",
+        "now": {
+          "project_id": null
+        },
+        "was": {
+          "project_id": "01a2d1f6-e065-7126-926a-aeb4c8735df4"
+        },
+        "held": false,
+        "table": "reading_items",
+        "edited": false,
+        "schema": 75
+      }
+    ]
+  },
+  "things": [
+    {
+      "id": "01a2d1f6-e073-7443-b601-2641ee20bb1e",
+      "type": "task"
+    },
+    {
+      "id": "01a2d1f6-e076-7375-9b15-88698eb84b7f",
+      "type": "task"
+    },
+    {
+      "id": "01a2d1f6-e07a-726d-b265-d46134a0ca79",
+      "type": "task"
+    },
+    {
+      "id": "01a2d1f6-e083-7459-b993-4f3be7d01abd",
+      "type": "task"
+    },
+    {
+      "id": "01a2d1f6-e065-7126-926a-aeb4c8735df4",
+      "type": "project"
+    }
+  ]
+}
