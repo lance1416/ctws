@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
+import { weekdayFrom } from './days'
 import { apiPost, makeProject, makeReading, registerFreshUser, WEB } from './helpers'
 
 // Every kind that is deleted from a page of its own comes back three ways, against the server:
@@ -359,7 +360,9 @@ test('a series, and the end of one, come back', async ({ page }) => {
         rrule?: string
       }
     ).rrule
-  const path = `/meetings/${m.meetingId}?at=${encodeURIComponent('2027-02-01T10:00')}`
+  // A Monday to come.
+  const at = `${weekdayFrom(1, 28)}T10:00`
+  const path = `/meetings/${m.meetingId}?at=${encodeURIComponent(at)}`
   await page.goto(path)
   await main(page).getByRole('button', { name: 'More', exact: true }).first().click()
   await page.getByRole('menuitem', { name: /^End the series|^Delete this and all later/ }).click()

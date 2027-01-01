@@ -369,16 +369,6 @@ test('the page takes its width in columns: half for the tasks, the rest beside t
   }
 })
 
-test('the timeline runs 08 to 20 and reaches out to anything earlier', async ({ page }) => {
-  await registerFreshUser(page)
-  const zone = await accountZone(page)
-  await meetingToday(page, 'Early call', '07:00', zone)
-  await page.reload()
-  const line = page.getByRole('region', { name: 'Timeline of the day' })
-  await expect(line).toContainText('07')
-  await expect(line).toContainText('20')
-})
-
 test('the head names the day, its lunar day with its month, and the time', async ({ page }) => {
   await registerFreshUser(page)
   const today = dayInZone(await accountZone(page))

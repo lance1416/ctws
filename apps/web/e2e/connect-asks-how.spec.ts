@@ -94,9 +94,9 @@ test('on a phone a connection’s name has the whole width, its day and state be
     direction: 'sent',
     channel: 'email',
     subject: long,
-    occurredAt: '2026-01-14T10:00:00.000Z',
+    occurredAt: '2020-01-14T10:00:00.000Z',
     awaitingReply: true,
-    followUpOn: '2026-01-20',
+    followUpOn: '2020-01-20',
     parties: [{ type: 'person', id: tom.id, role: 'to' }],
   })
   await apiPost(page, '/communication', {
@@ -130,7 +130,7 @@ test('on a phone a connection’s name has the whole width, its day and state be
   expect(await name.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1)
   const [at, day, state] = [
     (await name.boundingBox())!,
-    (await row.getByText('Jan 14', { exact: true }).boundingBox())!,
+    (await row.getByText('Jan 14, 2020', { exact: true }).boundingBox())!,
     (await row.getByText(/Follow up was/).boundingBox())!,
   ]
   expect(at.width).toBeGreaterThan(240)
@@ -171,7 +171,7 @@ test('on a phone a connection’s name has the whole width, its day and state be
       const [own, when, wait, more] = await Promise.all(
         [
           name,
-          row.getByText('Jan 14', { exact: true }),
+          row.getByText('Jan 14, 2020', { exact: true }),
           row.getByText(/Follow up was/),
           row.getByRole('button', { name: /^More for/ }),
         ].map((l) => l.boundingBox()),

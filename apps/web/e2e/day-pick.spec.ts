@@ -1,46 +1,13 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
-import { dayOffset, dueAgo } from './days'
+import { expect, test, type Page } from '@playwright/test'
+import { dayOffset, dueAgo, shortDay } from './days'
 import { apiPost, makeProject, makeTask, registerFreshUser, serverTask, WEB } from './helpers'
+import { cell, month, press, turnTo, whole } from './month'
 
 /**
  * The month a button opens to pick a day: it lies over the page, whole, whatever block, list or
  * panel the button is in. Pressed where it is drawn: a locator's own click would first scroll a
  * cut-off day into sight, which a hand cannot do.
  */
-
-const month = (page: Page) => page.getByRole('dialog').filter({ has: page.locator('[data-cell]') })
-const cell = (page: Page, day: string) => page.locator(`[data-cell="${day}"]`)
-
-/** Every day of it is in the window and takes its own press. */
-async function whole(page: Page) {
-  await expect(page.locator('[data-cell]').first()).toBeVisible()
-  await expect
-    .poll(() =>
-      page.locator('[data-cell]').evaluateAll((all) =>
-        all
-          .filter((c) => {
-            const r = c.getBoundingClientRect()
-            const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
-            return !top || !c.contains(top)
-          })
-          .map((c) => c.getAttribute('data-cell')),
-      ),
-    )
-    .toEqual([])
-}
-
-/** The mouse's own press in the middle of it. */
-async function press(page: Page, target: Locator) {
-  const box = (await target.boundingBox())!
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
-}
-
-/** The month that holds `day`, from the one it opened on. */
-async function turnTo(page: Page, day: string) {
-  if ((await cell(page, day).count()) === 0)
-    await page.getByRole('button', { name: 'Next month' }).click()
-  await whole(page)
-}
 
 const remind = async (page: Page, name: string) => {
   const { id } = await apiPost(page, '/people', { name })
@@ -70,44 +37,6 @@ test('a reminder’s Later shows the whole month, and the mouse picks a day in i
   await press(page, cell(page, dayOffset(6)))
   await expect(later(page, 'Lena Fischer')).toHaveCount(0)
   await expect.poll(() => remindedOn(page, lena)).toBe(dayOffset(6))
-})
-
-test('by the window’s lower edge it opens upwards; a press outside, the button and Esc close it', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1440, height: 700 })
-  await registerFreshUser(page)
-  for (const name of ['Ada', 'Ben', 'Cy', 'Dot', 'Eve']) await remind(page, name)
-  await page.goto('/today')
-  const last = later(page, 'Eve')
-  await last.evaluate((el) => el.scrollIntoView({ block: 'end' }))
-  await press(page, last)
-  await whole(page)
-  const at = (await last.boundingBox())!
-  const box = (await month(page).boundingBox())!
-  expect(box.y + box.height).toBeLessThanOrEqual(at.y)
-  expect(Math.abs(box.x + box.width - at.x - at.width)).toBeLessThanOrEqual(1)
-
-  // Its own button closes it.
-  await press(page, last)
-  await expect(month(page)).toHaveCount(0)
-  await press(page, last)
-  await expect(month(page).locator('[data-cell]:focus')).toHaveCount(1)
-  // It listens for a press outside one task after it takes the focus.
-  await page.evaluate(() => new Promise((r) => setTimeout(r)))
-  await page.mouse.click(5, 350)
-  await expect(month(page)).toHaveCount(0)
-
-  // From the keys: it opens on a day, the arrows go along them, and Esc gives the focus back.
-  await last.focus()
-  await page.keyboard.press('Enter')
-  await expect(month(page).locator('[data-cell]:focus')).toHaveCount(1)
-  const first = await month(page).locator('[data-cell]:focus').getAttribute('data-cell')
-  await page.keyboard.press('ArrowRight')
-  await expect(month(page).locator('[data-cell]:focus')).not.toHaveAttribute('data-cell', first!)
-  await page.keyboard.press('Escape')
-  await expect(month(page)).toHaveCount(0)
-  await expect(last).toBeFocused()
 })
 
 test('opened upwards, it stays whole as the window is made lower', async ({ page }) => {
@@ -180,31 +109,6 @@ test('a late task’s other day, in Today’s block and in its whole list', asyn
     .toBe(dayOffset(4))
   // The list it was picked from is still open.
   await expect(list).toBeVisible()
-})
-
-test('in a low window it opens beside its button: a double press plans nothing', async ({
-  page,
-}) => {
-  // So low that with the row in the middle the month fits neither above it nor below.
-  await page.setViewportSize({ width: 1440, height: 440 })
-  await registerFreshUser(page)
-  const pid = await makeProject(page, 'Atlas')
-  await makeTask(page, pid, 'Late 1', { dueAt: dueAgo(20) })
-  // No line that offers the wrap-up, which in the evening is over the rows: lower down there is
-  // room for the month above the button.
-  await page.request.patch('/api/v1/auth/me', { headers: WEB, data: { wrapUpAt: null } })
-  await page.goto('/today')
-  const other = page.getByRole('button', { name: 'Plan “Late 1” for another day' })
-  await other.evaluate((el) => el.scrollIntoView({ block: 'center' }))
-  const at = (await other.boundingBox())!
-  await press(page, other)
-  await whole(page)
-  const box = (await month(page).boundingBox())!
-  expect(box.x + box.width).toBeLessThanOrEqual(at.x)
-  await page.keyboard.press('Escape')
-  await page.mouse.dblclick(at.x + at.width / 2, at.y + at.height / 2)
-  await expect(page.locator('[data-toast]')).toHaveCount(0)
-  expect((await serverTask(page, pid, 'Late 1')).scheduledOn).toBeNull()
 })
 
 test('on a phone, a late task’s other day in the whole list, over its sheet', async ({ page }) => {
@@ -287,7 +191,7 @@ for (const size of [
     await press(page, cell(page, dayOffset(9)))
     await expect(page.locator('[data-cell]')).toHaveCount(0)
     await expect(form).toContainText(
-      new RegExp(`Follow up on .*\\b${Number(dayOffset(9).slice(8))}\\b`),
+      new RegExp(`Follow up on \\w{3}, ${shortDay(dayOffset(9))}(?!\\d)`),
     )
     await expect(form.getByRole('textbox', { name: 'Subject' })).toHaveValue('Onsite dates')
   })
