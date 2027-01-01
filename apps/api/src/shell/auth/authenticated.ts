@@ -1,8 +1,10 @@
+import { workspaceId } from '@ctws/contracts'
 import { dayIn } from '@ctws/core'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Actor } from '../../platform/db/scope'
 import { SESSION_COOKIE, setSessionCookie } from './cookie'
-import { OtherAccountError, SessionRequiredError } from './errors'
+import { NotAMemberError, OtherAccountError, SessionRequiredError } from './errors'
+import { membershipOf } from './membership'
 import type { Account } from './service'
 import { findSessionAccount } from './session'
 
@@ -15,7 +17,13 @@ declare module 'fastify' {
 /** Whose the request is, when the page says: another tab may have changed the session under it. */
 const ACCOUNT_HEADER = 'x-ctws-account'
 
-/** Every route registered in `scope` needs a live session. Call before registering routes. */
+/** Which workspace the request is for, when the page shows another than the person's own. */
+const WORKSPACE_HEADER = 'x-ctws-workspace'
+
+/**
+ * Every route registered in `scope` needs a live session, and a place in the workspace that the
+ * request names. Call before registering routes.
+ */
 export function authenticated(scope: FastifyInstance): void {
   scope.decorateRequest('user', null)
   scope.addHook('onRoute', (route) => {
@@ -31,6 +39,18 @@ export function authenticated(scope: FastifyInstance): void {
     // The browser drops the cookie at its own expiry, so it slides with the session.
     if (session.renewedUntil) setSessionCookie(reply, scope.env, token, session.renewedUntil)
     req.user = session.account
+    const named = req.headers[WORKSPACE_HEADER]
+    if (named === undefined || req.routeOptions.config.forAccount) return
+    // Read for each request, so that a person who was removed is out at the next one.
+    const id = workspaceId.safeParse(named)
+    const membership = id.success ? await membershipOf(scope.db, session.account.id, id.data) : null
+    if (!membership) throw new NotAMemberError()
+    req.user = {
+      ...session.account,
+      workspaceId: membership.workspaceId,
+      teamRole: membership.role,
+    }
+    req.isTeam = membership.kind === 'team'
   })
 }
 
@@ -54,7 +74,7 @@ export function todayOf(req: FastifyRequest): string {
   return today
 }
 
-/** The signed-in workspace and the app clock's now, for a write. */
+/** The request's workspace and the app clock's now, for a write. */
 export function actorOf(req: FastifyRequest): Actor {
   return { workspaceId: currentUser(req).workspaceId, now: req.server.clock() }
 }

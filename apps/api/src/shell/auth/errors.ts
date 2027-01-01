@@ -56,6 +56,16 @@ export class OtherAccountError extends DomainError {
   }
 }
 
+/** One answer for a team the person is not in and for none at all, so ids cannot be probed. */
+export class NotAMemberError extends DomainError {
+  constructor() {
+    super('forbidden', {
+      type: 'urn:ctws:problem:not-a-member',
+      title: 'You are not in this team.',
+    })
+  }
+}
+
 /** The handle is another account's; handles are one per instance, whatever the case. */
 export class UsernameTakenError extends DomainError {
   constructor() {

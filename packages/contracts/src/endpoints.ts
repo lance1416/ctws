@@ -319,6 +319,7 @@ export const api = {
       summary: "The signed-in account, and the server's clock.",
       ok: 200,
       response: meResponse,
+      space: 'account',
     }),
     updateMe: endpoint({
       method: 'PATCH',
@@ -328,6 +329,7 @@ export const api = {
       ok: 200,
       response: meResponse,
       refusals: [409, 422],
+      space: 'account',
     }),
     changePassword: endpoint({
       method: 'POST',
@@ -336,6 +338,7 @@ export const api = {
       body: changePasswordBody,
       ok: 204,
       refusals: [403],
+      space: 'account',
     }),
   },
 
@@ -348,6 +351,7 @@ export const api = {
       ok: 200,
       response: adminUserListResponse,
       refusals: [403],
+      space: 'account',
     }),
     createUser: endpoint({
       method: 'POST',
@@ -358,6 +362,7 @@ export const api = {
       response: adminUser,
       location: itemAt('/admin/users/:id'),
       refusals: [403, 409],
+      space: 'account',
     }),
     getUser: endpoint({
       method: 'GET',
@@ -367,6 +372,7 @@ export const api = {
       ok: 200,
       response: adminUser,
       refusals: [403, 404],
+      space: 'account',
     }),
     updateUser: endpoint({
       method: 'PATCH',
@@ -377,6 +383,7 @@ export const api = {
       ok: 200,
       response: adminUser,
       refusals: [403, 404, 409],
+      space: 'account',
     }),
   },
 
@@ -709,6 +716,7 @@ export const api = {
       params: fileParams,
       ok: 200,
       refusals: [404, 503],
+      space: 'account',
     }),
   },
   photos: {
@@ -719,6 +727,7 @@ export const api = {
       params: avatarParams,
       ok: 200,
       refusals: [404, 503],
+      space: 'account',
     }),
     setMine: endpoint({
       method: 'PUT',
@@ -730,6 +739,7 @@ export const api = {
       ok: 200,
       response: photoResponse,
       refusals: [413, 503],
+      space: 'account',
     }),
     removeMine: endpoint({
       method: 'DELETE',
@@ -738,6 +748,7 @@ export const api = {
       ok: 200,
       response: photoRemovedResponse,
       refusals: [404, 503],
+      space: 'account',
     }),
     restoreMine: endpoint({
       method: 'POST',
@@ -747,6 +758,7 @@ export const api = {
       ok: 200,
       response: photoResponse,
       refusals: [409, 503],
+      space: 'account',
     }),
   },
   tombstones: {
@@ -884,6 +896,7 @@ export const api = {
       query: lunarDaysQuery,
       ok: 200,
       response: calendarDaysResponse,
+      space: 'account',
     }),
   },
 
@@ -918,6 +931,7 @@ export const api = {
       query: citySearchQuery,
       ok: 200,
       response: citiesResponse,
+      space: 'account',
     }),
   },
 

@@ -1,5 +1,6 @@
 import {
   type Role,
+  type TeamRole,
   type Theme,
   type UserId,
   type WorkspaceId,
@@ -7,12 +8,13 @@ import {
   workspaceId as workspaceIdSchema,
 } from '@ctws/contracts'
 import { newId } from '../../platform/db/ids'
-import { and, asc, eq, isNull, sql } from 'drizzle-orm'
+import { and, eq, isNull, sql } from 'drizzle-orm'
 import type { Db, Queryable } from '../../platform/db/client'
 import { LOCKS, lockFor } from '../../platform/db/locks'
 import { isUniqueViolation } from '../../platform/db/sql'
 import { createInbox } from '../projects/service'
 import { EmailTakenError, RegistrationClosedError } from './errors'
+import { privateWorkspaceOf } from './membership'
 import { hashPassword, verifyPassword } from './password'
 import { users, workspaceMembers, workspaces } from './tables'
 
@@ -103,37 +105,42 @@ export async function authenticate(
   return (await verifyPassword(row.passwordHash, password)) ? { userId: row.id } : null
 }
 
-/** An account as a request acts for it: who, in which workspace, with which instance role. */
+/** An account as a request acts for it: who, in which workspace, with which roles. */
 export type Account = {
   id: UserId
   email: string
   timezone: string
-  workspaceId: WorkspaceId
+  /** The role in the instance. */
   role: Role
+  /** The one this request is for. */
+  workspaceId: WorkspaceId
+  /** The person's own, whatever this request is for. */
+  homeId: WorkspaceId
+  /** What the person is in the workspace of this request. */
+  teamRole: TeamRole
 }
 
-/** An account's columns, named so the password hash cannot reach a response. */
-export const ACCOUNT = {
+/** An account's own columns, named so the password hash cannot reach a response. */
+export const PERSON = {
   id: users.id,
   email: users.email,
   timezone: users.timezone,
-  workspaceId: workspaceMembers.workspaceId,
   role: users.role,
 }
 
-/** An account's first workspace: `joinedAt` can tie within one transaction; the id breaks it. */
-export const FIRST_WORKSPACE = [asc(workspaceMembers.joinedAt), asc(workspaceMembers.workspaceId)]
+/** The account in its private workspace, whose one member owns it. */
+export const atHome = (
+  person: Pick<Account, keyof typeof PERSON>,
+  homeId: WorkspaceId,
+): Account => ({ ...person, workspaceId: homeId, homeId, teamRole: 'owner' })
 
 /** An enabled account, or null for a disabled one. */
 export async function loadAccount(db: Queryable, userId: UserId): Promise<Account | null> {
-  const [row] = await db
-    .select(ACCOUNT)
+  const [person] = await db
+    .select(PERSON)
     .from(users)
-    .innerJoin(workspaceMembers, eq(workspaceMembers.userId, users.id))
     .where(and(eq(users.id, userId), isNull(users.disabledAt)))
-    .orderBy(...FIRST_WORKSPACE)
-    .limit(1)
-  return row ?? null
+  return person ? atHome(person, await privateWorkspaceOf(db, userId)) : null
 }
 
 /** The account's zone, from now on the one every day boundary is decided in. */

@@ -2,6 +2,7 @@ import { API_BASE, type Endpoint, type ResponseOf } from '@ctws/contracts'
 import type { FastifyInstance, FastifyReply, FastifyRequest, RouteShorthandOptions } from 'fastify'
 import { serializerCompiler } from 'fastify-type-provider-zod'
 import { z } from 'zod'
+import { DomainError } from '../errors'
 
 type Out<S> = S extends z.ZodType ? z.output<S> : unknown
 
@@ -41,10 +42,26 @@ export const on = <E extends Endpoint>(
   options: RouteShorthandOptions = {},
 ): Served => ({ endpoint, handler: handler as unknown as Handler<Endpoint>, options })
 
-/** The refusals an operation declares, carried to the OpenAPI pass through route config. */
 declare module 'fastify' {
   interface FastifyContextConfig {
+    /** The refusals an operation declares, carried to the OpenAPI pass. */
     refusals?: readonly number[]
+    /** The route is for the account, so the workspace that a request names is not read. */
+    forAccount?: boolean
+  }
+  interface FastifyRequest {
+    /** The request is for a team; whoever checks the membership sets it. */
+    isTeam?: boolean
+  }
+}
+
+/** The endpoint does not say that it answers for a team. */
+class PrivateOnlyError extends DomainError {
+  constructor() {
+    super('forbidden', {
+      type: 'urn:ctws:problem:private-only',
+      title: 'A team does not have this.',
+    })
   }
 }
 
@@ -80,6 +97,11 @@ export function serve(app: FastifyInstance, served: readonly Served[]): void {
     if (shared && views.some((v) => !v.endpoint.query || v.endpoint.ok !== e.ok)) {
       throw new Error(`${e.method} ${e.path}: views of one path need a query each and one status`)
     }
+    // The workspace is settled before the query is read, so before the view is known.
+    const forAccount = e.space === 'account'
+    if (views.some((v) => (v.endpoint.space === 'account') !== forAccount)) {
+      throw new Error(`${e.method} ${e.path}: views of one path are for the account all or none`)
+    }
     const pick = (req: FastifyRequest): Served =>
       views.find((v) => !shared || v.endpoint.query!.safeParse(req.query).success) ?? first
     const url = e.path.slice(prefix.length)
@@ -103,6 +125,7 @@ export function serve(app: FastifyInstance, served: readonly Served[]): void {
       config: {
         ...first.options.config,
         refusals: [...new Set(views.flatMap((v) => v.endpoint.refusals ?? []))],
+        forAccount,
       },
       schema: {
         summary: views.map((v) => v.endpoint.summary).join(' '),
@@ -115,6 +138,7 @@ export function serve(app: FastifyInstance, served: readonly Served[]): void {
       handler: async (req, reply) => {
         const picked = pick(req)
         const { endpoint: view, handler } = picked
+        if (req.isTeam && !view.space) throw new PrivateOnlyError()
         reply.code(view.ok)
         const body = await handler(req as RequestFor<Endpoint>, reply)
         if (view.ok === 204) return reply.send()

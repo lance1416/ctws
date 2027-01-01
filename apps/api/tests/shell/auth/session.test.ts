@@ -50,7 +50,15 @@ describe('session', () => {
   it('creates a session that resolves to its account', async () => {
     const session = await createSession(ctx.db, userId, at())
     expect(await findSessionAccount(ctx.db, session.token, at())).toEqual({
-      account: { id: userId, email: 's@example.com', timezone: 'UTC', workspaceId, role: 'member' },
+      account: {
+        id: userId,
+        email: 's@example.com',
+        timezone: 'UTC',
+        workspaceId,
+        role: 'member',
+        homeId: workspaceId,
+        teamRole: 'owner',
+      },
       renewedUntil: null,
     })
   })

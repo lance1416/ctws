@@ -32,6 +32,11 @@ export type Endpoint = {
   /** Where a 201's new thing can be read, from what the 201 carries. */
   location?: (created: never) => string
   refusals?: readonly Refusal[]
+  /**
+   * For whom it answers. Nothing said: a private workspace only. 'any': the workspace that the
+   * request names. 'account': the person, whatever workspace the page shows.
+   */
+  space?: 'any' | 'account'
   /** Left out of the published document. */
   hidden?: true
 }
