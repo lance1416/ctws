@@ -15,8 +15,9 @@ import { type Manifest, writeArchive } from '../../src/shell/backup/archive'
 import type { StartTool } from '../../src/shell/backup/tools'
 import { createPerson, createProject, createTask } from '../helpers/builders'
 import { migratedTo, withDatabase } from '../helpers/db'
-import { ok, remove } from '../helpers/deletions'
-import { appWithUser, type Harness, type Opts, secondUser } from '../helpers/harness'
+import { ok, remove, send } from '../helpers/deletions'
+import { appWithUser, type Harness, type Opts, secondUser, tasksOf } from '../helpers/harness'
+import { addMember, inTeam, makeTeam } from '../helpers/teams'
 
 /** A dump put into another instance gives the same instance; one that cannot be, changes nothing. */
 
@@ -92,15 +93,20 @@ async function appOn(
     await app.close()
     await closeDb(db)
   })
-  const res = await app.inject({
+  return signedIn({ ...ctx, app, db, env })
+}
+
+/** `ctx` with a new session: a dump holds none. */
+async function signedIn(ctx: Harness, email = 'p@example.com'): Promise<Harness> {
+  const res = await ctx.app.inject({
     method: 'POST',
     url: '/api/v1/auth/login',
     headers: { 'x-ctws-client': 'web' },
-    payload: { email: 'p@example.com', password: 'correct horse battery' },
+    payload: { email, password: 'correct horse battery' },
   })
   expect(res.statusCode, res.body).toBe(200)
   const cookie = String(res.headers['set-cookie']).split(';')[0]!
-  return { ...ctx, app, db, env, cookie, authed: { ...ctx.authed, cookie } }
+  return { ...ctx, cookie, authed: { ...ctx.authed, cookie } }
 }
 
 /** A migrated database nothing is connected to: its own pool connects at its first query. */
@@ -263,6 +269,34 @@ describe('a dump', () => {
     })
     expect(shown.statusCode).toBe(200)
     expect(shown.rawPayload).toEqual([...store.kept.values()][0]!.body)
+  })
+
+  it('holds a team, who is in it and what was deleted there', async () => {
+    const clock = () => new Date('2026-11-20T09:00:00Z')
+    const member = await instance(undefined, { clock })
+    const owner = await secondUser(member, 'owner@example.com')
+    await secondUser(member, 'outsider@example.com')
+    const team = await makeTeam(member, owner)
+    await addMember(member, team, member)
+    const project = await createProject(inTeam(owner, team), 'Viewings')
+    const kept = await createTask(inTeam(owner, team), project, 'Bring the keys')
+    const deleted = await createTask(inTeam(member, team), project, 'Call the agent')
+    const deletion = await remove(inTeam(member, team), `/tasks/${deleted}`)
+
+    const before = await contents(member.env.databaseUrl)
+    const { file } = await dumped(member.env.databaseUrl)
+    const target = await empty()
+    await putBack(file, target)
+    expect(await contents(target)).toEqual({ ...before, 'public.sessions': [] })
+
+    const restored = await appOn(member, target, { storage: memoryStore(), clock })
+    const there = inTeam(restored, team)
+    expect((await tasksOf(there, project)).map((t) => t.id)).toEqual([kept])
+    await ok(there, 'POST', `/deletions/${deletion}/restore`)
+    expect((await tasksOf(there, project)).map((t) => t.id)).toEqual([kept, deleted])
+    const outsider = inTeam(await signedIn(restored, 'outsider@example.com'), team)
+    const refused = await send(outsider, 'GET', `/tasks?projectId=${project}`)
+    expect(refused.statusCode).toBe(403)
   })
 
   it('says when the instance was last used, whatever was done there', async () => {
