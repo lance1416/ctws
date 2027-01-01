@@ -156,16 +156,20 @@ test('a script that got into the page as text does not run', async ({ page, refu
   expect(refused.splice(0).every((what) => what.startsWith('script-src'))).toBe(true)
 })
 
-test('a picture from outside in a message is not asked for', async ({ page, refused }) => {
-  const asked: string[] = []
-  await page.route('https://example.com/**', (route) => {
-    asked.push(route.request().url())
-    return route.abort()
+test('a picture from outside in a message is a link, and nothing is asked for', async ({
+  page,
+}) => {
+  const outside: string[] = []
+  page.on('request', (r) => {
+    const { hostname, protocol } = new URL(r.url())
+    if (protocol.startsWith('http') && hostname !== 'localhost') outside.push(r.url())
   })
   await registerFreshUser(page)
-  await page.goto(await message(page, `![A picture](${PICTURE})\n\nThe end.`))
-  await expect(page.getByText('The end.')).toBeVisible()
-  await expect.poll(() => refused.length).toBeGreaterThan(0)
-  expect(asked).toEqual([])
-  expect(refused.splice(0).every((what) => what.startsWith(`img-src ${PICTURE} `))).toBe(true)
+  await page.goto(await message(page, `![A picture](${PICTURE})\n\n![](${PICTURE}?2)\n\nThe end.`))
+  const read = page.locator('[data-note-md]')
+  await expect(read.getByRole('link', { name: 'A picture' })).toHaveAttribute('href', PICTURE)
+  await expect(read.getByRole('link', { name: `${PICTURE}?2` })).toBeVisible()
+  await expect(read.locator('img')).toHaveCount(0)
+  await page.waitForLoadState('networkidle')
+  expect(outside).toEqual([])
 })

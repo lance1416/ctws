@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import rehypeSanitize from 'rehype-sanitize'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { MentionContext } from './mention'
 import NoteMarkdown from './NoteMarkdown'
 import { noteSchema } from './schema'
@@ -189,6 +189,51 @@ describe("a note's own Markdown", () => {
     )
     expect(named('[![A plan](https://example.com/p.png)](https://example.com/a)')).toBeUndefined()
     expect(named('see [**the** plan](https://example.com/a)')).toBeUndefined()
+  })
+
+  it('draws a picture from outside as a link to it, by its words or else its address', () => {
+    const picture = 'https://example.com/p.png'
+    for (const [source, words] of [
+      [`![A plan](${picture})`, 'A plan'],
+      [`![](${picture})`, picture],
+      [`![A plan][p]\n\n[p]: ${picture}`, 'A plan'],
+    ] as const) {
+      const html = render(source)
+      expect(html, source).not.toContain('<img')
+      expect(html, source).toContain(
+        `<a href="${picture}" target="_blank" rel="noreferrer noopener">${words}<`,
+      )
+    }
+  })
+
+  it('draws a picture whose address would not open as its words', () => {
+    for (const address of [
+      'javascript:alert(1)',
+      'data:image/png;base64,AA',
+      'file:///etc/passwd',
+      '//example.com/p.png',
+      'p.png',
+      '#there',
+    ]) {
+      const html = render(`see ![A plan](${address}) now`)
+      expect(html, address).not.toMatch(/<img|<a/)
+      expect(html, address).toContain('see A plan now')
+    }
+  })
+
+  it('keeps a picture of CTWS itself a picture', () => {
+    vi.stubGlobal('location', { origin: 'https://ctws.example' })
+    for (const address of ['/api/v1/files/1', 'https://ctws.example/api/v1/files/1'])
+      expect(render(`![A plan](${address})`)).toContain(`<img src="${address}" alt="A plan"/>`)
+    vi.unstubAllGlobals()
+  })
+
+  it('leaves a link around a picture from outside one link, to its own address', () => {
+    const html = render('[see ![the **plan**](https://example.com/p.png)](https://example.com/a)')
+    expect(html.match(/<a /g)).toHaveLength(1)
+    expect(html).toContain('href="https://example.com/a"')
+    expect(html).toContain('see the plan')
+    expect(html).not.toContain('p.png')
   })
 
   it('keeps an address on its own, and a footnote and the way back from it', () => {
