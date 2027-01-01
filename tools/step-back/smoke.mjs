@@ -6,8 +6,8 @@
  *   node tools/step-back/smoke.mjs --base http://localhost:3000 \
  *     --account someone@example.com --password '...' [--register]
  *
- * With `--register` it makes the account and the things. Without, it signs in and finds those that
- * a run before made, whichever version that was. It stops with exit code 1 at the first answer that
+ * With `--register` it makes the account and the things. Without, it signs in, finds those that a
+ * run before made, whichever version that was, and reads what that run wrote. It stops with exit code 1 at the first answer that
  * is not a 2xx, or that does not say what was written.
  */
 import assert from 'node:assert/strict'
@@ -27,21 +27,39 @@ if (!opt.base || !opt.account || !opt.password) {
 
 let cookie = ''
 
+/** Every failure says which request it was, and how its answer began. */
 async function call(method, path, body) {
-  const res = await fetch(`${opt.base}/api/v1${path}`, {
-    method,
-    headers: {
-      'x-ctws-client': 'web',
-      ...(body ? { 'content-type': 'application/json' } : {}),
-      ...(cookie ? { cookie } : {}),
-    },
-    body: body && JSON.stringify(body),
-  })
+  const asked = `${method} ${path}`
+  const headers = {
+    'x-ctws-client': 'web',
+    ...(body ? { 'content-type': 'application/json' } : {}),
+    ...(cookie ? { cookie } : {}),
+  }
+  let res
+  let text
+  try {
+    res = await fetch(`${opt.base}/api/v1${path}`, {
+      method,
+      headers,
+      body: body && JSON.stringify(body),
+    })
+    text = await res.text()
+  } catch (error) {
+    const status = res ? ` ${res.status}, cut off` : ' no answer'
+    throw new Error(
+      `${asked} ->${status}: ${error.cause?.code ?? error.cause?.message ?? error.message}`,
+    )
+  }
+  const answer = `${asked} -> ${res.status} ${text.slice(0, 500)}`
+  if (!res.ok) throw new Error(answer)
   const set = res.headers.get('set-cookie')
   if (set) cookie = set.split(';')[0]
-  const text = await res.text()
-  if (!res.ok) throw new Error(`${method} ${path} -> ${res.status} ${text}`)
-  return text ? JSON.parse(text) : null
+  if (!text) return null
+  try {
+    return JSON.parse(text)
+  } catch {
+    throw new Error(`${answer}\nThis is not JSON.`)
+  }
 }
 
 const NAME = 'Step back'
@@ -88,29 +106,47 @@ else await call('POST', '/auth/login', { email, password })
 const { now } = await call('GET', '/auth/me')
 const paths = opt.register ? await make() : await find()
 
-// Another text at each run, so that what a run before wrote is not taken for a change.
-const text = `Changed at ${now}`
-const tomorrow = new Date(Date.parse(now) + 24 * 3_600_000).toISOString().slice(0, 10)
-const changes = {
-  project: { purpose: text },
-  task: { notes: text },
-  note: { body: text },
-  meeting: { location: text },
-  reminder: { onDay: tomorrow, why: text },
+/** What a run at this time writes. The time is in it, so that no run takes an old text for its own. */
+function changesAt(time) {
+  const text = `Changed at ${time}`
+  const nextDay = new Date(Date.parse(time) + 24 * 3_600_000).toISOString().slice(0, 10)
+  return {
+    project: { purpose: text },
+    task: { notes: text },
+    note: { body: text },
+    meeting: { location: text },
+    reminder: { onDay: nextDay, why: text },
+  }
 }
+
+const read = async (kind) => {
+  const answer = await call('GET', paths[kind])
+  return kind === 'reminder' ? answer.reminder : answer
+}
+
+async function holds(changes) {
+  for (const [kind, change] of Object.entries(changes)) {
+    const thing = await read(kind)
+    assert.partialDeepStrictEqual(thing, change, `GET ${paths[kind]} does not say what was written`)
+  }
+}
+
+if (!opt.register) {
+  const { body } = await read('note')
+  const [, time] = /^Changed at (\S+)$/.exec(body) ?? []
+  assert(time, `GET ${paths.note} does not say what the run before wrote`)
+  await holds(changesAt(time))
+}
+
+const changes = changesAt(now)
 for (const [kind, change] of Object.entries(changes)) {
-  await call('GET', paths[kind])
   await call(kind === 'reminder' ? 'PUT' : 'PATCH', paths[kind], change)
 }
 
 const { undo } = await call('DELETE', paths.task)
 assert(undo, 'the deleted task cannot be brought back')
 await call('POST', `/deletions/${undo.deletionId}/restore`)
-
-for (const [kind, change] of Object.entries(changes)) {
-  const answer = await call('GET', paths[kind])
-  assert.partialDeepStrictEqual(kind === 'reminder' ? answer.reminder : answer, change, kind)
-}
+await holds(changes)
 
 const { version } = await call('GET', '/health')
 console.log(`${version} works for ${opt.account}`)

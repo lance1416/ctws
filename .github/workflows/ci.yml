@@ -121,34 +121,47 @@ jobs:
             echo '::notice::Skipped: a fork publishes no images, so it has no release to go back to.'
             exit 0
           fi
-          # Not the release of this commit itself. A release has no image until its own run is over,
-          # and never has one when that run failed: then it is the one before it.
-          releases() {
-            git ls-remote --tags origin | awk -v here="$GITHUB_SHA" '
-              { version = $2; sub("refs/tags/v", "", version); sub(/\^\{\}$/, "", version); all[version] }
-              $1 == here { own[version] }
-              END { for (v in all) if (v ~ /^[0-9]+\.[0-9]+\.[0-9]+$/ && !(v in own)) print v }' |
-              sort -rV | head -3
+          # Not the release of this commit itself. In a variable first: a pipe hides a failure.
+          tags=$(git ls-remote --tags origin)
+          versions=$(awk -v here="$GITHUB_SHA" '
+            { version = $2; sub("refs/tags/v", "", version); sub(/\^\{\}$/, "", version); all[version] }
+            $1 == here { own[version] }
+            END { for (v in all) if (v ~ /^[0-9]+\.[0-9]+\.[0-9]+$/ && !(v in own)) print v }
+          ' <<< "$tags" | sort -rV | head -3)
+          # 0: pulled; 1: there is no such image; anything else stops the step with Docker's words.
+          pull() {
+            local said
+            for wait in 5 15 0; do
+              if said=$(docker pull --quiet "$1" 2>&1); then return 0; fi
+              if grep -qE 'manifest unknown|: not found' <<< "$said"; then return 1; fi
+              echo "$said"
+              sleep "$wait"
+            done
+            echo "::error::$1 could not be pulled: $(tail -1 <<< "$said")"
+            exit 1
           }
+          # A release has no image until its own run is over, and never has one when that run
+          # failed: then it is the one before it.
           found=
-          for version in $(releases); do
+          for version in $versions; do
             image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ctws:$version"
-            if docker pull --quiet "$image"; then found=yes; break; fi
-            echo "::notice::v$version has no image to pull; trying the release before it."
+            if pull "$image"; then found=yes; break; fi
+            echo "::notice::v$version has no image; trying the release before it."
           done
           if [ -z "$found" ]; then
-            echo '::error::None of the last three releases has an image that can be pulled.'
+            echo '::error::None of the last three releases has an image.'
             exit 1
           fi
           smoke() {
-            node tools/step-back/smoke.mjs --base http://localhost:3000 --password "$SMOKE_PASSWORD" "$@"
+            echo "Running on $1"
+            node tools/step-back/smoke.mjs --base http://localhost:3000 --password "$SMOKE_PASSWORD" "${@:2}"
           }
-          smoke --account step-back@example.com --register
+          smoke 'the new build' --account step-back@example.com --register
           echo "services: { api: { image: '$image' } }" > "$RUNNER_TEMP/before.yml"
           docker compose -f docker-compose.yml -f "$RUNNER_TEMP/before.yml" up -d --no-build --wait api
-          curl --fail --silent http://localhost:3000/api/v1/health | jq -e --arg v "v$version" '.version == $v'
-          smoke --account step-back@example.com
-          smoke --account new-after-step-back@example.com --register
+          curl --fail --silent --show-error http://localhost:3000/api/v1/health | jq -e --arg v "v$version" '.version == $v'
+          smoke "$image" --account step-back@example.com
+          smoke "$image" --account new-after-step-back@example.com --register
           docker compose up -d --no-build --wait api
       - run: pnpm --filter @ctws/web e2e --shard=${{ matrix.part }}/4
       - if: failure()
