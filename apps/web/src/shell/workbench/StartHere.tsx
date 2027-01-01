@@ -1,5 +1,6 @@
 import { useContext, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { spaceKey } from '../../platform/http/space'
 import { BlockHead } from '../../platform/ui/Block'
 import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import { CloseIcon, ForwardIcon, KIND_ICON, type Kind } from '../../platform/ui/icons'
@@ -10,8 +11,8 @@ import type { FirstStep } from '../contract'
 import { useEveryProject } from '../projects'
 import { useRegistry } from '../registry'
 
-/** Kept for each account in this browser: 'closed', or the kinds it has made so far. */
-const key = (userId: string) => `ctws.start-here.${userId}`
+/** Kept for each account and workspace in this browser: 'closed', or the kinds made so far. */
+const key = (userId: string) => spaceKey(`ctws.start-here.${userId}`)
 
 function read(userId: string): string | null {
   try {

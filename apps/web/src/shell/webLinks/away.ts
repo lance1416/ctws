@@ -1,5 +1,6 @@
 import { OBJECT_TYPES, type ObjectType } from '@ctws/contracts'
 import { useCallback, useSyncExternalStore } from 'react'
+import { spaceKey } from '../../platform/http/space'
 import { serverNow } from '../../platform/time/serverClock'
 import { useMe } from '../auth/useMe'
 
@@ -21,8 +22,11 @@ export type Away = {
 /** Opened longer ago than this, it is no longer offered back. */
 const OFFERED_MS = 24 * 60 * 60 * 1000
 
-/** Per account: two people sharing a browser must never see each other's things. */
-const keyFor = (userId: string) => `ctws.away.${userId}`
+/**
+ * Per account and workspace: two people sharing a browser must never see each other's things, nor a
+ * team's page what is in a private workspace.
+ */
+const keyFor = (userId: string) => spaceKey(`ctws.away.${userId}`)
 
 /**
  * Whether it is still worth offering back at `now`. A `now` read a moment before it was opened (a
@@ -72,7 +76,7 @@ const subscribe = (l: () => void) => {
 
 /** The stored one, read once per change so its object is the same between renders. */
 let cached: { raw: string | null; away: Away | null } = { raw: null, away: null }
-function read(userId: string): Away | null {
+export function awayKept(userId: string): Away | null {
   let raw: string | null = null
   try {
     raw = localStorage.getItem(keyFor(userId))
@@ -91,7 +95,7 @@ function read(userId: string): Away | null {
   return away
 }
 
-function write(userId: string, away: Away | null): void {
+export function keepAway(userId: string, away: Away | null): void {
   try {
     if (away) localStorage.setItem(keyFor(userId), JSON.stringify(away))
     else localStorage.removeItem(keyFor(userId))
@@ -111,7 +115,7 @@ export function cameBack(): void {
 /** The last web link opened, while it is still offered; null once settled or a day old. */
 export function useAway(now: Date): Away | null {
   const userId = useMe().data?.id
-  const away = useSyncExternalStore(subscribe, () => (userId ? read(userId) : null))
+  const away = useSyncExternalStore(subscribe, () => (userId ? awayKept(userId) : null))
   return away && stillOffered(away, now) ? away : null
 }
 
@@ -134,7 +138,7 @@ export function useGoOut(): (away: Omit<Away, 'at'>) => void {
       if (!userId) return
       tab.returned = false
       tab.closed = false
-      write(userId, { ...away, at: serverNow().getTime() })
+      keepAway(userId, { ...away, at: serverNow().getTime() })
     },
     [userId],
   )
@@ -144,6 +148,6 @@ export function useGoOut(): (away: Omit<Away, 'at'>) => void {
 export function useSettle(): () => void {
   const userId = useMe().data?.id
   return useCallback(() => {
-    if (userId) write(userId, null)
+    if (userId) keepAway(userId, null)
   }, [userId])
 }

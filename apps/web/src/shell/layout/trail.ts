@@ -1,3 +1,4 @@
+import { spaceKey } from '../../platform/http/space'
 import { INSPECT } from './inspectorAddress'
 
 /**
@@ -22,7 +23,8 @@ export type Visit = {
 
 export type Trail = Readonly<Record<string, Visit>>
 
-const KEY = 'ctws:trail'
+/** Each workspace has its own: the names of its pages are kept too. */
+const KEY = spaceKey('ctws:trail')
 
 /** More than anyone goes back; past it the oldest go. */
 const MOST = 200

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useLocation, useNavigate, useRouteError } from 'react-router-dom'
 import { isOffline, useOnline } from '../../platform/http/online'
+import { pathNow } from '../../platform/http/space'
 import { Button } from '../../platform/ui/Button'
 import { useOnceBack } from './useOnceBack'
 
@@ -33,7 +34,7 @@ export function RouteError() {
   const online = useOnline()
   const { pathname } = useLocation()
   // Left for another page, this one is drawn until that is ready, the address already its own.
-  const isLeft = () => window.location.pathname !== pathname
+  const isLeft = () => pathNow() !== pathname
   // A page not opened before has code still to load, which offline it cannot: once the server
   // answers again the page is loaded anew. Only then, or the browser's own page would take its place.
   useOnceBack(

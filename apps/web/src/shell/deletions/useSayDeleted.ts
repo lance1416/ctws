@@ -1,5 +1,6 @@
 import type { DeletedResponse, DeletionId } from '@ctws/contracts'
 import { useNavigate } from 'react-router-dom'
+import { pathNow } from '../../platform/http/space'
 import { useUndo } from '../../platform/ui/undo'
 import { useAccountToday } from '../auth'
 import { focusOnceThere, onNextPlace, placeNow } from './place'
@@ -55,8 +56,8 @@ export function useSayDeleted() {
           // Asked at once, its page may still be on its way out: it is called back all the same.
           if (at.to === from.to) focusOnceThere(undefined, { stayed: true })
           else onNextPlace(() => focusOnceThere())
-          const { pathname, search, hash } = window.location
-          void navigate(from.to, { replace: `${pathname}${search}${hash}` === from.to })
+          const { search, hash } = window.location
+          void navigate(from.to, { replace: `${pathNow()}${search}${hash}` === from.to })
           if (!asItWas) say.note(words)
         },
       })

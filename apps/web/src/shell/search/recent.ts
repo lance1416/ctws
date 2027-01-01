@@ -1,4 +1,5 @@
 import { useCallback, useEffect } from 'react'
+import { spaceKey } from '../../platform/http/space'
 import { useMe } from '../auth/useMe'
 
 export type Recent = {
@@ -10,8 +11,11 @@ export type Recent = {
   kind: string
 }
 
-/** Per account: two people sharing a browser must never see each other's things. */
-const keyFor = (userId: string) => `ctws.recent.${userId}`
+/**
+ * Per account and workspace: two people sharing a browser must never see each other's things, nor a
+ * team's page what is in a private workspace.
+ */
+const keyFor = (userId: string) => spaceKey(`ctws.recent.${userId}`)
 /** As many as fit above the fold of the search dialog's first screen. */
 const KEEP = 8
 
