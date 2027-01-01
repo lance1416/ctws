@@ -40,6 +40,9 @@ process.env.VITE_CTWS_VERSION = process.env.CTWS_VERSION || 'dev'
 process.env.VITE_CTWS_COMMIT = process.env.CTWS_COMMIT || shortCommit()
 
 export default defineConfig({
+  // A small font is a file too, not written into the stylesheet: the page's policy takes fonts from
+  // the server only.
+  build: { assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined) },
   plugins: [dropLegacyFontFormats, react(), tailwindcss()],
   // strictPort: fail loudly instead of drifting to a port other tooling does not expect.
   server: {

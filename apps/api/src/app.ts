@@ -49,6 +49,7 @@ import type { ApiModule } from './shell/module'
 import type { Env } from './platform/config'
 import { documentedQuery, documentRefusals } from './platform/http/openapi'
 import { registerGuards } from './platform/http/guards'
+import { SECURITY_HEADERS } from './platform/http/headers'
 import { handleError } from './platform/http/errors'
 import { serveWeb } from './platform/http/web'
 import type { ObjectStore } from './platform/storage'
@@ -84,7 +85,12 @@ export async function buildApp(opts: {
   // Ready before the first sign-in, so no request pays for hashing it.
   await warmDummyHash()
 
-  const app = Fastify({ logger: false }).withTypeProvider<ZodTypeProvider>()
+  const app = Fastify({
+    logger: false,
+    // An address that cannot be read is refused before any hook runs.
+    frameworkErrors: (error, req, reply) =>
+      handleError(error, req, reply.headers(SECURITY_HEADERS)),
+  }).withTypeProvider<ZodTypeProvider>()
 
   app.setValidatorCompiler(validatorCompiler)
   app.setSerializerCompiler(serializerCompiler)
@@ -119,6 +125,11 @@ export async function buildApp(opts: {
       }
     },
     transformObject: (spec) => documentRefusals(jsonSchemaTransformObject(spec)),
+  })
+
+  // Before the guards, so what they refuse has them too.
+  app.addHook('onRequest', async (_req, reply) => {
+    reply.headers(SECURITY_HEADERS)
   })
 
   // CSRF and rate limiting; must precede the routes they guard.

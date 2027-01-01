@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -227,5 +228,87 @@ describe('the deploy origin in the shell', () => {
         .filter((l) => !l.includes('%CTWS'))
         .join('\n'),
     )
+  })
+})
+
+/** Every answer says how the browser may use it; the page also says which scripts may run in it. */
+describe('the security headers', () => {
+  const SCRIPT = `document.documentElement.setAttribute('data-theme', 'dark')`
+  const page = (script: string) =>
+    `<!doctype html><script>${script}</script><script type="module" src="/assets/app.js"></script>`
+  const policy = (script: string) =>
+    [
+      "default-src 'none'",
+      `script-src 'self' 'sha256-${createHash('sha256').update(script).digest('base64')}'`,
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: blob:",
+      "font-src 'self'",
+      "connect-src 'self'",
+      "manifest-src 'self'",
+      "base-uri 'none'",
+      "form-action 'self'",
+      "frame-ancestors 'none'",
+    ].join('; ')
+  const ALL = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' }
+  let dist: string
+  let ctx: Awaited<ReturnType<typeof withApp>>
+
+  beforeAll(async () => {
+    dist = mkdtempSync(join(tmpdir(), 'ctws-web-'))
+    writeFileSync(join(dist, 'index.html'), page(SCRIPT))
+    mkdirSync(join(dist, 'assets'))
+    writeFileSync(join(dist, 'assets', 'app.js'), 'console.log("app")')
+    ctx = await withApp({ webDist: dist })
+  })
+
+  afterAll(async () => {
+    await ctx?.stop()
+    rmSync(dist, { recursive: true, force: true })
+  })
+
+  it.each(['/', '/index.html', '/people/someone'])(
+    'let the page at %s run its own scripts and no other',
+    async (url) => {
+      const res = await ctx.app.inject({ method: 'GET', url, headers: HTML })
+      expect(res.statusCode).toBe(200)
+      expect(res.headers).toMatchObject({ ...ALL, 'content-security-policy': policy(SCRIPT) })
+    },
+  )
+
+  it('come with the page that has not changed, too', async () => {
+    const { headers } = await ctx.app.inject({ method: 'GET', url: '/', headers: HTML })
+    const again = await ctx.app.inject({
+      method: 'GET',
+      url: '/',
+      headers: { ...HTML, 'if-none-match': headers.etag as string },
+    })
+    expect(again.statusCode).toBe(304)
+    expect(again.headers).toMatchObject({ ...ALL, 'content-security-policy': policy(SCRIPT) })
+  })
+
+  it('name the script of the page that is sent: a changed one has another hash', async () => {
+    const changed = SCRIPT.replace('dark', 'light')
+    writeFileSync(join(dist, 'index.html'), page(changed))
+    const app = await buildApp({ env: ctx.env, db: ctx.db, modules: ctx.modules })
+    try {
+      const res = await app.inject({ method: 'GET', url: '/', headers: HTML })
+      expect(res.headers['content-security-policy']).toBe(policy(changed))
+      expect(policy(changed)).not.toBe(policy(SCRIPT))
+    } finally {
+      await app.close()
+    }
+  })
+
+  it.each([
+    ['an answer of the API', 'GET', '/api/v1/health', 200],
+    ['one that is refused', 'GET', '/api/v1/auth/me', 401],
+    ['a write without the header', 'POST', '/api/v1/tasks', 403],
+    ['one that is not there', 'GET', '/api/v1/nope', 404],
+    ['an address that cannot be read', 'GET', '/api/v1/%', 400],
+    ['a file of the web app', 'GET', '/assets/app.js', 200],
+  ] as const)('are on %s', async (_label, method, url, status) => {
+    const res = await ctx.app.inject({ method, url })
+    expect(res.statusCode).toBe(status)
+    expect(res.headers).toMatchObject(ALL)
   })
 })

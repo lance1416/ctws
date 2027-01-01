@@ -3,15 +3,41 @@ import { execFileSync } from 'node:child_process'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import {
+  type BrowserContext,
   type Dialog,
   expect,
   type Locator,
   type Page,
   type Request,
   type Route,
+  test as base,
 } from '@playwright/test'
 import { TZDate } from '@date-fns/tz'
 import { format } from 'date-fns'
+
+/**
+ * Playwright's `test`, which fails at its end if a page did what its security policy refuses. A
+ * test that means to be refused takes what it expects out of `refused`. Only the test's own
+ * `page` and `context` are watched, not a context it makes itself.
+ */
+export const test = base.extend<{ refused: string[] }>({
+  refused: async ({}, run) => run([]),
+  context: async ({ context, refused }, run) => {
+    await watchPolicy(context, refused)
+    await run(context)
+    expect(refused, 'refused by the page’s security policy').toEqual([])
+  },
+})
+
+async function watchPolicy(context: BrowserContext, refused: string[]): Promise<void> {
+  await context.exposeBinding('policyRefused', (_from, what: string) => void refused.push(what))
+  await context.addInitScript(() => {
+    const { policyRefused } = window as unknown as { policyRefused: (what: string) => void }
+    window.addEventListener('securitypolicyviolation', (e) =>
+      policyRefused(`${e.effectiveDirective} ${e.blockedURI} on ${location.pathname}`),
+    )
+  })
+}
 
 /** A unique email: register is rate limited per IP, and each test needs a workspace of its own. */
 export const freshEmail = () =>
@@ -1312,4 +1338,20 @@ export async function setMeetingDay(page: Page, day: string): Promise<void> {
   const box = page.getByLabel('Day, typed')
   await box.fill(day)
   await box.press('Enter')
+}
+
+/** A PNG drawn in the page: a square of two colours, so a crop of it is a picture. */
+export async function photoFile(page: Page) {
+  const base64 = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 240
+    canvas.height = 160
+    const g = canvas.getContext('2d')!
+    g.fillStyle = '#4a7bd0'
+    g.fillRect(0, 0, 240, 160)
+    g.fillStyle = '#f2c9a0'
+    g.fillRect(80, 30, 80, 100)
+    return canvas.toDataURL('image/png').split(',')[1]!
+  })
+  return { name: 'me.png', mimeType: 'image/png', buffer: Buffer.from(base64, 'base64') }
 }

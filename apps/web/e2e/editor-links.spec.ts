@@ -1,5 +1,5 @@
-import { devices, expect, test, type Page } from '@playwright/test'
-import { apiPost, editorText, registerFreshUser, WEB } from './helpers'
+import { devices, expect, type Page } from '@playwright/test'
+import { apiPost, editorText, registerFreshUser, WEB, test } from './helpers'
 
 /**
  * A link is opened from where it is written: by Ctrl click (⌘ on a Mac), by vim's `gx`, and by the
