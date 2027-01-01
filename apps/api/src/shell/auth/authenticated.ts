@@ -58,7 +58,10 @@ export function authenticated(scope: FastifyInstance): void {
   // As the last step, so that a refusal says it too, wherever it was made. Two workspaces share
   // each address: without this a cache could answer for one with what it kept of the other.
   scope.addHook('onSend', async (req, reply) => {
-    if (!req.routeOptions.config.forAccount) reply.header('vary', WORKSPACE_HEADER)
+    if (req.routeOptions.config.forAccount) return
+    // Beside what the route says that its answer is of, too.
+    const own = reply.getHeader('vary')
+    reply.header('vary', own ? `${String(own)}, ${WORKSPACE_HEADER}` : WORKSPACE_HEADER)
   })
 }
 

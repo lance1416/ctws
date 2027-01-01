@@ -385,6 +385,8 @@ describe('a link to a page of the app, written by hand', () => {
   it('leaves one that says its workspace, or is no page of it, as it is', async () => {
     for (const address of [`${TEAM}/tasks/a`, '/api/v1/files/a', '#top', 'https://example.com/a'])
       expect(await opens(`${TEAM}/notes`, address)).toBe(address)
+    // An address of another site that leaves out its scheme opens nothing, here as anywhere.
+    expect(await opens(`${TEAM}/notes`, '//example.com/a')).toBeUndefined()
   })
 })
 

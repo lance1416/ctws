@@ -237,6 +237,7 @@ export const ASKS: Record<Name, (theirs: Ids, mine: Ids) => readonly Ask[]> = {
     })),
 
   'files.get': (t) => [{ params: { fileId: t.photo } }, { params: { fileId: t.myPhoto } }],
+  'outside.picture': () => [{ query: { url: 'https://example.com/picture.png' } }],
   'photos.get': (t) => [{ params: { avatarId: t.photo } }, { params: { avatarId: t.myPhoto } }],
   'photos.restoreMine': (t) => [
     { body: { undoToken: t.myPhotoUndo } },

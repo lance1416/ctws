@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import fastifyCookie from '@fastify/cookie'
 import { api, endpoint, href, type Endpoint, type UserId, type WorkspaceId } from '@ctws/contracts'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -10,8 +10,22 @@ import { handleError } from '../../src/platform/http/errors'
 import { on, serve } from '../../src/platform/http/serve'
 import { authenticated } from '../../src/shell/auth'
 import { workspaceMembers, workspaces } from '../../src/shell/auth/tables'
-import { ASKS, ENDPOINTS as BY_NAME, idsOfNothing, type Name } from '../helpers/asks'
-import { ok, send } from '../helpers/deletions'
+import {
+  ASKS,
+  CANCELLED,
+  ENDPOINTS as BY_NAME,
+  FIRST,
+  idsOfNothing,
+  type Ask,
+  type Ids,
+  itemOf,
+  LATER,
+  type Name,
+  sentenceOf,
+  SERIES_FIRST,
+} from '../helpers/asks'
+import { createMeeting, createProject, createTask } from '../helpers/builders'
+import { ok, remove, send } from '../helpers/deletions'
 import { appWithUser, type Harness, secondUser } from '../helpers/harness'
 import { addMember, inTeam, makeTeam, removeMember } from '../helpers/teams'
 
@@ -213,6 +227,17 @@ describe('an endpoint in a team', () => {
     await app.close()
   })
 
+  it('says what its answer is of beside what the route says itself', async () => {
+    const named = on(view('open', 'any'), async (req, reply) => {
+      reply.header('vary', 'accept')
+      return req.user as never
+    })
+    const app = await appWith((scope) => serve(scope, [named]))
+    const res = await app.inject({ url: '/api/v1/things?view=open', headers: a.authed })
+    expect(res.headers.vary).toBe('accept, x-ctws-workspace')
+    await app.close()
+  })
+
   it('is for the account with all the views of its path, or with none', async () => {
     await expect(appOf(view('mine', 'account'), view('open', 'any'))).rejects.toThrow(
       'GET /things: views of one path are for the account all or none',
@@ -314,6 +339,145 @@ describe('the endpoints that answer for a team', () => {
   it('are these', () => {
     const names = (Object.keys(BY_NAME) as Name[]).filter((name) => BY_NAME[name].space === 'any')
     expect(names.sort()).toEqual([...OPEN].sort())
+  })
+
+  /**
+   * What the team of `own` can hold, so that every open write has something of its own, and what to
+   * ask where the questions for everybody are about things that only a person has.
+   */
+  async function fillTeam(
+    own: Harness,
+    person: string,
+  ): Promise<{ ids: Ids; more: Partial<Record<Name, Ask[]>> }> {
+    const mark = 'ours'
+    const post = (url: string, body: object) => ok<{ id: string }>(own, 'POST', url, body)
+    const notes = `${sentenceOf(mark)}\n\n- [ ] ${itemOf(mark)}\n- [ ] other ${itemOf(mark)}`
+    const project = await createProject(own, `${mark} project`)
+    const { stages } = await ok(own, 'PUT', `/projects/${project}/stages`, {
+      stages: [{ name: `${mark} stage` }],
+    })
+    const task = await createTask(own, project, 'Task', undefined, { stageId: stages[0].id })
+    const blocker = await createTask(own, project, 'Blocker')
+    const weekly = { projectId: project, startsLocal: FIRST, rrule: 'FREQ=WEEKLY;BYDAY=MO' }
+    const { meetingId: meeting } = await createMeeting(own, { title: 'Weekly', ...weekly })
+    await ok(own, 'DELETE', `/meetings/${meeting}/occurrences/${CANCELLED}`)
+    const { change } = await ok(own, 'PATCH', `/meetings/${meeting}`, { durationMinutes: 45 })
+    const { meetingId: series } = await createMeeting(own, {
+      ...weekly,
+      title: 'Series',
+      startsLocal: SERIES_FIRST,
+      rrule: 'FREQ=WEEKLY;BYDAY=TU',
+    })
+    const { meetingId: laterPart } = await ok(own, 'POST', `/meetings/${series}/successors`, {
+      from: LATER,
+      title: 'Later',
+    })
+    const folder = (await post('/notes/folders', { name: 'Folder' })).id
+    const note = (await post('/notes', { title: 'Note', body: notes, folderId: folder })).id
+    const from = { type: 'task', id: blocker }
+    const relation = (await post('/relations', { from, to: { type: 'note', id: note } })).id
+    const owner = { type: 'project', id: project }
+    const link = (name: string) => post('/resources', { owner, url: `https://example.com/${name}` })
+    const resource = (await link('a')).id
+    const otherResource = (await link('b')).id
+    const deletion = await remove(own, `/notes/${(await post('/notes', { body: 'Gone' })).id}`)
+    const ids = {
+      ...idsOfNothing(mark),
+      // The person's own, whom the team does not have.
+      person,
+      ...{ project, stage: stages[0].id, task, blocker, meeting, change, series, laterPart },
+      ...{ folder, note, relation, resource, otherResource, deletion },
+    }
+    const other = (await post('/relations', { from, to: { type: 'task', id: task } })).id
+    const excerpt = sentenceOf(mark)
+    const start = excerpt.indexOf(`${mark} project`)
+    const end = start + `${mark} project`.length
+    const source = { type: 'note', id: note }
+    const place = [{ params: owner, body: { source, excerpt, start, end } }]
+    const more = {
+      'connections.disconnect': [{ body: { from: source, to: { type: 'task', id: task } } }],
+      'unlinked.link': place,
+      'unlinked.unlink': place,
+      'unlinked.dismiss': place,
+      'relations.create': [
+        { body: { from: { type: 'task', id: task }, to: { type: 'meeting', id: meeting } } },
+      ],
+      'relations.update': [{ params: { id: other }, body: { note: 'Changed' } }],
+      'relations.remove': [{ params: { id: other } }],
+    }
+    return { ids, more }
+  }
+
+  /** The tables that a team may have rows in: any other is of a kind that it does not have. */
+  const OF_A_TEAM = [
+    'deletions',
+    'events',
+    'meetings',
+    'note_folders',
+    'notes',
+    'project_lines',
+    'project_stages',
+    'projects',
+    'relations',
+    'resources',
+    'task_dependencies',
+    'tasks',
+    'tombstones',
+    'unlinked_dismissed',
+    'workspace_members',
+  ]
+
+  /** What the team has of the other tables, of day notes, and of connections to those kinds. */
+  async function closedIn(team: WorkspaceId): Promise<string[]> {
+    const { rows: tables } = await a.db.execute<{ name: string }>(sql`
+      select table_name as name from information_schema.columns
+      where table_schema = 'public' and column_name = 'workspace_id' order by 1`)
+    const found: string[] = []
+    for (const { name } of tables) {
+      if (OF_A_TEAM.includes(name)) continue
+      const { rows } = await a.db.execute(
+        sql`select 1 from ${sql.identifier(name)} where workspace_id = ${team} limit 1`,
+      )
+      if (rows.length > 0) found.push(name)
+    }
+    const { rows: days } = await a.db.execute(
+      sql`select 1 from notes where workspace_id = ${team} and day is not null`,
+    )
+    // A mention is kept as its text says it, also of a thing that the team does not have.
+    const { rows: ends } = await a.db.execute(sql`
+      select 1 from relations where workspace_id = ${team} and origin <> 'mention'
+      and not (array[from_type::text, to_type::text] <@ array['task', 'project', 'meeting', 'note'])`)
+    return [...found, ...days.map(() => 'a day note'), ...ends.map(() => 'a connection')]
+  }
+
+  it('write nothing of a kind that a team does not have', async () => {
+    const team = await makeTeam(a, a, 'Full')
+    const { id: person } = await ok<{ id: string }>(a, 'POST', '/people', { name: 'ours Person' })
+    const own = inTeam(a, team)
+    const { ids, more } = await fillTeam(own, person)
+    const writes = (Object.keys(ASKS) as Name[]).filter(
+      (name) => BY_NAME[name].space === 'any' && BY_NAME[name].method !== 'GET',
+    )
+    const isDelete = (name: Name) => BY_NAME[name].method === 'DELETE'
+    const refused: string[] = []
+    const ask = async (names: Name[]) => {
+      for (const name of names) {
+        const e = BY_NAME[name]
+        const answers: string[] = []
+        for (const { params, query, body } of [...ASKS[name](ids, ids), ...(more[name] ?? [])]) {
+          const res = await send(own, e.method, href(e, params, query), body as object)
+          answers.push(`${res.statusCode} ${res.body}`)
+        }
+        if (!answers.some((said) => said.startsWith('2'))) refused.push(`${name} ${answers.join()}`)
+      }
+    }
+    // Looked at before the deletes too, which take what hangs off a thing with it.
+    await ask(writes.filter((name) => !isDelete(name)))
+    expect(await closedIn(team)).toEqual([])
+    await ask(writes.filter(isDelete).reverse())
+    expect(await closedIn(team)).toEqual([])
+    // Each did write, or this would say nothing.
+    expect(refused).toEqual([])
   })
 })
 

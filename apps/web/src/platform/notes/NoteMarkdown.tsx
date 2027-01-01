@@ -103,7 +103,7 @@ function NoteLink({
   }
   if (!href) return <span>{children}</span>
   // A page of the app, unless it says its workspace, is of the workspace the note is in.
-  const to = /^\/(?!t\/|api\/)/.test(href) ? addressIn(space.team, href) : href
+  const to = /^\/(?!\/|t\/|api\/)/.test(href) ? addressIn(space.team, href) : href
   return (
     <a
       href={to}

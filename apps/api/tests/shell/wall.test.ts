@@ -448,6 +448,8 @@ const REFUSED: Record<string, number> = {
   'tombstones.get 5': 404,
   'tombstones.get 6': 404,
   'tombstones.get 7': 404,
+  // A server of a test fetches nothing from outside.
+  'outside.picture 0': 404,
   // A wrong password, an address that the question before took, and a token of someone's photo.
   'auth.login 0': 401,
   'auth.register 0': 409,
@@ -496,6 +498,7 @@ const IMPERSONAL: readonly Name[] = [
   'cities.search',
   'connections.pair',
   'files.get',
+  'outside.picture',
   'people.birthdayPreview',
   'photos.get',
   'review.counts',
