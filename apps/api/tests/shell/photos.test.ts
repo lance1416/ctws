@@ -6,9 +6,10 @@ import { sweepFiles } from '../../src/shell/files'
 import { createPerson } from '../helpers/builders'
 import { appWithUser, secondUser, type Harness } from '../helpers/harness'
 import { withGarage } from '../helpers/storage'
+import { addMember, inTeam, makeTeam, removeMember } from '../helpers/teams'
 
 /**
- * Photos, against a real Garage: kept cut, scaled and clean; read only by their own workspace;
+ * Photos, against a real Garage: kept cut, scaled and clean; read only by those who may see them;
  * taken off with a minute to put them back; and gone from the store once let go of.
  */
 
@@ -150,6 +151,71 @@ describe('the account photo', () => {
     expect(await store.get(key)).toBeNull()
     expect((await call(ctx, 'GET', `/api/v1/avatars/${first}`)).statusCode).toBe(404)
     expect((await call(ctx, 'GET', `/api/v1/avatars/${second}`)).statusCode).toBe(200)
+  })
+})
+
+describe('photos in a team', () => {
+  const NO_SUCH = '01a1a42a-0000-7000-8000-000000000000'
+
+  /** Two accounts in one team; `other` has a second team that the first is not in. */
+  async function teamOfTwo() {
+    const { ctx } = await setup()
+    const other = await secondUser(ctx)
+    const team = await makeTeam(ctx, ctx)
+    await addMember(ctx, team, other)
+    await makeTeam(ctx, other, 'Elsewhere')
+    return { ctx, other, team }
+  }
+
+  /** What `who` is told about a photo, beside what anyone is told about one that never was. */
+  async function hidden(who: Harness, id: string) {
+    const res = await call(who, 'GET', `/api/v1/avatars/${id}`)
+    const nobody = await call(who, 'GET', `/api/v1/avatars/${NO_SUCH}`)
+    expect(res.statusCode).toBe(404)
+    expect(res.json()).toEqual(nobody.json())
+  }
+
+  it("shows a member the account photo of another, until they aren't in the team", async () => {
+    const { ctx, other, team } = await teamOfTwo()
+    const id = await setMine(ctx)
+    const seen = await call(other, 'GET', `/api/v1/avatars/${id}`)
+    expect(seen.statusCode, seen.body).toBe(200)
+
+    await removeMember(ctx, team, other)
+    await hidden(other, id)
+  })
+
+  it("never shows a member the photo of a person in another's private People", async () => {
+    const { ctx, other } = await teamOfTwo()
+    const lena = await createPerson(ctx, { name: 'Lena' })
+    const res = await put(ctx, `/api/v1/people/${lena.id}/avatar?${CROP}`, await phonePhoto())
+    expect(res.statusCode, res.body).toBe(200)
+    await hidden(other, res.json().avatarId)
+  })
+
+  it("shows a team's file to its members without the header, and to nobody else", async () => {
+    const { ctx, other, team } = await teamOfTwo()
+    const outsider = await secondUser(ctx, 'outsider@example.com')
+    // No endpoint stores a file for a team yet.
+    const id = '01a1a42a-0000-7000-8000-000000000042'
+    const key = `avatars/${team}/${id}.webp`
+    await store.put(key, Buffer.from('a picture'), 'image/webp')
+    await ctx.db.execute(
+      sql`insert into files (id, workspace_id, key, created_at)
+          values (${id}::uuid, ${team}::uuid, ${key}, ${START.toISOString()}::timestamptz)`,
+    )
+    for (const member of [ctx, other]) {
+      expect((await call(member, 'GET', `/api/v1/files/${id}`)).statusCode).toBe(200)
+    }
+    await hidden(outsider, id)
+  })
+
+  it("keeps an account's photo in their own workspace, whichever the page shows", async () => {
+    const { ctx, team } = await teamOfTwo()
+    const { workspaceId: home } = await me(ctx)
+    const id = await setMine(inTeam(ctx, team))
+    const row = await ctx.db.execute(sql`select workspace_id from files where id = ${id}::uuid`)
+    expect(row.rows).toEqual([{ workspace_id: home }])
   })
 })
 

@@ -3,14 +3,17 @@ import {
   undoToken as undoTokenSchema,
   type FileId,
   type UndoToken,
-  type WorkspaceId,
+  type UserId,
 } from '@ctws/contracts'
 import { and, eq, gt, lte, sql } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 import type { Db, Queryable, Tx } from '../../platform/db/client'
 import { newId } from '../../platform/db/ids'
 import type { Actor } from '../../platform/db/scope'
 import { avatarFrom, type Crop } from '../../platform/images'
 import type { ObjectStore } from '../../platform/storage'
+import { membershipOf } from '../auth/membership'
+import { users, workspaceMembers, workspaces } from '../auth/tables'
 import { BadCropError, ImageTooBigError, UndoExpiredError, UnsupportedImageError } from './errors'
 import { fileKey } from './keys'
 import { fileDeletes, files } from './tables'
@@ -130,17 +133,36 @@ export async function letGo(tx: Tx, now: Date, ids: readonly (FileId | null)[]):
   for (const id of ids) if (id) await setAside(tx, id, { dueAt: now })
 }
 
-/** Where a workspace's file is kept, or null when it has no such file. */
-export async function keyOf(
-  q: Queryable,
-  workspaceId: WorkspaceId,
-  id: FileId,
-): Promise<string | null> {
+/** Whether this is the photo of an account that is in a team with the person. */
+async function isTeammatePhoto(q: Queryable, userId: UserId, id: FileId): Promise<boolean> {
+  const theirs = alias(workspaceMembers, 'theirs')
+  const mine = alias(workspaceMembers, 'mine')
   const [row] = await q
-    .select({ key: files.key })
+    .select({ id: users.id })
+    .from(users)
+    .innerJoin(theirs, eq(theirs.userId, users.id))
+    .innerJoin(mine, and(eq(mine.workspaceId, theirs.workspaceId), eq(mine.userId, userId)))
+    .innerJoin(workspaces, and(eq(workspaces.id, theirs.workspaceId), eq(workspaces.kind, 'team')))
+    .where(eq(users.avatarId, id))
+    .limit(1)
+  return row !== undefined
+}
+
+/**
+ * Where a file is kept, for a person who may see it: one of a workspace they are in, or the photo
+ * of an account that is in a team with them. The workspace is the file's own, not the request's:
+ * a picture is loaded by an <img>, which cannot say which workspace it is for.
+ */
+export async function keyFor(q: Queryable, userId: UserId, id: FileId): Promise<string | null> {
+  const [file] = await q
+    .select({ key: files.key, workspaceId: files.workspaceId })
     .from(files)
-    .where(and(eq(files.id, id), eq(files.workspaceId, workspaceId)))
-  return row?.key ?? null
+    .where(eq(files.id, id))
+  if (!file) return null
+  const may =
+    (await membershipOf(q, userId, file.workspaceId)) !== null ||
+    (await isTeammatePhoto(q, userId, id))
+  return may ? file.key : null
 }
 
 // One sweep's share: a backlog (the store down for a day) drains over several minutes rather

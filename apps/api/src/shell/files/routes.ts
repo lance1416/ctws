@@ -8,7 +8,7 @@ import type { ObjectStore } from '../../platform/storage'
 import { actorOf, currentUser } from '../auth'
 import { users } from '../auth/tables'
 import { PhotosOffError, UnsupportedImageError } from './errors'
-import { keepPhoto, keyOf, putBackPhoto, takeOffPhoto, type Holder } from './service'
+import { keepPhoto, keyFor, putBackPhoto, takeOffPhoto, type Holder } from './service'
 
 /** The store, or the refusal a server without one gives. */
 export function storeOf(app: FastifyInstance): ObjectStore {
@@ -59,19 +59,20 @@ const accountHolder = (userId: UserId): Holder => ({
 
 /**
  * Photos read back, and the account's own set, taken off and put back. A photo is read only by
- * its own workspace: any other gets the same 404 as an id that never was, so ids cannot be probed.
+ * those who may see it: anyone else gets the same 404 as an id that never was, so ids cannot be
+ * probed.
  */
 export const photoRoutes: FastifyPluginAsyncZod<{
   /** A file whose row stands but whose bytes the store has lost, for whoever can make it again. */
   onMissing: (id: FileId) => Promise<void>
 }> = async (app, { onMissing }) => {
   /**
-   * A stored picture, to its own workspace only. It never changes under its id, so it is kept for
+   * A stored picture, to those who may see it. It never changes under its id, so it is kept for
    * good; `private`: it is behind a session, and no shared cache may hand it to anyone else.
    */
   const send = async (req: FastifyRequest, reply: FastifyReply, id: FileId, what: string) => {
     const store = storeOf(app)
-    const key = await keyOf(app.db, currentUser(req).workspaceId, id)
+    const key = await keyFor(app.db, currentUser(req).id, id)
     const file = key ? await store.get(key) : null
     if (key && !file) await onMissing(id)
     if (!file) throw new NotFound(what)
