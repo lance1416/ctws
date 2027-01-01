@@ -13,7 +13,6 @@ import { lockDeletions } from '../../platform/db/locks'
 import { rowsOf } from '../../platform/db/raw'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { NotFound } from '../../platform/errors'
-import { zoneOf } from '../auth/zone'
 import { takeRemindersBack } from '../reminders/lent'
 import { DeletedAgainError, IsBackError, RestoreExpiredError, TooOldError } from './errors'
 import { forget } from './forget'
@@ -102,7 +101,7 @@ export async function restoreDeletion(
     const kind = kinds.get(row.objectType)
     if (!kind) throw new NotFound('Deleted thing')
     const answer = async (told: Told, missingConnections: number): Promise<RestoredResponse> => {
-      const present = await kind.present(tx, workspaceId, row.objectId)
+      const present = await kind.present(tx, ctx, row.objectId)
       if (!present) throw new Error(`${row.objectType} ${row.objectId} is not there now`)
       return {
         type: row.objectType,
@@ -119,7 +118,7 @@ export async function restoreDeletion(
       }
     }
     if (row.restoredAt) {
-      if (!(await kind.present(tx, workspaceId, row.objectId))) await refuseAsNewer(tx, ctx, row)
+      if (!(await kind.present(tx, ctx, row.objectId))) await refuseAsNewer(tx, ctx, row)
       return answer({}, 0)
     }
     if (isOver({ until: row.until, hasCopy: row.kept !== null }, now))
@@ -134,7 +133,6 @@ export async function restoreDeletion(
     const what = {
       id: row.objectId,
       kept,
-      zone: await zoneOf(tx, workspaceId),
       isOurs: (thing: End) => ours.has(keyOf(thing)),
     }
     const tables: Record<string, EndsOf> = Object.assign(
@@ -201,7 +199,7 @@ export async function deleteForEver(
   await db.transaction(async (tx) => {
     const row = await lockEntry(tx, ctx.workspaceId, id)
     if (row.restoredAt) {
-      const present = await kinds.get(row.objectType)?.present(tx, ctx.workspaceId, row.objectId)
+      const present = await kinds.get(row.objectType)?.present(tx, ctx, row.objectId)
       if (present) throw new IsBackError()
       await refuseAsNewer(tx, ctx, row)
     }

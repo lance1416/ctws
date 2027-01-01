@@ -4,7 +4,7 @@ import { z } from 'zod'
 import type { Db, Tx } from '../../platform/db/client'
 import { lockDeletions } from '../../platform/db/locks'
 import { rowsOf } from '../../platform/db/raw'
-import type { Actor } from '../../platform/db/scope'
+import type { Actor, Moment } from '../../platform/db/scope'
 import { sqlValues } from '../../platform/db/sql'
 import { instant } from '../../platform/db/time'
 import { keepLent } from '../reminders/lent'
@@ -13,7 +13,7 @@ import { handOnHeld } from './held'
 import { canComeBack, ofWorkspace } from './keep'
 
 /** What was lent by the things of these deletes is of those that have it: they do not come back. */
-async function keepTheirs(tx: Tx, ctx: Actor, deletions: readonly string[]): Promise<void> {
+async function keepTheirs(tx: Tx, ctx: Moment, deletions: readonly string[]): Promise<void> {
   for (const type of ['communication', 'meeting'] as const) {
     const gone = rowsOf(
       await tx.execute(sql`

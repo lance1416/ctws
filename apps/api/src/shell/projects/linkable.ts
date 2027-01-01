@@ -17,7 +17,7 @@ const COLUMNS = { text: ['projects.name'], written: ['projects.purpose'] }
 
 export const projectLinkable: Linkable = {
   type: 'project',
-  count: (q, workspaceId, text, also, notes) =>
+  count: (q, { workspaceId }, text, also, notes) =>
     countWhere(
       q,
       projects,
@@ -26,7 +26,7 @@ export const projectLinkable: Linkable = {
         withAlso(matchingWith(COLUMNS, text, notes), projects.id, also),
       ),
     ),
-  rows: async (q, workspaceId, want) => {
+  rows: async (q, { workspaceId }, want) => {
     const { where, orderBy, limit, offset, named } = wanted(
       want,
       { id: projects.id, title: projects.name, ...COLUMNS },

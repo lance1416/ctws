@@ -7,7 +7,7 @@ import type {
 } from '@ctws/contracts'
 import { and, eq, inArray, or } from 'drizzle-orm'
 import type { Queryable } from '../../platform/db/client'
-import { scoped, within } from '../../platform/db/scope'
+import { type Reader, scoped, within } from '../../platform/db/scope'
 import { idsOf } from '../links/read'
 import type { LinkRegistry } from '../links/registry'
 import type { Endpoint } from './store'
@@ -24,10 +24,11 @@ const PER_GROUP = 200
 export async function relationsOf(
   registry: LinkRegistry,
   q: Queryable,
-  workspaceId: WorkspaceId,
+  reader: Reader,
   of: Endpoint,
   types: readonly ObjectType[] = registry.order,
 ): Promise<RelationsResponse> {
+  const { workspaceId } = reader
   const own = await idsOf(registry, q, workspaceId, of)
   const rows = await q
     .select()
@@ -80,7 +81,7 @@ export async function relationsOf(
         if (mine.length === 0) return null
         const ids = [...new Set(mine.map((e) => e.farId))]
         const named = new Map(
-          (await registry.of(type).rows(q, workspaceId, { ids, limit: PER_GROUP })).map((r) => [
+          (await registry.of(type).rows(q, reader, { ids, limit: PER_GROUP })).map((r) => [
             r.id,
             r,
           ]),
@@ -107,10 +108,11 @@ export async function relationsOf(
 export async function relatedAmong(
   registry: LinkRegistry,
   q: Queryable,
-  workspaceId: WorkspaceId,
+  reader: Reader,
   from: { type: ObjectType; ids: readonly string[] },
   to: ObjectType,
 ): Promise<Map<string, { id: string; title: string }[]>> {
+  const { workspaceId } = reader
   const out = new Map<string, { id: string; title: string }[]>()
   if (from.ids.length === 0) return out
   const rows = await q
@@ -141,10 +143,7 @@ export async function relatedAmong(
   const far = [...new Set(pairs.map((p) => p.far))]
   if (far.length === 0) return out
   const named = new Map(
-    (await registry.of(to).rows(q, workspaceId, { ids: far, limit: far.length })).map((r) => [
-      r.id,
-      r,
-    ]),
+    (await registry.of(to).rows(q, reader, { ids: far, limit: far.length })).map((r) => [r.id, r]),
   )
   for (const { own, far: id } of pairs) {
     const thing = named.get(id)

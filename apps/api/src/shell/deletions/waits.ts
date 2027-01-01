@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Queryable, Tx } from '../../platform/db/client'
 import { rowsOf } from '../../platform/db/raw'
-import type { Actor } from '../../platform/db/scope'
+import type { Actor, Moment } from '../../platform/db/scope'
 import { canComeBack, ofWorkspace } from './keep'
 import type { Change, Group } from './kept'
 
@@ -16,7 +16,7 @@ export type Waiting = { for: RowAt; change: Change }
 /** Adds to the copy of another delete, to go back with it. */
 export async function handTo(
   tx: Tx,
-  { workspaceId }: Actor,
+  { workspaceId }: Moment,
   id: string,
   part: { rows: readonly Group[] } | { changed: readonly Change[] },
 ) {

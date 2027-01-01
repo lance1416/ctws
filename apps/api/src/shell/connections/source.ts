@@ -8,7 +8,7 @@ import type {
   WorkspaceId,
 } from '@ctws/contracts'
 import type { Queryable, Tx } from '../../platform/db/client'
-import type { Actor } from '../../platform/db/scope'
+import type { Actor, Reader } from '../../platform/db/scope'
 import type { Endpoint } from '../links/read'
 import type { LinkRegistry } from '../links/registry'
 
@@ -100,7 +100,7 @@ export type ConnectionSource = {
   rows(
     registry: LinkRegistry,
     q: Queryable,
-    workspaceId: WorkspaceId,
+    reader: Reader,
     ids: readonly string[],
     at: ReadAt,
   ): Promise<ConnectionRow[]>
@@ -111,10 +111,10 @@ export type ConnectionSource = {
 export async function named<T extends ObjectType>(
   registry: LinkRegistry,
   q: Queryable,
-  workspaceId: WorkspaceId,
+  reader: Reader,
   type: T,
   ids: readonly string[],
 ): Promise<Extract<LinkCandidate, { type: T }>[]> {
-  const found = await registry.of(type).rows(q, workspaceId, { ids, limit: ids.length })
+  const found = await registry.of(type).rows(q, reader, { ids, limit: ids.length })
   return found.filter((r): r is Extract<LinkCandidate, { type: T }> => r.type === type)
 }

@@ -282,9 +282,10 @@ export const meetingConnections: ConnectionSource = {
       .map((m) => m.id)
   },
 
-  async rows(registry, q, workspaceId, ids, { now }) {
+  async rows(registry, q, reader, ids, { now }) {
+    const { workspaceId } = reader
     const [things, read] = await Promise.all([
-      named(registry, q, workspaceId, 'meeting', ids),
+      named(registry, q, reader, 'meeting', ids),
       seriesOf(q, workspaceId, ids),
     ])
     const byId = new Map(read.map((s) => [String(s.id), s]))

@@ -4,16 +4,15 @@ import {
   type LinkCandidate,
   type ObjectType,
   type UnlinkedPlaceBody,
-  type WorkspaceId,
 } from '@ctws/contracts'
 import { linkUnlinked, unlinkedIn, unlinkMention, type Unlinked } from '@ctws/core'
 import { and, eq } from 'drizzle-orm'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import type { Queryable } from '../../platform/db/client'
-import type { Actor } from '../../platform/db/scope'
+import type { Actor, Reader } from '../../platform/db/scope'
 import { DomainError, NotFound } from '../../platform/errors'
 import { on, serve } from '../../platform/http/serve'
-import { actorOf, currentUser } from '../auth/authenticated'
+import { actorOf, readerOf } from '../auth/authenticated'
 import type { LinkRegistry } from '../links/registry'
 import type { TextSource } from '../module'
 import { unlinkedDismissed } from './tables'
@@ -35,11 +34,12 @@ class PlaceMovedError extends DomainError {
 async function namesOf(
   registry: LinkRegistry,
   q: Queryable,
-  workspaceId: WorkspaceId,
+  reader: Reader,
   target: Target,
 ): Promise<string[] | null> {
+  const { workspaceId } = reader
   const linkable = registry.of(target.type)
-  const [thing] = await linkable.rows(q, workspaceId, { ids: [target.id], limit: 1 })
+  const [thing] = await linkable.rows(q, reader, { ids: [target.id], limit: 1 })
   if (!thing) return null
   const others = (await linkable.otherNames?.(q, workspaceId, target.id)) ?? []
   return [thing.title, ...others]
@@ -54,10 +54,11 @@ async function findUnlinked(
   registry: LinkRegistry,
   sources: readonly TextSource[],
   q: Queryable,
-  workspaceId: WorkspaceId,
+  reader: Reader,
   target: Target,
 ): Promise<Found[] | null> {
-  const names = await namesOf(registry, q, workspaceId, target)
+  const { workspaceId } = reader
+  const names = await namesOf(registry, q, reader, target)
   if (!names) return null
   const dismissed = await q
     .select()
@@ -87,13 +88,13 @@ async function findUnlinked(
 async function named(
   registry: LinkRegistry,
   q: Queryable,
-  workspaceId: WorkspaceId,
+  reader: Reader,
   found: readonly Found[],
 ) {
   const titles = new Map<string, LinkCandidate>()
   for (const type of new Set(found.map((f) => f.source.type))) {
     const ids = [...new Set(found.filter((f) => f.source.type === type).map((f) => f.source.id))]
-    for (const t of await registry.of(type).rows(q, workspaceId, { ids, limit: ids.length })) {
+    for (const t of await registry.of(type).rows(q, reader, { ids, limit: ids.length })) {
       titles.set(`${type}:${t.id}`, t)
     }
   }
@@ -118,7 +119,7 @@ export const unlinkedRoutes: FastifyPluginAsyncZod<{
     change: typeof linkUnlinked,
   ) => {
     const text = sourceOf(source.type)
-    if (!text || !(await namesOf(registry, app.db, ctx.workspaceId, target))) {
+    if (!text || !(await namesOf(registry, app.db, ctx, target))) {
       throw new NotFound('Object')
     }
     await app.db.transaction(async (tx) => {
@@ -133,10 +134,10 @@ export const unlinkedRoutes: FastifyPluginAsyncZod<{
 
   serve(app, [
     on(api.unlinked.of, async (req) => {
-      const { workspaceId } = currentUser(req)
-      const found = await findUnlinked(registry, sources, app.db, workspaceId, req.params)
+      const reader = readerOf(req)
+      const found = await findUnlinked(registry, sources, app.db, reader, req.params)
       if (!found) throw new NotFound('Object')
-      const items = await named(registry, app.db, workspaceId, found)
+      const items = await named(registry, app.db, reader, found)
       const listed = req.query.all ? items : items.slice(0, UNLINKED_LISTED)
       return { items: listed, total: items.length }
     }),
@@ -148,7 +149,7 @@ export const unlinkedRoutes: FastifyPluginAsyncZod<{
 
     on(api.unlinked.dismiss, async (req) => {
       const ctx = actorOf(req)
-      if (!(await namesOf(registry, app.db, ctx.workspaceId, req.params))) {
+      if (!(await namesOf(registry, app.db, ctx, req.params))) {
         throw new NotFound('Object')
       }
       await app.db

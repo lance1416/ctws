@@ -1,9 +1,9 @@
-import type { DeletionCounts, ObjectType, WorkspaceId } from '@ctws/contracts'
+import type { DeletionCounts, ObjectType } from '@ctws/contracts'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Queryable } from '../../platform/db/client'
 import { rowsOf } from '../../platform/db/raw'
-import { scoped, within } from '../../platform/db/scope'
+import { type Reader, scoped, within } from '../../platform/db/scope'
 import type { LinkRegistry } from '../links/registry'
 import { unconnected } from '../resources'
 import { resources } from '../resources/tables'
@@ -26,10 +26,11 @@ export const NOTHING_GOES: DeletionCounts = {
 export async function goesWith(
   registry: LinkRegistry,
   q: Queryable,
-  workspaceId: WorkspaceId,
+  reader: Reader,
   thing: { type: ObjectType; ids: readonly string[] },
   gone: readonly { type: ObjectType; id: string }[],
 ): Promise<DeletionCounts> {
+  const { workspaceId } = reader
   const ends = sql.join(
     gone.map((g) => sql`(${g.type}, ${g.id}::uuid)`),
     sql`, `,
@@ -64,7 +65,7 @@ export async function goesWith(
   let savedLinks = 0
   for (const rows of owners.values()) {
     const { ownerType: type, ownerId: id } = rows[0]!
-    savedLinks += (await unconnected(registry, q, workspaceId, { type, ids: [id] }, rows)).length
+    savedLinks += (await unconnected(registry, q, reader, { type, ids: [id] }, rows)).length
   }
   const named = async (by: ObjectType) =>
     (await registry.of(by).namedIn?.(q, workspaceId, thing)) ?? 0

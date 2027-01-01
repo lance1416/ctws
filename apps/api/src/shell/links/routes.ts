@@ -3,7 +3,7 @@ import type { FastifyRequest } from 'fastify'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { NotFound } from '../../platform/errors'
 import { on, serve } from '../../platform/http/serve'
-import { currentUser } from '../auth/authenticated'
+import { currentUser, readerOf } from '../auth/authenticated'
 import { connectedTo, type ConnectionSources } from '../connections/read'
 import { inboxId } from '../projects/queries'
 import { candidatesFor, exists } from './read'
@@ -34,10 +34,11 @@ export const linkRoutes: FastifyPluginAsyncZod<{
   const atOf = (req: FastifyRequest) => ({ now: app.clock(), timezone: currentUser(req).timezone })
   serve(app, [
     on(api.links.candidates, async (req) => {
-      const { workspaceId } = currentUser(req)
+      const reader = readerOf(req)
+      const { workspaceId } = reader
       const { type, id } = req.query
       const of = type && id ? { type, id } : null
-      if (of && !(await exists(registry, app.db, workspaceId, of))) throw new NotFound('Object')
+      if (of && !(await exists(registry, app.db, reader, of))) throw new NotFound('Object')
       const ask = { text: req.query.q ?? '', perType: CANDIDATES_PER_TYPE, kinds: req.query.kinds }
       const but =
         of && req.query.connected === 'without'
@@ -46,13 +47,13 @@ export const linkRoutes: FastifyPluginAsyncZod<{
               { type: 'project' as const, id: await inboxId(app.db, workspaceId) },
             ]
           : []
-      return { candidates: await candidatesFor(registry, app.db, workspaceId, of, ask, but) }
+      return { candidates: await candidatesFor(registry, app.db, reader, of, ask, but) }
     }),
 
     // One question for every kind: each kind's first few and its total, or one kind's
     // page; the counts and the rows are each module's own reading of the text.
     on(api.search.everything, async (req) => {
-      const { workspaceId } = currentUser(req)
+      const reader = readerOf(req)
       const { q: text, kind, recent = [] } = req.query
       const notes = req.query.notes === 'true'
       const kinds = SEARCH_ORDER.filter((t) => registry.order.includes(t) && (!kind || t === kind))
@@ -61,8 +62,8 @@ export const linkRoutes: FastifyPluginAsyncZod<{
         const { limit, offset } = spanOf(asked)
         const linkable = registry.of(kind)
         const [rows, total] = await Promise.all([
-          linkable.rows(app.db, workspaceId, { text, limit, offset, recent, notes }),
-          linkable.count(app.db, workspaceId, text, undefined, notes),
+          linkable.rows(app.db, reader, { text, limit, offset, recent, notes }),
+          linkable.count(app.db, reader, text, undefined, notes),
         ])
         const { rows: items, page } = pageOf(rows, asked)
         return { groups: total > 0 ? [{ type: kind, total, items }] : [], page }
@@ -71,8 +72,8 @@ export const linkRoutes: FastifyPluginAsyncZod<{
         kinds.map(async (type) => {
           const linkable = registry.of(type)
           const [items, total] = await Promise.all([
-            linkable.rows(app.db, workspaceId, { text, limit: SEARCH_GROUP, recent, notes }),
-            linkable.count(app.db, workspaceId, text, undefined, notes),
+            linkable.rows(app.db, reader, { text, limit: SEARCH_GROUP, recent, notes }),
+            linkable.count(app.db, reader, text, undefined, notes),
           ])
           return { type, total, items }
         }),

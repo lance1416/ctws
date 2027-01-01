@@ -54,8 +54,7 @@ type Scope = 'one' | 'following' | 'all'
 
 type Edit = {
   tx: Tx
-  workspaceId: WorkspaceId
-  now: Date
+  ctx: Actor
   series: SeriesRow
   fields: Fields
   recurrenceId: LocalTime | undefined
@@ -69,8 +68,7 @@ type Edit = {
 
 type Cancel = {
   tx: Tx
-  workspaceId: WorkspaceId
-  now: Date
+  ctx: Actor
   series: SeriesRow
   recurrenceId: LocalTime | undefined
   /** How many of those to go are known to have begun. */
@@ -96,10 +94,10 @@ const copyDeletedAttendees = (tx: Tx, from: MeetingId, to: MeetingId) =>
     select ${to}::uuid, person_id from meeting_deleted_attendees where meeting_id = ${from}
     on conflict do nothing`)
 
-const touch = (q: Queryable, { workspaceId, now }: Actor, id: MeetingId) =>
+const touch = (q: Queryable, { workspaceId, by, now }: Actor, id: MeetingId) =>
   q
     .update(meetings)
-    .set({ updatedAt: now })
+    .set({ changedById: by, updatedAt: now })
     .where(within(scoped(meetings, workspaceId), eq(meetings.id, id)))
 
 /** A new series' own columns, its span with them: it has no exceptions yet. */
@@ -228,7 +226,7 @@ async function carryOver({
  * One occurrence: an override of its start or length only. Title, place, guests and project
  * belong to the series.
  */
-async function editOne({ tx, workspaceId, now, series, fields, recurrenceId }: Edit) {
+async function editOne({ tx, ctx, series, fields, recurrenceId }: Edit) {
   assertOccurs(series, recurrenceId!)
   // The body allows nothing else: title, place and guests are the series'. What it leaves out
   // keeps the override it already has.
@@ -244,8 +242,8 @@ async function editOne({ tx, workspaceId, now, series, fields, recurrenceId }: E
       target: [meetingExceptions.meetingId, meetingExceptions.recurrenceId],
       set: { cancelled: false, ...moved },
     })
-  await touch(tx, { workspaceId, now }, series.id)
-  return getOccurrence(tx, workspaceId, series.id, recurrenceId!)
+  await touch(tx, ctx, series.id)
+  return getOccurrence(tx, ctx.workspaceId, series.id, recurrenceId!)
 }
 
 /** The series that takes over at `from`, and where each date from there on goes. */
@@ -268,13 +266,14 @@ function followingAs(series: SeriesRow, from: LocalTime, fields: Fields, stop: L
  * past stays as it happened.
  */
 async function editFollowing(e: Edit) {
-  const { tx, workspaceId, now, series, fields, attendeeIds, projectId } = e
+  const { tx, ctx, series, fields, attendeeIds, projectId } = e
+  const { workspaceId, now } = ctx
   const recurrenceId = e.recurrenceId!
   assertOccurs(series, recurrenceId)
   const before = await asItWas(tx, series, recurrenceId)
   await tx
     .update(meetings)
-    .set({ rrule: endedBefore(series, recurrenceId), updatedAt: now })
+    .set({ rrule: endedBefore(series, recurrenceId), changedById: ctx.by, updatedAt: now })
     .where(within(scoped(meetings, workspaceId), eq(meetings.id, series.id)))
 
   const nextId = newId(meetingId)
@@ -289,6 +288,8 @@ async function editFollowing(e: Edit) {
     joinUrl: 'joinUrl' in fields ? (fields.joinUrl ?? null) : series.joinUrl,
     note: 'note' in fields ? (fields.note ?? null) : series.note,
     projectId: carried,
+    madeById: ctx.by,
+    changedById: ctx.by,
     createdAt: now,
     updatedAt: now,
   })
@@ -297,7 +298,7 @@ async function editFollowing(e: Edit) {
     attendeeIds: attendeeIds ?? series.attendees.map((p) => p.id),
   })
   await copyDeletedAttendees(tx, series.id, nextId)
-  await eventLog(tx, { workspaceId, now }).append(subject(nextId), 'created', {
+  await eventLog(tx, ctx).append(subject(nextId), 'created', {
     to: { title: fields.title ?? series.title, continuedFrom: series.id, from: recurrenceId },
     before,
   })
@@ -354,7 +355,8 @@ const renamesDates = (fields: Fields) =>
 type EditedAll = { named: LocalTime; change: string | null }
 
 async function editAll(e: Edit): Promise<EditedAll> {
-  const { tx, workspaceId, now, series, at, attendeeIds, projectId } = e
+  const { tx, ctx, series, at, attendeeIds, projectId } = e
+  const { workspaceId, now } = ctx
   const { next: after, moved } = wholeAs(series, at, e.fields, e.stop)
   const { startsLocal, rrule } = after
   const fields: Fields = {
@@ -369,7 +371,12 @@ async function editAll(e: Edit): Promise<EditedAll> {
   await tx
     .update(meetings)
     // `null` unfiles the meeting; absent leaves it where it is.
-    .set({ ...fields, ...(projectId !== undefined ? { projectId } : {}), updatedAt: now })
+    .set({
+      ...fields,
+      ...(projectId !== undefined ? { projectId } : {}),
+      changedById: ctx.by,
+      updatedAt: now,
+    })
     .where(within(scoped(meetings, workspaceId), eq(meetings.id, series.id)))
   const lost = dated
     ? await carryOver({
@@ -382,7 +389,7 @@ async function editAll(e: Edit): Promise<EditedAll> {
         typed: at ? { at, fields: e.fields } : undefined,
       })
     : 0
-  const log = eventLog(tx, { workspaceId, now })
+  const log = eventLog(tx, ctx)
   const change = before && randomUUID()
   // Said once, on the first of the changes: they share an instant.
   let kept = before && {
@@ -436,7 +443,7 @@ async function editAll(e: Edit): Promise<EditedAll> {
 type Undo = DeletedResponse['undo']
 
 /** One occurrence, as an `EXDATE`. It has its own way back, so the delete keeps no copy. */
-async function cancelOne({ tx, workspaceId, now, series, recurrenceId }: Cancel): Promise<Undo> {
+async function cancelOne({ tx, ctx, series, recurrenceId }: Cancel): Promise<Undo> {
   assertOccurs(series, recurrenceId!)
   // A move of its own is kept under the cancellation, for taking it back.
   await tx
@@ -446,7 +453,7 @@ async function cancelOne({ tx, workspaceId, now, series, recurrenceId }: Cancel)
       target: [meetingExceptions.meetingId, meetingExceptions.recurrenceId],
       set: { cancelled: true },
     })
-  await touch(tx, { workspaceId, now }, series.id)
+  await touch(tx, ctx, series.id)
   await recomputeBounds(tx, series.id)
   return null
 }
@@ -457,10 +464,11 @@ async function cancelOne({ tx, workspaceId, now, series, recurrenceId }: Cancel)
  */
 export async function restoreOccurrence(
   db: Db,
-  { workspaceId, now }: Actor,
+  ctx: Actor,
   id: MeetingId,
   recurrenceId: LocalTime,
 ): Promise<void> {
+  const { workspaceId } = ctx
   await db.transaction(async (tx) => {
     const series = await lockMeeting(tx, workspaceId, id)
     assertOccurs(series, recurrenceId)
@@ -471,13 +479,16 @@ export async function restoreOccurrence(
       where ${one} and cancelled and starts_local is null and duration_minutes is null
     `)
     await tx.execute(sql`update meeting_exceptions set cancelled = false where ${one}`)
-    await touch(tx, { workspaceId, now }, series.id)
+    await touch(tx, ctx, series.id)
     await recomputeBounds(tx, series.id)
   })
 }
 
 /** Meetings that took place go only when whoever cancels has said how many they are. */
-function assertHeldKnown(parts: readonly SeriesRow[], { series, recurrenceId, now, held }: Cancel) {
+function assertHeldKnown(
+  parts: readonly SeriesRow[],
+  { series, recurrenceId, ctx: { now }, held }: Cancel,
+) {
   const begun = parts
     .flatMap((s) => expand(s, { from: new Date(0), to: now }))
     .filter((o) => o.startsAt <= now)
@@ -486,17 +497,18 @@ function assertHeldKnown(parts: readonly SeriesRow[], { series, recurrenceId, no
 }
 
 /** A whole meeting, or all the parts of its series that are `gone`. */
-const removeParts = ({ tx, workspaceId, now, series }: Cancel, gone: readonly SeriesRow[]) =>
+const removeParts = ({ tx, ctx, series }: Cancel, gone: readonly SeriesRow[]) =>
   remove({
     tx,
-    ctx: { workspaceId, now },
+    ctx,
     series,
     gone,
     span: { span: series.rrule ? 'whole' : 'once' },
   })
 
 async function cancelFollowing(c: Cancel): Promise<Undo> {
-  const { tx, workspaceId, now, series, recurrenceId } = c
+  const { tx, ctx, series, recurrenceId } = c
+  const { workspaceId, now } = ctx
   assertOccurs(series, recurrenceId!)
   // Every one after it includes those of the parts that took over later.
   const later: SeriesRow[] = []
@@ -506,7 +518,6 @@ async function cancelFollowing(c: Cancel): Promise<Undo> {
     if (part && part.startsLocal > recurrenceId!) later.push(part)
   }
   assertHeldKnown([series, ...later], c)
-  const ctx = { workspaceId, now }
   const span = { span: 'end', from: recurrenceId! } as const
   // From the first occurrence on is all of this part: ending the rule there leaves a series that
   // never happens. With no part before it, that is the whole series.
@@ -520,7 +531,7 @@ async function cancelFollowing(c: Cancel): Promise<Undo> {
   const undo = await remove({ tx, ctx, series, gone: later, span, ended })
   await tx
     .update(meetings)
-    .set({ rrule, updatedAt: now })
+    .set({ rrule, changedById: ctx.by, updatedAt: now })
     .where(within(scoped(meetings, workspaceId), eq(meetings.id, series.id)))
   await tx.execute(sql`
     delete from meeting_exceptions
@@ -535,13 +546,14 @@ const cancelAll = (c: Cancel): Promise<Undo> => removeParts(c, [c.series])
 
 export async function createMeeting(
   db: Db,
-  { workspaceId, now }: Actor,
+  ctx: Actor,
   body: CreateMeetingBody,
 ): Promise<OccurrenceRow> {
+  const { workspaceId, now } = ctx
   return db.transaction(async (tx) => {
     const id = body.id ?? newId(meetingId)
     const named = { type: 'meeting', id: body.id, entity: 'Meeting' } as const
-    if (await madeBefore(tx, { workspaceId, now }, meetings, named)) {
+    if (await madeBefore(tx, ctx, meetings, named)) {
       const made = await lockMeeting(tx, workspaceId, id)
       return getOccurrence(tx, workspaceId, id, made.startsLocal)
     }
@@ -562,11 +574,13 @@ export async function createMeeting(
       joinUrl: body.joinUrl ?? null,
       note: body.note ?? null,
       projectId: body.projectId ?? null,
+      madeById: ctx.by,
+      changedById: ctx.by,
       createdAt: now,
       updatedAt: now,
     })
     await putAttendees(tx, { id, attendeeIds: body.attendeeIds ?? [] })
-    await eventLog(tx, { workspaceId, now }).append(subject(id), 'created', {
+    await eventLog(tx, ctx).append(subject(id), 'created', {
       to: { title: body.title, startsLocal: body.startsLocal, projectId: body.projectId ?? null },
     })
     return getOccurrence(tx, workspaceId, id, body.startsLocal)
@@ -582,17 +596,18 @@ async function assertVisible(tx: Tx, workspaceId: WorkspaceId, patch: UpdateSeri
 /** Changes the whole series. */
 export async function updateSeries(
   db: Queryable,
-  { workspaceId, now }: Actor,
+  ctx: Actor,
   id: MeetingId,
   patch: UpdateSeriesBody,
 ): Promise<SeriesRow & Pick<EditedAll, 'change'>> {
+  const { workspaceId } = ctx
   return db.transaction(async (tx) => {
     const series = await lockMeeting(tx, workspaceId, id)
     await assertVisible(tx, workspaceId, patch)
     const { attendeeIds, projectId, at, ...fields } = patch
     if (at !== undefined) assertOccurs(series, at)
     const stop = await nextPartFrom(tx, workspaceId, id)
-    const edit = { tx, workspaceId, now, series, fields, at, attendeeIds, projectId, stop }
+    const edit = { tx, ctx, series, fields, at, attendeeIds, projectId, stop }
     const { change } = await editAll({ ...edit, recurrenceId: undefined })
     await recomputeBounds(tx, id)
     return { ...(await getMeeting(tx, workspaceId, id)), change }
@@ -605,15 +620,16 @@ export async function updateSeries(
  */
 export async function updateOccurrence(
   db: Db,
-  { workspaceId, now }: Actor,
+  ctx: Actor,
   id: MeetingId,
   recurrenceId: LocalTime,
   fields: Pick<Fields, 'startsLocal' | 'durationMinutes'>,
 ): Promise<OccurrenceRow> {
+  const { workspaceId } = ctx
   return db.transaction(async (tx) => {
     const series = await lockMeeting(tx, workspaceId, id)
     // Neither changes a rule, which alone could run on past the next part.
-    const edit = { tx, workspaceId, now, series, fields, recurrenceId, stop: null }
+    const edit = { tx, ctx, series, fields, recurrenceId, stop: null }
     if (series.rrule) {
       const moved = await editOne({ ...edit, attendeeIds: undefined, projectId: undefined })
       await recomputeBounds(tx, id)
@@ -633,10 +649,11 @@ export async function updateOccurrence(
  */
 export async function continueSeries(
   db: Db,
-  { workspaceId, now }: Actor,
+  ctx: Actor,
   id: MeetingId,
   { from, ...patch }: SuccessorBody,
 ): Promise<OccurrenceRow & Pick<EditedAll, 'change'>> {
+  const { workspaceId } = ctx
   return db.transaction(async (tx) => {
     const series = await lockMeeting(tx, workspaceId, id)
     if (!series.rrule) throw new OnceOnlyError()
@@ -644,8 +661,7 @@ export async function continueSeries(
     const { attendeeIds, projectId, ...fields } = patch
     const edit = {
       tx,
-      workspaceId,
-      now,
+      ctx,
       series,
       fields,
       recurrenceId: from,
@@ -707,19 +723,20 @@ const CANCELS: Record<Scope, (c: Cancel) => Promise<Undo>> = {
  */
 export async function cancelMeeting(
   db: Db,
-  { workspaceId, now }: Actor,
+  ctx: Actor,
   id: MeetingId,
   scope: Scope,
   recurrenceId?: LocalTime,
   /** `whole`, with `all`: every part of the series; else the one named. `held` as in `Cancel`. */
   { whole = false, held }: { whole?: boolean; held?: number | undefined } = {},
 ): Promise<Undo> {
+  const { workspaceId } = ctx
   return db.transaction(async (tx) => {
     await lockDeletions(tx, workspaceId)
     const series = await lockMeeting(tx, workspaceId, id)
     if (recurrenceId !== undefined && !series.rrule) assertOccurs(series, recurrenceId)
     const reach = series.rrule ? scope : 'all'
-    const cancel = { tx, workspaceId, now, series, recurrenceId, held }
+    const cancel = { tx, ctx, series, recurrenceId, held }
     if (scope === 'following' && reach === 'all') assertHeldKnown([series], cancel)
     if (!whole || reach !== 'all') return CANCELS[reach](cancel)
     const parts: SeriesRow[] = []

@@ -1,5 +1,6 @@
-import type { NamedParty, WorkspaceId } from '@ctws/contracts'
+import type { NamedParty } from '@ctws/contracts'
 import { avatarInitials, splitName } from '@ctws/core'
+import type { Reader } from '../../platform/db/scope'
 import type { Queryable } from '../../platform/db/client'
 import type { LinkRegistry } from '../../shell/links'
 import { deletedNamed, namesOfDeleted } from '../../shell/tombstones'
@@ -12,12 +13,13 @@ export type Namer = (parties: readonly StoredParty[]) => NamedParty[]
 export async function partiesFound(
   registry: LinkRegistry,
   q: Queryable,
-  workspaceId: WorkspaceId,
+  reader: Reader,
   text: string,
   limit: number,
 ): Promise<{ person: string[]; organisation: string[] }> {
+  const { workspaceId } = reader
   const found = async (type: 'person' | 'organisation') => [
-    ...(await registry.of(type).rows(q, workspaceId, { text, limit })).map((t) => t.id),
+    ...(await registry.of(type).rows(q, reader, { text, limit })).map((t) => t.id),
     ...(await deletedNamed(q, workspaceId, type, text)),
   ]
   return { person: await found('person'), organisation: await found('organisation') }
@@ -30,9 +32,10 @@ export async function partiesFound(
 export async function partyNamer(
   registry: LinkRegistry,
   q: Queryable,
-  workspaceId: WorkspaceId,
+  reader: Reader,
   rows: readonly { parties: readonly StoredParty[] }[],
 ): Promise<Namer> {
+  const { workspaceId } = reader
   const found = new Map<string, Awaited<ReturnType<ReturnType<LinkRegistry['of']>['rows']>>[0]>()
   const deleted = new Map<string, string>()
   for (const type of ['person', 'organisation'] as const) {
@@ -40,7 +43,7 @@ export async function partyNamer(
       ...new Set(rows.flatMap((r) => r.parties.flatMap((p) => (p.type === type ? [p.id!] : [])))),
     ]
     if (ids.length === 0) continue
-    for (const thing of await registry.of(type).rows(q, workspaceId, { ids, limit: ids.length })) {
+    for (const thing of await registry.of(type).rows(q, reader, { ids, limit: ids.length })) {
       found.set(`${type}:${thing.id}`, thing)
     }
     const left = ids.filter((id) => !found.has(`${type}:${id}`))

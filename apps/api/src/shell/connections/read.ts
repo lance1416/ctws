@@ -216,7 +216,7 @@ export async function connectionsOf(
         if (text) {
           const byName = await registry
             .of(far)
-            .rows(q, workspaceId, { text, limit: EVERY })
+            .rows(q, { workspaceId, zone: at.timezone }, { text, limit: EVERY })
             .then((rows) => new Set(rows.map((x) => x.id)))
           found = ids.filter((x) => byName.has(x) || whyHas(mine.get(x)!.reasons, text))
         }
@@ -226,7 +226,9 @@ export async function connectionsOf(
         const rows = new Map(
           (page.length === 0
             ? []
-            : await sources.get(far)!.rows(registry, q, workspaceId, page, at)
+            : await sources
+                .get(far)!
+                .rows(registry, q, { workspaceId, zone: at.timezone }, page, at)
           ).map((x) => [x.id, x]),
         )
         const taken = isTaken(sources, type, far)
@@ -261,7 +263,7 @@ export async function pairOf(
   a: Endpoint,
   b: Endpoint,
 ): Promise<ConnectionPairResponse> {
-  const { registry, sources, workspaceId } = r
+  const { registry, sources, workspaceId, at } = r
   const [own, far] = await wholesOf(r, q, a, b)
   const joined = await joinedTo(r, q, own)
   const reasons = joined.find((j) => j.type === far.type && far.ids.includes(j.id))?.reasons ?? []
@@ -277,7 +279,7 @@ export async function pairOf(
   // A thing deleted since leaves the field as good as empty.
   const [holds] =
     field.one && held.length > 0
-      ? await named(registry, q, workspaceId, value.type, [held[0]!.value])
+      ? await named(registry, q, { workspaceId, zone: at.timezone }, value.type, [held[0]!.value])
       : []
   return {
     ...pair,

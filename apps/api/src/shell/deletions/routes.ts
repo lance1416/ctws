@@ -1,7 +1,7 @@
 import { api } from '@ctws/contracts'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { on, serve } from '../../platform/http/serve'
-import { actorOf, currentUser } from '../auth/authenticated'
+import { actorOf } from '../auth/authenticated'
 import { emptyDeletions } from './forget'
 import { listDeletions } from './list'
 import { deleteForEver, restoreDeletion, type Restorables } from './restore'
@@ -11,10 +11,7 @@ export const deletionRoutes: FastifyPluginAsyncZod<{ kinds: Restorables }> = asy
   { kinds },
 ) => {
   serve(app, [
-    on(api.deletions.list, async (req) => {
-      const { workspaceId, timezone } = currentUser(req)
-      return listDeletions(app.db, { workspaceId, now: app.clock(), zone: timezone }, req.query)
-    }),
+    on(api.deletions.list, (req) => listDeletions(app.db, actorOf(req), req.query)),
     on(api.deletions.restore, async (req) =>
       restoreDeletion(app.db, actorOf(req), kinds, req.params.id),
     ),

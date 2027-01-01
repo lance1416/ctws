@@ -9,16 +9,16 @@ import {
   type OrganisationInTouch,
   otherPartyOf,
   type ThreadResponse,
-  type WorkspaceId,
 } from '@ctws/contracts'
 import { dayIn } from '@ctws/core'
 import type { FastifyRequest } from 'fastify'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
+import type { Reader } from '../../platform/db/scope'
 import type { Queryable } from '../../platform/db/client'
 import { NotFound } from '../../platform/errors'
 import { on, serve } from '../../platform/http/serve'
 import { daysUpTo } from '../../platform/zone'
-import { actorOf, currentUser } from '../../shell/auth'
+import { actorOf, currentUser, readerOf } from '../../shell/auth'
 import {
   type Exchange,
   lastAbout,
@@ -117,19 +117,20 @@ export const communicationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry
   app,
   { registry },
 ) => {
-  const namer = (q: Queryable, workspaceId: WorkspaceId, rows: readonly CommunicationRow[]) =>
-    partyNamer(registry, q, workspaceId, rows)
+  const namer = (q: Queryable, reader: Reader, rows: readonly CommunicationRow[]) =>
+    partyNamer(registry, q, reader, rows)
   const one = async (req: FastifyRequest, row: CommunicationRow) =>
-    response(row, await namer(app.db, currentUser(req).workspaceId, [row]))
+    response(row, await namer(app.db, readerOf(req), [row]))
   /** What "now" means to the account asking. */
   const at = (req: FastifyRequest) => ({ now: app.clock(), timezone: currentUser(req).timezone })
 
   /** Messages, each with what a row says of its thread. */
-  async function withThreads(workspaceId: WorkspaceId, rows: readonly CommunicationRow[]) {
+  async function withThreads(reader: Reader, rows: readonly CommunicationRow[]) {
+    const { workspaceId } = reader
     const ids = rows.map((r) => r.threadId)
     const threads = await threadFacts(app.db, workspaceId, ids)
     const titles = await threadTitles(app.db, workspaceId, ids)
-    const name = await namer(app.db, workspaceId, rows)
+    const name = await namer(app.db, reader, rows)
     return rows.map((r) => {
       const facts = threads.get(r.threadId)!
       const message = response(r, name)
@@ -150,7 +151,7 @@ export const communicationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry
     const { workspaceId } = currentUser(req)
     const rows = await listAwaiting(app.db, workspaceId, by)
     const { now, timezone } = at(req)
-    return (await withThreads(workspaceId, rows)).map(({ row, message }) => ({
+    return (await withThreads(readerOf(req), rows)).map(({ row, message }) => ({
       ...message,
       turn: row.said.turn === 'me' ? ('me' as const) : ('them' as const),
       ...waitingOn(row, now, timezone),
@@ -162,7 +163,7 @@ export const communicationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry
     const messages = (await messagesOf(app.db, workspaceId, [id])).get(id)
     if (!messages) throw new NotFound('Thread')
     const titles = await threadTitles(app.db, workspaceId, [id])
-    const name = await namer(app.db, workspaceId, messages)
+    const name = await namer(app.db, readerOf(req), messages)
     return {
       thread: threadRow(summaryOf(messages), titles.get(id) ?? null, { ...at(req), name }),
       startedAt: messages[0]!.occurredAt.toISOString(),
@@ -185,7 +186,7 @@ export const communicationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry
           months: months !== undefined,
         },
         filter.q
-          ? await partiesFound(registry, app.db, workspaceId, filter.q, MOST_NAMED)
+          ? await partiesFound(registry, app.db, readerOf(req), filter.q, MOST_NAMED)
           : { person: [], organisation: [] },
         currentUser(req).timezone,
         { limit, cursor },
@@ -193,7 +194,7 @@ export const communicationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry
       const summaries = await threadSummaries(app.db, workspaceId, listed.rows, party)
       const titles = await threadTitles(app.db, workspaceId, listed.rows)
       const lasts = summaries.map((t) => t.last)
-      const say = { ...at(req), name: await namer(app.db, workspaceId, lasts) }
+      const say = { ...at(req), name: await namer(app.db, readerOf(req), lasts) }
       return {
         threads: summaries.map((t) => threadRow(t, titles.get(t.last.threadId) ?? null, say)),
         total: listed.total,
@@ -212,30 +213,19 @@ export const communicationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry
     }),
 
     on(api.communication.parties, async (req) => ({
-      parties: await threadParties(registry, app.db, currentUser(req).workspaceId, req.query.q),
+      parties: await threadParties(registry, app.db, readerOf(req), req.query.q),
     })),
 
     on(api.communication.suggestThread, async (req) => ({
-      thread: await suggestThread(
-        registry,
-        app.db,
-        currentUser(req).workspaceId,
-        req.query,
-        at(req),
-      ),
+      thread: await suggestThread(registry, app.db, readerOf(req), req.query, at(req)),
     })),
 
     on(api.communication.threadChoices, (req) =>
-      threadChoices(registry, app.db, currentUser(req).workspaceId, req.query, at(req)),
+      threadChoices(registry, app.db, readerOf(req), req.query, at(req)),
     ),
 
     on(api.communication.addressPerson, async (req) => ({
-      person: await addressPerson(
-        registry,
-        app.db,
-        currentUser(req).workspaceId,
-        req.query.address,
-      ),
+      person: await addressPerson(registry, app.db, readerOf(req), req.query.address),
     })),
 
     on(api.communication.assignAddress, async (req) => ({
@@ -255,7 +245,7 @@ export const communicationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry
       const { day } = req.query
       const window = daysUpTo(day, day, timezone, app.clock())
       const rows = await listBetween(app.db, workspaceId, window)
-      return { messages: (await withThreads(workspaceId, rows)).map((m) => m.message) }
+      return { messages: (await withThreads(readerOf(req), rows)).map((m) => m.message) }
     }),
 
     on(api.communication.followUps, async (req) => ({
@@ -282,7 +272,7 @@ export const communicationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry
           : (
               await registry
                 .of('organisation')
-                .rows(app.db, user.workspaceId, { ids, limit: ids.length })
+                .rows(app.db, readerOf(req), { ids, limit: ids.length })
             ).map((o) => [o.id, o.title]),
       )
       // Only organisations that can still be seen count.
@@ -314,7 +304,7 @@ export const communicationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry
       const now = app.clock()
       const every = await registry
         .of('organisation')
-        .rows(app.db, workspaceId, { text: '', limit: MOST_NAMED })
+        .rows(app.db, readerOf(req), { text: '', limit: MOST_NAMED })
       const ids = every.map((o) => o.id)
       const whom = { type: 'organisation', timezone } as const
       const [last, pending, coming] = await Promise.all([

@@ -5,7 +5,6 @@ import {
   type DeletionsResponse,
   type ObjectType,
   type TombstoneResponse,
-  type WorkspaceId,
 } from '@ctws/contracts'
 import { daysBetween, dayIn } from '@ctws/core'
 import { and, desc, eq, getTableColumns, sql } from 'drizzle-orm'
@@ -13,16 +12,14 @@ import { z } from 'zod'
 import type { Queryable } from '../../platform/db/client'
 import { keyedPageOf, keyedSpan, type PageAsked } from '../../platform/db/page'
 import { rowsOf } from '../../platform/db/raw'
-import { scoped, within } from '../../platform/db/scope'
+import { type Moment, type Reader, scoped, within } from '../../platform/db/scope'
 import { textMatches } from '../../platform/db/sql'
 import { canComeBack, ofWorkspace } from './keep'
 import { deletions, type EntryRow } from './tables'
 
-export type Reader = { workspaceId: WorkspaceId; now: Date; zone: string }
-
 const { kept: _, ...ENTRY } = getTableColumns(deletions)
 
-function toDeletion(row: EntryRow, { now, zone }: Reader): Deletion {
+function toDeletion(row: EntryRow, { now, zone }: Reader & Moment): Deletion {
   const facts = row.facts ?? { in: null, meeting: null, message: null, square: null, tasks: 0 }
   return {
     id: row.id,
@@ -39,7 +36,7 @@ function toDeletion(row: EntryRow, { now, zone }: Reader): Deletion {
 /** What can still be brought back, the newest first; never reads a copy. */
 export async function listDeletions(
   q: Queryable,
-  who: Reader,
+  who: Reader & Moment,
   asked: PageAsked & Pick<DeletionsQuery, 'q' | 'type'>,
 ): Promise<DeletionsResponse> {
   // In one statement, so that the numbers and the newest are of the same moment.
@@ -91,7 +88,7 @@ export async function listDeletions(
 /** What brings a deleted thing back, for its old address; null when nothing does. */
 export async function wayBack(
   q: Queryable,
-  { workspaceId, now }: { workspaceId: WorkspaceId; now: Date },
+  { workspaceId, now }: Moment,
   subject: { type: ObjectType; id: string },
 ): Promise<TombstoneResponse['restore']> {
   const [row] = await q

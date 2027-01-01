@@ -30,7 +30,7 @@ const refused = (detail: string) => new DomainError('unprocessable', { detail })
 
 async function bothThere(w: Writing, tx: Tx, a: Endpoint, b: Endpoint): Promise<void> {
   for (const end of [a, b]) {
-    if (!(await exists(w.registry, tx, w.workspaceId, end))) throw new NotFound('Object')
+    if (!(await exists(w.registry, tx, w.ctx, end))) throw new NotFound('Object')
   }
 }
 
@@ -129,7 +129,7 @@ export async function connect(w: Writing, tx: Tx, body: ConnectBody): Promise<Co
     const { relation } = await addRelation(tx, w.ctx, { from, to, note: why })
     undo.unshift({ do: 'unlink', relationId: relation.id })
   }
-  const [there] = await named(w.registry, tx, w.workspaceId, to.type, [to.id])
+  const [there] = await named(w.registry, tx, w.ctx, to.type, [to.id])
   return { ...(await pairOf(w, tx, from, to)), title: there!.title, already, undo }
 }
 

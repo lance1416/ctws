@@ -10,7 +10,7 @@ import { projectPresent } from './queries'
 export const projectRestorable: Restorable = {
   type: 'project',
   lock: lockMessages,
-  present: async (q, workspaceId, id) => {
+  present: async (q, { workspaceId }, id) => {
     const project = await projectPresent(q, workspaceId, projectId.parse(id))
     return project && { title: project.name, in: null, archived: project.archived }
   },

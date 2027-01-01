@@ -14,7 +14,7 @@ const MADE_CLOSED = sql`ev.type = 'created'
 export const standingEvents = (workspaceId: WorkspaceId, only: SQL = sql`true`): SQL =>
   standing(
     sql`
-      select ev.id, ev.workspace_id, ev.object_type, ev.object_id, ev.occurred_at,
+      select ev.id, ev.workspace_id, ev.object_type, ev.object_id, ev.occurred_at, ev.by_id,
         case when ${MADE_CLOSED} then 'status_changed' else ev.type end as type,
         case when ${MADE_CLOSED}
           then jsonb_build_object('from', null, 'to', ev.payload -> 'to' -> 'status')

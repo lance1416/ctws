@@ -22,7 +22,7 @@ export const personRestorable: Restorable = {
     ],
   },
   settle,
-  present: async (q, workspaceId, id) => {
+  present: async (q, { workspaceId }, id) => {
     const [row] = await q
       .select({ name: people.name })
       .from(people)

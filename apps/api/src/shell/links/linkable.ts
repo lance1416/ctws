@@ -16,7 +16,7 @@ import {
 import { asc, inArray, or, sql, type SQL } from 'drizzle-orm'
 import type { AnyPgColumn, PgTable } from 'drizzle-orm/pg-core'
 import type { Queryable, Tx } from '../../platform/db/client'
-import type { Actor } from '../../platform/db/scope'
+import type { Actor, Reader } from '../../platform/db/scope'
 import { matchTier, textMatches, writtenMatches } from '../../platform/db/sql'
 
 /**
@@ -50,7 +50,7 @@ export type Linkable = {
    * What the workspace cannot see is left out, and the shell drops the edges that pointed at it.
    * A search of what is written too (`notes`) answers an excerpt where the name does not match.
    */
-  rows: (q: Queryable, workspaceId: WorkspaceId, want: Want) => Promise<FoundThing[]>
+  rows: (q: Queryable, reader: Reader, want: Want) => Promise<FoundThing[]>
   /**
    * Names its rows by what another module knows, once `rows` has found them (a note on a meeting
    * is that meeting's, on that day). Given the registry, so no module reads another's
@@ -58,7 +58,7 @@ export type Linkable = {
    */
   retitle?: (
     q: Queryable,
-    workspaceId: WorkspaceId,
+    reader: Reader,
     rows: LinkCandidate[],
     registry: LinkRegistry,
   ) => Promise<LinkCandidate[]>
@@ -68,7 +68,7 @@ export type Linkable = {
    */
   count: (
     q: Queryable,
-    workspaceId: WorkspaceId,
+    reader: Reader,
     text: string,
     also?: readonly string[],
     /** Counted as found with `Want.notes`. */
@@ -81,7 +81,7 @@ export type Linkable = {
    */
   alsoFound?: (
     q: Queryable,
-    workspaceId: WorkspaceId,
+    reader: Reader,
     text: string,
     registry: LinkRegistry,
   ) => Promise<string[]>

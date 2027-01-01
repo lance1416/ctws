@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import type { TaskEventType, TaskId } from '@ctws/contracts'
+import type { TaskEventType, TaskId, UserId } from '@ctws/contracts'
 import { and, asc, eq, gte } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Tx } from '../../platform/db/client'
@@ -8,12 +8,14 @@ import { events, TAKEN_BACK_MS } from '../../shell/events'
 
 const change = z.object({ from: z.unknown(), to: z.unknown() }).loose()
 type Change = z.output<typeof change>
+type Said = { change: Change; byId: UserId | null }
 
 /**
  * The change of this task that one about to be written takes back, by the review's rule
  * (`standing`): the last of its type still standing, reversed soon after. What it says it took
  * away (when the task was finished, when it reached its stage) is then the task's again, as if
- * neither had happened. Null for a change that stands on its own.
+ * neither had happened. Null for a change that stands on its own, as one does that puts back what
+ * someone else did.
  *
  * Changes taken back since are passed over, so undoing several in turn gives each its own.
  */
@@ -26,7 +28,7 @@ export async function takenBack(
 ): Promise<Change | null> {
   const since = new Date(ctx.now.getTime() - TAKEN_BACK_MS)
   const rows = await tx
-    .select({ payload: events.payload })
+    .select({ payload: events.payload, byId: events.byId })
     .from(events)
     .where(
       within(
@@ -40,15 +42,17 @@ export async function takenBack(
       ),
     )
     .orderBy(asc(events.occurredAt), asc(events.id))
-  const reverses = (a: Change, b: Change) =>
-    isDeepStrictEqual(a.from, b.to) && isDeepStrictEqual(a.to, b.from)
-  const standing: Change[] = []
+  const reverses = (a: Said, b: Said) =>
+    (b.byId === null || b.byId === a.byId) &&
+    isDeepStrictEqual(a.change.from, b.change.to) &&
+    isDeepStrictEqual(a.change.to, b.change.from)
+  const standing: Said[] = []
   for (const row of rows) {
-    const next = change.parse(row.payload)
+    const next = { change: change.parse(row.payload), byId: row.byId }
     const last = standing.at(-1)
     if (last && reverses(next, last)) standing.pop()
     else standing.push(next)
   }
   const last = standing.at(-1)
-  return last && reverses(now, last) ? last : null
+  return last && reverses({ change: now, byId: ctx.by }, last) ? last.change : null
 }

@@ -15,9 +15,10 @@ export const projectConnections: ConnectionSource = {
         .where(within(scoped(projects, workspaceId), inArray(projects.id, [...ids] as ProjectId[])))
         .orderBy(sql`${projects.archivedAt} is not null`, asc(projects.rank), asc(projects.id))
     ).map((r) => r.id),
-  async rows(registry, q, workspaceId, ids) {
+  async rows(registry, q, reader, ids) {
+    const { workspaceId } = reader
     const [things, found] = await Promise.all([
-      named(registry, q, workspaceId, 'project', ids),
+      named(registry, q, reader, 'project', ids),
       q
         .select()
         .from(projects)

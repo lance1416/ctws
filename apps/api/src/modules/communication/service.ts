@@ -65,7 +65,7 @@ async function assertPartiesVisible(
   for (const type of ['person', 'organisation'] as const) {
     const ids = [...new Set(parties.flatMap((p) => (p.type === type ? [p.id] : [])))]
     if (ids.length === 0) continue
-    const rows = await registry.of(type).rows(tx, ctx.workspaceId, { ids, limit: ids.length })
+    const rows = await registry.of(type).rows(tx, ctx, { ids, limit: ids.length })
     const seen = new Set(rows.map((r) => r.id))
     const left = ids.filter((id) => !seen.has(id))
     const deleted = written ? await namesOfDeleted(tx, ctx.workspaceId, type, left) : new Map()
@@ -553,7 +553,7 @@ export async function deleteCommunication(
     const row = await lockCommunication(tx, ctx.workspaceId, id)
     await lockThread(tx, ctx.workspaceId, row.threadId)
     const message = await getCommunication(tx, ctx.workspaceId, id)
-    const name = await partyNamer(registry, tx, ctx.workspaceId, [message])
+    const name = await partyNamer(registry, tx, ctx, [message])
     const [kept] = await tx
       .select({ id: communications.id })
       .from(communications)

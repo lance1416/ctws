@@ -1,11 +1,11 @@
-import { api, type CalendarEntry, type LinkCandidate, type WorkspaceId } from '@ctws/contracts'
+import { api, type CalendarEntry, type LinkCandidate } from '@ctws/contracts'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import type { Queryable } from '../../platform/db/client'
-import type { Actor } from '../../platform/db/scope'
+import type { Actor, Reader } from '../../platform/db/scope'
 import { lockDeletions } from '../../platform/db/locks'
 import { DomainError, NotFound } from '../../platform/errors'
 import { on, serve } from '../../platform/http/serve'
-import { actorOf, currentUser, todayOf } from '../auth/authenticated'
+import { actorOf, currentUser, readerOf, todayOf } from '../auth/authenticated'
 import { exists, idsOf } from '../links/read'
 import type { LinkRegistry } from '../links/registry'
 import { partWithHidden } from './lent'
@@ -38,14 +38,14 @@ class ReminderInThePast extends DomainError {
 async function named(
   registry: LinkRegistry,
   q: Queryable,
-  workspaceId: WorkspaceId,
+  reader: Reader,
   rows: readonly ReminderRow[],
 ): Promise<Named[]> {
   const kinds = [...new Set(rows.map((r) => r.objectType))]
   const found = new Map<string, LinkCandidate>()
   for (const type of kinds) {
     const ids = rows.filter((r) => r.objectType === type).map((r) => r.objectId)
-    const things = await registry.of(type).rows(q, workspaceId, { ids, limit: ids.length })
+    const things = await registry.of(type).rows(q, reader, { ids, limit: ids.length })
     for (const t of things) found.set(`${type}:${t.id}`, t)
   }
   return rows.flatMap((row) => {
@@ -92,9 +92,9 @@ export const reminderRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> =
     const [done] = await app.db.transaction(async (tx) => {
       // Before the thing is looked for: one whose delete is under way is gone after it.
       await lockDeletions(tx, ctx.workspaceId)
-      if (!(await exists(registry, tx, ctx.workspaceId, thing))) throw new NotFound('Object')
+      if (!(await exists(registry, tx, ctx, thing))) throw new NotFound('Object')
       await partWithHidden(tx, ctx, thing, set)
-      return named(registry, tx, ctx.workspaceId, [await setReminder(tx, ctx, thing, set)])
+      return named(registry, tx, ctx, [await setReminder(tx, ctx, thing, set)])
     })
     return toResponse(done!)
   }
@@ -103,27 +103,27 @@ export const reminderRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> =
     on(api.reminders.list, async (req) => {
       const { workspaceId } = currentUser(req)
       const rows = await allReminders(app.db, workspaceId)
-      return { reminders: (await named(registry, app.db, workspaceId, rows)).map(toResponse) }
+      return { reminders: (await named(registry, app.db, readerOf(req), rows)).map(toResponse) }
     }),
 
     on(api.reminders.due, async (req) => {
       const { workspaceId } = currentUser(req)
       const rows = await remindersDue(app.db, workspaceId, todayOf(req))
-      return { reminders: (await named(registry, app.db, workspaceId, rows)).map(toResponse) }
+      return { reminders: (await named(registry, app.db, readerOf(req), rows)).map(toResponse) }
     }),
 
     on(api.reminders.calendar, async (req) => {
       const { workspaceId } = currentUser(req)
       const rows = await remindersBetween(app.db, workspaceId, req.query.from, req.query.to)
-      return { entries: (await named(registry, app.db, workspaceId, rows)).map(toCalendarEntry) }
+      return { entries: (await named(registry, app.db, readerOf(req), rows)).map(toCalendarEntry) }
     }),
 
     on(api.reminders.of, async (req) => {
       const { workspaceId } = currentUser(req)
-      if (!(await exists(registry, app.db, workspaceId, req.params))) throw new NotFound('Object')
+      if (!(await exists(registry, app.db, readerOf(req), req.params))) throw new NotFound('Object')
       const ids = await idsOf(registry, app.db, workspaceId, req.params)
       const row = await reminderOf(app.db, workspaceId, req.params, ids)
-      const [one] = row ? await named(registry, app.db, workspaceId, [row]) : []
+      const [one] = row ? await named(registry, app.db, readerOf(req), [row]) : []
       return { reminder: one ? toResponse(one) : null }
     }),
 

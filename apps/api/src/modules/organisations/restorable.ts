@@ -20,7 +20,7 @@ export const organisationRestorable: Restorable = {
     ],
   },
   settle,
-  present: async (q, workspaceId, id) => {
+  present: async (q, { workspaceId }, id) => {
     const [row] = await q
       .select({ name: organisations.name })
       .from(organisations)

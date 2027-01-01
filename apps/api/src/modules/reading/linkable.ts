@@ -13,7 +13,7 @@ const TEXT = [
 
 export const readingLinkable: Linkable = {
   type: 'reading',
-  count: (q, workspaceId, text, also) =>
+  count: (q, { workspaceId }, text, also) =>
     countWhere(
       q,
       readingItems,
@@ -22,7 +22,7 @@ export const readingLinkable: Linkable = {
         withAlso(matching(TEXT, text), readingItems.id, also),
       ),
     ),
-  rows: async (q, workspaceId, want) => {
+  rows: async (q, { workspaceId }, want) => {
     const { where, orderBy, limit, offset } = wanted(
       want,
       {

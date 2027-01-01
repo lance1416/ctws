@@ -23,7 +23,7 @@ export const connectionRoutes: FastifyPluginAsyncZod<{
     on(api.connections.of, async (req) => {
       const w = by(req)
       const { type, id } = req.query
-      if (!(await exists(registry, app.db, w.workspaceId, { type, id }))) {
+      if (!(await exists(registry, app.db, w.ctx, { type, id }))) {
         throw new NotFound('Object')
       }
       return connectionsOf(w, app.db, req.query)
@@ -37,7 +37,7 @@ export const connectionRoutes: FastifyPluginAsyncZod<{
         { type: withType, id: withId },
       ]
       for (const end of [a, b]) {
-        if (!(await exists(registry, app.db, w.workspaceId, end))) throw new NotFound('Object')
+        if (!(await exists(registry, app.db, w.ctx, end))) throw new NotFound('Object')
       }
       return pairOf(w, app.db, a, b)
     }),

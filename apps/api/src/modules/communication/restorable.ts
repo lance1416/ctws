@@ -34,7 +34,8 @@ export const communicationRestorable = (registry: LinkRegistry): Restorable => (
   settle,
   // A thread has an address, and goes with the last message of it.
   lastAt: (q, ctx, id) => wentWith(q, ctx, { table: 'communication_threads', id }),
-  present: async (q, workspaceId, id) => {
+  present: async (q, reader, id) => {
+    const { workspaceId } = reader
     const [row] = await q
       .select({ projectId: communications.projectId })
       .from(communications)
@@ -46,7 +47,7 @@ export const communicationRestorable = (registry: LinkRegistry): Restorable => (
       )
     if (!row) return null
     const message = await getCommunication(q, workspaceId, id as CommunicationId)
-    const name = await partyNamer(registry, q, workspaceId, [message])
+    const name = await partyNamer(registry, q, reader, [message])
     return {
       title: messageName({ ...message, parties: name(message.parties) }),
       ...(await inProject(q, workspaceId, row.projectId)),

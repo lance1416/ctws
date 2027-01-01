@@ -206,16 +206,13 @@ export async function addEmail(
   await tx.update(people).set({ updatedAt: now }).where(eq(people.id, id))
 }
 
-export async function createPerson(
-  db: Db,
-  { workspaceId, now }: Actor,
-  body: CreatePersonBody,
-): Promise<PersonRow> {
+export async function createPerson(db: Db, ctx: Actor, body: CreatePersonBody): Promise<PersonRow> {
+  const { workspaceId, now } = ctx
   checkBirthday(body.birthday)
   return db.transaction(async (tx) => {
     const id = body.id ?? newId(personId)
     const asked = { type: 'person', id: body.id, entity: 'Person' } as const
-    if (await madeBefore(tx, { workspaceId, now }, people, asked)) {
+    if (await madeBefore(tx, ctx, people, asked)) {
       return getPerson(tx, workspaceId, id)
     }
     await assertProjectsVisible(tx, workspaceId, body.projectIds ?? [])
@@ -246,11 +243,11 @@ export async function createPerson(
     await putChannels(tx, id, [], body.channels ?? [])
     await putAliases(tx, id, [], body.aliases ?? [])
     await putCircleMemberships(tx, id, body.circleIds ?? [])
-    await eventLog(tx, { workspaceId, now }).append({ type: 'person', id }, 'created', {
+    await eventLog(tx, ctx).append({ type: 'person', id }, 'created', {
       to: { name: named.name },
     })
     if (body.note) {
-      await syncMentions(tx, { workspaceId, now }, { type: 'person', id }, 'note', body.note)
+      await syncMentions(tx, ctx, { type: 'person', id }, 'note', body.note)
     }
     return getPerson(tx, workspaceId, id)
   })
@@ -261,11 +258,12 @@ const SITTING_MIN = 30
 
 export async function updatePerson(
   db: Db,
-  { workspaceId, now }: Actor,
+  ctx: Actor,
   id: PersonId,
   { from: writtenFrom, ...patch }: UpdatePersonBody,
   save: Save | null = null,
 ): Promise<PersonRow> {
+  const { workspaceId, now } = ctx
   checkBirthday(patch.birthday)
   return db.transaction(async (tx) => {
     const mark = await markOf(tx, workspaceId, save)
@@ -308,7 +306,7 @@ export async function updatePerson(
     if (channels) await putChannels(tx, id, current.channels, channels)
     if (aliases) await putAliases(tx, id, current.aliases, aliases)
     if (circleIds) await putCircleMemberships(tx, id, circleIds)
-    const log = eventLog(tx, { workspaceId, now })
+    const log = eventLog(tx, ctx)
     const named2 = nameColumns(patch, current)
     if (named2 !== null && named2.name !== current.name) {
       await log.append({ type: 'person', id }, 'field_changed', {
@@ -332,7 +330,7 @@ export async function updatePerson(
       await log.carryOn({ type: 'person', id }, 'field_changed', change, SITTING_MIN, {
         field: 'note',
       })
-      await syncMentions(tx, { workspaceId, now }, { type: 'person', id }, 'note', fields.note)
+      await syncMentions(tx, ctx, { type: 'person', id }, 'note', fields.note)
     }
     await mark.written(id)
     return getPerson(tx, workspaceId, id)

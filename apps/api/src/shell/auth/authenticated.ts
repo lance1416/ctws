@@ -1,7 +1,7 @@
 import { workspaceId } from '@ctws/contracts'
 import { dayIn } from '@ctws/core'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import type { Actor } from '../../platform/db/scope'
+import type { Actor, Reader } from '../../platform/db/scope'
 import { SESSION_COOKIE, setSessionCookie } from './cookie'
 import { NotAMemberError, OtherAccountError, SessionRequiredError } from './errors'
 import { membershipOf } from './membership'
@@ -79,7 +79,13 @@ export function todayOf(req: FastifyRequest): string {
   return today
 }
 
-/** The request's workspace and the app clock's now, for a write. */
+/** The request's workspace, read in the zone of the person who asks. */
+export function readerOf(req: FastifyRequest): Reader {
+  const { workspaceId, timezone } = currentUser(req)
+  return { workspaceId, zone: timezone }
+}
+
+/** The same, with the person and the app clock's now, for a write. */
 export function actorOf(req: FastifyRequest): Actor {
-  return { workspaceId: currentUser(req).workspaceId, now: req.server.clock() }
+  return { ...readerOf(req), by: currentUser(req).id, now: req.server.clock() }
 }

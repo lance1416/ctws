@@ -7,13 +7,12 @@ import {
 } from '@ctws/contracts'
 import { addDays, dayIn } from '@ctws/core'
 import { sql, type SQL } from 'drizzle-orm'
-import type { Queryable, Tx } from '../../platform/db/client'
+import type { Tx } from '../../platform/db/client'
 import { newId } from '../../platform/db/ids'
 import type { Actor } from '../../platform/db/scope'
 import { ident } from '../../platform/db/sql'
 import { instant } from '../../platform/db/time'
 import { instantOf } from '../../platform/zone'
-import { zoneOf } from '../auth/zone'
 import type { SavedRow } from './kept'
 import { deletions, type Facts } from './tables'
 
@@ -46,9 +45,8 @@ export type Entry = {
   files?: SQL
 }
 
-/** The last moment to bring back what is deleted now: the end of the account's day 30 days on. */
-async function lastMoment(q: Queryable, { workspaceId, now }: Actor): Promise<Date> {
-  const zone = await zoneOf(q, workspaceId)
+/** The last moment to bring back what a person deletes now: the end of his day 30 days on. */
+function lastMoment({ zone, now }: Actor): Date {
   const after = addDays(dayIn(now, zone), RESTORE_DAYS + 1)
   return new Date(instantOf(`${after}T00:00`, zone).getTime() - 1)
 }
@@ -101,7 +99,7 @@ export async function keep(
   shell: { rows: readonly RowsOf[]; changed: readonly Changing[]; files: SQL },
 ): Promise<NonNullable<DeletedResponse['undo']>> {
   const id = newId(deletionId)
-  const until = await lastMoment(tx, ctx)
+  const until = lastMoment(ctx)
   const facts: Facts = {
     in: null,
     meeting: null,
@@ -113,9 +111,9 @@ export async function keep(
   const some = sql`p.part -> 'rows' <> '[]'`
   await tx.execute(sql`
     insert into ${deletions}
-      (id, workspace_id, object_type, object_id, title, deleted_at, until, facts, kept)
+      (id, workspace_id, object_type, object_id, title, deleted_at, by_id, until, facts, kept)
     select ${id}, ${ctx.workspaceId}, ${entry.type}, ${entry.id}, ${entry.title},
-      ${instant(ctx.now)}, ${instant(until)}, ${JSON.stringify(facts)}::jsonb,
+      ${instant(ctx.now)}, ${ctx.by}, ${instant(until)}, ${JSON.stringify(facts)}::jsonb,
       jsonb_build_object(
         'rows', ${arrayOf([...entry.rows.map(groupOf), ...shell.rows.map(shellGroupOf)], some)},
         'changed', ${arrayOf([...(entry.changed ?? []), ...shell.changed].map(changesOf), sql`true`)},

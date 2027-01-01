@@ -136,9 +136,10 @@ export const personConnections: ConnectionSource = {
         .where(within(scoped(people, workspaceId), inArray(people.id, [...ids] as PersonId[])))
         .orderBy(asc(people.sortKey), asc(people.name), asc(people.id))
     ).map((r) => r.id),
-  async rows(registry, q, workspaceId, ids) {
+  async rows(registry, q, reader, ids) {
+    const { workspaceId } = reader
     const [things, roles] = await Promise.all([
-      named(registry, q, workspaceId, 'person', ids),
+      named(registry, q, reader, 'person', ids),
       rolesOf(q, workspaceId, ids as PersonId[]),
     ])
     return things.map((t) => {

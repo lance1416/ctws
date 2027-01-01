@@ -1,7 +1,7 @@
 import { api } from '@ctws/contracts'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { on, serve } from '../../platform/http/serve'
-import { currentUser } from '../auth'
+import { currentUser, readerOf } from '../auth'
 import { exists } from '../links/read'
 import type { LinkRegistry } from '../links/registry'
 import { NotFound } from '../../platform/errors'
@@ -15,7 +15,7 @@ export const timelineRoutes: FastifyPluginAsyncZod<Opts> = async (app, { registr
     on(api.timeline.of, async (req) => {
       const { workspaceId, timezone } = currentUser(req)
       const subject = { type: req.query.type, id: req.query.id }
-      if (!(await exists(registry, app.db, workspaceId, subject))) throw new NotFound('Object')
+      if (!(await exists(registry, app.db, readerOf(req), subject))) throw new NotFound('Object')
       const { rows, page } = await readTimeline(
         app.db,
         sources,

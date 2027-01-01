@@ -4,7 +4,7 @@ import { z } from 'zod'
 import type { Queryable, Tx } from '../../platform/db/client'
 import { lockDeletions } from '../../platform/db/locks'
 import { rowsOf } from '../../platform/db/raw'
-import type { Actor } from '../../platform/db/scope'
+import type { Actor, Reader } from '../../platform/db/scope'
 import {
   filesDue,
   inACopy,
@@ -34,8 +34,8 @@ const TABLES: Record<ObjectType, string> = {
   note: 'notes',
 }
 
-const ownerNow = async (registry: LinkRegistry, q: Queryable, ctx: Actor, owner: Owner) =>
-  (await registry.of(owner.type).rows(q, ctx.workspaceId, { ids: [owner.id], limit: 1 }))[0]
+const ownerNow = async (registry: LinkRegistry, q: Queryable, reader: Reader, owner: Owner) =>
+  (await registry.of(owner.type).rows(q, reader, { ids: [owner.id], limit: 1 }))[0]
 
 const nameOf = (r: Resource) =>
   r.name ?? r.previewTitle ?? r.url.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '')
@@ -88,11 +88,10 @@ export const resourceRestorable = (registry: LinkRegistry): Restorable => ({
     await eventLog(tx, ctx).append(owner, 'resource_added', { url: row.url, name: row.name })
     return {}
   },
-  present: async (q, workspaceId, id) => {
-    const row = await getResource(q, workspaceId, resourceId.parse(id)).catch(() => null)
+  present: async (q, reader, id) => {
+    const row = await getResource(q, reader.workspaceId, resourceId.parse(id)).catch(() => null)
     if (!row) return null
-    const ctx = { workspaceId, now: new Date(0) }
-    const on = await ownerNow(registry, q, ctx, { type: row.ownerType, id: row.ownerId })
+    const on = await ownerNow(registry, q, reader, { type: row.ownerType, id: row.ownerId })
     return {
       title: nameOf(row),
       in: on ? { type: row.ownerType, id: row.ownerId, title: on.title } : null,

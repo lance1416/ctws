@@ -1,5 +1,5 @@
 import { idFrom, noteId, type WorkspaceId } from '@ctws/contracts'
-import { dayNoteTitle, firstLine } from '@ctws/core'
+import { dayIn, dayNoteTitle, firstLine } from '@ctws/core'
 import { and, desc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm'
 import { scoped, within } from '../../platform/db/scope'
 import {
@@ -10,7 +10,6 @@ import {
   wordsMatch,
   writtenMatches,
 } from '../../platform/db/sql'
-import { todayIn } from '../../shell/auth'
 import {
   countWhere,
   deepText,
@@ -116,7 +115,7 @@ const picked = (text: string, also: readonly string[] = []): SQL | undefined =>
 
 export const noteLinkable: Linkable = {
   type: 'note',
-  count: (q, workspaceId, text, also, search) =>
+  count: (q, { workspaceId }, text, also, search) =>
     countWhere(
       q,
       notes,
@@ -132,7 +131,7 @@ export const noteLinkable: Linkable = {
     ),
   // A day's note is called by its date, and an untitled note on a meeting by the meeting's name
   // (`retitle`), so those find them too: "Atlas weekly" finds the series' notes.
-  alsoFound: async (q, workspaceId, text) => {
+  alsoFound: async (q, { workspaceId }, text) => {
     const found = await q
       .select({ id: notes.id })
       .from(notes)
@@ -141,7 +140,7 @@ export const noteLinkable: Linkable = {
       )
     return found.map((r) => r.id)
   },
-  rows: async (q, workspaceId, want) => {
+  rows: async (q, { workspaceId }, want) => {
     const text = 'text' in want ? want.text : ''
     // Asked for by another text, a day's note is ranked by its words, and one that only its name
     // answers comes after all the rest.
@@ -203,7 +202,7 @@ export const noteLinkable: Linkable = {
   // A day's note is that day's. An untitled note on one meeting is that meeting's, on that day, as
   // every list calls it ("Atlas weekly, Oct 19"): its name comes from the meetings, through the
   // registry. One whose meeting was deleted keeps the day it was of.
-  retitle: async (q, workspaceId, rows, registry) => {
+  retitle: async (q, reader, rows, registry) => {
     const ids = rows.map((r) => idFrom(noteId, r.id))
     if (ids.length === 0) return rows
     const hung = await q
@@ -217,7 +216,7 @@ export const noteLinkable: Linkable = {
       .from(notes)
       .where(
         within(
-          scoped(notes, workspaceId),
+          scoped(notes, reader.workspaceId),
           and(
             inArray(notes.id, ids),
             or(
@@ -231,19 +230,19 @@ export const noteLinkable: Linkable = {
     const named = new Map<string, string>()
     const days = hung.filter((h) => h.day)
     if (days.length > 0) {
-      const today = await todayIn(q, workspaceId, registry.now())
+      const today = dayIn(registry.now(), reader.zone)
       for (const h of days) named.set(h.id, dayNoteTitle(h.day!, today))
     }
     for (const h of hung.filter((h) => h.heldAt && !h.meetingId)) {
       const own = rows.find((r) => r.id === h.id)!.title
-      named.set(h.id, `${own}, ${monthDay(await todayIn(q, workspaceId, h.heldAt!))}`)
+      named.set(h.id, `${own}, ${monthDay(dayIn(h.heldAt!, reader.zone))}`)
     }
     const on = hung.filter((h) => !h.day && h.meetingId && h.occurrenceId)
     if (on.length > 0) {
       const meetingIds = [...new Set(on.map((h) => h.meetingId!))]
       const meetings = await registry
         .of('meeting')
-        .rows(q, workspaceId, { ids: meetingIds, limit: meetingIds.length })
+        .rows(q, reader, { ids: meetingIds, limit: meetingIds.length })
       const nameOf = new Map(meetings.map((m) => [m.id, m.title]))
       for (const h of on) {
         const meeting = nameOf.get(h.meetingId!)

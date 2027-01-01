@@ -217,6 +217,8 @@ export async function createTask(
         stageSince: stage ? ctx.now : null,
         completedAt: input.status === 'done' ? ctx.now : null,
         repeat: input.repeat ?? null,
+        madeById: ctx.by,
+        changedById: ctx.by,
         createdAt: ctx.now,
         updatedAt: ctx.now,
         rank: rankBetween(last?.rank ?? null, null),
@@ -373,6 +375,7 @@ async function editTask(
   }
   if (events.length === 0 && set.notes === undefined && !repeatChanged) return row
 
+  set.changedById = ctx.by
   set.updatedAt = editedAt(ctx.now, tasks.updatedAt)
   let [updated] = await tx.update(tasks).set(set).where(eq(tasks.id, id)).returning()
   const log = taskLog(tx, ctx)
@@ -521,6 +524,7 @@ async function moveTask(tx: Tx, ctx: Actor, id: TaskId, input: TaskPosition): Pr
       parentId: destParentId,
       projectId: destProjectId,
       rank,
+      changedById: ctx.by,
       updatedAt: editedAt(ctx.now, tasks.updatedAt),
       // A stage is the old project's, so it does not travel.
       ...(projectChanged ? { stageId: null, stageSince: null } : {}),

@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import type { ObjectType } from '@ctws/contracts'
+import type { ObjectType, UserId } from '@ctws/contracts'
 import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
 import type { Tx } from '../../platform/db/client'
@@ -30,11 +30,16 @@ export function eventLog(q: Tx, ctx: Actor) {
     type: e.type,
     payload: e.payload,
     occurredAt: ctx.now,
+    byId: ctx.by,
   })
+
+  /** Whether the person who writes may take an event back: his own, or one that has nobody. */
+  const isTheirs = ({ byId }: { byId: UserId | null }) => byId === null || byId === ctx.by
 
   /**
    * Leaves out the events that take back the newest of their kind, soon after it, and deletes
-   * those: a change and its Undo are as if neither had happened.
+   * those: a change and its Undo are as if neither had happened. One of someone else stays, and
+   * so does what puts it back: that is a change of its own.
    */
   async function standingOf(list: readonly LogEvent[]): Promise<LogEvent[]> {
     const asked = list.map(undoneTypes)
@@ -47,6 +52,7 @@ export function eventLog(q: Tx, ctx: Actor) {
         objectId: events.objectId,
         type: events.type,
         payload: events.payload,
+        byId: events.byId,
       })
       .from(events)
       .where(
@@ -70,7 +76,7 @@ export function eventLog(q: Tx, ctx: Actor) {
           r.objectId === e.subject.id &&
           sameMatter(e, r),
       )
-      if (!last || !undoes(e, last)) return true
+      if (!last || !isTheirs(last) || !undoes(e, last)) return true
       gone.add(last.id)
       return false
     })
@@ -88,8 +94,9 @@ export function eventLog(q: Tx, ctx: Actor) {
       appendAll([{ subject, type, payload }]),
     /**
      * One change made a little at a time, as writing saved as it goes: within `minutes` of the
-     * thing's last event, if that was the same type, that one is carried on to `to` instead of
-     * another being added. One carried back to what it started from changed nothing, and goes.
+     * thing's last event, if that was the same type and person, that one is carried on to `to`
+     * instead of another being added. One carried back to what it started from changed nothing, and
+     * goes.
      * `which` tells apart events of one type: the field they are of.
      */
     async carryOn(
@@ -105,6 +112,7 @@ export function eventLog(q: Tx, ctx: Actor) {
           type: events.type,
           occurredAt: events.occurredAt,
           payload: events.payload,
+          byId: events.byId,
         })
         .from(events)
         .where(
@@ -119,7 +127,7 @@ export function eventLog(q: Tx, ctx: Actor) {
       const since = last ? ctx.now.getTime() - last.occurredAt.getTime() : Infinity
       const { from, field } = (last?.payload ?? {}) as { from?: unknown; field?: unknown }
       const isSame = last?.type === type && field === which.field
-      if (!last || !isSame || since > minutes * 60_000) {
+      if (!last || !isSame || !isTheirs(last) || since > minutes * 60_000) {
         await q.insert(events).values(row({ subject, type, payload: { ...which, ...change } }))
         return
       }

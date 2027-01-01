@@ -4,7 +4,7 @@ import { stagesOf } from '../../shell/projects'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { SAVE_HEADER, saveOf } from '../../platform/http/saveOrder'
 import { LONG_SAVE, on, serve } from '../../platform/http/serve'
-import { actorOf, currentUser, todayOf } from '../../shell/auth'
+import { actorOf, currentUser, readerOf, todayOf } from '../../shell/auth'
 import { nextAbout, type LinkRegistry } from '../../shell/links'
 import { relatedAmong } from '../../shell/relations'
 import { reminderDays } from '../../shell/reminders'
@@ -72,7 +72,7 @@ export const taskRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
           children: Object.fromEntries(all.children),
           blockers: Object.fromEntries(await blockersFor(tx, workspaceId, ids)),
           organisations: Object.fromEntries(
-            await relatedAmong(registry, tx, workspaceId, { type: 'task', ids }, 'organisation'),
+            await relatedAmong(registry, tx, readerOf(req), { type: 'task', ids }, 'organisation'),
           ),
           total: all.total,
           reminders: Object.fromEntries(await reminderDays(tx, workspaceId, 'task', ids)),
@@ -183,7 +183,7 @@ export const taskRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
       const organisations = await relatedAmong(
         registry,
         app.db,
-        user.workspaceId,
+        readerOf(req),
         { type: 'task', ids: board.tasks.map((t) => t.id) },
         'organisation',
       )

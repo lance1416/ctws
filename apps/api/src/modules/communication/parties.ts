@@ -1,9 +1,9 @@
-import type { NamedParty, WorkspaceId } from '@ctws/contracts'
+import type { NamedParty } from '@ctws/contracts'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Queryable } from '../../platform/db/client'
 import { rowsOf } from '../../platform/db/raw'
-import { scoped } from '../../platform/db/scope'
+import { type Reader, scoped } from '../../platform/db/scope'
 import type { LinkRegistry } from '../../shell/links'
 import { partiesFound, partyNamer } from './names'
 import type { StoredParty } from './queries'
@@ -24,9 +24,10 @@ const counted = z.object({
 export async function threadParties(
   registry: LinkRegistry,
   q: Queryable,
-  workspaceId: WorkspaceId,
+  reader: Reader,
   text: string | undefined,
 ): Promise<{ party: NamedParty; threads: number }[]> {
+  const { workspaceId } = reader
   const result = await q.execute(sql`
     select p.party_type as "type", p.party_id::text as "id",
       case when p.party_type = 'address' then min(p.address) end as "address",
@@ -39,7 +40,7 @@ export async function threadParties(
       case when p.party_type = 'address' then lower(p.address) end`)
   let rows = rowsOf(result, counted)
   if (text) {
-    const { person, organisation } = await partiesFound(registry, q, workspaceId, text, 500)
+    const { person, organisation } = await partiesFound(registry, q, reader, text, 500)
     const found = new Set([...person, ...organisation])
     const lower = text.toLowerCase()
     rows = rows.filter((r) =>
@@ -49,7 +50,7 @@ export async function threadParties(
     )
   }
   const stored = rows.map((r): StoredParty & { threads: number } => ({ ...r, role: null }))
-  const name = await partyNamer(registry, q, workspaceId, [{ parties: stored }])
+  const name = await partyNamer(registry, q, reader, [{ parties: stored }])
   return stored
     .flatMap((r) => name([r]).map((party) => ({ party, threads: r.threads })))
     .sort((a, b) => b.threads - a.threads || a.party.name.localeCompare(b.party.name))

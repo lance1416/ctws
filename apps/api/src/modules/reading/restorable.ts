@@ -9,7 +9,7 @@ export const readingRestorable: Restorable = {
   type: 'reading',
   place: (tx, { workspaceId }, { kept }) =>
     projectGone(tx, workspaceId, rowsIn(kept.rows, 'reading_items')[0]!.project_id),
-  present: async (q, workspaceId, id) => {
+  present: async (q, { workspaceId }, id) => {
     const [row] = await q
       .select()
       .from(readingItems)

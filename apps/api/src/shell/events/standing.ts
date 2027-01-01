@@ -8,7 +8,9 @@ export const TAKEN_BACK_MS = 70_000
 
 /**
  * A log as it stands: a change and the taking back of it are not in it, as if neither had
- * happened. Of a run of changes each reversing the one before, an odd one is left, the last.
+ * happened. One that someone else put back stands, and so does the putting back; one written before
+ * the log said who has nobody, and anyone takes it back. Of a run of changes each reversing the one
+ * before, an odd one is left, the last.
  * `rows` selects rows of `events`, whole things at a time; a thing's rows of one type are one
  * log, and `reversible` says of `ev` whether it can take the one before it back. A table in
  * itself, to be read as `events` is.
@@ -31,6 +33,7 @@ export const standing = (rows: SQL, reversible: SQL): SQL => sql`(
             ${reversible}
               and ev.payload -> 'from' = lag(ev.payload -> 'to') over same
               and ev.payload -> 'to' = lag(ev.payload -> 'from') over same
+              and (lag(ev.by_id) over same is null or lag(ev.by_id) over same = ev.by_id)
               and ev.occurred_at - lag(ev.occurred_at) over same
                 <= ${`${TAKEN_BACK_MS} milliseconds`}::interval,
             false

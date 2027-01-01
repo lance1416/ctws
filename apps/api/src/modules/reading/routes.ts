@@ -1,10 +1,11 @@
-import { api, type PersonId, type ReadingItemResponse, type WorkspaceId } from '@ctws/contracts'
+import { api, type PersonId, type ReadingItemResponse } from '@ctws/contracts'
 import { avatarInitials, splitName } from '@ctws/core'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
+import type { Reader } from '../../platform/db/scope'
 import type { Queryable } from '../../platform/db/client'
 import { on, serve } from '../../platform/http/serve'
 import { daysUpTo } from '../../platform/zone'
-import { actorOf, currentUser } from '../../shell/auth'
+import { actorOf, currentUser, readerOf } from '../../shell/auth'
 import type { LinkRegistry } from '../../shell/links'
 import { namesOfDeleted } from '../../shell/tombstones'
 import { type Recommender, toReadingItemResponse } from './mapper'
@@ -35,15 +36,14 @@ const ADDS_PER_MINUTE = 30
 async function respond(
   registry: LinkRegistry,
   q: Queryable,
-  workspaceId: WorkspaceId,
+  reader: Reader,
   rows: readonly ReadingItemRow[],
 ): Promise<ReadingItemResponse[]> {
+  const { workspaceId } = reader
   const ids = [...new Set(rows.flatMap((r) => (r.recommendedBy ? [r.recommendedBy] : [])))]
   const names = new Map<PersonId, Recommender>()
   if (ids.length > 0) {
-    for (const who of await registry
-      .of('person')
-      .rows(q, workspaceId, { ids, limit: ids.length })) {
+    for (const who of await registry.of('person').rows(q, reader, { ids, limit: ids.length })) {
       if (who.type !== 'person') continue
       const id = who.id as PersonId
       names.set(id, { id, name: who.title, initials: who.initials, avatarId: who.avatarId })
@@ -61,8 +61,8 @@ async function respond(
 export const readingRoutes =
   (deps: ReadingDeps): FastifyPluginAsyncZod<{ registry: LinkRegistry }> =>
   async (app, { registry }) => {
-    const one = async (q: Queryable, workspaceId: WorkspaceId, row: ReadingItemRow) =>
-      (await respond(registry, q, workspaceId, [row]))[0]!
+    const one = async (q: Queryable, reader: Reader, row: ReadingItemRow) =>
+      (await respond(registry, q, reader, [row]))[0]!
     serve(app, [
       on(api.reading.list, async (req) => {
         const { workspaceId } = currentUser(req)
@@ -73,7 +73,7 @@ export const readingRoutes =
           { ...filter, unfiled: unfiled === 'true' },
           { limit, cursor },
         )
-        return { reading: await respond(registry, app.db, workspaceId, rows), ...said }
+        return { reading: await respond(registry, app.db, readerOf(req), rows), ...said }
       }),
 
       on(api.reading.finished, async (req) => {
@@ -81,7 +81,7 @@ export const readingRoutes =
         const { day } = req.query
         const window = daysUpTo(day, day, timezone, app.clock())
         const rows = await listFinishedReading(app.db, workspaceId, window)
-        return { reading: await respond(registry, app.db, workspaceId, rows) }
+        return { reading: await respond(registry, app.db, readerOf(req), rows) }
       }),
 
       on(api.reading.calendar, async (req) => ({
@@ -91,12 +91,12 @@ export const readingRoutes =
       on(api.reading.search, async (req) => {
         const { workspaceId } = currentUser(req)
         const { rows, page } = await searchReadingItems(app.db, workspaceId, req.query.q, req.query)
-        return { reading: await respond(registry, app.db, workspaceId, rows), page }
+        return { reading: await respond(registry, app.db, readerOf(req), rows), page }
       }),
 
       on(api.reading.get, async (req) => {
         const { workspaceId } = currentUser(req)
-        return one(app.db, workspaceId, await getReadingItem(app.db, workspaceId, req.params.id))
+        return one(app.db, readerOf(req), await getReadingItem(app.db, workspaceId, req.params.id))
       }),
 
       on(
@@ -105,7 +105,7 @@ export const readingRoutes =
           const actor = actorOf(req)
           const created = await createReadingItem(app.db, actor, req.body)
           const row = await withFetched(deps, app.db, actor.workspaceId, created)
-          return one(app.db, actor.workspaceId, row)
+          return one(app.db, actor, row)
         },
         {
           config: {
@@ -120,7 +120,7 @@ export const readingRoutes =
       on(api.reading.update, async (req) => {
         const actor = actorOf(req)
         const row = await updateReadingItem(registry, app.db, actor, req.params.id, req.body)
-        return one(app.db, actor.workspaceId, row)
+        return one(app.db, actor, row)
       }),
 
       on(api.reading.remove, async (req) => {

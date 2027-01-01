@@ -109,7 +109,7 @@ const belowSql = (ids: readonly string[]) => sql`below(top, id) as (
 async function openBelow(
   registry: Parameters<ConnectionSource['rows']>[0],
   q: Queryable,
-  workspaceId: Parameters<ConnectionSource['edges']>[1],
+  reader: Parameters<ConnectionSource['rows']>[2],
   ids: readonly string[],
 ) {
   const rows = rowsOf(
@@ -129,7 +129,7 @@ async function openBelow(
   const tasks = new Map(
     (rows.length === 0
       ? []
-      : await named(registry, q, workspaceId, 'task', [...new Set(rows.map((r) => r.id))])
+      : await named(registry, q, reader, 'task', [...new Set(rows.map((r) => r.id))])
     ).map((t) => [t.id as string, t]),
   )
   const byTop = new Map<string, Extract<Connection, { type: 'task' }>['openBelow']>()
@@ -197,9 +197,9 @@ export const taskConnections: ConnectionSource = {
       z.object({ id: z.string() }),
     ).map((r) => r.id),
 
-  async rows(registry, q, workspaceId, ids) {
+  async rows(registry, q, reader, ids) {
     const [things, facts, open] = await Promise.all([
-      named(registry, q, workspaceId, 'task', ids),
+      named(registry, q, reader, 'task', ids),
       q.execute(sql`
         with recursive ${belowSql(ids)}
         select t.id::text as id, s.name as stage,
@@ -214,7 +214,7 @@ export const taskConnections: ConnectionSource = {
           ) as done
         from tasks t left join project_stages s on s.id = t.stage_id
         where t.id = ${anyOf(ids)}`),
-      openBelow(registry, q, workspaceId, ids),
+      openBelow(registry, q, reader, ids),
     ])
     const byId = new Map(
       rowsOf(

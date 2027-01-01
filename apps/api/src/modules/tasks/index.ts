@@ -30,6 +30,7 @@ export const tasksModule = fixedModule({
     field: 'notes',
     deleted: tasks.deletedAt,
     updated: tasks.updatedAt,
+    changedBy: tasks.changedById,
     log: (tx, ctx, id, was, next) =>
       taskLog(tx, ctx).append(id as TaskId, 'notes_changed', { from: was, to: next }),
   }),

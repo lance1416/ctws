@@ -2,7 +2,7 @@ import { api, type DeletedKind } from '@ctws/contracts'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { NotFound } from '../../platform/errors'
 import { on, serve } from '../../platform/http/serve'
-import { currentUser } from '../auth/authenticated'
+import { actorOf } from '../auth/authenticated'
 import type { Restorable } from '../deletions/kinds'
 import { wayBack } from '../deletions/list'
 import { getTombstone } from './store'
@@ -13,8 +13,8 @@ type Options = { kinds: ReadonlyMap<DeletedKind, Restorable> }
 export const tombstoneRoutes: FastifyPluginAsyncZod<Options> = async (app, { kinds }) => {
   serve(app, [
     on(api.tombstones.get, async (req) => {
-      const { workspaceId } = currentUser(req)
-      const ctx = { workspaceId, now: app.clock() }
+      const ctx = actorOf(req)
+      const { workspaceId } = ctx
       let asked = req.params
       let found = await getTombstone(app.db, workspaceId, asked)
       if (!found) {

@@ -48,13 +48,13 @@ export const personLinkable: Linkable = {
     return rows.map((r) => r.id)
   },
   addEmail: (tx, actor, id, address) => addEmail(tx, actor, id as PersonId, address),
-  count: (q, workspaceId, text, also, notes) =>
+  count: (q, { workspaceId }, text, also, notes) =>
     countWhere(
       q,
       people,
       within(scoped(people, workspaceId), withAlso(foundAs(text, notes), people.id, also)),
     ),
-  rows: async (q, workspaceId, want) => {
+  rows: async (q, { workspaceId }, want) => {
     const deep = deepText(want)
     const {
       where: byIds,

@@ -116,6 +116,8 @@ export async function comeRound(
       stageSince: row.stageId ? ctx.now : null,
       repeat: handOn(row.repeat, anchor),
       rank: rankBetween(row.rank, after?.rank ?? null),
+      madeById: ctx.by,
+      changedById: ctx.by,
       createdAt: ctx.now,
       updatedAt: ctx.now,
     })

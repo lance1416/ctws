@@ -68,9 +68,7 @@ async function anchorColumns(
   anchor: NoteAnchor | null | undefined,
 ): Promise<Pick<Note, 'anchorType' | 'anchorId' | 'occurrenceId' | 'heldAt'>> {
   if (!anchor) return { anchorType: null, anchorId: null, occurrenceId: null, heldAt: null }
-  const [thing] = await registry
-    .of(anchor.type)
-    .rows(tx, ctx.workspaceId, { ids: [anchor.id], limit: 1 })
+  const [thing] = await registry.of(anchor.type).rows(tx, ctx, { ids: [anchor.id], limit: 1 })
   if (!thing) throw new NotFound('Object')
   const occurrenceId = anchor.occurrenceId ?? null
   const heldAt =
@@ -247,6 +245,8 @@ export async function createNote(
         body: body.body,
         ...anchored,
         folderId,
+        madeById: ctx.by,
+        changedById: ctx.by,
         createdAt: ctx.now,
         updatedAt: ctx.now,
       })
@@ -352,7 +352,9 @@ async function editNote(
     .set({
       ...shelf,
       ...set,
-      ...(Object.keys(set).length > 0 ? { updatedAt: editedAt(ctx.now, notes.updatedAt) } : {}),
+      ...(Object.keys(set).length > 0
+        ? { changedById: ctx.by, updatedAt: editedAt(ctx.now, notes.updatedAt) }
+        : {}),
     })
     .where(eq(notes.id, id))
     .returning()
@@ -375,7 +377,7 @@ export async function deleteNote(
       .where(within(scoped(notes, ctx.workspaceId), eq(notes.id, id)))
       .for('update')
     if (!note) throw new NotFound('Note')
-    const present = (await notePresent(registry, tx, ctx.workspaceId, id))!
+    const present = (await notePresent(registry, tx, ctx, id))!
     const undo = await removeNote(tx, ctx, note, {
       type: 'note',
       id,
@@ -465,6 +467,8 @@ export async function putDayNote(
         title: null,
         body,
         day,
+        madeById: ctx.by,
+        changedById: ctx.by,
         createdAt: ctx.now,
         updatedAt: ctx.now,
       })

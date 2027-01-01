@@ -1,10 +1,11 @@
-import { api, idFrom, type NoteResponse, objectType, type WorkspaceId } from '@ctws/contracts'
+import { api, idFrom, type NoteResponse, objectType } from '@ctws/contracts'
 import type { FastifyRequest } from 'fastify'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
+import type { Reader } from '../../platform/db/scope'
 import type { Queryable } from '../../platform/db/client'
 import { SAVE_HEADER, saveOf } from '../../platform/http/saveOrder'
 import { LONG_SAVE, on, serve } from '../../platform/http/serve'
-import { actorOf, currentUser } from '../../shell/auth'
+import { actorOf, currentUser, readerOf } from '../../shell/auth'
 import type { LinkRegistry } from '../../shell/links'
 import { getNote, listNotes, wordCount } from './queries'
 import { createFolder, deleteFolder, listFolders, updateFolder } from './folders'
@@ -25,7 +26,7 @@ import type { Note, NoteFolder } from './tables'
 async function respond(
   registry: LinkRegistry,
   q: Queryable,
-  workspaceId: WorkspaceId,
+  reader: Reader,
   rows: readonly Note[],
 ): Promise<NoteResponse[]> {
   const names = new Map<string, string>()
@@ -34,7 +35,7 @@ async function respond(
       ...new Set(rows.flatMap((n) => (n.anchorType === type && n.anchorId ? [n.anchorId] : []))),
     ]
     if (ids.length === 0) continue
-    for (const thing of await registry.of(type).rows(q, workspaceId, { ids, limit: ids.length })) {
+    for (const thing of await registry.of(type).rows(q, reader, { ids, limit: ids.length })) {
       names.set(`${type}:${thing.id}`, thing.title)
     }
   }
@@ -75,7 +76,7 @@ export const noteRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
   { registry },
 ) => {
   const say = async (req: FastifyRequest, row: Note) =>
-    (await respond(registry, app.db, currentUser(req).workspaceId, [row]))[0]!
+    (await respond(registry, app.db, readerOf(req), [row]))[0]!
 
   serve(app, [
     on(api.notes.list, async (req) => {
@@ -99,7 +100,7 @@ export const noteRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
         { limit, cursor },
         timezone,
       )
-      return { notes: await respond(registry, app.db, workspaceId, rows), ...said }
+      return { notes: await respond(registry, app.db, readerOf(req), rows), ...said }
     }),
 
     on(api.notes.get, async (req) =>
@@ -147,19 +148,19 @@ export const noteRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
     on(api.notes.tickItem, async (req) => {
       const ctx = actorOf(req)
       const row = await tickNoteItem(registry, app.db, ctx, req.params.id, req.body)
-      return (await respond(registry, app.db, ctx.workspaceId, [row]))[0]!
+      return (await respond(registry, app.db, ctx, [row]))[0]!
     }),
 
     on(api.notes.itemTask, async (req) => {
       const ctx = actorOf(req)
       const row = await mentionItemTask(registry, app.db, ctx, req.params.id, req.body)
-      return (await respond(registry, app.db, ctx.workspaceId, [row]))[0]!
+      return (await respond(registry, app.db, ctx, [row]))[0]!
     }),
 
     on(api.notes.day, async (req) => {
       const { workspaceId } = currentUser(req)
       const row = await dayNote(app.db, workspaceId, req.params.day)
-      return { note: row ? (await respond(registry, app.db, workspaceId, [row]))[0]! : null }
+      return { note: row ? (await respond(registry, app.db, readerOf(req), [row]))[0]! : null }
     }),
 
     on(
@@ -168,7 +169,7 @@ export const noteRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
         const ctx = actorOf(req)
         const save = saveOf(req.headers[SAVE_HEADER])
         const row = await putDayNote(registry, app.db, ctx, req.params.day, req.body, save)
-        return { note: row ? (await respond(registry, app.db, ctx.workspaceId, [row]))[0]! : null }
+        return { note: row ? (await respond(registry, app.db, ctx, [row]))[0]! : null }
       },
       LONG_SAVE,
     ),

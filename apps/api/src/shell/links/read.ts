@@ -1,4 +1,5 @@
 import type { LinkCandidate, ObjectType, WorkspaceId } from '@ctws/contracts'
+import type { Reader } from '../../platform/db/scope'
 import type { Queryable } from '../../platform/db/client'
 import type { LinkRegistry } from './registry'
 
@@ -23,11 +24,12 @@ export async function idsOf(
 export async function candidatesFor(
   registry: LinkRegistry,
   q: Queryable,
-  workspaceId: WorkspaceId,
+  reader: Reader,
   of: Endpoint | null,
   ask: { text: string; perType: number; kinds?: readonly ObjectType[] | undefined },
   but: readonly Endpoint[] = [],
 ): Promise<LinkCandidate[]> {
+  const { workspaceId } = reader
   const { text, perType, kinds = registry.order } = ask
   const own = of ? await idsOf(registry, q, workspaceId, of) : []
   const found = await Promise.all(
@@ -36,9 +38,7 @@ export async function candidatesFor(
       .map(async (type) => {
         const out = new Set(but.filter((e) => e.type === type).map((e) => e.id))
         if (type === of?.type) for (const id of own) out.add(id)
-        const rows = await registry
-          .of(type)
-          .rows(q, workspaceId, { text, limit: perType + out.size })
+        const rows = await registry.of(type).rows(q, reader, { text, limit: perType + out.size })
         const few: LinkCandidate[] = []
         for (const row of rows) {
           if (few.length === perType) break
@@ -60,9 +60,9 @@ export async function candidatesFor(
 export async function exists(
   registry: LinkRegistry,
   q: Queryable,
-  workspaceId: WorkspaceId,
+  reader: Reader,
   end: Endpoint,
 ): Promise<boolean> {
-  const rows = await registry.of(end.type).rows(q, workspaceId, { ids: [end.id], limit: 1 })
+  const rows = await registry.of(end.type).rows(q, reader, { ids: [end.id], limit: 1 })
   return rows.length > 0
 }

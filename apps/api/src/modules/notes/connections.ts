@@ -71,9 +71,10 @@ export const noteConnections: ConnectionSource = {
         .where(within(scoped(notes, workspaceId), inArray(notes.id, [...ids] as NoteId[])))
         .orderBy(desc(notes.updatedAt), desc(notes.id))
     ).map((r) => r.id),
-  async rows(registry, q, workspaceId, ids) {
+  async rows(registry, q, reader, ids) {
+    const { workspaceId } = reader
     const [things, found] = await Promise.all([
-      named(registry, q, workspaceId, 'note', ids),
+      named(registry, q, reader, 'note', ids),
       q
         .select({ id: notes.id, updatedAt: notes.updatedAt })
         .from(notes)

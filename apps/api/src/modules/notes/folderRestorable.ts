@@ -70,7 +70,7 @@ export const folderRestorable: Restorable = {
   settle: async (_tx, _ctx, { stayed, told }) => ({
     leftElsewhere: (told.leftElsewhere ?? 0) + stayed.length,
   }),
-  present: async (q, workspaceId, id) => {
+  present: async (q, { workspaceId }, id) => {
     const all = await listFolders(q, workspaceId)
     const folder = all.find((f) => f.id === id)
     if (!folder) return null

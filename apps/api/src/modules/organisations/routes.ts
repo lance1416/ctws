@@ -1,16 +1,12 @@
-import {
-  api,
-  type LinkCandidate,
-  type OrganisationResponse,
-  type WorkspaceId,
-} from '@ctws/contracts'
+import { api, type LinkCandidate, type OrganisationResponse } from '@ctws/contracts'
 import { filing } from '@ctws/core'
 import type { FastifyRequest } from 'fastify'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
+import type { Reader } from '../../platform/db/scope'
 import type { Queryable } from '../../platform/db/client'
 import { SAVE_HEADER, saveOf } from '../../platform/http/saveOrder'
 import { on, serve } from '../../platform/http/serve'
-import { actorOf, currentUser } from '../../shell/auth'
+import { actorOf, currentUser, readerOf } from '../../shell/auth'
 import { standingOf, type LinkRegistry } from '../../shell/links'
 import {
   organisationAt,
@@ -40,15 +36,14 @@ const avatarOf = (p: LinkCandidate) => (p.type === 'person' ? p.avatarId : null)
 async function respond(
   registry: LinkRegistry,
   q: Queryable,
-  workspaceId: WorkspaceId,
+  reader: Reader,
   row: Organisation,
 ): Promise<OrganisationResponse> {
+  const { workspaceId } = reader
   const roles = await rolesAt(q, workspaceId, row.id)
   const ids = [...new Set(roles.map((r) => r.personId))]
   const people =
-    ids.length === 0
-      ? []
-      : await registry.of('person').rows(q, workspaceId, { ids, limit: ids.length })
+    ids.length === 0 ? [] : await registry.of('person').rows(q, reader, { ids, limit: ids.length })
   const named = new Map(people.map((p) => [p.id, p]))
   const standing = await standingOf(registry, q, workspaceId, [row.id])
   const holders = roles
@@ -87,7 +82,7 @@ export const organisationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry 
   { registry },
 ) => {
   const say = (req: FastifyRequest, row: Organisation) =>
-    respond(registry, app.db, currentUser(req).workspaceId, row)
+    respond(registry, app.db, readerOf(req), row)
   serve(app, [
     on(api.organisations.list, async (req) => {
       const { workspaceId } = currentUser(req)

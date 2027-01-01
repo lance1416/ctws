@@ -3,7 +3,7 @@ import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Tx } from '../../platform/db/client'
 import { rowsOf } from '../../platform/db/raw'
-import type { Actor } from '../../platform/db/scope'
+import type { Actor, Moment } from '../../platform/db/scope'
 import { sqlValues } from '../../platform/db/sql'
 import { lockDeletions } from '../../platform/db/locks'
 import { canComeBack, ofWorkspace, SCHEMA } from '../deletions/keep'
@@ -75,7 +75,7 @@ export async function lendReminder(
  */
 async function eachHolding(
   tx: Tx,
-  ctx: Actor,
+  ctx: Moment,
   type: ObjectType,
   ids: readonly string[],
   change: (parts: SavedRow[], holder: string, isDeleted: boolean) => SavedRow[],
@@ -158,7 +158,7 @@ export async function takeRemindersBack(
  */
 export async function keepLent(
   tx: Tx,
-  ctx: Actor,
+  ctx: Moment,
   type: ObjectType,
   ids: readonly string[],
 ): Promise<void> {
@@ -176,7 +176,7 @@ export async function keepLent(
 /** Puts a part into the copy of the thing it is of, to come back with that, where it still can. */
 export async function sendHome(
   tx: Tx,
-  ctx: Actor,
+  ctx: Moment,
   part: SavedRow,
   { schema, but = [] }: { schema: number; but?: readonly string[] },
 ): Promise<void> {

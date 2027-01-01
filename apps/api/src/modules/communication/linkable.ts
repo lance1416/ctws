@@ -38,8 +38,8 @@ export const communicationLinkable: Linkable = {
   same: threadMates,
   endsAlone: true,
   // Found by who it was with too: an address, or a person's or organisation's name.
-  alsoFound: async (q, workspaceId, text, registry) => {
-    const found = await partiesFound(registry, q, workspaceId, text, NAMED)
+  alsoFound: async (q, reader, text, registry) => {
+    const found = await partiesFound(registry, q, reader, text, NAMED)
     const named = [...found.person, ...found.organisation]
     const pattern = likePattern(text)
     const byName =
@@ -53,12 +53,12 @@ export const communicationLinkable: Linkable = {
       select distinct c.id::text as id
       from communications c
       join communication_parties p on p.communication_id = c.id
-      where ${scoped(communications, workspaceId, 'c')}
+      where ${scoped(communications, reader.workspaceId, 'c')}
         and (p.address ilike ${pattern} escape ${LIKE_ESCAPE}
           or p.label ilike ${pattern} escape ${LIKE_ESCAPE} ${byName})`)
     return rowsOf(result, z.object({ id: z.string() })).map((r) => r.id)
   },
-  count: (q, workspaceId, text, also, notes) =>
+  count: (q, { workspaceId }, text, also, notes) =>
     countWhere(
       q,
       communications,
@@ -69,7 +69,7 @@ export const communicationLinkable: Linkable = {
           : picked(text, also),
       ),
     ),
-  rows: async (q, workspaceId, want) => {
+  rows: async (q, { workspaceId }, want) => {
     const deep = deepText(want)
     const { where, orderBy, limit, offset, named } = wanted(
       want,
@@ -108,14 +108,14 @@ export const communicationLinkable: Linkable = {
     }))
   },
   // One without a subject goes by what it was and who with: "Call with Lena".
-  retitle: async (q, workspaceId, rows, registry) => {
+  retitle: async (q, reader, rows, registry) => {
     const unnamed = await communicationsOf(
       q,
-      workspaceId,
+      reader.workspaceId,
       rows.filter((r) => r.title === '').map((r) => r.id),
     )
     if (unnamed.length === 0) return rows
-    const name = await partyNamer(registry, q, workspaceId, unnamed)
+    const name = await partyNamer(registry, q, reader, unnamed)
     const named = new Map<string, string>(
       unnamed.map((m) => [m.id, messageName({ ...m, parties: name(m.parties) })]),
     )

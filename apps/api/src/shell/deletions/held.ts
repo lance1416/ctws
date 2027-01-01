@@ -2,7 +2,7 @@ import { type SQL, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Tx } from '../../platform/db/client'
 import { rowsOf } from '../../platform/db/raw'
-import type { Actor } from '../../platform/db/scope'
+import type { Actor, Moment } from '../../platform/db/scope'
 import { ident } from '../../platform/db/sql'
 import { sendHome } from '../reminders/lent'
 import { canComeBack, ofWorkspace } from './keep'
@@ -24,7 +24,7 @@ import { handTo } from './waits'
  */
 async function outOfCopies(
   tx: Tx,
-  ctx: Actor,
+  ctx: Moment,
   copies: SQL,
   table: string,
   ids: readonly string[],
@@ -71,7 +71,7 @@ function heldIn(changed: readonly Change[]) {
 /** The held rows of a delete that are in these copies of others, taken out of them. */
 async function takeHeldRows(
   tx: Tx,
-  ctx: Actor,
+  ctx: Moment,
   copies: SQL,
   changed: readonly Change[],
 ): Promise<Group[]> {
@@ -119,7 +119,7 @@ const LENDS = sql`('communication', 'meeting')`
  * Before these copies are gone for good: what they hold for things of other deletes goes to the
  * copies of those, to come back with them.
  */
-export async function handOnHeld(tx: Tx, ctx: Actor, going: readonly string[]): Promise<void> {
+export async function handOnHeld(tx: Tx, ctx: Moment, going: readonly string[]): Promise<void> {
   const ids = sql`any(${sql.param([...going])}::uuid[])`
   const stays = sql`${ofWorkspace(ctx.workspaceId)} and ${canComeBack(ctx.now)} and d.id <> all(
     ${sql.param([...going])}::uuid[])`

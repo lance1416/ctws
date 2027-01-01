@@ -86,7 +86,7 @@ export const taskLinkable: Linkable = {
   takes: async (q, workspaceId, id) =>
     (await subtreeGraves(q, workspaceId, [id as TaskId])).filter((g) => g.id !== id),
   // Counted as `taskRows` finds them: visible in a visible project.
-  count: async (q, workspaceId, text, also, notes) => {
+  count: async (q, { workspaceId }, text, also, notes) => {
     const [row] = await q
       .select({ n: sql<number>`count(*)::int` })
       .from(tasks)
@@ -99,7 +99,7 @@ export const taskLinkable: Linkable = {
       )
     return row?.n ?? 0
   },
-  rows: async (q, workspaceId, want) => {
+  rows: async (q, { workspaceId }, want) => {
     const {
       where,
       orderBy,

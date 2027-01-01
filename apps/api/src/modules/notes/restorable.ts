@@ -1,9 +1,8 @@
 import type { ObjectType } from '@ctws/contracts'
-import { dayNoteTitle } from '@ctws/core'
+import { dayIn, dayNoteTitle } from '@ctws/core'
 import type { Tx } from '../../platform/db/client'
 import { lockFor } from '../../platform/db/locks'
 import type { Actor } from '../../platform/db/scope'
-import { todayIn } from '../../shell/auth'
 import {
   handChanges,
   keyOf,
@@ -50,7 +49,7 @@ async function place(
     const day = String(row.day)
     await lockFor(tx, DAY_NOTE_LOCK, `${workspaceId}/${day}`)
     if (!(await dayNote(tx, workspaceId, day))) return {}
-    row.title = dayNoteTitle(day, await todayIn(tx, workspaceId, ctx.now))
+    row.title = dayNoteTitle(day, dayIn(ctx.now, ctx.zone))
     row.day = null
     return { elsewhere: { why: 'new_note', lost: null } }
   }
@@ -75,7 +74,7 @@ async function place(
   await lockFor(tx, MEETING_NOTE_LOCK, `${workspaceId}/${on.id}/${date}`)
   if (!(await occurrenceNote(tx, workspaceId, on.id, date))) return {}
   // Untitled, it was called by its meeting and the date.
-  row.title ??= `${await nameOf(registry, tx, workspaceId, 'meeting', on.id)}, ${monthDay(date.slice(0, 10))}`
+  row.title ??= `${await nameOf(registry, tx, ctx, 'meeting', on.id)}, ${monthDay(date.slice(0, 10))}`
   Object.assign(row, OFF)
   return { elsewhere: { why: 'new_note', lost: 'meeting' } }
 }
@@ -83,5 +82,5 @@ async function place(
 export const noteRestorable = (registry: LinkRegistry): Restorable => ({
   type: 'note',
   place: (tx, ctx, what) => place(registry, tx, ctx, what),
-  present: (q, workspaceId, id) => notePresent(registry, q, workspaceId, id),
+  present: (q, reader, id) => notePresent(registry, q, reader, id),
 })

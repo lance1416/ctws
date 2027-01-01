@@ -48,6 +48,7 @@ export const notesModule = fixedModule({
     text: notes.body,
     field: 'body',
     updated: notes.updatedAt,
+    changedBy: notes.changedById,
     log: (tx, ctx, id) => eventLog(tx, ctx).append({ type: 'note', id }, 'edited', {}),
   }),
 })

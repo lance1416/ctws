@@ -28,7 +28,7 @@ export const taskRestorable: Restorable = {
   checkLinks,
   place,
   settle,
-  present: async (q, workspaceId, id) => {
+  present: async (q, { workspaceId }, id) => {
     const [row] = await q
       .select({ title: tasks.title, projectId: tasks.projectId, parentId: tasks.parentId })
       .from(tasks)
@@ -148,7 +148,7 @@ async function settleSeries(
   tx: Tx,
   ctx: Actor,
   root: typeof tasks.$inferSelect,
-  { kept, zone }: Restoring,
+  { kept }: Restoring,
 ): Promise<Told> {
   const { workspaceId } = ctx
   const [made] = rowsIn(kept.made, 'tasks')
@@ -156,7 +156,7 @@ async function settleSeries(
     made !== undefined &&
     (await isAsMade(tx, made, rowsIn(kept.made, 'resources'))) &&
     // `today` is of no use to it: it only holds the repeat of the two against each other.
-    (await takeBackNext(tx, ctx, root, { today: '', zone }))
+    (await takeBackNext(tx, ctx, root, { today: '', zone: ctx.zone }))
   const others = made && !isUndone ? [String(made.id)] : []
   for (const { table, id, was } of kept.changed) {
     if (table !== 'tasks' || was.next_id !== root.id) continue
@@ -180,12 +180,14 @@ async function settleSeries(
 
 /**
  * Whether the next one is as it was made, in what its log does not say: its values, its links. A
- * column that came since is not held against it.
+ * column that came since is not held against it, nor that the account of who made it is gone: what
+ * somebody changed is in the values, or in the log.
  */
 async function isAsMade(tx: Tx, made: SavedRow, links: readonly SavedRow[]): Promise<boolean> {
   const [found] = rowsOf(
     await tx.execute(sql`
-      select to_jsonb(t) @> (${JSON.stringify(made)}::jsonb - 'updated_at')
+      select to_jsonb(t) @> (${JSON.stringify(made)}::jsonb
+          - array['updated_at', 'made_by_id', 'changed_by_id'])
         and not exists (
           (select r.url, r.name, r.rank from resources r
            where r.owner_type = 'task' and r.owner_id = t.id

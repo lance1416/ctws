@@ -29,9 +29,10 @@ export type ReadingDeps = { unfurl: Unfurl; enabled: boolean }
 
 export async function createReadingItem(
   db: Db,
-  { workspaceId, now }: Actor,
+  ctx: Actor,
   body: CreateReadingItemBody,
 ): Promise<ReadingItemRow> {
+  const { workspaceId, now } = ctx
   const values =
     body.kind === 'link'
       ? { kind: 'link' as const, url: body.url, title: null }
@@ -39,7 +40,7 @@ export async function createReadingItem(
   return db.transaction(async (tx) => {
     const id = body.id ?? newId(readingId)
     const named = { type: 'reading', id: body.id, entity: 'Reading item' } as const
-    if (await madeBefore(tx, { workspaceId, now }, readingItems, named)) {
+    if (await madeBefore(tx, ctx, readingItems, named)) {
       return getReadingItem(tx, workspaceId, id)
     }
     const [created] = await tx
@@ -54,7 +55,7 @@ export async function createReadingItem(
         updatedAt: now,
       })
       .returning({ id: readingItems.id })
-    await eventLog(tx, { workspaceId, now }).append(subject(created!.id), 'created', { to: values })
+    await eventLog(tx, ctx).append(subject(created!.id), 'created', { to: values })
     return getReadingItem(tx, workspaceId, created!.id)
   })
 }
@@ -62,10 +63,11 @@ export async function createReadingItem(
 export async function updateReadingItem(
   registry: LinkRegistry,
   db: Queryable,
-  { workspaceId, now }: Actor,
+  ctx: Actor,
   id: ReadingId,
   patch: UpdateReadingItemBody,
 ): Promise<ReadingItemRow> {
+  const { workspaceId, now } = ctx
   return db.transaction(async (tx) => {
     const current = await lockReadingItem(tx, workspaceId, id)
     // The other kind's fields: the table's check would refuse them too, but as a bare 500.
@@ -82,7 +84,7 @@ export async function updateReadingItem(
     const named = new Map<string, string>()
     const asked = [patch.recommendedById, current.recommendedBy].filter((x) => !!x) as string[]
     if (patch.recommendedById !== undefined && asked.length > 0) {
-      const who = await registry.of('person').rows(tx, workspaceId, { ids: asked, limit: 2 })
+      const who = await registry.of('person').rows(tx, ctx, { ids: asked, limit: 2 })
       for (const p of who) named.set(p.id, p.title)
       // Taken back, a change can name one deleted since.
       for (const [id, name] of await namesOfDeleted(tx, workspaceId, 'person', asked)) {
@@ -92,7 +94,7 @@ export async function updateReadingItem(
     }
 
     const { recommendedById, ...fields } = patch
-    const log = eventLog(tx, { workspaceId, now })
+    const log = eventLog(tx, ctx)
     for (const field of ['title', 'url', 'author', 'status', 'projectId', 'planOn'] as const) {
       const next = fields[field]
       if (next !== undefined && next !== current[field]) {

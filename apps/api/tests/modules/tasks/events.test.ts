@@ -30,7 +30,9 @@ afterAll(async () => {
   await ctx?.stop()
 })
 
-const logOf = (tx: Tx) => taskLog(tx, { workspaceId, now: new Date() })
+const nobody = () => ({ workspaceId, zone: 'UTC', by: null })
+
+const logOf = (tx: Tx) => taskLog(tx, { ...nobody(), now: new Date() })
 
 /** One append in a transaction of its own. */
 const append = (...args: Parameters<ReturnType<typeof logOf>['append']>) =>
@@ -77,7 +79,7 @@ describe('taskLog', () => {
     const at = (minute: number) => new Date(Date.UTC(2026, 9, 22, 9, minute))
     const write = (minute: number, from: string | null, to: string | null) =>
       ctx.db.transaction((tx) =>
-        taskLog(tx, { workspaceId, now: at(minute) }).notesWritten(taskId, { from, to }),
+        taskLog(tx, { ...nobody(), now: at(minute) }).notesWritten(taskId, { from, to }),
       )
     await write(0, null, 'a')
     await write(20, 'a', 'ab')
@@ -88,7 +90,7 @@ describe('taskLog', () => {
     // Half an hour's rest starts another; so does something else happening in between.
     await write(80, 'b', 'c')
     await ctx.db.transaction((tx) =>
-      taskLog(tx, { workspaceId, now: at(81) }).append(taskId, 'status_changed', {
+      taskLog(tx, { ...nobody(), now: at(81) }).append(taskId, 'status_changed', {
         from: 'todo',
         to: 'done',
       }),
@@ -107,7 +109,7 @@ describe('taskLog', () => {
     const write = (minute: number, from: string | null, to: string | null) =>
       ctx.db.transaction((tx) =>
         taskLog(tx, {
-          workspaceId,
+          ...nobody(),
           now: new Date(Date.UTC(2026, 9, 22, 9, minute)),
         }).notesWritten(taskId, { from, to }),
       )

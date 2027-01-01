@@ -100,7 +100,7 @@ export const readingConnections: ConnectionSource = {
           desc(readingItems.id),
         )
     ).map((r) => r.id),
-  rows: (registry, q, workspaceId, ids) => named(registry, q, workspaceId, 'reading', ids),
+  rows: (registry, q, reader, ids) => named(registry, q, reader, 'reading', ids),
   fields: [
     held('project', readingItems.projectId, (id) => ({ projectId: id as ProjectId | null })),
     held('recommended', readingItems.recommendedBy, (id) => ({

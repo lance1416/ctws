@@ -46,10 +46,11 @@ export const relatedStageChanges = (registry: LinkRegistry): TimelineSource => (
     if (rows.length === 0) return []
     const ids = [...new Set(rows.map((r) => r.objectId))]
     const tasks = new Map(
-      (await registry.of('task').rows(q, workspaceId, { ids, limit: ids.length })).map((t) => [
-        t.id,
-        t,
-      ]),
+      (
+        await registry
+          .of('task')
+          .rows(q, { workspaceId, zone: span.timezone }, { ids, limit: ids.length })
+      ).map((t) => [t.id, t]),
     )
     return rows.flatMap((r): TimelineEntry[] => {
       const task = tasks.get(r.objectId)
@@ -116,7 +117,7 @@ export const mentionSource = (
       const ids = rows.filter((r) => r.fromType === type).map((r) => r.fromId)
       for (const thing of await registry
         .of(type as ObjectType)
-        .rows(q, workspaceId, { ids, limit: ids.length })) {
+        .rows(q, { workspaceId, zone: span.timezone }, { ids, limit: ids.length })) {
         titles.set(`${type}:${thing.id}`, thing.title)
       }
     }

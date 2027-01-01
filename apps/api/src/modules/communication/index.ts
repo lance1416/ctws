@@ -33,7 +33,7 @@ const messages = (registry: LinkRegistry): TimelineSource => ({
     const party = partyOf(subject)
     if (!party) return []
     const rows = await communicationsWith(q, workspaceId, party, span)
-    const name = await partyNamer(registry, q, workspaceId, rows)
+    const name = await partyNamer(registry, q, { workspaceId, zone: span.timezone }, rows)
     return rows.map((r): TimelineEntry => ({
       kind: 'message',
       at: r.occurredAt.toISOString(),

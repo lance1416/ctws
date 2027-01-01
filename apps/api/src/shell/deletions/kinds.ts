@@ -1,6 +1,6 @@
 import type { DeletedKind, RestoredResponse, WorkspaceId } from '@ctws/contracts'
 import type { Queryable, Tx } from '../../platform/db/client'
-import type { Actor } from '../../platform/db/scope'
+import type { Actor, Reader } from '../../platform/db/scope'
 import type { Change, Kept, SavedRow } from './kept'
 import type { End } from './things'
 
@@ -19,7 +19,6 @@ export type Present = Pick<RestoredResponse, 'title' | 'in' | 'archived'>
 export type Restoring = {
   id: string
   kept: Kept
-  zone: string
   /** Whether a thing is one of those that come back here. */
   isOurs: (thing: End) => boolean
 }
@@ -54,5 +53,5 @@ export type Restorable = {
    */
   lastAt?: (q: Queryable, ctx: Actor, id: string) => Promise<string | null>
   /** The thing as it is now, or null when it is not there. */
-  present: (q: Queryable, workspaceId: WorkspaceId, id: string) => Promise<Present | null>
+  present: (q: Queryable, reader: Reader, id: string) => Promise<Present | null>
 }

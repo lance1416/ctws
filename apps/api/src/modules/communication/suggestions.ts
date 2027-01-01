@@ -12,7 +12,7 @@ import { z } from 'zod'
 import type { Db, Queryable } from '../../platform/db/client'
 import { lockMessages } from '../../platform/db/locks'
 import { rowsOf } from '../../platform/db/raw'
-import { scoped, within, type Actor } from '../../platform/db/scope'
+import { type Actor, type Reader, scoped, within } from '../../platform/db/scope'
 import { likePattern, LIKE_ESCAPE } from '../../platform/db/sql'
 import { DomainError } from '../../platform/errors'
 import type { LinkRegistry } from '../../shell/links'
@@ -133,10 +133,10 @@ async function recent(
 async function mentions(
   registry: LinkRegistry,
   q: Queryable,
-  workspaceId: WorkspaceId,
+  reader: Reader,
   text: string,
 ): Promise<SQL> {
-  const found = await partiesFound(registry, q, workspaceId, text, 500)
+  const found = await partiesFound(registry, q, reader, text, 500)
   const named = [...found.person, ...found.organisation]
   const pattern = likePattern(text)
   const like = (column: SQL) => sql`${column} ilike ${pattern} escape ${LIKE_ESCAPE}`
@@ -159,16 +159,17 @@ async function mentions(
 async function rowsFor(
   registry: LinkRegistry,
   q: Queryable,
-  workspaceId: WorkspaceId,
+  reader: Reader,
   ids: readonly CommunicationThreadId[],
   say: Say,
 ): Promise<ThreadRow[]> {
+  const { workspaceId } = reader
   const summaries = await threadSummaries(q, workspaceId, ids)
   const titles = await threadTitles(q, workspaceId, ids)
   const name = await partyNamer(
     registry,
     q,
-    workspaceId,
+    reader,
     summaries.map((t) => t.last),
   )
   return summaries.map((t) => threadRow(t, titles.get(t.last.threadId) ?? null, { ...say, name }))
@@ -178,10 +179,11 @@ async function rowsFor(
 export async function suggestThread(
   registry: LinkRegistry,
   q: Queryable,
-  workspaceId: WorkspaceId,
+  reader: Reader,
   asked: { subject: string; parties: readonly PartyRef[] },
   say: Say,
 ): Promise<ThreadRow | null> {
+  const { workspaceId } = reader
   const same = await withSubject(q, workspaceId, asked.subject)
   if (same.length === 0) return null
   const theirs = new Set(await withParties(q, workspaceId, asked.parties))
@@ -194,7 +196,7 @@ export async function suggestThread(
       same.filter((id) => theirs.has(id)),
     ),
   )
-  return (await rowsFor(registry, q, workspaceId, found, say))[0] ?? null
+  return (await rowsFor(registry, q, reader, found, say))[0] ?? null
 }
 
 /** An organisation that came along with a person does not make a thread theirs. */
@@ -235,16 +237,17 @@ async function unlisted(
 export async function threadChoices(
   registry: LinkRegistry,
   q: Queryable,
-  workspaceId: WorkspaceId,
+  reader: Reader,
   asked: { messageId: CommunicationId; q?: string | undefined },
   say: Say,
 ): Promise<{ sameParty: Choice[]; others: Choice[]; more: number | null }> {
+  const { workspaceId } = reader
   const message = await getCommunication(q, workspaceId, asked.messageId)
   const same = new Set(await withSubject(q, workspaceId, message.subject ?? ''))
   const mine = (await withParties(q, workspaceId, sharedBy(message))).filter(
     (id) => id !== message.threadId,
   )
-  const found = asked.q ? await mentions(registry, q, workspaceId, asked.q) : undefined
+  const found = asked.q ? await mentions(registry, q, reader, asked.q) : undefined
   const among = (ids: CommunicationThreadId[]) => inArray(communications.threadId, ids)
 
   // Same subject first; the order by date holds within each.
@@ -268,7 +271,7 @@ export async function threadChoices(
     : await recent(q, workspaceId, apart)
 
   const choose = async (ids: CommunicationThreadId[]): Promise<Choice[]> =>
-    (await rowsFor(registry, q, workspaceId, ids, say)).map((thread) => ({
+    (await rowsFor(registry, q, reader, ids, say)).map((thread) => ({
       thread,
       sameSubject: same.has(thread.id),
     }))
@@ -286,13 +289,14 @@ type Choice = { thread: ThreadRow; sameSubject: boolean }
 export async function addressPerson(
   registry: LinkRegistry,
   q: Queryable,
-  workspaceId: WorkspaceId,
+  reader: Reader,
   address: string,
 ) {
+  const { workspaceId } = reader
   const person = registry.of('person')
   const ids = await person.byEmail!(q, workspaceId, address)
   if (ids.length !== 1) return null
-  const [found] = await person.rows(q, workspaceId, { ids, limit: 1 })
+  const [found] = await person.rows(q, reader, { ids, limit: 1 })
   if (found?.type !== 'person') return null
   const { id, title, initials, avatarId, org } = found
   return { id: id as PersonId, name: title, initials, avatarId, org }
@@ -313,7 +317,7 @@ export async function assignAddress(
   return db.transaction(async (tx) => {
     await lockMessages(tx, ctx.workspaceId)
     const person = registry.of('person')
-    const found = await person.rows(tx, ctx.workspaceId, { ids: [personId], limit: 1 })
+    const found = await person.rows(tx, ctx, { ids: [personId], limit: 1 })
     if (found.length === 0) throw new DomainError('not-found', { detail: 'person not found' })
     await person.addEmail!(tx, ctx, personId, address)
     const result = await tx.execute(sql`

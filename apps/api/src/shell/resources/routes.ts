@@ -2,7 +2,7 @@ import { api } from '@ctws/contracts'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { NotFound } from '../../platform/errors'
 import { on, serve } from '../../platform/http/serve'
-import { actorOf, currentUser } from '../auth/authenticated'
+import { actorOf, currentUser, readerOf } from '../auth/authenticated'
 import { exists, idsOf } from '../links/read'
 import type { LinkRegistry } from '../links/registry'
 import { unconnected } from './connected'
@@ -37,12 +37,13 @@ export const resourceRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> =
 
   serve(app, [
     on(api.resources.of, async (req) => {
-      const { workspaceId } = currentUser(req)
-      if (!(await exists(registry, app.db, workspaceId, req.query))) throw new NotFound('Object')
+      const reader = readerOf(req)
+      const { workspaceId } = reader
+      if (!(await exists(registry, app.db, reader, req.query))) throw new NotFound('Object')
       const ids = await idsOf(registry, app.db, workspaceId, req.query)
       const rows = await resourcesOf(app.db, workspaceId, req.query, ids)
       const owner = { type: req.query.type, ids }
-      const shown = await unconnected(registry, app.db, workspaceId, owner, rows)
+      const shown = await unconnected(registry, app.db, reader, owner, rows)
       return { resources: shown.map(answer) }
     }),
 
@@ -54,7 +55,7 @@ export const resourceRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> =
     on(api.resources.create, async (req, reply) => {
       const ctx = actorOf(req)
       const row = await app.db.transaction(async (tx) => {
-        if (!(await exists(registry, tx, ctx.workspaceId, req.body.owner))) {
+        if (!(await exists(registry, tx, ctx, req.body.owner))) {
           throw new NotFound('Object')
         }
         const ids = await idsOf(registry, tx, ctx.workspaceId, req.body.owner)

@@ -139,16 +139,17 @@ export const communicationConnections: ConnectionSource = {
       z.object({ id: z.string() }),
     ).map((r) => r.id),
 
-  async rows(registry, q, workspaceId, ids, { now, timezone }) {
+  async rows(registry, q, reader, ids, { now, timezone }) {
+    const { workspaceId } = reader
     const [things, messages, lasts] = await Promise.all([
-      named(registry, q, workspaceId, 'communication', ids),
+      named(registry, q, reader, 'communication', ids),
       communicationsOf(q, workspaceId, ids),
       q.execute(sql`
         select c.id::text as id from communications c
         where ${scoped(communications, workspaceId, 'c')} and c.id = ${anyOf(ids)}
           and ${isLast('c')}`),
     ])
-    const name = await partyNamer(registry, q, workspaceId, messages)
+    const name = await partyNamer(registry, q, reader, messages)
     const byId = new Map(messages.map((m) => [String(m.id), m]))
     const last = new Set(rowsOf(lasts, z.object({ id: z.string() })).map((r) => r.id))
     return things.flatMap((t) => {

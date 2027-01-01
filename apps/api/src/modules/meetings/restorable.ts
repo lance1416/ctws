@@ -34,7 +34,7 @@ export const meetingRestorable: Restorable = {
   },
   place,
   settle,
-  present: async (q, workspaceId, id) => {
+  present: async (q, { workspaceId }, id) => {
     const [row] = await q
       .select({ title: meetings.title, projectId: meetings.projectId })
       .from(meetings)

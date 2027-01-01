@@ -202,7 +202,9 @@ export async function takeBackChange(
     await notesBack(tx, id, notes, { ...series, ...fields } as Series)
     await tx
       .update(meetings)
-      .set({ ...fields, updatedAt: now } as Partial<typeof meetings.$inferInsert>)
+      .set({ ...fields, changedById: ctx.by, updatedAt: now } as Partial<
+        typeof meetings.$inferInsert
+      >)
       .where(within(scoped(meetings, workspaceId), eq(meetings.id, id)))
     await tx.delete(meetingExceptions).where(eq(meetingExceptions.meetingId, id))
     if (exceptions.length > 0) {
@@ -260,7 +262,7 @@ export async function rejoinSeries(db: Db, ctx: Actor, id: MeetingId): Promise<O
 
     await tx
       .update(meetings)
-      .set({ rrule: before.rrule, updatedAt: now })
+      .set({ rrule: before.rrule, changedById: ctx.by, updatedAt: now })
       .where(within(scoped(meetings, workspaceId), eq(meetings.id, earlier.id)))
     await tx
       .delete(meetingExceptions)

@@ -46,8 +46,8 @@ export const organisationConnections: ConnectionSource = {
         )
         .orderBy(asc(organisations.name), asc(organisations.id))
     ).map((r) => r.id),
-  rows: async (registry, q, workspaceId, ids) =>
-    (await named(registry, q, workspaceId, 'organisation', ids)).map((t) => ({
+  rows: async (registry, q, reader, ids) =>
+    (await named(registry, q, reader, 'organisation', ids)).map((t) => ({
       ...t,
       stage: null,
     })),

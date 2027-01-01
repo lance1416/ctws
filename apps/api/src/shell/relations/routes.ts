@@ -2,7 +2,7 @@ import { api, type ProjectId } from '@ctws/contracts'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { DomainError, NotFound } from '../../platform/errors'
 import { on, serve } from '../../platform/http/serve'
-import { actorOf, currentUser } from '../auth/authenticated'
+import { actorOf, currentUser, readerOf } from '../auth/authenticated'
 import { type Endpoint, exists, idsOf } from '../links/read'
 import type { LinkRegistry } from '../links/registry'
 import type { ProjectGraves } from '../projects'
@@ -29,11 +29,12 @@ export const relationRoutes: FastifyPluginAsyncZod<{
   }
   serve(app, [
     on(api.relations.of, async (req) => {
-      const { workspaceId } = currentUser(req)
+      const reader = readerOf(req)
+      const { workspaceId } = reader
       const { types, goes, ...of } = req.query
       // A foreign or deleted thing is a 404, not an empty page.
-      if (!(await exists(registry, app.db, workspaceId, of))) throw new NotFound('Object')
-      const related = await relationsOf(registry, app.db, workspaceId, of, types)
+      if (!(await exists(registry, app.db, reader, of))) throw new NotFound('Object')
+      const related = await relationsOf(registry, app.db, reader, of, types)
       if (!goes) return related
       return app.db.transaction(async (tx) => {
         const { endsAlone } = registry.of(of.type)
@@ -47,7 +48,7 @@ export const relationRoutes: FastifyPluginAsyncZod<{
         }
         gone.push(...((await registry.of(of.type).takes?.(tx, workspaceId, of.id)) ?? []))
         const thing = { type: of.type, ids }
-        return { ...related, goes: await goesWith(registry, tx, workspaceId, thing, gone) }
+        return { ...related, goes: await goesWith(registry, tx, reader, thing, gone) }
       })
     }),
 
@@ -59,8 +60,8 @@ export const relationRoutes: FastifyPluginAsyncZod<{
       const ctx = actorOf(req)
       const { from, to, note } = req.body
       const { relation, created } = await app.db.transaction(async (tx) => {
-        if (!(await exists(registry, tx, ctx.workspaceId, from))) throw new NotFound('Object')
-        if (!(await exists(registry, tx, ctx.workspaceId, to))) throw new NotFound('Object')
+        if (!(await exists(registry, tx, ctx, from))) throw new NotFound('Object')
+        if (!(await exists(registry, tx, ctx, to))) throw new NotFound('Object')
         const same = {
           from: await idsOf(registry, tx, ctx.workspaceId, from),
           to: await idsOf(registry, tx, ctx.workspaceId, to),

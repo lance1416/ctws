@@ -5,6 +5,7 @@ import {
   type WorkspaceId,
 } from '@ctws/contracts'
 import type { Queryable } from '../../platform/db/client'
+import type { Reader } from '../../platform/db/scope'
 import { excerptFor } from './excerpt'
 import type { Linkable } from './linkable'
 
@@ -45,37 +46,35 @@ export function linkRegistry(
   // A linkable that names its rows by another's knowledge has them named on every way out, and
   // found by those names too. A search of what is written finds a thing by what is saved on it.
   const named = (l: Linkable): Linkable => {
-    const also = async (q: Queryable, workspaceId: WorkspaceId, text: string) =>
-      l.alsoFound && text !== '' ? l.alsoFound(q, workspaceId, text, registry) : []
+    const also = async (q: Queryable, reader: Reader, text: string) =>
+      l.alsoFound && text !== '' ? l.alsoFound(q, reader, text, registry) : []
     const savedOn = async (
       q: Queryable,
-      workspaceId: WorkspaceId,
+      reader: Reader,
       text: string,
       notes: boolean | undefined,
     ) =>
       saved && notes && text !== ''
-        ? saved(q, workspaceId, l.type, text)
+        ? saved(q, reader.workspaceId, l.type, text)
         : new Map<string, string>()
-    const rows: Linkable['rows'] = async (q, workspaceId, want) => {
+    const rows: Linkable['rows'] = async (q, reader, want) => {
       const on =
-        'text' in want
-          ? await savedOn(q, workspaceId, want.text, want.notes)
-          : new Map<string, string>()
+        'text' in want ? await savedOn(q, reader, want.text, want.notes) : new Map<string, string>()
       const asked =
         'text' in want
-          ? { ...want, also: [...(await also(q, workspaceId, want.text)), ...on.keys()] }
+          ? { ...want, also: [...(await also(q, reader, want.text)), ...on.keys()] }
           : want
-      const found = await l.rows(q, workspaceId, asked)
-      const retitled = l.retitle ? await l.retitle(q, workspaceId, found, registry) : found
+      const found = await l.rows(q, reader, asked)
+      const retitled = l.retitle ? await l.retitle(q, reader, found, registry) : found
       return 'text' in want && on.size > 0 ? withSavedLines(retitled, on, want.text) : retitled
     }
     return {
       ...l,
       rows,
-      count: async (q, workspaceId, text, _also, notes) => {
-        const on = await savedOn(q, workspaceId, text, notes)
-        const ids = [...(await also(q, workspaceId, text)), ...on.keys()]
-        return l.count(q, workspaceId, text, ids, notes)
+      count: async (q, reader, text, _also, notes) => {
+        const on = await savedOn(q, reader, text, notes)
+        const ids = [...(await also(q, reader, text)), ...on.keys()]
+        return l.count(q, reader, text, ids, notes)
       },
     }
   }

@@ -15,7 +15,7 @@ import { eventLog } from '../events'
 import { madeBefore } from '../made'
 import { bury, type Grave } from '../tombstones'
 import type { Db, Queryable, Tx } from '../../platform/db/client'
-import { type Actor, scoped } from '../../platform/db/scope'
+import { type Actor, type Moment, scoped } from '../../platform/db/scope'
 import type { Changing, RowsOf } from '../deletions'
 import { lockDeletions, lockMessages } from '../../platform/db/locks'
 import { instant } from '../../platform/db/time'
@@ -27,7 +27,7 @@ import { projects, type Project } from './tables'
 const INBOX_NAME = 'Inbox'
 
 /** Created with the workspace, so capture never has to create it on the fly. */
-export async function createInbox(tx: Queryable, { workspaceId, now }: Actor): Promise<void> {
+export async function createInbox(tx: Queryable, { workspaceId, now }: Moment): Promise<void> {
   await tx.insert(projects).values({
     createdAt: now,
     id: newId(projectId),
@@ -43,13 +43,14 @@ export async function createInbox(tx: Queryable, { workspaceId, now }: Actor): P
 /** Appends a project after the last one; archived projects count for rank and colour. */
 export async function createProject(
   db: Db,
-  { workspaceId, now }: Actor,
+  ctx: Actor,
   input: CreateProjectBody,
 ): Promise<Project> {
+  const { workspaceId, now } = ctx
   return db.transaction(async (tx) => {
     const id = input.id ?? newId(projectId)
     const named = { type: 'project', id: input.id, entity: 'Project' } as const
-    if (await madeBefore(tx, { workspaceId, now }, projects, named)) {
+    if (await madeBefore(tx, ctx, projects, named)) {
       return lockProject(tx, workspaceId, id)
     }
     const [last] = await tx
@@ -75,7 +76,7 @@ export async function createProject(
         createdAt: now,
       })
       .returning()
-    await eventLog(tx, { workspaceId, now }).append({ type: 'project', id: row!.id }, 'created', {
+    await eventLog(tx, ctx).append({ type: 'project', id: row!.id }, 'created', {
       to: { name: input.name },
     })
     return row!
@@ -84,10 +85,11 @@ export async function createProject(
 
 export async function updateProject(
   db: Db,
-  { workspaceId, now }: Actor,
+  ctx: Actor,
   id: ProjectId,
   patch: UpdateProjectBody,
 ): Promise<Project> {
+  const { workspaceId, now } = ctx
   return db.transaction(async (tx) => {
     const existing = await lockProject(tx, workspaceId, id)
     // An archived inbox would drop out of the list capture reads; renaming it is fine.
@@ -106,7 +108,7 @@ export async function updateProject(
     if (Object.keys(set).length === 0) return existing
 
     const [row] = await tx.update(projects).set(set).where(eq(projects.id, id)).returning()
-    const log = eventLog(tx, { workspaceId, now })
+    const log = eventLog(tx, ctx)
     for (const field of ['name', 'color', 'initials', 'purpose', 'endDate'] as const) {
       if (patch[field] !== undefined && patch[field] !== existing[field]) {
         await log.append({ type: 'project', id }, 'field_changed', {

@@ -2,8 +2,8 @@
 
 A delete writes one row in `deletions`: what went, where it was, and `kept`, a copy of every row it
 takes. The copy is made inside the database, in the transaction of the delete. A restore puts the
-rows back under their old ids. The end of the account's day 30 days later (`until`) is the last
-moment for that; the sweep then removes the copy and the names.
+rows back under their old ids. The last moment for that (`until`) is the end of the day 30 days
+later, in the zone of whoever deleted; the sweep then removes the copy and the names.
 
 ## How a kind takes part
 
