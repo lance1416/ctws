@@ -246,7 +246,7 @@ docker compose -f compose.prod.yaml run --rm -T --no-deps backup cat /backups/<n
 
 ## 6. Dump and restore
 
-These commands come with the release after 0.35.0.
+These commands come with 0.36.0 and later.
 
 One encrypted file with everything in the instance: every account and all its data, and the
 stored files (photos and link pictures). Use it to keep a copy somewhere else, or to move to
