@@ -38,11 +38,20 @@ const KINDS = [
   /** Two deletes: one to bring back, one to forget. */
   'deletion',
   'otherDeletion',
+  /** More to bring back; the task's own project went after it, and is the one that is deleted. */
+  'taskDeletion',
+  'projectDeletion',
+  'folderDeletion',
+  'meetingDeletion',
+  'resourceDeletion',
+  /** Where a task goes that has no project to go back to. */
+  'inbox',
 ] as const
 
 /**
  * Every id that a request can name, one of each kind; the words in the texts of these things, by
- * which a search finds them; and the name in an address and a link that others may have too.
+ * which a search finds them; and the name of an address, a link, a folder, a circle and a stage
+ * that others may have too.
  */
 export type Ids = Record<(typeof KINDS)[number], string> & { mark: string; shared: string }
 
@@ -67,6 +76,8 @@ export const linkOf = (mark: string) => `https://example.com/${mark.replaceAll('
 export const sentenceOf = (mark: string) =>
   `Ask ${mark} Person about ${mark} project and ${mark} firm.`
 export const itemOf = (mark: string) => `${mark} item`
+/** The name of a folder that was deleted, which another may have taken. */
+export const backOf = (shared: string) => `${shared} back`
 
 export const pictureOf = (background: string): Promise<Buffer> =>
   sharp({ create: { width: 64, height: 64, channels: 3, background } })
@@ -133,7 +144,7 @@ export const ASKS: Record<Name, (theirs: Ids, mine: Ids) => readonly Ask[]> = {
   'projects.create': () => [{ body: { name: 'New' } }],
   'projects.update': (t) => [{ params: { id: t.project }, body: { purpose: 'Changed' } }],
   'projects.putStages': (t, m) => [
-    { params: { id: t.project }, body: { stages: [{ name: 'New' }] } },
+    { params: { id: t.project }, body: { stages: [{ name: m.shared }] } },
     { params: { id: m.project }, body: { stages: [{ id: t.stage, name: 'Renamed' }] } },
     {
       params: { id: m.project },
@@ -241,7 +252,16 @@ export const ASKS: Record<Name, (theirs: Ids, mine: Ids) => readonly Ask[]> = {
     { params: { type: 'note', id: t.deletedNote } },
   ],
   'deletions.list': (t) => [{}, { query: { type: 'note' } }, ...forWords(t)],
-  'deletions.restore': (t) => [{ params: { id: t.deletion } }],
+  // The task before its project, which is then still gone.
+  'deletions.restore': (t) =>
+    [
+      t.deletion,
+      t.taskDeletion,
+      t.projectDeletion,
+      t.folderDeletion,
+      t.meetingDeletion,
+      t.resourceDeletion,
+    ].map((id) => ({ params: { id } })),
   // The first is refused when there is anything, so its answer says whether there is.
   'deletions.empty': () =>
     [0, 1000].map((count) => ({ query: { upTo: '2027-12-01T00:00:00Z', count } })),
@@ -392,7 +412,7 @@ export const ASKS: Record<Name, (theirs: Ids, mine: Ids) => readonly Ask[]> = {
   'people.calendar': () => [CALENDAR],
   'people.circles': () => [{}],
   'people.putCircles': (t, m) => [
-    { body: { circles: [{ id: m.circle, name: 'Kept' }, { name: 'New' }] } },
+    { body: { circles: [{ id: m.circle, name: 'Kept' }, { name: m.shared }] } },
     { body: { circles: [{ id: t.circle, name: 'Renamed' }] } },
   ],
   'people.setCircleTouch': (t) => [{ params: { id: t.circle }, body: { touchEvery: '1m' } }],
@@ -548,8 +568,8 @@ export const ASKS: Record<Name, (theirs: Ids, mine: Ids) => readonly Ask[]> = {
   'notes.calendar': () => [CALENDAR],
 
   'noteFolders.list': () => [{}],
-  'noteFolders.create': (t) => [
-    { body: { name: 'New' } },
+  'noteFolders.create': (t, m) => [
+    { body: { name: m.shared } },
     { body: { name: 'New', parentId: t.folder } },
   ],
   'noteFolders.update': (t) => [{ params: { id: t.folder }, body: { open: true } }],

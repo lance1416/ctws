@@ -37,11 +37,16 @@ export async function makeTeam(
   return team
 }
 
-export async function addMember(ctx: Harness, team: WorkspaceId, who: Harness): Promise<void> {
+export async function addMember(
+  ctx: Harness,
+  team: WorkspaceId,
+  who: Harness,
+  role: 'owner' | 'member' = 'member',
+): Promise<void> {
   const userId = await userOf(who)
   await ctx.db
     .insert(workspaceMembers)
-    .values({ workspaceId: team, userId, role: 'member', joinedAt: MADE_AT })
+    .values({ workspaceId: team, userId, role, joinedAt: MADE_AT })
 }
 
 export async function removeMember(ctx: Harness, team: WorkspaceId, who: Harness): Promise<void> {

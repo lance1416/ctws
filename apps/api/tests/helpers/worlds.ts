@@ -1,11 +1,14 @@
 import { createHash } from 'node:crypto'
-import { circleId, type WorkspaceId } from '@ctws/contracts'
+import { circleId, noteFolderId, type WorkspaceId } from '@ctws/contracts'
 import { eq, sql } from 'drizzle-orm'
 import type { ObjectStore } from '../../src/platform/storage'
+import { noteFolders } from '../../src/modules/notes/tables'
+import { newId } from '../../src/platform/db/ids'
 import { workspaceMembers, workspaces } from '../../src/shell/auth/tables'
 import { migrationReports } from '../../src/shell/migration'
 import {
   addressOf,
+  backOf,
   CANCELLED,
   FIRST,
   HELD,
@@ -73,6 +76,17 @@ async function backdate(ctx: Harness, id: string, days: number) {
   )
 }
 
+/**
+ * A folder in the private workspace of `ctx`. Not by the API, which refuses a taken name: were it
+ * to ask another place whether it is, that should show in the answers and not here.
+ */
+async function putFolder(ctx: Harness, name: string): Promise<string> {
+  const { workspaceId } = await ok<{ workspaceId: WorkspaceId }>(ctx, 'GET', '/auth/me')
+  const [id, now] = [newId(noteFolderId), ctx.app.clock()]
+  await ctx.db.insert(noteFolders).values({ id, workspaceId, name, createdAt: now, updatedAt: now })
+  return id
+}
+
 /** The report of the upgrade in the private workspace of `ctx`, with one guess to look at. */
 export async function reportMigration(ctx: Harness, mark: string, person: string): Promise<void> {
   const { workspaceId } = await ok<{ workspaceId: WorkspaceId }>(ctx, 'GET', '/auth/me')
@@ -103,12 +117,14 @@ export async function reportMigration(ctx: Harness, mark: string, person: string
 /**
  * One thing of each kind in the private workspace of `ctx`, with `mark` in each text, link and
  * address, and each where the lists of today, of this week and of what waits show it. `shared` is
- * the name in an address and a link that others may have too.
+ * the name of an address, a link and a deleted folder that others may have too.
  */
 export async function fill(ctx: Harness, mark: string, shared: string): Promise<Ids> {
   const post = (url: string, body?: object) => ok<{ id: string }>(ctx, 'POST', url, body)
   const notes = `${sentenceOf(mark)}\n\n- [ ] ${itemOf(mark)}\n- [ ] other ${itemOf(mark)}`
   const { id: user } = await ok<{ id: string }>(ctx, 'GET', '/auth/me')
+  const { projects } = await ok<{ projects: { id: string }[] }>(ctx, 'GET', '/projects')
+  const inbox = projects[0]!.id
 
   const project = await createProject(ctx, `${mark} project`)
   await ok(ctx, 'PATCH', `/projects/${project}`, { purpose: mark, endDate: '2027-01-15' })
@@ -272,6 +288,20 @@ export async function fill(ctx: Harness, mark: string, shared: string): Promise<
   const deletedNote = await post('/notes', { title: `${mark} deleted`, body: notes })
   const deletion = await remove(ctx, `/notes/${deletedNote.id}`)
   const otherDeletion = await remove(ctx, `/tasks/${await inProject('deleted')}`)
+  const gone = await createProject(ctx, `${mark} gone`)
+  const taskDeletion = await remove(
+    ctx,
+    `/tasks/${await createTask(ctx, gone, `${mark} without a project`)}`,
+  )
+  const projectDeletion = await remove(ctx, `/projects/${gone}`)
+  const folderDeletion = await remove(ctx, `/notes/folders/${await putFolder(ctx, backOf(shared))}`)
+  const once = await createMeeting(ctx, { title: `${mark} once`, startsLocal: HELD })
+  const meetingDeletion = await remove(ctx, `/meetings/${once.meetingId}`)
+  const deletedLink = await post('/resources', {
+    owner: { type: 'project', id: project },
+    url: `${linkOf(mark)}/deleted`,
+  })
+  const resourceDeletion = await remove(ctx, `/resources/${deletedLink.id}`)
 
   await reportMigration(ctx, mark, person.id)
 
@@ -299,6 +329,12 @@ export async function fill(ctx: Harness, mark: string, shared: string): Promise<
     deletedNote: deletedNote.id,
     deletion,
     otherDeletion,
+    taskDeletion,
+    projectDeletion,
+    folderDeletion,
+    meetingDeletion,
+    resourceDeletion,
+    inbox,
     mark,
     shared,
   }
@@ -306,8 +342,8 @@ export async function fill(ctx: Harness, mark: string, shared: string): Promise<
 
 /**
  * More of each kind in the private workspace of `ctx`, before and after all that `fill` makes, and
- * the address and link of each of `shared`. So a count, a first, a last, and an "only one" that
- * took these in would be another.
+ * the address, link and other names of each of `shared`. So a count, a first, a last, and an "only
+ * one" that took these in would be another.
  */
 export async function fillMore(ctx: Harness, ids: Ids, shared: readonly string[]): Promise<void> {
   const { mark } = ids
@@ -316,7 +352,11 @@ export async function fillMore(ctx: Harness, ids: Ids, shared: readonly string[]
   await ok(ctx, 'PATCH', `/projects/${project}`, { purpose: mark, endDate: '2026-12-30' })
   await ok(ctx, 'PUT', `/projects/${project}/weeks/${TODAY}`, { line: mark })
   const organisation = await createOrganisation(ctx, { name: `${mark} more`, type: `a ${mark}` })
+  const named = shared.map((name) => ({ name }))
+  await ok(ctx, 'PUT', `/projects/${project}/stages`, { stages: named })
+  await ok(ctx, 'PUT', '/people/circles', { circles: [{ id: ids.circle, name: mark }, ...named] })
   for (const name of shared) {
+    for (const folder of [name, backOf(name)]) await putFolder(ctx, folder)
     const holder = await createPerson(ctx, {
       name: `${mark} ${name}`,
       channels: [{ kind: 'email', value: addressOf(name) }],

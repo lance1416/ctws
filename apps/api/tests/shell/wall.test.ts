@@ -34,7 +34,8 @@ import {
  * Two instances run by one clock. In `alone` each asker has things only in the one place that
  * he asks in. In `beside` he has more of them in his other place too, and there is A, with a team,
  * full of things. The same requests go to both, and every answer must be equal: a title, a count,
- * a total, an order or a status that the rest changed is a difference, whichever it is.
+ * a total, an order or a status that the rest changed is a difference, whichever it is. Two of the
+ * askers are in the team of each other, in both instances, and have private things only in `beside`.
  */
 
 const NOW = new Date(`${TODAY}T10:00:00Z`)
@@ -81,6 +82,8 @@ const ASKERS = {
   f: 'private',
 } as const satisfies Record<string, Where>
 type Asker = keyof typeof ASKERS
+/** Who is in the team of whom: C owns both teams, and E is a member. */
+const MATES: Partial<Record<Asker, Asker>> = { c: 'e', e: 'c' }
 const NAMES = Object.keys(ASKERS) as Asker[]
 /** What one instance has: who asks, and A's places or, in `alone`, ids that never were. */
 type World = { ctx: Harness; clock: Clock; a: Places; askers: Record<Asker, Person> }
@@ -166,6 +169,14 @@ async function askersIn(
     })
   }
   return out as Record<Asker, Person>
+}
+
+/** Puts C and E in both of their teams. */
+async function joinMates(ctx: Harness, { c, e }: World['askers']): Promise<void> {
+  await addMember(ctx, c['own team'].id, e.ctx)
+  await removeMember(ctx, e['own team'].id, e.ctx)
+  await addMember(ctx, e['own team'].id, e.ctx)
+  await addMember(ctx, e['own team'].id, c.ctx, 'owner')
 }
 
 /** All that there can be in one place. */
@@ -269,6 +280,7 @@ beforeAll(async () => {
     a: { private: nothing('private'), 'own team': nothing('own team') },
     askers: far,
   }
+  await Promise.all([joinMates(ctx, near), joinMates(bare.ctx, far)])
   for (const name of ['d', 'e'] as const) {
     await addMember(ctx, a['own team'].id, near[name].ctx)
     await removeMember(ctx, a['own team'].id, near[name].ctx)
@@ -402,7 +414,9 @@ async function both(
   const ask = async (world: World) => {
     const person = world.askers[asker]
     const { res, sent } = await send(as(world, person), name, pick(world, person))
-    return { res, sent, answer: scrub(name, res, { theirs: world.a, mine: person }) }
+    const mate = MATES[asker]
+    const whose = { ...(mate && { mate: world.askers[mate] }), theirs: world.a, mine: person }
+    return { res, sent, answer: scrub(name, res, whose) }
   }
   asks += 1
   for (const { clock } of [beside, alone]) clock.set(20_000 + asks)
@@ -463,6 +477,16 @@ const REFUSED: Record<string, number> = {
   'organisations.merge 1': 400,
 }
 
+/** What an answer about one's own things says, where two worlds could be wrong in the same way. */
+const SAYS: Record<string, (where: Where) => object> = {
+  // Its project is gone, and the inbox that it goes to is his own.
+  'deletions.restore 1': (where) => ({
+    type: 'task',
+    in: { type: 'project', id: `<mine ${where} inbox>` },
+    elsewhere: { why: 'gone', lost: 'project' },
+  }),
+}
+
 /** The reads that tell an asker nothing of his own: an admin's, numbers, days, cities, pictures. */
 const IMPERSONAL: readonly Name[] = [
   'admin.getUser',
@@ -498,13 +522,20 @@ function checkOwn(
   }
   const status = answer.status < 300 ? 200 : answer.status
   expect(status, question).toBe(REFUSED[`${name} ${n}`] ?? 200)
+  const says = SAYS[`${name} ${n}`]
+  if (says) expect(answer.body, question).toMatchObject(says(ASKERS[asker]))
+  // The inbox is no thing to connect, which both worlds could get wrong in the same way too.
+  if (name === 'links.candidates' && question.includes('connected=without')) {
+    expect(JSON.stringify(answer.body), question).not.toContain(' inbox>')
+  }
   // An id that has a name here, or the word in each of his texts.
   if (status === 200 && /<|zzmine/.test(JSON.stringify(answer.body))) spoke.add(`${asker} ${name}`)
 }
 
 /**
  * Asks everything of one endpoint in both worlds, and compares each answer: about the things of A
- * in `places`, about what is the asker's in his other place, and about what is his in this one.
+ * in `places`, about the private ones of who is in his team, about what is the asker's in his other
+ * place, and about what is his in this one.
  */
 async function compare(
   name: Name,
@@ -517,7 +548,9 @@ async function compare(
   const own = (_: World, person: Person) => person[asked].ids
   const elsewhere = (_: World, person: Person) => person[otherThan(asked)].ids
   const ofA = places.map((where) => (world: World) => world.a[where].ids)
-  for (const about of [...ofA, elsewhere, own]) {
+  const mate = MATES[asker]
+  const ofMate = mate ? [(world: World) => world.askers[mate].private.ids] : []
+  for (const about of [...ofA, ...ofMate, elsewhere, own]) {
     const asks = (world: World, person: Person) =>
       ASKS[name](about(world, person), own(world, person))
     for (let n = 0; n < asks(alone, alone.askers[asker]).length; n += 1) {
@@ -558,9 +591,9 @@ describe('the questions', () => {
 
 describe.each([
   ['B', 'b'],
-  ['C', 'c'],
+  ['C, in a team with E,', 'c'],
   ['D, removed from the team of A,', 'd'],
-  ['E, removed from the team of A,', 'e'],
+  ['E, removed from the team of A and in one with C,', 'e'],
 ] as const)('%s', (_, asker) => {
   const asked = ASKERS[asker]
 
