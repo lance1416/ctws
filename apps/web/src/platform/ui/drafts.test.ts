@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 /** A page just loaded, on what the tab's storage holds; null when the browser refuses it. */
-async function page(kept: Storage | null) {
+async function page(kept: Storage | null, pathname = '/') {
   vi.resetModules()
   vi.stubGlobal('window', {
+    location: { pathname },
     get sessionStorage() {
       if (!kept) throw new Error('refused')
       return kept
@@ -55,5 +56,23 @@ describe('whose drafts they are', () => {
     expect(after.keptDraft('task')).toEqual({ title: 'Mine' })
     after.draftsAre('b')
     expect(after.keptDraft('task')).toBeUndefined()
+  })
+
+  it('signing out on one workspace’s page lets go of those of every workspace', async () => {
+    const TEAM = '/t/0190a7c2-6f00-7000-8000-00000000000a'
+    const kept = storage()
+    const own = await page(kept)
+    own.draftsAre('a')
+    own.keepDraft('task', { title: 'Mine' })
+    const ofTeam = await page(kept, TEAM)
+    ofTeam.draftsAre('a')
+    ofTeam.keepDraft('task', { title: 'Ours' })
+    expect(ofTeam.draftKeys('task')).toEqual(['task'])
+
+    const back = await page(kept)
+    expect(back.keptDraft('task')).toEqual({ title: 'Mine' })
+    back.forgetDrafts()
+    expect((await page(kept)).keptDraft('task')).toBeUndefined()
+    expect((await page(kept, TEAM)).keptDraft('task')).toBeUndefined()
   })
 })

@@ -1,6 +1,7 @@
+import { spaceKey } from '../../platform/http/space'
 import type { Creator } from '../contract'
 
-const KEY = 'ctws:new-recent'
+const KEY = spaceKey('ctws:new-recent')
 /** How many kinds the New menu shows before typing. */
 const SHOWN = 4
 
@@ -10,7 +11,7 @@ const SHOWN = 4
  */
 const OF_A_PROJECT: readonly string[] = ['task', 'meeting', 'note', 'communication', 'reading']
 
-/** The kinds made lately, newest first, per browser. */
+/** The kinds made lately, newest first, per browser and workspace. */
 export function recentKinds(): string[] {
   try {
     const raw = localStorage.getItem(KEY)

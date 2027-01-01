@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { problemText } from './api'
+import { pathNow } from './space'
 
 /** What a failed write says, and the page it failed on. */
 type Failure = { text: string; path: string }
@@ -19,7 +20,7 @@ function set(next: Failure | null): void {
 export function reportWriteFailure(error: unknown): void {
   set({
     text: problemText(error) ?? 'Couldn’t save the change',
-    path: typeof window === 'undefined' ? '' : window.location.pathname,
+    path: pathNow(),
   })
 }
 

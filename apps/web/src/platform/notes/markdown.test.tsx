@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import rehypeSanitize from 'rehype-sanitize'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MentionContext } from './mention'
 import NoteMarkdown from './NoteMarkdown'
 import { rehypeOutsidePictures } from './outsidePictures'
@@ -363,6 +363,28 @@ describe("a note's own Markdown", () => {
     expect(html).toContain('@Mira Chen')
     expect(html).not.toContain('ctws://')
     expect(html).not.toContain('<a')
+  })
+})
+
+describe('a link to a page of the app, written by hand', () => {
+  const TEAM = '/t/0190a7c2-6f00-7000-8000-00000000000a'
+  const opens = async (pathname: string, address: string) => {
+    vi.resetModules()
+    vi.stubGlobal('window', { location: { pathname } })
+    const { default: Note } = await import('./NoteMarkdown')
+    const html = renderToStaticMarkup(<Note source={`[there](${address})`} />)
+    return /href="([^"]*)"/.exec(html)?.[1]
+  }
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('opens it in the workspace of the note', async () => {
+    expect(await opens('/notes', '/tasks/a?x=1')).toBe('/tasks/a?x=1')
+    expect(await opens(`${TEAM}/notes`, '/tasks/a?x=1')).toBe(`${TEAM}/tasks/a?x=1`)
+  })
+
+  it('leaves one that says its workspace, or is no page of it, as it is', async () => {
+    for (const address of [`${TEAM}/tasks/a`, '/api/v1/files/a', '#top', 'https://example.com/a'])
+      expect(await opens(`${TEAM}/notes`, address)).toBe(address)
   })
 })
 

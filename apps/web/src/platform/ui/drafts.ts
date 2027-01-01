@@ -1,9 +1,13 @@
+import { spaceKey } from '../http/space'
+
 /**
  * Esc closes a form without asking and keeps what was
  * typed, so opening the same form again brings it back. Only Cancel lets it go, asking first.
  * Kept for the tab, by the form's key, until saved, discarded or signed out; a reload keeps it.
  */
-const PREFIX = 'ctws.draft.'
+const DRAFT = 'ctws.draft.'
+/** Those of this page's workspace: a form of one never opens with what was typed in another. */
+const PREFIX = spaceKey(DRAFT)
 /** Whose they are: a session can end under the page, and someone else sign in. */
 const OWNER = 'ctws.draft-owner'
 /** The owner this page last heard of, for a browser that refuses storage. */
@@ -62,13 +66,13 @@ export function heldForAccount(forget: () => void): () => void {
 let turn = 0
 export const draftsTurn = () => turn
 
-/** Signing out: the next to sign in may be someone else. */
+/** Signing out: the next to sign in may be someone else, so those of every workspace go. */
 export function forgetDrafts() {
   turn++
   for (const forget of [...holders]) forget()
   const s = store()
   if (!s) return
-  for (const key of Object.keys(s)) if (key.startsWith(PREFIX)) s.removeItem(key)
+  for (const key of Object.keys(s)) if (key.includes(DRAFT)) s.removeItem(key)
 }
 
 /** `account` is signed in, before any form of its is drawn: another's drafts go, its own stay. */

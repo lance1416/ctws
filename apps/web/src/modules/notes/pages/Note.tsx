@@ -17,6 +17,7 @@ import {
   useSearchParams,
 } from 'react-router-dom'
 import { isUnread } from '../../../platform/http/gone'
+import { pathNow } from '../../../platform/http/space'
 import { BlockFailed } from '../../../platform/ui/Block'
 import { NEW_NOTE } from '../../../platform/notes/noteDrafts'
 import { shortDay, ymd } from '../../../platform/time/dates'
@@ -126,7 +127,7 @@ export function Note() {
         onMade={(made) => {
           // Made after the address went elsewhere, or after another New note: it is not called
           // back.
-          if (seatNow.current !== seat.n || window.location.pathname !== `/${NOTES_ID}/new`) return
+          if (seatNow.current !== seat.n || pathNow() !== `/${NOTES_ID}/new`) return
           setSeat({ n: seat.n, made })
           navigate(`/${NOTES_ID}/${made}`, { replace: true, state: OWN_TURN })
         }}

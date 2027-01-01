@@ -1,5 +1,6 @@
 import type { ProjectMovementResponse } from '@ctws/contracts'
 import { execFileSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import {
@@ -500,6 +501,31 @@ export function tasksMadeAt(projectId: string, at: string): void {
   }
   const out = psql(`update tasks set created_at = '${at}' where project_id = '${projectId}'`)
   if (!/UPDATE [1-9]/.test(out)) throw new Error(`tasksMadeAt: no row updated: ${out}`)
+}
+
+/** A team made in the database, with the signed-in account as its owner; gives its id. */
+export async function makeTeam(page: Page, name = 'Marsh Lane'): Promise<string> {
+  const me = (await (await page.request.get('/api/v1/auth/me', { headers: WEB })).json()) as {
+    id: string
+    workspaceId: string
+  }
+  const team = randomUUID()
+  if (
+    ![me.id, me.workspaceId].every((id) => /^[0-9a-f-]{36}$/.test(id)) ||
+    !/^[\w ]+$/.test(name)
+  ) {
+    throw new Error('makeTeam: refusing a malformed argument')
+  }
+  const out = psql(
+    `insert into workspaces (id, kind, name, color, moved_at) values ('${team}', 'team', '${name}', 'teal', now()); ` +
+      `insert into workspace_members (workspace_id, user_id, role) values ('${team}', '${me.id}', 'owner'); ` +
+      // Its Inbox, as the account's own was made.
+      `insert into projects (id, workspace_id, name, color, initials, rank, is_inbox) ` +
+      `select '${randomUUID()}', '${team}', name, color, initials, rank, true from projects ` +
+      `where workspace_id = '${me.workspaceId}' and is_inbox`,
+  )
+  if (out.match(/INSERT 0 1/g)?.length !== 3) throw new Error(`makeTeam: not made: ${out}`)
+  return team
 }
 
 /** The app's own picker: a press on the trigger, then a press on the item. */
@@ -1056,11 +1082,14 @@ export async function slowLine(to: string) {
   }
 }
 
+const changesAccount = (req: http.IncomingMessage) =>
+  req.method === 'PATCH' && req.url === '/api/v1/auth/me'
+
 /**
- * A line to the server on which a change to the account takes a while to arrive, and never does
- * if the browser gives it up first.
+ * A line to the server on which some requests take a while to arrive, and never do if the browser
+ * gives them up first: a change to the account, unless `isLate` says others.
  */
-export async function lateLine(to: string) {
+export async function lateLine(to: string, isLate = changesAccount) {
   const server = http.createServer((req, res) => {
     const chunks: Buffer[] = []
     req.on('data', (chunk: Buffer) => chunks.push(chunk))
@@ -1078,7 +1107,7 @@ export async function lateLine(to: string) {
         passed.on('error', () => res.destroy())
         passed.end(Buffer.concat(chunks))
       }
-      setTimeout(pass, req.method === 'PATCH' && req.url === '/api/v1/auth/me' ? 500 : 0)
+      setTimeout(pass, isLate(req) ? 500 : 0)
     })
   })
   await new Promise<void>((ready) => server.listen(0, 'localhost', ready))

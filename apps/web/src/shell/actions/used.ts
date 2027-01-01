@@ -1,5 +1,7 @@
-/** Per account: two people sharing a browser each have their own. */
-const keyFor = (userId: string) => `ctws.actions.${userId}`
+import { spaceKey } from '../../platform/http/space'
+
+/** Per account and workspace: two people sharing a browser each have their own. */
+const keyFor = (userId: string) => spaceKey(`ctws.actions.${userId}`)
 /** More than are shown: those that cannot be done where one is are passed over. */
 const KEEP = 20
 

@@ -6,9 +6,11 @@ import {
   type PageInfo,
   type RequestOf,
   type ResponseOf,
+  type WorkspaceId,
 } from '@ctws/contracts'
 import { z } from 'zod'
 import { isOffline, NoAnswerError, OFFLINE_WHY } from './online'
+import { space } from './space'
 import { validatorWords } from './validatorWords'
 
 /** A failed request. `status` says which refusal it was; `message` is the server's title. */
@@ -86,6 +88,8 @@ export type CallOptions = {
   account?: string | undefined
   /** Which editor's save of a text this is, `<editor>:<n>`: a late one is not written. */
   save?: string | undefined
+  /** The workspace it is for, when it is not the one the page shows. */
+  workspace?: WorkspaceId | undefined
 }
 
 /** The account whose page is on screen; null when nobody's is, or it is not known yet. */
@@ -102,6 +106,26 @@ const OF_NO_ACCOUNT: readonly Endpoint[] = [api.auth.register, api.auth.login, a
 const accountOf = (endpoint: Endpoint, options: CallOptions | undefined) =>
   options?.account ??
   (endpoint.method === 'GET' || OF_NO_ACCOUNT.includes(endpoint) ? undefined : accountShown())
+
+/** These answer without a session, so for no workspace. */
+const OF_NO_WORKSPACE: readonly Endpoint[] = [...OF_NO_ACCOUNT, api.auth.registration]
+
+/**
+ * The workspace that a request names; none for the person's own. An endpoint that does not answer
+ * for a team is not asked at all: unnamed, the request would be answered from the private
+ * workspace, and the team's page would show that.
+ */
+function workspaceFor(endpoint: Endpoint, options: CallOptions | undefined): WorkspaceId | null {
+  if (endpoint.space === 'account' || OF_NO_WORKSPACE.includes(endpoint)) return null
+  const workspace = options?.workspace ?? space.team
+  if (workspace && endpoint.space !== 'any') {
+    // The page should not have asked: whoever wrote it reads which request it was.
+    console.error(`Not sent: ${endpoint.method} ${endpoint.path} does not answer for a team`)
+    const type = 'urn:ctws:problem:private-only'
+    throw new ApiError(403, 'A team does not have this.', undefined, type)
+  }
+  return workspace
+}
 
 /** A browser refuses keepalive bodies over 64 KiB, all those on their way together. */
 const KEEPALIVE_MOST = 60 * 1024
@@ -182,6 +206,8 @@ async function ask<E extends Endpoint, T>(
   if (body !== undefined) headers.set('content-type', 'application/json')
   const account = accountOf(endpoint, options)
   if (account) headers.set('x-ctws-account', account)
+  const workspace = workspaceFor(endpoint, options)
+  if (workspace) headers.set('x-ctws-workspace', workspace)
   if (options?.save) headers.set('x-ctws-save', options.save)
   const file = options?.file
   if (file) headers.set('content-type', file.type || 'application/octet-stream')
@@ -197,6 +223,9 @@ async function ask<E extends Endpoint, T>(
     res = await fetch(`${API_BASE}${href(endpoint, params, query)}`, {
       method: endpoint.method,
       headers,
+      // The browser knows an answer by its address, which is the same in every workspace: going
+      // back to a page, it would take the other workspace's for this one's.
+      ...(endpoint.space === 'any' ? { cache: 'no-store' } : {}),
       ...(sent !== undefined ? { body: sent } : file ? { body: file } : {}),
       ...(keepalive ? { keepalive } : {}),
       ...(options?.signal ? { signal: options.signal } : {}),
@@ -210,6 +239,9 @@ async function ask<E extends Endpoint, T>(
     if (keepalive) onTheirWay -= size
   }
   const refusal = parseProblem(refused)
+  // Taken out of the team, or never in it: this page has nothing to show.
+  const isThisPages = workspace !== null && workspace === space.team
+  if (isThisPages && refusal?.type === 'urn:ctws:problem:not-a-member') window.location.replace('/')
   throw new ApiError(
     res.status,
     refusal?.title ?? wordless(res.status),

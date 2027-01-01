@@ -1,4 +1,5 @@
 import { createBrowserRouter, Navigate, type RouteObject } from 'react-router-dom'
+import { space } from '../platform/http/space'
 import { SETTINGS_ICON } from '../platform/ui/icons'
 import { ymd } from '../platform/time/dates'
 import { serverNow } from '../platform/time/serverClock'
@@ -149,6 +150,7 @@ export const router = createBrowserRouter(
       ],
     },
   ]),
+  { basename: space.base },
 )
 
 // Each landing hands the page its loader's reads (`landed`), before the page mounts to use them:

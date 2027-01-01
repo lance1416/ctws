@@ -754,6 +754,7 @@ export const api = {
       query: outsidePictureQuery,
       ok: 200,
       refusals: [403, 404],
+      space: 'account',
     }),
   },
   photos: {
