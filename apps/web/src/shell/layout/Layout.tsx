@@ -34,6 +34,7 @@ import { useRemembered } from './remembered'
 import { Shortcuts } from '../shortcuts/Shortcuts'
 import { MentionChip } from '../links/MentionChip'
 import { MentionContext, type Mention } from '../../platform/notes/mention'
+import { OutsidePicturesOffered } from '../../platform/notes/ShowPictures'
 import { Waiting } from '../../platform/ui/Waiting'
 import { useRegistry } from '../registry'
 import { SignOutContext } from './signOut'
@@ -124,14 +125,16 @@ export function Layout() {
       <ActionsProvider>
         <RemindProvider>
           <ConnectProvider>
-            <Frame
-              leaveGuard={leaveGuard}
-              onLogout={() => {
-                const out = () => void signOut()
-                // An open form with unsaved edits asks first, and runs this if let go.
-                if (!leaveGuard.current?.(out)) out()
-              }}
-            />
+            <OutsidePicturesOffered value={me.data.outsidePictures}>
+              <Frame
+                leaveGuard={leaveGuard}
+                onLogout={() => {
+                  const out = () => void signOut()
+                  // An open form with unsaved edits asks first, and runs this if let go.
+                  if (!leaveGuard.current?.(out)) out()
+                }}
+              />
+            </OutsidePicturesOffered>
           </ConnectProvider>
           {askSignOut && (
             <DeleteConfirm

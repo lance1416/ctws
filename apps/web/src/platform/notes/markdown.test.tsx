@@ -5,6 +5,7 @@ import { MentionContext } from './mention'
 import NoteMarkdown from './NoteMarkdown'
 import { rehypeOutsidePictures } from './outsidePictures'
 import { noteSchema } from './schema'
+import { OutsidePicturesOffered } from './ShowPictures'
 
 /**
  * Two defences, tested separately because the first masks the second: the component never turns
@@ -207,15 +208,53 @@ describe("a note's own Markdown", () => {
     const picture = 'https://example.com/p.png'
     for (const [source, words] of [
       [`![A plan](${picture})`, 'A plan'],
-      [`![](${picture})`, picture],
+      [`![](${picture}?w=2)`, 'example.com/p.png'],
       [`![A plan][p]\n\n[p]: ${picture}`, 'A plan'],
     ] as const) {
       const html = render(source)
       expect(html, source).not.toContain('<img')
-      expect(html, source).toContain(
-        `<a href="${picture}" target="_blank" rel="noreferrer noopener">${words}<`,
+      expect(html, source).toMatch(
+        new RegExp(`<a href="${picture}[^"]*" target="_blank"[^>]*><svg[^]*?</svg>${words}<`),
       )
     }
+  })
+
+  describe('where the server fetches pictures from outside', () => {
+    const offered = (source: string) =>
+      renderToStaticMarkup(
+        <OutsidePicturesOffered value={true}>
+          <NoteMarkdown source={source} />
+        </OutsidePicturesOffered>,
+      )
+    const button = (source: string) =>
+      /^<div[^>]*><div[^>]*><button[^>]*aria-expanded="false"[^]*?<\/svg>([^<]*)<span[^>]*>(\d+)</
+        .exec(offered(source))
+        ?.slice(1)
+    const picture = (n: number) => `![Plan ${n}](https://example.com/${n}.png)`
+
+    it('has one button over the text, with how many it shows', () => {
+      expect(button(`Hi,\n\n${picture(1)}\n\n- ${picture(2)}`)).toEqual(['Show pictures', '2'])
+      expect(offered(picture(1))).not.toContain('<img')
+      expect(render(picture(1))).not.toContain('<button')
+    })
+
+    it('has none where no picture from outside would open', () => {
+      vi.stubGlobal('location', { origin: 'https://ctws.example' })
+      for (const source of [
+        'words and [a link](https://example.com/a)',
+        '![Own](/api/v1/files/1)',
+        '![Lost](p.png)',
+        `[${picture(1)}](https://example.com/a)`,
+      ])
+        expect(offered(source), source).not.toContain('<button')
+      vi.unstubAllGlobals()
+    })
+
+    it('counts the thirty it shows, and the others are links as well', () => {
+      const html = offered(Array.from({ length: 33 }, (_, n) => picture(n)).join('\n\n'))
+      expect(html).toContain('>30</span>')
+      expect(html.match(/<a /g)).toHaveLength(33)
+    })
   })
 
   it('draws a picture whose address would not open as its words', () => {

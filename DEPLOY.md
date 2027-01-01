@@ -44,7 +44,7 @@ reading link, nor a picture from another site, which the server fetches only whe
 to see it.
 
 `READING_UNFURL=false` stops every request the server makes to other sites: reading titles, link
-cards and pictures in messages, which then stay links. With it on (the default), a site whose
+cards and pictures in messages and notes, which then stay links. With it on (the default), a site whose
 picture someone presses to see learns that it was seen, when, and this server's address, but not
 who pressed. The server keeps none of these pictures.
 
