@@ -22,13 +22,3 @@ export async function membershipOf(
     .where(and(eq(workspaceMembers.userId, userId), eq(workspaceMembers.workspaceId, workspaceId)))
   return row ?? null
 }
-
-/** The person's own workspace, which registration made with the account. */
-export async function privateWorkspaceOf(q: Queryable, userId: UserId): Promise<WorkspaceId> {
-  const [row] = await q
-    .select({ id: workspaces.id })
-    .from(workspaceMembers)
-    .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
-    .where(and(eq(workspaceMembers.userId, userId), eq(workspaces.kind, 'private')))
-  return row!.id
-}

@@ -27,6 +27,11 @@ const WORKSPACE_HEADER = 'x-ctws-workspace'
 export function authenticated(scope: FastifyInstance): void {
   scope.decorateRequest('user', null)
   scope.addHook('onRoute', (route) => {
+    // `serve` sets this on each of its routes, and it is `serve` that refuses a team at an endpoint
+    // that is not for one. A route registered without it would be open to every team.
+    if (route.config?.forAccount === undefined) {
+      throw new Error(`${String(route.method)} ${route.url}: not registered by serve`)
+    }
     route.schema = { ...route.schema, security: [{ session: [] }] }
   })
   scope.addHook('onRequest', async (req, reply) => {

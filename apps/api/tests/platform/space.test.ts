@@ -1,15 +1,18 @@
 import { randomUUID } from 'node:crypto'
 import fastifyCookie from '@fastify/cookie'
-import { api, endpoint, type Endpoint, type WorkspaceId } from '@ctws/contracts'
-import Fastify from 'fastify'
+import { api, endpoint, href, type Endpoint, type UserId, type WorkspaceId } from '@ctws/contracts'
+import { eq } from 'drizzle-orm'
+import Fastify, { type FastifyInstance } from 'fastify'
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { handleError } from '../../src/platform/http/errors'
 import { on, serve } from '../../src/platform/http/serve'
 import { authenticated } from '../../src/shell/auth'
+import { workspaceMembers, workspaces } from '../../src/shell/auth/tables'
 import { ok, send } from '../helpers/deletions'
 import { appWithUser, type Harness, secondUser } from '../helpers/harness'
+import { requestFor } from '../helpers/input'
 import { addMember, inTeam, makeTeam, removeMember } from '../helpers/teams'
 
 /** A workspace that there is not. */
@@ -41,7 +44,31 @@ const refusal = async (who: Harness, method: Endpoint['method'], url: string, pa
   const res = await send(who, method, url, payload)
   return { status: res.statusCode, type: res.json().type }
 }
+const idOf = async (who: Harness) => (await ok<{ id: UserId }>(who, 'GET', '/auth/me')).id
+/** As the accounts of a test are registered. */
+const signIn = (email: string) => ({ email, password: 'correct horse battery' })
 const notAMember = { status: 403, type: NOT_A_MEMBER }
+
+/** An app with these routes for signed-in accounts, which are those of the whole app. */
+async function appWith(routes: (scope: FastifyInstance) => void) {
+  const app = Fastify()
+  app.setValidatorCompiler(validatorCompiler)
+  app.setSerializerCompiler(serializerCompiler)
+  app.setErrorHandler(handleError)
+  app.decorate('db', a.db)
+  app.decorate('env', a.env)
+  app.decorate('clock', a.app.clock)
+  await app.register(fastifyCookie)
+  await app.register(
+    async (scope) => {
+      authenticated(scope)
+      routes(scope)
+    },
+    { prefix: '/api/v1' },
+  )
+  await app.ready()
+  return app
+}
 
 describe('the workspace of a request', () => {
   it('without a header is the private one, also when the team is older', async () => {
@@ -87,6 +114,35 @@ describe('the workspace of a request', () => {
     })
   })
 
+  it('is refused as not signed in when the account has no private one', async () => {
+    const c = await secondUser(a, 'none@example.com')
+    await a.db.delete(workspaceMembers).where(eq(workspaceMembers.userId, await idOf(c)))
+    expect(await refusal(c, 'GET', '/projects')).toEqual({
+      status: 401,
+      type: 'urn:ctws:problem:session-required',
+    })
+    expect(await refusal(c, 'POST', '/auth/login', signIn('none@example.com'))).toEqual({
+      status: 401,
+      type: 'urn:ctws:problem:invalid-credentials',
+    })
+  })
+
+  it('is always the same private one, should there be more', async () => {
+    const c = await secondUser(a, 'more@example.com')
+    const userId = await idOf(c)
+    const joinedAt = new Date('2026-01-01T09:00:00Z')
+    const [high, low] = ['f', '1'].map(
+      (digit) => `${digit}0000000-0000-7000-8000-000000000000` as WorkspaceId,
+    ) as [WorkspaceId, WorkspaceId]
+    for (const workspaceId of [high, low]) {
+      await a.db.insert(workspaces).values({ id: workspaceId, movedAt: joinedAt })
+      await a.db.insert(workspaceMembers).values({ workspaceId, userId, joinedAt })
+    }
+    const read = await ok(c, 'GET', '/auth/me')
+    const signedIn = await ok(c, 'POST', '/auth/login', signIn('more@example.com'))
+    expect([read.workspaceId, signedIn.workspaceId]).toEqual([low, low])
+  })
+
   it('is the same account on a team page', async () => {
     const me = async (who: Harness) => {
       const { now: _now, ...rest } = await ok(who, 'GET', '/auth/me')
@@ -111,29 +167,13 @@ describe('an endpoint in a team', () => {
       ...(space ? { space } : {}),
     })
 
-  /** An app of the two views, on the accounts of the first. */
-  async function appOf(...views: Endpoint[]) {
-    const app = Fastify()
-    app.setValidatorCompiler(validatorCompiler)
-    app.setSerializerCompiler(serializerCompiler)
-    app.setErrorHandler(handleError)
-    app.decorate('db', a.db)
-    app.decorate('env', a.env)
-    app.decorate('clock', a.app.clock)
-    await app.register(fastifyCookie)
-    await app.register(
-      async (scope) => {
-        authenticated(scope)
-        serve(
-          scope,
-          views.map((v) => on(v, async (req) => req.user as never)),
-        )
-      },
-      { prefix: '/api/v1' },
+  const appOf = (...views: Endpoint[]) =>
+    appWith((scope) =>
+      serve(
+        scope,
+        views.map((v) => on(v, async (req) => req.user as never)),
+      ),
     )
-    await app.ready()
-    return app
-  }
 
   it('is refused by the view: one of a path is open and another not', async () => {
     const app = await appOf(view('open', 'any'), view('closed'))
@@ -180,6 +220,16 @@ describe('an endpoint in a team', () => {
   })
 })
 
+describe('a route of the signed-in scope', () => {
+  it('goes through the table of endpoints, or the app does not start', async () => {
+    const started = appWith((scope) => scope.get('/raw', async () => 'anything')).then(
+      () => 'started',
+      (error: Error) => error.message,
+    )
+    expect(await started).toBe('GET /api/v1/raw: not registered by serve')
+  })
+})
+
 describe('the table of endpoints', () => {
   const WITHOUT_SESSION: Endpoint[] = [
     api.auth.registration,
@@ -210,6 +260,29 @@ describe('the table of endpoints', () => {
     )
     const passed = Object.entries(types).filter(([, type]) => type !== NOT_A_MEMBER)
     expect(passed).toEqual([])
+  })
+
+  it('refuses a member of the team at every endpoint that does not say it is for one', async () => {
+    const member = await secondUser(a, 'member@example.com')
+    await addMember(a, T, member)
+    const open: string[] = []
+    for (const e of ENDPOINTS.filter(({ space }) => !space)) {
+      const { params, query, body } = requestFor(e)
+      const res = await send(inTeam(member, T), e.method, href(e, params, query), body)
+      if (res.statusCode !== 403 || res.json().type !== PRIVATE_ONLY) {
+        open.push(`${e.method} ${e.path} ${res.statusCode} ${res.body}`)
+      }
+    }
+    expect(open).toEqual([])
+  })
+
+  it('refuses a HEAD as it does the GET', async () => {
+    const head = async (who: Harness) =>
+      (await a.app.inject({ method: 'HEAD', url: '/api/v1/reading', headers: who.authed }))
+        .statusCode
+    expect([await head(a), await head(inTeam(a, T)), await head(inTeam(a, NEVER))]).toEqual([
+      200, 403, 403,
+    ])
   })
 
   it('answers for the account on any page', async () => {

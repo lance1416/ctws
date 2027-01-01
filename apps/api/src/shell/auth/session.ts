@@ -3,7 +3,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { and, eq, gt, isNull, lt, ne } from 'drizzle-orm'
 import { v4 as uuidv4 } from 'uuid'
 import type { Queryable } from '../../platform/db/client'
-import { type Account, atHome, PERSON } from './service'
+import { type Account, ACCOUNT, atHome, HOME_FIRST, IS_HOME } from './service'
 import { sessions, users, workspaceMembers, workspaces } from './tables'
 
 /**
@@ -55,17 +55,16 @@ export async function findSessionAccount(
 ): Promise<{ account: Account; renewedUntil: Date | null } | null> {
   const hash = digest(token)
   const [found] = await db
-    .select({ person: PERSON, homeId: workspaces.id, lastSeenAt: sessions.lastSeenAt })
+    .select({ account: ACCOUNT, lastSeenAt: sessions.lastSeenAt })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
     .innerJoin(workspaceMembers, eq(workspaceMembers.userId, users.id))
-    .innerJoin(
-      workspaces,
-      and(eq(workspaces.id, workspaceMembers.workspaceId), eq(workspaces.kind, 'private')),
-    )
+    .innerJoin(workspaces, IS_HOME)
     .where(and(eq(sessions.tokenHash, hash), gt(sessions.expiresAt, now), isNull(users.disabledAt)))
+    .orderBy(...HOME_FIRST)
+    .limit(1)
   if (!found) return null
-  const account = atHome(found.person, found.homeId)
+  const account = atHome(found.account)
   if (now.getTime() - found.lastSeenAt.getTime() < TOUCH_AFTER_MS) {
     return { account, renewedUntil: null }
   }
