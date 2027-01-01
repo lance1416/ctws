@@ -20,7 +20,7 @@ import { remarkBr } from './lineBreaks'
 import { MentionContext, mentionOf, taggedLine } from './mention'
 import { OPEN_ARROW } from './openArrow'
 import { rehypeOutsidePictures } from './outsidePictures'
-import { noteSchema } from './schema'
+import { noteSchema, rehypeSmallSchemes } from './schema'
 import { isLetter, leads, webAddress } from './webAddress'
 import './notes.css'
 
@@ -31,8 +31,12 @@ import './notes.css'
 
 const MermaidDiagram = lazy(() => import('./MermaidDiagram'))
 
-/** `rehype-sanitize` always runs first, before KaTeX and highlight.js. */
-const BASE_REHYPE: PluggableList = [[rehypeSanitize, noteSchema], rehypeOutsidePictures]
+/** `rehype-sanitize` always runs before anything that adds to the note: KaTeX and highlight.js. */
+const BASE_REHYPE: PluggableList = [
+  rehypeSmallSchemes,
+  [rehypeSanitize, noteSchema],
+  rehypeOutsidePictures,
+]
 /** A line ends where it was ended, as in the editor: a pasted signature keeps its two lines. */
 const REMARK: PluggableList = [remarkGfm, remarkMath, remarkBr, remarkBreaks]
 

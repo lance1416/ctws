@@ -1,7 +1,7 @@
 import { webAddress } from './webAddress'
 
 /** The parts of a drawn note's tree this reads. */
-type Node = {
+export type Node = {
   type: string
   tagName?: string
   properties?: Record<string, unknown>
@@ -11,8 +11,8 @@ type Node = {
 
 /**
  * A picture from outside as a link to it: fetching it would tell its server who reads the note, and
- * when. One whose address would not open is its words, as a link's are. Inside a link it is words
- * too, which that link opens. A picture of CTWS itself stays one. Runs on the sanitised tree.
+ * when. One whose address would not open is text: its words, or else that address. Inside a link it
+ * is its words, which that link opens. A picture of CTWS itself stays one. Runs on the sanitised tree.
  */
 export const rehypeOutsidePictures = () => (tree: Node) => replaceIn(tree, false)
 
@@ -26,13 +26,14 @@ function replaceIn(parent: Node, isLinked: boolean) {
     const src = String(node.properties?.src ?? '')
     if (isOwn(src)) return node
     const alt = String(node.properties?.alt ?? '')
-    const href = isLinked ? null : webAddress(src)
-    if (!href) return { type: 'text', value: alt }
+    if (isLinked) return { type: 'text', value: alt }
+    const words = alt.trim() || src
+    if (!webAddress(src)) return { type: 'text', value: words }
     return {
       ...node,
       tagName: 'a',
       properties: { href: src },
-      children: [{ type: 'text', value: alt.trim() || src }],
+      children: [{ type: 'text', value: words }],
     }
   })
 }
