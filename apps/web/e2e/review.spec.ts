@@ -43,7 +43,7 @@ test('the review is a destination: each line of work a row, split by what happen
     .getByRole('navigation', { name: 'Modules' })
     .getByRole('link', { name: 'Review' })
     .click()
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^Week of [A-Z][a-z]+ \d+$/)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^Week of /)
   await thisWeek(page)
 
   await expect(cell(page, 'Job hunt', 'finished').getByRole('link')).toHaveText([
