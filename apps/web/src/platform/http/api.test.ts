@@ -4,6 +4,7 @@ import {
   accountIsShown,
   ApiError,
   call,
+  callForFile,
   create,
   everyPage,
   OutdatedPageError,
@@ -31,6 +32,7 @@ const ME = {
   avatarId: null,
   photos: false,
   linkCards: false,
+  outsidePictures: false,
   theme: null,
   wrapUpAt: '18:00',
   now: '2026-10-01T00:00:00.000Z',
@@ -76,6 +78,29 @@ describe('create', () => {
   it('says a 200 is the one already there', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(RESOURCE, 200)))
     expect((await create(api.resources.create, { body })).existing).toBe(true)
+  })
+})
+
+describe('callForFile', () => {
+  const ask = (signal = new AbortController().signal) =>
+    callForFile(api.outside.picture, { query: { url: 'https://example.com/a b.png' } }, signal)
+
+  it('sends the header no <img> can, and gives the bytes as they came', async () => {
+    const bytes = new Uint8Array([0xff, 0x00, 0xfe])
+    const fetchMock = vi.fn().mockResolvedValue(new Response(bytes))
+    vi.stubGlobal('fetch', fetchMock)
+    const { signal } = new AbortController()
+    const file = await ask(signal)
+    expect(new Uint8Array(await file.arrayBuffer())).toEqual(bytes)
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(url).toBe('/api/v1/outside-picture?url=https%3A%2F%2Fexample.com%2Fa%20b.png')
+    expect(new Headers(init.headers).get('x-ctws-client')).toBe('web')
+    expect(init.signal).toBe(signal)
+  })
+
+  it('throws a refusal, and takes none for a file', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ title: 'Picture not found' }, 404)))
+    await expect(ask()).rejects.toMatchObject({ status: 404, message: 'Picture not found' })
   })
 })
 

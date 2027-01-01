@@ -1,24 +1,8 @@
-import { expect, test, type Page } from '@playwright/test'
-import { lateLine, registerFreshUser, WEB } from './helpers'
+import { expect } from '@playwright/test'
+import { lateLine, photoFile, registerFreshUser, test, WEB } from './helpers'
 
 // The settings against the server with file storage, so photos are on.
 test.use({ viewport: { width: 1440, height: 900 } })
-
-/** A PNG drawn in the page: a square of two colours, so a crop of it is a picture. */
-async function photoFile(page: Page) {
-  const base64 = await page.evaluate(() => {
-    const canvas = document.createElement('canvas')
-    canvas.width = 240
-    canvas.height = 160
-    const g = canvas.getContext('2d')!
-    g.fillStyle = '#4a7bd0'
-    g.fillRect(0, 0, 240, 160)
-    g.fillStyle = '#f2c9a0'
-    g.fillRect(80, 30, 80, 100)
-    return canvas.toDataURL('image/png').split(',')[1]!
-  })
-  return { name: 'me.png', mimeType: 'image/png', buffer: Buffer.from(base64, 'base64') }
-}
 
 const handle = () => `u-${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`
 
@@ -49,10 +33,10 @@ test('the name and username save with the block, and say how they will show', as
 
 test('a username breaking the rule, or taken, is said when left and holds Save', async ({
   page,
-  browser,
+  newContext,
 }) => {
   // Someone else holds this one.
-  const other = await browser.newPage()
+  const other = await (await newContext()).newPage()
   await registerFreshUser(other, '/')
   const taken = handle()
   const res = await other.request.patch('/api/v1/auth/me', {
@@ -60,7 +44,6 @@ test('a username breaking the rule, or taken, is said when left and holds Save',
     data: { username: taken },
   })
   expect(res.status()).toBe(200)
-  await other.close()
 
   await registerFreshUser(page, '/settings/profile')
   const form = page.getByRole('form', { name: 'Name and username' })

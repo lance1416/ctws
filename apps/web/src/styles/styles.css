@@ -402,8 +402,9 @@ kbd {
 
 /* Containers focused only by script (the inspector, the page heading) are not controls; a ring
    around a whole panel is noise. Unlayered CSS beats Tailwind's layered focus:outline-none, so
-   this has to live here. */
-[tabindex='-1']:focus-visible {
+   this has to live here. `data-ringed`: the focus came from a control that went away, and its ring
+   says where it is now. */
+[tabindex='-1']:not([data-ringed]):focus-visible {
   outline: none;
 }
 

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
 import {
   apiPost,
   makeProject,
@@ -8,6 +8,7 @@ import {
   registerFreshUser,
   sidewaysScroll,
   WEB,
+  test,
 } from './helpers'
 
 test('the app shell routes between today, projects and a project', async ({ page }) => {

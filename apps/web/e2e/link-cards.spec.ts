@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
-import { apiPost, makeProject, makeTask, registerFreshUser, WEB } from './helpers'
+import { expect, type Page } from '@playwright/test'
+import { apiPost, makeProject, makeTask, registerFreshUser, WEB, test } from './helpers'
 
 /**
  * A web link's card. The server fetches cards only from public addresses, so here its answers are

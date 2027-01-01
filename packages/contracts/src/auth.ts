@@ -124,6 +124,11 @@ export const meResponse = userResponse.extend({
    * there is nothing to refresh.
    */
   linkCards: z.boolean(),
+  /**
+   * Whether this server fetches pictures from outside for a person who presses for them. False:
+   * they stay links.
+   */
+  outsidePictures: z.boolean(),
   /** Null until the account has chosen one, and shown as `system` until then. */
   theme: z.enum(THEMES).nullable(),
   /** When Today offers to wrap up the day, `HH:mm` in the account's zone; null: never. */

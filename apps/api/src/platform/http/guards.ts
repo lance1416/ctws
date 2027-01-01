@@ -1,5 +1,5 @@
 import fastifyRateLimit from '@fastify/rate-limit'
-import type { FastifyInstance, onRequestHookHandler } from 'fastify'
+import type { FastifyInstance, FastifyReply, FastifyRequest, onRequestHookHandler } from 'fastify'
 import { plainProblem, sendProblem } from './problem'
 
 const CSRF_HEADER = 'x-ctws-client'
@@ -53,10 +53,14 @@ export async function registerGuards(app: FastifyInstance): Promise<void> {
   // CSRF: a browser cannot send a custom header cross-origin without a preflight, and no origin
   // is allowed one.
   app.addHook('onRequest', async (req, reply) => {
-    if (!requiresCsrfHeader(req.method)) return
-    if (req.headers[CSRF_HEADER]) return
-    return sendProblem(reply, plainProblem(403, `Missing ${CSRF_HEADER} header`))
+    if (requiresCsrfHeader(req.method)) return clientHeaderOnly(req, reply)
   })
+}
+
+/** Refuses a request without the client's header; also for a read that must not be an `<img>`'s. */
+export async function clientHeaderOnly(req: FastifyRequest, reply: FastifyReply): Promise<void> {
+  if (req.headers[CSRF_HEADER]) return
+  return sendProblem(reply, plainProblem(403, `Missing ${CSRF_HEADER} header`))
 }
 
 /**

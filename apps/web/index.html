@@ -30,6 +30,12 @@
         if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t)
       } catch (e) {}
     </script>
+    <!-- Zod, as each schema is made, tries to make a function from text, which the page's policy
+         refuses and reports. Zod's own setting turns that off, here because the bundle makes
+         schemas before the app's first line runs. -->
+    <script>
+      globalThis.__zod_globalConfig = { jitless: true }
+    </script>
   </head>
   <body>
     <div id="root"></div>

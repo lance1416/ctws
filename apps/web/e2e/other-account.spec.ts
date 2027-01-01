@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import {
   allSeen,
   apiPost,
@@ -13,6 +13,7 @@ import {
   registerFreshUser,
   signInElsewhere,
   WEB,
+  test,
 } from './helpers'
 
 /**

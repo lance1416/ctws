@@ -3,15 +3,78 @@ import { execFileSync } from 'node:child_process'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import {
+  type BrowserContext,
+  type BrowserContextOptions,
   type Dialog,
   expect,
   type Locator,
   type Page,
   type Request,
   type Route,
+  test as base,
 } from '@playwright/test'
 import { TZDate } from '@date-fns/tz'
 import { format } from 'date-fns'
+
+/**
+ * Playwright's `test`, which fails at its end if a page did what its security policy refuses. A
+ * test that means to be refused takes what it expects out of `refused`. A test that needs a context
+ * of its own makes it with `newContext`, which watches it too and closes it at the end. What the
+ * last step on a page brings is lost if the test closes that page itself.
+ */
+export const test = base.extend<{
+  refused: string[]
+  newContext: (options?: BrowserContextOptions) => Promise<BrowserContext>
+}>({
+  refused: async ({}, run) => {
+    const refused: string[] = []
+    await run(refused)
+    expect(refused, 'refused by the page’s security policy').toEqual([])
+  },
+  context: async ({ context, refused }, run) => {
+    await watchPolicy(context, refused)
+    await run(context)
+    await allReported(context)
+  },
+  newContext: async ({ browser, refused }, run) => {
+    const made: BrowserContext[] = []
+    await run(async (options) => {
+      const context = await browser.newContext(options)
+      made.push(context)
+      await watchPolicy(context, refused)
+      return context
+    })
+    for (const context of made) {
+      await allReported(context)
+      await context.close()
+    }
+  },
+})
+
+/**
+ * The browser reports a refusal in a task after the one that was refused. A message and not a
+ * timer: a test may have stopped the page's clock. A tab that is still opening may never answer.
+ */
+async function allReported(context: BrowserContext): Promise<void> {
+  const nextTask = () =>
+    new Promise<void>((done) => {
+      const { port1, port2 } = new MessageChannel()
+      port1.onmessage = () => done()
+      port2.postMessage(null)
+    })
+  const reported = context.pages().map((page) => page.evaluate(nextTask).catch(() => {}))
+  await Promise.race([Promise.all(reported), new Promise((done) => setTimeout(done, 5000))])
+}
+
+async function watchPolicy(context: BrowserContext, refused: string[]): Promise<void> {
+  await context.exposeBinding('policyRefused', (_from, what: string) => void refused.push(what))
+  await context.addInitScript(() => {
+    const { policyRefused } = window as unknown as { policyRefused: (what: string) => void }
+    window.addEventListener('securitypolicyviolation', (e) =>
+      policyRefused(`${e.effectiveDirective} ${e.blockedURI} on ${location.pathname}`),
+    )
+  })
+}
 
 /** A unique email: register is rate limited per IP, and each test needs a workspace of its own. */
 export const freshEmail = () =>
@@ -1312,4 +1375,20 @@ export async function setMeetingDay(page: Page, day: string): Promise<void> {
   const box = page.getByLabel('Day, typed')
   await box.fill(day)
   await box.press('Enter')
+}
+
+/** A PNG drawn in the page: a square of two colours, so a crop of it is a picture. */
+export async function photoFile(page: Page) {
+  const base64 = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 240
+    canvas.height = 160
+    const g = canvas.getContext('2d')!
+    g.fillStyle = '#4a7bd0'
+    g.fillRect(0, 0, 240, 160)
+    g.fillStyle = '#f2c9a0'
+    g.fillRect(80, 30, 80, 100)
+    return canvas.toDataURL('image/png').split(',')[1]!
+  })
+  return { name: 'me.png', mimeType: 'image/png', buffer: Buffer.from(base64, 'base64') }
 }

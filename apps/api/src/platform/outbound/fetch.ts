@@ -33,6 +33,24 @@ export type FetchShape = {
   larger: 'cut' | 'refuse'
 }
 
+/** How a picture is fetched, its size aside. */
+export const IMAGE: Omit<FetchShape, 'maxBytes'> = {
+  accept: 'image/*',
+  // The type is a hint here; what the bytes are is decided from the bytes.
+  types: /^\s*(image\/|application\/octet-stream)/i,
+  larger: 'refuse',
+}
+
+/** The bounds of one fetch, over all its redirects. */
+type Bounds = {
+  timeoutMs: number
+  allow?: Allow
+  /** Which ports may be asked, as a URL writes them: '' for its scheme's own. Any, when not said. */
+  allowPort?: (port: string) => boolean
+  /** Gives the fetch up. */
+  signal?: AbortSignal
+}
+
 export type Fetched = { body: Buffer; type: string; charset: string; url: URL }
 
 const MAX_REDIRECTS = 3
@@ -40,7 +58,7 @@ const MAX_REDIRECTS = 3
 export async function fetchOutside(
   raw: string,
   shape: FetchShape,
-  opts: { timeoutMs: number; allow?: Allow },
+  opts: Bounds,
 ): Promise<Fetched | null> {
   const allow = opts.allow ?? isPublicAddress
   // Elapsed time, not a date: the monotonic timer, which neither a pinned clock nor a clock
@@ -53,13 +71,14 @@ export async function fetchOutside(
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     const left = deadline - performance.now()
     if (left <= 0) return null
+    if (opts.allowPort && !opts.allowPort(url.port)) return null
     // A numeric host skips DNS, and so the lookup guard: it is checked here.
     const literal = literalAddress(url.hostname)
     if (literal && !allow(literal.ip, literal.family)) return null
-    const got = await fetchOnce(url, shape, allow, left).catch(() => null)
+    const got = await fetchOnce(url, shape, allow, left, opts.signal).catch(() => null)
     if (!got) return null
     if (got.kind === 'body') return { ...got.fetched, url }
-    const next = checkLinkUrl(new URL(got.location, url).href)
+    const next = checkLinkUrl(got.location, url)
     if (!next) return null
     url = next
   }
@@ -74,6 +93,7 @@ function fetchOnce(
   shape: FetchShape,
   allow: Allow,
   budgetMs: number,
+  signal: AbortSignal | undefined,
 ): Promise<Hop | null> {
   return new Promise((resolve, reject) => {
     // Cutting our own connection raises ECONNRESET, which means "enough", not failure; the first
@@ -107,6 +127,7 @@ function fetchOnce(
           'accept-language': 'zh-CN,zh;q=0.9,en;q=0.8',
         },
         lookup: guardedLookup(allow),
+        ...(signal ? { signal } : {}),
       },
       (res: IncomingMessage) => {
         const status = res.statusCode ?? 0

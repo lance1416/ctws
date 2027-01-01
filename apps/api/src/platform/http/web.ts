@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import fastifyStatic from '@fastify/static'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
+import { pagePolicy } from './headers'
 import { plainProblem, sendProblem } from './problem'
 
 /** Where the page's share tags put the deploy's own origin, which the build cannot know. */
@@ -42,8 +43,12 @@ export async function serveWeb(
   // `no-cache` makes the browser ask every time; the tag lets the answer be a bodiless 304.
   const etag =
     shell === undefined ? '' : `"${createHash('sha1').update(shell).digest('base64url')}"`
+  const policy = shell === undefined ? '' : pagePolicy(shell)
   const sendShell = (req: FastifyRequest, reply: FastifyReply) => {
-    reply.header('cache-control', 'no-cache').header('etag', etag)
+    reply
+      .header('cache-control', 'no-cache')
+      .header('etag', etag)
+      .header('content-security-policy', policy)
     if (req.headers['if-none-match'] === etag) return reply.code(304).send()
     return reply.type('text/html; charset=utf-8').send(shell)
   }

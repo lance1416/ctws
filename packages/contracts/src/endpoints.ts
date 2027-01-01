@@ -26,6 +26,7 @@ import {
   MAX_CALENDAR_SPAN_DAYS,
 } from './calendar'
 import { viewQuery } from './common'
+import { outsidePictureQuery } from './outside'
 import {
   avatarParams,
   fileParams,
@@ -740,6 +741,19 @@ export const api = {
       ok: 200,
       refusals: [404, 503],
       space: 'account',
+    }),
+  },
+  outside: {
+    picture: endpoint({
+      method: 'GET',
+      path: '/outside-picture',
+      summary:
+        'The picture at an address outside, fetched by the server and sent as WebP, for a person ' +
+        'who pressed to see it. Nothing is kept. Needs the x-ctws-client header, and every ' +
+        'failure is the same 404.',
+      query: outsidePictureQuery,
+      ok: 200,
+      refusals: [403, 404],
     }),
   },
   photos: {

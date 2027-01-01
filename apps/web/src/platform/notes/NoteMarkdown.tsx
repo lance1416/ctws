@@ -19,7 +19,10 @@ import { MERMAID_LANG, noteFeatures } from './features'
 import { remarkBr } from './lineBreaks'
 import { MentionContext, mentionOf, taggedLine } from './mention'
 import { OPEN_ARROW } from './openArrow'
-import { noteSchema } from './schema'
+import { OutsidePicture, OutsidePicturesOffered, PicturesShown, ShowPictures } from './ShowPictures'
+import { rehypeOutsidePictures } from './outsidePictures'
+import { noteSchema, rehypeSmallSchemes } from './schema'
+import { PhotoIcon } from '../ui/icons'
 import { isLetter, leads, webAddress } from './webAddress'
 import './notes.css'
 
@@ -30,8 +33,12 @@ import './notes.css'
 
 const MermaidDiagram = lazy(() => import('./MermaidDiagram'))
 
-/** `rehype-sanitize` always runs first, before KaTeX and highlight.js. */
-const BASE_REHYPE: PluggableList = [[rehypeSanitize, noteSchema]]
+/** `rehype-sanitize` always runs before anything that adds to the note: KaTeX and highlight.js. */
+const BASE_REHYPE: PluggableList = [
+  rehypeSmallSchemes,
+  [rehypeSanitize, noteSchema],
+  rehypeOutsidePictures,
+]
 /** A line ends where it was ended, as in the editor: a pasted signature keeps its two lines. */
 const REMARK: PluggableList = [remarkGfm, remarkMath, remarkBr, remarkBreaks]
 
@@ -71,12 +78,15 @@ const Source = createContext('')
 function NoteLink({
   href,
   silent,
+  picture,
   end,
   children,
 }: {
   href: string | undefined
   /** Whether it has no words of its own to be called by. */
   silent: boolean
+  /** Whether it stands for a picture from outside. */
+  picture: boolean
   /** Where it ends in the note. */
   end: number | undefined
   children: ReactNode
@@ -98,6 +108,7 @@ function NoteLink({
       rel="noreferrer noopener"
       aria-label={silent ? href : undefined}
     >
+      {picture && <PhotoIcon aria-hidden="true" className="note-picture" />}
       {children}
       {/* Only a sign, as the whole link is pressed; none on the app's own pages. */}
       {webAddress(href) && (
@@ -177,15 +188,22 @@ const components: Components = {
    * leaves the app, so it opens in a new tab with no referrer.
    */
   a({ node, href, children }) {
-    return (
+    const link = (
       <NoteLink
         href={href}
         silent={!!node && said(node).trim() === ''}
+        picture={node?.properties.dataPicture !== undefined}
         end={node?.position?.end.offset}
       >
         {children}
       </NoteLink>
     )
+    if (!href || node?.properties.dataPicture !== 'shown') return link
+    return <OutsidePicture address={href} words={said(node)} link={link} />
+  },
+  /** Only `rehypeOutsidePictures` makes one: a note has none of its own. */
+  button({ node }) {
+    return <ShowPictures count={Number(node?.properties.dataPictures)} />
   },
   /** A wide table scrolls itself, so the pane never scrolls sideways. */
   table({ children }) {
@@ -201,6 +219,10 @@ export default function NoteMarkdown({ source }: { source: string }): ReactNode 
   const features = useMemo(() => noteFeatures(source), [source])
   const [katex, setKatex] = useState<PluggableList | null>(null)
   const [hljs, setHljs] = useState<PluggableList | null>(null)
+  const offered = useContext(OutsidePicturesOffered)
+  // The text the press was made on: one changed since may hold a picture nobody has asked for.
+  const [shownOf, setShownOf] = useState<string | null>(null)
+  const shown = offered && shownOf === source
 
   useEffect(() => {
     if (!features.math || katex !== null) return
@@ -247,14 +269,16 @@ export default function NoteMarkdown({ source }: { source: string }): ReactNode 
   return (
     <div data-note-md className="max-w-full">
       <Source value={source}>
-        <Markdown
-          remarkPlugins={REMARK}
-          rehypePlugins={rehypePlugins}
-          components={components}
-          urlTransform={linkAddress}
-        >
-          {source}
-        </Markdown>
+        <PicturesShown value={{ shown, toggle: () => setShownOf(shown ? null : source) }}>
+          <Markdown
+            remarkPlugins={REMARK}
+            rehypePlugins={rehypePlugins}
+            components={components}
+            urlTransform={linkAddress}
+          >
+            {source}
+          </Markdown>
+        </PicturesShown>
       </Source>
     </div>
   )

@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
-import { apiPost, comeBackAndRead, editorText, registerFreshUser, WEB } from './helpers'
+import { expect, type Page } from '@playwright/test'
+import { apiPost, comeBackAndRead, editorText, registerFreshUser, WEB, test } from './helpers'
 
 /**
  * Vim's keys come before the editor's own, on a Mac too, where the editor has Emacs's Ctrl keys:

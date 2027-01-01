@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import {
   makeProject,
   makeTask,
@@ -12,6 +12,7 @@ import {
   openRow,
   taskNotes,
   serverTask,
+  test,
 } from './helpers'
 
 /**

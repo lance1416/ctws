@@ -84,6 +84,9 @@ function publicV6(ip: string): boolean {
   const nat64 = b[0] === 0x00 && b[1] === 0x64 && b[2] === 0xff && b[3] === 0x9b && zeros(4, 12)
   if (nat64) return publicV4(asV4(b.slice(12))) // 64:ff9b::/96
   if (b[0] === 0x20 && b[1] === 0x02) return publicV4(asV4(b.slice(2, 6))) // 2002::/16, 6to4
+  // Teredo (2001::/32) wraps an IPv4 address of its own making; 2001:db8::/32 is for examples.
+  if (b[0] === 0x20 && b[1] === 0x01 && zeros(2, 4)) return false
+  if (b[0] === 0x20 && b[1] === 0x01 && b[2] === 0x0d && b[3] === 0xb8) return false
   // Everything else public is global unicast, 2000::/3: loopback, unique-local, link- and
   // site-local, multicast and the local NAT64 prefix are all outside it.
   return (b[0]! & 0xe0) === 0x20
@@ -96,12 +99,13 @@ export function isPublicAddress(ip: string, family: number): boolean {
 
 /**
  * The URL if it may be fetched: http or https, without credentials. Ports are not restricted;
- * which hosts are reachable is `isPublicAddress`'s job.
+ * which hosts are reachable is `isPublicAddress`'s job. `from` is the page that leads there, for an
+ * address written from it.
  */
-export function checkLinkUrl(raw: string): URL | null {
+export function checkLinkUrl(raw: string, from?: URL): URL | null {
   let u: URL
   try {
-    u = new URL(raw)
+    u = new URL(raw, from)
   } catch {
     return null
   }

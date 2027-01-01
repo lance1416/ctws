@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
-import { apiPost, makeProject, makeTask, registerFreshUser, WEB } from './helpers'
+import { expect, type Page } from '@playwright/test'
+import { apiPost, makeProject, makeTask, registerFreshUser, WEB, test } from './helpers'
 
 /**
  * The Web links block, on a project, a person, a meeting series and an organisation: added with

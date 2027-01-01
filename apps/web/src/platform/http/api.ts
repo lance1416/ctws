@@ -139,11 +139,38 @@ export async function create<E extends Endpoint & { existing: true }>(
   return { data, existing: status === 200 }
 }
 
+/** Calls an endpoint that answers with a file: a picture to be shown from the page itself. */
+export async function callForFile<E extends Endpoint>(
+  endpoint: E,
+  input: RequestOf<E>,
+  signal: AbortSignal,
+): Promise<Blob> {
+  return (await ask(endpoint, input, { signal }, (res) => res.blob())).answer
+}
+
 async function send<E extends Endpoint>(
   endpoint: E,
   input: RequestOf<E> | undefined,
   options?: CallOptions,
 ): Promise<{ data: ResponseOf<E>; status: number }> {
+  const { status, answer: text } = await ask(endpoint, input, options, async (res) =>
+    res.status === 204 ? '' : res.text(),
+  )
+  if (!endpoint.response) return { data: undefined as ResponseOf<E>, status }
+  // A response schema drops fields it does not know: a page left open across a deploy meets fields
+  // added since it was built, and they are not a reason to fail. Any other mismatch is.
+  const answer = endpoint.response.safeParse(JSON.parse(text))
+  if (!answer.success) throw new OutdatedPageError(endpoint.method !== 'GET')
+  return { data: answer.data as ResponseOf<E>, status }
+}
+
+/** Sends the request and reads the whole answer with `read`; a refusal is thrown. */
+async function ask<E extends Endpoint, T>(
+  endpoint: E,
+  input: RequestOf<E> | undefined,
+  options: CallOptions | undefined,
+  read: (res: Response) => Promise<T>,
+): Promise<{ status: number; answer: T }> {
   const { params, query, body } = (input ?? {}) as {
     params?: object
     query?: object
@@ -164,7 +191,7 @@ async function send<E extends Endpoint>(
   const keepalive = options?.keepalive === true && onTheirWay + size <= KEEPALIVE_MOST
 
   let res: Response
-  let text: string
+  let refused: string
   if (keepalive) onTheirWay += size
   try {
     res = await fetch(`${API_BASE}${href(endpoint, params, query)}`, {
@@ -174,28 +201,21 @@ async function send<E extends Endpoint>(
       ...(keepalive ? { keepalive } : {}),
       ...(options?.signal ? { signal: options.signal } : {}),
     })
-    text = res.status === 204 ? '' : await res.text()
+    if (res.ok) return { status: res.status, answer: await read(res) }
+    refused = await res.text()
   } catch (error) {
     // What the browser throws for it. One called back (AbortError) is as it was.
     throw error instanceof TypeError ? new NoAnswerError(error) : error
   } finally {
     if (keepalive) onTheirWay -= size
   }
-  if (!res.ok) {
-    const refusal = parseProblem(text)
-    throw new ApiError(
-      res.status,
-      refusal?.title ?? wordless(res.status),
-      refusal?.detail && validatorWords(refusal.detail),
-      refusal?.type,
-    )
-  }
-  if (!endpoint.response) return { data: undefined as ResponseOf<E>, status: res.status }
-  // A response schema drops fields it does not know: a page left open across a deploy meets fields
-  // added since it was built, and they are not a reason to fail. Any other mismatch is.
-  const answer = endpoint.response.safeParse(JSON.parse(text))
-  if (!answer.success) throw new OutdatedPageError(endpoint.method !== 'GET')
-  return { data: answer.data as ResponseOf<E>, status: res.status }
+  const refusal = parseProblem(refused)
+  throw new ApiError(
+    res.status,
+    refusal?.title ?? wordless(res.status),
+    refusal?.detail && validatorWords(refusal.detail),
+    refusal?.type,
+  )
 }
 
 /**

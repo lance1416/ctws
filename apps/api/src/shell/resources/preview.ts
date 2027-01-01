@@ -8,7 +8,7 @@ import { asc, eq, or, sql } from 'drizzle-orm'
 import type { Db } from '../../platform/db/client'
 import { newId } from '../../platform/db/ids'
 import { iconFrom, pictureFrom } from '../../platform/images'
-import { type Allow, fetchOutside, type FetchShape } from '../../platform/outbound/fetch'
+import { type Allow, fetchOutside, IMAGE } from '../../platform/outbound/fetch'
 import { PAGE, readPage, type PageFacts } from '../../platform/outbound/page'
 import type { ObjectStore } from '../../platform/storage'
 import { fileKey } from '../files/keys'
@@ -34,13 +34,6 @@ export type Previewer = {
 const BUDGET_MS = 2000
 const ICON_MAX_BYTES = 64 * 1024
 const PICTURE_MAX_BYTES = 1024 * 1024
-
-const IMAGE: Omit<FetchShape, 'maxBytes'> = {
-  accept: 'image/*',
-  // The type is a hint here; what the bytes are is decided from the bytes.
-  types: /^\s*(image\/|application\/octet-stream)/i,
-  larger: 'refuse',
-}
 
 /** The previewer that reaches the outside, past the guards. */
 export function outsidePreviewer(opts: { allow?: Allow } = {}): Previewer {

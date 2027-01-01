@@ -1,9 +1,11 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import rehypeSanitize from 'rehype-sanitize'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { MentionContext } from './mention'
 import NoteMarkdown from './NoteMarkdown'
+import { rehypeOutsidePictures } from './outsidePictures'
 import { noteSchema } from './schema'
+import { OutsidePicturesOffered } from './ShowPictures'
 
 /**
  * Two defences, tested separately because the first masks the second: the component never turns
@@ -175,6 +177,17 @@ describe("a note's own Markdown", () => {
     }
   })
 
+  it('opens an address whose scheme is in capitals, and no other scheme for it', () => {
+    for (const [typed, opened] of [
+      ['[words](HTTPS://Example.com/A)', 'https://Example.com/A'],
+      ['<HTTP://example.com/a>', 'http://example.com/a'],
+      ['[words](MailTo:mira@example.com)', 'mailto:mira@example.com'],
+    ] as const)
+      expect(render(typed), typed).toContain(`href="${opened}"`)
+    for (const address of ['JAVASCRIPT:alert(1)', 'Data:text/html,hi', 'CTWS://person/1'])
+      expect(render(`[words](${address})`), address).not.toContain('<a')
+  })
+
   it('opens a letter with no tab for it, and a page in one', () => {
     expect(render('ask mira@example.com')).not.toContain('_blank')
     expect(render('see www.example.com')).toContain('target="_blank"')
@@ -189,6 +202,127 @@ describe("a note's own Markdown", () => {
     )
     expect(named('[![A plan](https://example.com/p.png)](https://example.com/a)')).toBeUndefined()
     expect(named('see [**the** plan](https://example.com/a)')).toBeUndefined()
+  })
+
+  it('draws a picture from outside as a link to it, by its words or else its address', () => {
+    const picture = 'https://example.com/p.png'
+    for (const [source, words] of [
+      [`![A plan](${picture})`, 'A plan'],
+      [`![](${picture}?w=2)`, 'example.com/p.png'],
+      [`![A plan][p]\n\n[p]: ${picture}`, 'A plan'],
+    ] as const) {
+      const html = render(source)
+      expect(html, source).not.toContain('<img')
+      expect(html, source).toMatch(
+        new RegExp(`<a href="${picture}[^"]*" target="_blank"[^>]*><svg[^]*?</svg>${words}<`),
+      )
+    }
+  })
+
+  describe('where the server fetches pictures from outside', () => {
+    const offered = (source: string) =>
+      renderToStaticMarkup(
+        <OutsidePicturesOffered value={true}>
+          <NoteMarkdown source={source} />
+        </OutsidePicturesOffered>,
+      )
+    const button = (source: string) =>
+      /^<div[^>]*><div[^>]*><button[^>]*aria-expanded="false"[^]*?<\/svg>([^<]*)<span[^>]*>(\d+)</
+        .exec(offered(source))
+        ?.slice(1)
+    const picture = (n: number) => `![Plan ${n}](https://example.com/${n}.png)`
+
+    it('has one button over the text, with how many it shows', () => {
+      expect(button(`Hi,\n\n${picture(1)}\n\n- ${picture(2)}`)).toEqual(['Show pictures', '2'])
+      expect(offered(picture(1))).not.toContain('<img')
+      expect(render(picture(1))).not.toContain('<button')
+    })
+
+    it('has none where no picture from outside would open', () => {
+      vi.stubGlobal('location', { origin: 'https://ctws.example' })
+      for (const source of [
+        'words and [a link](https://example.com/a)',
+        '![Own](/api/v1/files/1)',
+        '![Lost](p.png)',
+        `[${picture(1)}](https://example.com/a)`,
+      ])
+        expect(offered(source), source).not.toContain('<button')
+      vi.unstubAllGlobals()
+    })
+
+    it('counts the thirty it shows, and the others are links as well', () => {
+      const html = offered(Array.from({ length: 33 }, (_, n) => picture(n)).join('\n\n'))
+      expect(html).toContain('>30</span>')
+      expect(html.match(/<a /g)).toHaveLength(33)
+    })
+  })
+
+  it('draws a picture whose address would not open as its words', () => {
+    for (const address of [
+      'javascript:alert(1)',
+      'data:image/png;base64,AA',
+      'file:///etc/passwd',
+      '//example.com/p.png',
+      'p.png',
+      '#there',
+    ]) {
+      const html = render(`see ![A plan](${address}) now`)
+      expect(html, address).not.toMatch(/<img|<a/)
+      expect(html, address).toContain('see A plan now')
+    }
+  })
+
+  it('says the address of a picture with no words that would not open', () => {
+    for (const address of ['//example.com/p.png', 'p.png', '#there']) {
+      const html = render(`see ![ ](${address}) now`)
+      expect(html, address).not.toMatch(/<img|<a/)
+      expect(html, address).toContain(`see ${address} now`)
+    }
+    // In a link, which is called by its own address, it adds nothing.
+    expect(render('[a ![](p.png) b](https://example.com/a)')).not.toContain('p.png')
+  })
+
+  it('asks CTWS for no picture that only looks like its own', () => {
+    vi.stubGlobal('location', { origin: 'https://ctws.example' })
+    for (const address of [
+      'https://ctws.example@evil.example/p.png',
+      'https://ctws.example.evil.example/p.png',
+      'https://ctws.example:8443/p.png',
+      'http://ctws.example/p.png',
+      'HTTPS://EVIL.example/p.png',
+    ]) {
+      const html = render(`![A plan](${address})`)
+      expect(html, address).not.toContain('<img')
+      expect(html, address).toContain('>A plan<')
+      expect(html, address).toContain('<a href="http')
+    }
+    // The browser reads a backslash as a slash, so this is another server's; it is never a link.
+    const tree = {
+      type: 'root',
+      children: [
+        { type: 'element', tagName: 'img', properties: { src: '/\\evil.example/p.png', alt: 'A' } },
+      ],
+    }
+    rehypeOutsidePictures()(tree)
+    expect(tree.children).toEqual([{ type: 'text', value: 'A' }])
+    // Its own, in capitals, is its own.
+    expect(render('![A plan](HTTPS://CTWS.example/p.png)')).toContain('<img')
+    vi.unstubAllGlobals()
+  })
+
+  it('keeps a picture of CTWS itself a picture', () => {
+    vi.stubGlobal('location', { origin: 'https://ctws.example' })
+    for (const address of ['/api/v1/files/1', 'https://ctws.example/api/v1/files/1'])
+      expect(render(`![A plan](${address})`)).toContain(`<img src="${address}" alt="A plan"/>`)
+    vi.unstubAllGlobals()
+  })
+
+  it('leaves a link around a picture from outside one link, to its own address', () => {
+    const html = render('[see ![the **plan**](https://example.com/p.png)](https://example.com/a)')
+    expect(html.match(/<a /g)).toHaveLength(1)
+    expect(html).toContain('href="https://example.com/a"')
+    expect(html).toContain('see the plan')
+    expect(html).not.toContain('p.png')
   })
 
   it('keeps an address on its own, and a footnote and the way back from it', () => {
