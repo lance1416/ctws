@@ -165,6 +165,7 @@ test('a picture from outside in a message is not asked for', async ({ page, refu
   await registerFreshUser(page)
   await page.goto(await message(page, `![A picture](${PICTURE})\n\nThe end.`))
   await expect(page.getByText('The end.')).toBeVisible()
-  await expect.poll(() => refused.splice(0).join()).toContain(`img-src ${PICTURE}`)
+  await expect.poll(() => refused.length).toBeGreaterThan(0)
   expect(asked).toEqual([])
+  expect(refused.splice(0).every((what) => what.startsWith(`img-src ${PICTURE} `))).toBe(true)
 })

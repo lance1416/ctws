@@ -295,11 +295,11 @@ test('the button after a link opens it, and is no part of the text', async ({ pa
 })
 
 test('on a phone a tap on the button opens the link, and does not start writing', async ({
-  browser,
+  newContext,
   baseURL,
 }) => {
   const { viewport, userAgent, isMobile, hasTouch } = devices['Pixel 7']
-  const context = await browser.newContext({
+  const context = await newContext({
     viewport,
     userAgent,
     isMobile,
@@ -311,7 +311,6 @@ test('on a phone a tap on the button opens the link, and does not start writing'
   await expect(openers(page)).toHaveCount(3)
   expect(await opened(page, () => openers(page).first().tap())).toBe('https://example.com/plan')
   await expect(note(page)).not.toBeFocused()
-  await context.close()
 })
 
 test('the help lists the keys that open a link', async ({ page }) => {

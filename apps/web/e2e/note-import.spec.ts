@@ -1,5 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
-import { apiPost, registerFreshUser } from './helpers'
+import { expect, type Locator, type Page } from '@playwright/test'
+import { apiPost, registerFreshUser, test } from './helpers'
 
 /**
  * .md files made notes: unchanged, named by the file, into a folder or none; picked from the

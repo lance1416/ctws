@@ -33,10 +33,10 @@ test('the name and username save with the block, and say how they will show', as
 
 test('a username breaking the rule, or taken, is said when left and holds Save', async ({
   page,
-  browser,
+  newContext,
 }) => {
   // Someone else holds this one.
-  const other = await browser.newPage()
+  const other = await (await newContext()).newPage()
   await registerFreshUser(other, '/')
   const taken = handle()
   const res = await other.request.patch('/api/v1/auth/me', {
@@ -44,7 +44,6 @@ test('a username breaking the rule, or taken, is said when left and holds Save',
     data: { username: taken },
   })
   expect(res.status()).toBe(200)
-  await other.close()
 
   await registerFreshUser(page, '/settings/profile')
   const form = page.getByRole('form', { name: 'Name and username' })

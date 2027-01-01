@@ -4,6 +4,7 @@ import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import {
   type BrowserContext,
+  type BrowserContextOptions,
   type Dialog,
   expect,
   type Locator,
@@ -17,17 +18,53 @@ import { format } from 'date-fns'
 
 /**
  * Playwright's `test`, which fails at its end if a page did what its security policy refuses. A
- * test that means to be refused takes what it expects out of `refused`. Only the test's own
- * `page` and `context` are watched, not a context it makes itself.
+ * test that means to be refused takes what it expects out of `refused`. A test that needs a context
+ * of its own makes it with `newContext`, which watches it too and closes it at the end. What the
+ * last step on a page brings is lost if the test closes that page itself.
  */
-export const test = base.extend<{ refused: string[] }>({
-  refused: async ({}, run) => run([]),
+export const test = base.extend<{
+  refused: string[]
+  newContext: (options?: BrowserContextOptions) => Promise<BrowserContext>
+}>({
+  refused: async ({}, run) => {
+    const refused: string[] = []
+    await run(refused)
+    expect(refused, 'refused by the page’s security policy').toEqual([])
+  },
   context: async ({ context, refused }, run) => {
     await watchPolicy(context, refused)
     await run(context)
-    expect(refused, 'refused by the page’s security policy').toEqual([])
+    await allReported(context)
+  },
+  newContext: async ({ browser, refused }, run) => {
+    const made: BrowserContext[] = []
+    await run(async (options) => {
+      const context = await browser.newContext(options)
+      made.push(context)
+      await watchPolicy(context, refused)
+      return context
+    })
+    for (const context of made) {
+      await allReported(context)
+      await context.close()
+    }
   },
 })
+
+/**
+ * The browser reports a refusal in a task after the one that was refused. A message and not a
+ * timer: a test may have stopped the page's clock. A tab that is still opening may never answer.
+ */
+async function allReported(context: BrowserContext): Promise<void> {
+  const nextTask = () =>
+    new Promise<void>((done) => {
+      const { port1, port2 } = new MessageChannel()
+      port1.onmessage = () => done()
+      port2.postMessage(null)
+    })
+  const reported = context.pages().map((page) => page.evaluate(nextTask).catch(() => {}))
+  await Promise.race([Promise.all(reported), new Promise((done) => setTimeout(done, 5000))])
+}
 
 async function watchPolicy(context: BrowserContext, refused: string[]): Promise<void> {
   await context.exposeBinding('policyRefused', (_from, what: string) => void refused.push(what))

@@ -1,5 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
-import { apiPost, editorText, gate, registerFreshUser, WEB, WRAPS } from './helpers'
+import { expect, type Locator, type Page } from '@playwright/test'
+import { apiPost, editorText, gate, registerFreshUser, WEB, WRAPS, test } from './helpers'
 
 /**
  * What tells a note's headings and links from its text: four steps of heading, the same wherever a

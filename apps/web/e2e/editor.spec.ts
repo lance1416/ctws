@@ -1041,11 +1041,11 @@ for (const [how, leave] of Object.entries(LEAVINGS)) {
   })
 
   test(`a page ${how} while a save is on the way keeps the words after it`, async ({
-    browser,
+    newContext,
     baseURL,
   }) => {
     const line = await slowLine(baseURL!)
-    const context = await browser.newContext({ baseURL: line.url })
+    const context = await newContext({ baseURL: line.url })
     try {
       const page = await context.newPage()
       await registerFreshUser(page)
@@ -1061,7 +1061,6 @@ for (const [how, leave] of Object.entries(LEAVINGS)) {
       await expect.poll(() => line.saves).toEqual(['One', 'One two'])
       await expect.poll(() => bodies(context.request)).toEqual(['One two'])
     } finally {
-      await context.close()
       line.close()
     }
   })
@@ -1081,11 +1080,11 @@ for (const [how, leave] of Object.entries(LEAVINGS)) {
 }
 
 test('a page hidden while a save is on the way has sent the words after it', async ({
-  browser,
+  newContext,
   baseURL,
 }) => {
   const line = await slowLine(baseURL!)
-  const context = await browser.newContext({ baseURL: line.url })
+  const context = await newContext({ baseURL: line.url })
   try {
     const page = await context.newPage()
     await registerFreshUser(page)
@@ -1106,7 +1105,6 @@ test('a page hidden while a save is on the way has sent the words after it', asy
     await expect(page.getByText('Saved', { exact: true })).toBeVisible()
     expect(line.saves).toEqual(['One', 'One two', 'One two three'])
   } finally {
-    await context.close()
     line.close()
   }
 })
@@ -1117,11 +1115,11 @@ const LEAVING_WHILE_MADE = {
 }
 for (const [how, leave] of Object.entries(LEAVING_WHILE_MADE)) {
   test(`a page ${how} as its new note is sent, the account not answering, keeps it`, async ({
-    browser,
+    newContext,
     baseURL,
   }) => {
     const line = await slowLine(baseURL!)
-    const context = await browser.newContext({ baseURL: line.url })
+    const context = await newContext({ baseURL: line.url })
     try {
       const page = await context.newPage()
       await registerFreshUser(page)
@@ -1139,7 +1137,6 @@ for (const [how, leave] of Object.entries(LEAVING_WHILE_MADE)) {
       // Maybe twice: a page told of a failure as it goes sends once more, rather than lose it.
       await expect.poll(() => bodies(context.request)).toContain('One')
     } finally {
-      await context.close()
       line.close()
     }
   })
@@ -1170,11 +1167,11 @@ test('a save still on its way as the page goes does not land over the last words
 })
 
 test('a save called back that arrives all the same does not take the last words off', async ({
-  browser,
+  newContext,
   baseURL,
 }) => {
   const line = await slowLine(baseURL!)
-  const context = await browser.newContext({ baseURL: line.url })
+  const context = await newContext({ baseURL: line.url })
   try {
     const page = await context.newPage()
     await registerFreshUser(page)
@@ -1189,17 +1186,16 @@ test('a save called back that arrives all the same does not take the last words 
     expect(await line.deliverHeld()).toBe(200)
     expect(await stored(page, id)).toBe('One two')
   } finally {
-    await context.close()
     line.close()
   }
 })
 
 test('a day note keeps what was typed while its first save was on the way', async ({
-  browser,
+  newContext,
   baseURL,
 }) => {
   const line = await slowLine(baseURL!)
-  const context = await browser.newContext({ baseURL: line.url })
+  const context = await newContext({ baseURL: line.url })
   try {
     const page = await context.newPage()
     await registerFreshUser(page)
@@ -1216,7 +1212,6 @@ test('a day note keeps what was typed while its first save was on the way', asyn
     await expect.poll(() => line.saves).toEqual(['One', 'One two NEWEST'])
     await expect.poll(() => bodies(context.request)).toEqual(['One two NEWEST'])
   } finally {
-    await context.close()
     line.close()
   }
 })

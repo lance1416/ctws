@@ -77,7 +77,6 @@ export const photoRoutes: FastifyPluginAsyncZod<{
     if (!file) throw new NotFound(what)
     reply
       .header('cache-control', 'private, max-age=31536000, immutable')
-      .header('x-content-type-options', 'nosniff')
       .type('image/webp')
       .send(file.body)
   }
