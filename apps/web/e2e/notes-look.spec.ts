@@ -250,26 +250,26 @@ test('the arrow opens its own link, one of three on a line, and lights as the po
 })
 
 test('Ctrl click on an arrow, in the text or a table, opens its link once', async ({ page }) => {
-  await page
-    .context()
-    .route('https://example.com/**', (r) =>
-      r.fulfill({ contentType: 'text/html', body: '<title>There</title>' }),
-    )
+  // Counted by what the tabs ask for, not by Playwright's `page` events: Chromium sometimes does
+  // not tell it that the second of two tabs has loaded, and it then never reports that tab.
+  const asked: string[] = []
+  await page.context().route('https://example.com/**', (r) => {
+    asked.push(new URL(r.request().url()).pathname)
+    return r.fulfill({ contentType: 'text/html', body: '<title>There</title>' })
+  })
   await open(
     page,
     '[a](https://example.com/a) and\n\n| T |\n| - |\n| [b](https://example.com/b) |\n\n[c](https://example.com/c)',
   )
-  const tabs: Page[] = []
-  page.context().on('page', (tab) => void tabs.push(tab))
   for (const n of [0, 1])
     await arrows(page)
       .nth(n)
       .click({ modifiers: ['ControlOrMeta'] })
-  await expect.poll(() => tabs.length).toBe(2)
+  await expect.poll(() => [...asked].sort()).toEqual(['/a', '/b'])
   // One that comes after them: a second of either would be here by then.
   await arrows(page).nth(2).click()
-  await expect.poll(() => tabs.at(-1)!.url()).toBe('https://example.com/c')
-  expect(tabs).toHaveLength(3)
+  await expect.poll(() => asked).toContain('/c')
+  expect([...asked].sort()).toEqual(['/a', '/b', '/c'])
 })
 
 test('Tab does not stop on an arrow: it leaves the editor as before', async ({ page }) => {
