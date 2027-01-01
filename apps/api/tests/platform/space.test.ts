@@ -10,9 +10,9 @@ import { handleError } from '../../src/platform/http/errors'
 import { on, serve } from '../../src/platform/http/serve'
 import { authenticated } from '../../src/shell/auth'
 import { workspaceMembers, workspaces } from '../../src/shell/auth/tables'
+import { ASKS, ENDPOINTS as BY_NAME, idsOfNothing, type Name } from '../helpers/asks'
 import { ok, send } from '../helpers/deletions'
 import { appWithUser, type Harness, secondUser } from '../helpers/harness'
-import { requestFor } from '../helpers/input'
 import { addMember, inTeam, makeTeam, removeMember } from '../helpers/teams'
 
 /** A workspace that there is not. */
@@ -266,9 +266,14 @@ describe('the table of endpoints', () => {
     const member = await secondUser(a, 'member@example.com')
     await addMember(a, T, member)
     const open: string[] = []
-    for (const e of ENDPOINTS.filter(({ space }) => !space)) {
-      const { params, query, body } = requestFor(e)
-      const res = await send(inTeam(member, T), e.method, href(e, params, query), body)
+    const nothing = idsOfNothing('nothing')
+    for (const name of Object.keys(ASKS) as Name[]) {
+      const e = BY_NAME[name]
+      if (e.space || WITHOUT_SESSION.includes(e)) continue
+      const { params, query, body } = ASKS[name](nothing, nothing)[0]!
+      // Refused before a picture is read, so none is sent.
+      const sent = Buffer.isBuffer(body) ? undefined : (body as object)
+      const res = await send(inTeam(member, T), e.method, href(e, params, query), sent)
       if (res.statusCode !== 403 || res.json().type !== PRIVATE_ONLY) {
         open.push(`${e.method} ${e.path} ${res.statusCode} ${res.body}`)
       }
