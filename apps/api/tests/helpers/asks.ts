@@ -27,6 +27,8 @@ const KINDS = [
   'folder',
   'relation',
   'resource',
+  /** Another of the same thing. */
+  'otherResource',
   /** The photo of some person, that of the account, and what puts back one that was taken off. */
   'photo',
   'myPhoto',
@@ -39,14 +41,14 @@ const KINDS = [
 ] as const
 
 /**
- * Every id that a request can name, one of each kind, and the words in the texts of these things,
- * by which a search finds them.
+ * Every id that a request can name, one of each kind; the words in the texts of these things, by
+ * which a search finds them; and the name in an address and a link that others may have too.
  */
-export type Ids = Record<(typeof KINDS)[number], string> & { mark: string }
+export type Ids = Record<(typeof KINDS)[number], string> & { mark: string; shared: string }
 
 /** Ids of things that never were. */
-export const idsOfNothing = (mark: string): Ids =>
-  ({ ...Object.fromEntries(KINDS.map((kind) => [kind, randomUUID()])), mark }) as Ids
+export const idsOfNothing = (mark: string, shared = 'shared'): Ids =>
+  ({ ...Object.fromEntries(KINDS.map((kind) => [kind, randomUUID()])), mark, shared }) as Ids
 
 /** The day on which the worlds stand still, a Monday. */
 export const TODAY = '2026-12-28'
@@ -59,10 +61,6 @@ export const CANCELLED = '2027-01-25T09:00'
 export const SERIES_FIRST = '2026-12-08T09:00'
 const SECOND = '2026-12-15T09:00'
 export const LATER = '2026-12-22T09:00'
-/** An address and a link that everybody has among their things. */
-export const SHARED_ADDRESS = 'shared@example.com'
-export const SHARED_LINK = 'https://example.com/shared'
-
 export const addressOf = (mark: string) => `${mark.replaceAll(' ', '-')}@example.com`
 export const linkOf = (mark: string) => `https://example.com/${mark.replaceAll(' ', '-')}`
 /** A sentence that names a person, a project and an organisation without a mention. */
@@ -70,12 +68,11 @@ export const sentenceOf = (mark: string) =>
   `Ask ${mark} Person about ${mark} project and ${mark} firm.`
 export const itemOf = (mark: string) => `${mark} item`
 
-/** Any picture. */
-export const PHOTO = await sharp({
-  create: { width: 64, height: 64, channels: 3, background: '#c00' },
-})
-  .png()
-  .toBuffer()
+export const pictureOf = (background: string): Promise<Buffer> =>
+  sharp({ create: { width: 64, height: 64, channels: 3, background } })
+    .png()
+    .toBuffer()
+const PHOTO = await pictureOf('#ffffff')
 
 const WHOLE_PHOTO = { x: 0, y: 0, size: 64 }
 const YESTERDAY = '2026-12-27'
@@ -204,10 +201,11 @@ export const ASKS: Record<Name, (theirs: Ids, mine: Ids) => readonly Ask[]> = {
   'migration.done': () => [{}],
 
   'unlinked.of': (t) =>
-    (['person', 'project', 'organisation'] as const).flatMap((type) => [
-      { params: end(type, t) },
-      { params: end(type, t), query: { all: 'true' } },
-    ]),
+    // All, as they have no order and so no first few.
+    (['person', 'project', 'organisation'] as const).map((type) => ({
+      params: end(type, t),
+      query: { all: 'true' },
+    })),
   'unlinked.link': places,
   'unlinked.unlink': places,
   'unlinked.dismiss': places,
@@ -221,7 +219,12 @@ export const ASKS: Record<Name, (theirs: Ids, mine: Ids) => readonly Ask[]> = {
   'reminders.restore': (t) =>
     ofEach(t, (params) => ({
       params,
-      body: { onDay: TODAY, why: 'Why', createdAt: `${YESTERDAY}T09:00:00Z` },
+      // Each another minute, as those of one instant have no order.
+      body: {
+        onDay: TODAY,
+        why: 'Why',
+        createdAt: `${YESTERDAY}T09:0${OBJECT_TYPES.indexOf(params.type)}:00Z`,
+      },
     })),
 
   'files.get': (t) => [{ params: { fileId: t.photo } }, { params: { fileId: t.myPhoto } }],
@@ -248,11 +251,11 @@ export const ASKS: Record<Name, (theirs: Ids, mine: Ids) => readonly Ask[]> = {
   'resources.pinned': () => [{}],
   'resources.create': (t, m) => [
     { body: { owner: end('task', t), url: 'https://example.com/new' } },
-    { body: { owner: end('task', m), url: SHARED_LINK } },
+    { body: { owner: end('task', m), url: linkOf(m.shared) } },
   ],
   'resources.update': (t, m) => [
     { params: { id: t.resource }, body: { name: 'Changed' } },
-    { params: { id: m.resource }, body: { beforeId: t.resource } },
+    { params: { id: m.resource }, body: { beforeId: t.otherResource } },
   ],
   'resources.remove': (t) => [{ params: { id: t.resource } }],
   'resources.refreshPreview': (t) => [{ params: { id: t.resource } }],
@@ -397,7 +400,7 @@ export const ASKS: Record<Name, (theirs: Ids, mine: Ids) => readonly Ask[]> = {
   'people.touchOf': (t) => [{ params: { id: t.person } }],
   'people.touchLater': (t) => [{ params: { id: t.person }, body: { until: '2027-01-04' } }],
   'people.birthdayPreview': () => [{ query: { calendar: 'solar', month: 4, day: 15 } }],
-  'people.search': (t) => [...forWords(t), { query: { q: SHARED_ADDRESS } }],
+  'people.search': (t, m) => [...forWords(t), { query: { q: addressOf(m.shared) } }],
   'people.get': (t) => [{ params: { id: t.person } }],
   'people.create': (t) =>
     [{}, { circleIds: [t.circle] }, { projectIds: [t.project] }].map((more) => ({
@@ -451,31 +454,31 @@ export const ASKS: Record<Name, (theirs: Ids, mine: Ids) => readonly Ask[]> = {
   'people.removeAlias': (t, m) =>
     [t, m].map(({ person }) => ({ params: { id: person, itemId: t.alias } })),
 
-  'communication.threads': (t) => [
+  'communication.threads': (t, m) => [
     { query: { months: 'true' } },
     { query: { awaiting: 'true' } },
     { query: { with: `person:${t.person}` } },
     { query: { with: `organisation:${t.organisation}` } },
-    { query: { with: `address:${SHARED_ADDRESS}` } },
+    { query: { with: `address:${addressOf(m.shared)}` } },
     { query: { projectId: t.project } },
     ...forWords(t),
   ],
   'communication.thread': (t) => [{ params: { id: t.thread } }],
   'communication.renameThread': (t) => [{ params: { id: t.thread }, body: { title: 'Changed' } }],
   'communication.parties': (t) => [{}, ...forWords(t)],
-  'communication.suggestThread': (t) =>
-    [`person:${t.person}`, `address:${SHARED_ADDRESS}`].map((parties) => ({
+  'communication.suggestThread': (t, m) =>
+    [`person:${t.person}`, `address:${addressOf(m.shared)}`].map((parties) => ({
       query: { subject: `${t.mark} message`, parties },
     })),
   'communication.threadChoices': (t, m) => [
     { query: { messageId: t.communication } },
     ...forWords(t, { messageId: m.communication }),
   ],
-  'communication.addressPerson': (t) =>
-    [addressOf(t.mark), SHARED_ADDRESS].map((address) => ({ query: { address } })),
+  'communication.addressPerson': (t, m) =>
+    [addressOf(t.mark), addressOf(m.shared)].map((address) => ({ query: { address } })),
   'communication.assignAddress': (t, m) => [
-    { body: { address: SHARED_ADDRESS, personId: t.person } },
-    { body: { address: SHARED_ADDRESS, personId: m.person } },
+    { body: { address: addressOf(m.shared), personId: t.person } },
+    { body: { address: addressOf(m.shared), personId: m.person } },
   ],
   'communication.awaiting': () => [view('awaiting')],
   'communication.followUps': () => [view('followups', { to: '2027-01-31' })],
@@ -512,9 +515,13 @@ export const ASKS: Record<Name, (theirs: Ids, mine: Ids) => readonly Ask[]> = {
   ],
   'notes.get': (t) => [{ params: { id: t.note } }],
   'notes.create': (t) =>
-    [{}, { folderId: t.folder }, { anchor: end('project', t) }].map((more) => ({
-      body: { body: 'New', ...more },
-    })),
+    [
+      {},
+      { folderId: t.folder },
+      { anchor: end('project', t) },
+      // Kept as it is written, and not read as a mention of anything that is not there.
+      { body: OBJECT_TYPES.map((type) => `[@New](ctws://${type}/${t[type]})`).join(' ') },
+    ].map((more) => ({ body: { body: 'New', ...more } })),
   'notes.update': (t, m) => [
     { params: { id: t.note }, body: { title: 'Changed' } },
     { params: { id: m.note }, body: { folderId: t.folder } },
@@ -558,9 +565,9 @@ export const ASKS: Record<Name, (theirs: Ids, mine: Ids) => readonly Ask[]> = {
   'reading.calendar': () => [CALENDAR],
   'reading.search': (t) => forWords(t),
   'reading.get': (t) => [{ params: { id: t.reading } }],
-  'reading.create': () => [
+  'reading.create': (_, m) => [
     { body: { kind: 'book', title: 'New' } },
-    { body: { kind: 'link', url: SHARED_LINK } },
+    { body: { kind: 'link', url: linkOf(m.shared) } },
   ],
   'reading.update': (t, m) => [
     { params: { id: t.reading }, body: { title: 'Changed' } },

@@ -1,4 +1,5 @@
-import type { WorkspaceId } from '@ctws/contracts'
+import { createHash } from 'node:crypto'
+import { circleId, type WorkspaceId } from '@ctws/contracts'
 import { eq, sql } from 'drizzle-orm'
 import type { ObjectStore } from '../../src/platform/storage'
 import { workspaceMembers, workspaces } from '../../src/shell/auth/tables'
@@ -12,11 +13,9 @@ import {
   itemOf,
   LATER,
   linkOf,
-  PHOTO,
+  pictureOf,
   sentenceOf,
   SERIES_FIRST,
-  SHARED_ADDRESS,
-  SHARED_LINK,
   TODAY,
 } from './asks'
 import {
@@ -30,41 +29,86 @@ import {
 import { ok, remove } from './deletions'
 import { type Harness, secondUser } from './harness'
 
-/** A store that keeps files for as long as the test runs. */
-export function memoryStore(): ObjectStore {
+/** A store that keeps files for as long as the test runs; `kept` is what it has. */
+export function memoryStore() {
   const kept = new Map<string, { body: Buffer; contentType: string }>()
-  return {
+  const store: ObjectStore = {
     put: async (key, body, contentType) => void kept.set(key, { body, contentType }),
     get: async (key) => kept.get(key) ?? null,
     remove: async (key) => void kept.delete(key),
     probe: async () => 'ready',
   }
+  return { store, kept }
 }
 
+/** Another colour for each text. */
+const colourOf = (mark: string) => `#${createHash('sha256').update(mark).digest('hex').slice(0, 6)}`
+
 /** Sets the photo of the account or of a person, by its address, and answers its id. */
-export async function setPhoto(ctx: Harness, url: string): Promise<string> {
+export async function setPhoto(ctx: Harness, url: string, mark: string): Promise<string> {
   const res = await ctx.app.inject({
     method: 'PUT',
     url: `/api/v1${url}?x=0&y=0&size=64`,
     headers: { ...ctx.authed, 'content-type': 'application/octet-stream' },
-    payload: PHOTO,
+    payload: await pictureOf(colourOf(mark)),
   })
   if (res.statusCode !== 200) throw new Error(`PUT ${url}: ${res.statusCode} ${res.body}`)
   return (res.json() as { avatarId: string }).avatarId
 }
 
+/** Sets a photo for the account and takes it off again: its id, and what puts it back. */
+export async function accountPhoto(ctx: Harness, mark: string) {
+  const myPhoto = await setPhoto(ctx, '/me/avatar', mark)
+  const { undoToken: myPhotoUndo } = await ok(ctx, 'DELETE', '/me/avatar')
+  return { myPhoto, myPhotoUndo }
+}
+
+/** Makes it that everything happened to the task `days` earlier. No clock here goes back. */
+async function backdate(ctx: Harness, id: string, days: number) {
+  await ctx.db.execute(
+    sql`update tasks set created_at = created_at - make_interval(days => ${days}) where id = ${id}`,
+  )
+  await ctx.db.execute(
+    sql`update events set occurred_at = occurred_at - make_interval(days => ${days}) where object_id = ${id}`,
+  )
+}
+
+/** The report of the upgrade in the private workspace of `ctx`, with one guess to look at. */
+export async function reportMigration(ctx: Harness, mark: string, person: string): Promise<void> {
+  const { workspaceId } = await ok<{ workspaceId: WorkspaceId }>(ctx, 'GET', '/auth/me')
+  const counts = { before: {}, after: {}, moved: {} }
+  await ctx.db.insert(migrationReports).values({
+    workspaceId,
+    ranAt: ctx.app.clock(),
+    backupRef: mark,
+    backupBytes: '1',
+    counts,
+    items: [
+      {
+        key: 'guess',
+        section: 'names',
+        type: 'person',
+        id: person,
+        title: mark,
+        was: mark,
+        now: mark,
+        why: null,
+        attention: true,
+        checked: false,
+      },
+    ],
+  })
+}
+
 /**
  * One thing of each kind in the private workspace of `ctx`, with `mark` in each text, link and
- * address, and each where the lists of today, of this week and of what waits show it.
+ * address, and each where the lists of today, of this week and of what waits show it. `shared` is
+ * the name in an address and a link that others may have too.
  */
-export async function fill(ctx: Harness, mark: string): Promise<Ids> {
+export async function fill(ctx: Harness, mark: string, shared: string): Promise<Ids> {
   const post = (url: string, body?: object) => ok<{ id: string }>(ctx, 'POST', url, body)
   const notes = `${sentenceOf(mark)}\n\n- [ ] ${itemOf(mark)}\n- [ ] other ${itemOf(mark)}`
-  const { id: user, workspaceId } = await ok<{ id: string; workspaceId: WorkspaceId }>(
-    ctx,
-    'GET',
-    '/auth/me',
-  )
+  const { id: user } = await ok<{ id: string }>(ctx, 'GET', '/auth/me')
 
   const project = await createProject(ctx, `${mark} project`)
   await ok(ctx, 'PATCH', `/projects/${project}`, { purpose: mark, endDate: '2027-01-15' })
@@ -78,6 +122,10 @@ export async function fill(ctx: Harness, mark: string): Promise<Ids> {
   const organisation = await createOrganisation(ctx, { name: `${mark} firm`, type: mark })
   const { circles } = await ok(ctx, 'PUT', '/people/circles', { circles: [{ name: mark }] })
   await ok(ctx, 'PATCH', `/people/circles/${circles[0].id}`, { touchEvery: '1w' })
+  // Someone in it who was never spoken to is overdue.
+  await ctx.db.execute(
+    sql`update circles set touch_set_at = touch_set_at - interval '30 days' where id = ${circles[0].id}`,
+  )
   const person = await createPerson(ctx, {
     name: `${mark} Person`,
     note: notes,
@@ -87,18 +135,16 @@ export async function fill(ctx: Harness, mark: string): Promise<Ids> {
     aliases: [{ name: `${mark} alias` }],
     channels: [
       { kind: 'email', value: addressOf(mark) },
-      { kind: 'email', value: SHARED_ADDRESS },
+      { kind: 'email', value: addressOf(shared) },
     ],
   })
   const { roles } = await ok(ctx, 'PUT', `/people/${person.id}/roles`, {
     roles: [{ organisationId: organisation.id, title: mark, from: '2024-03' }],
   })
-  await setPhoto(ctx, `/people/${person.id}/avatar`)
+  await setPhoto(ctx, `/people/${person.id}/avatar`, `${mark} taken off`)
   const { undoToken: photoUndo } = await ok(ctx, 'DELETE', `/people/${person.id}/avatar`)
-  const friend = await createPerson(ctx, { name: `${mark} Friend` })
-  const photo = await setPhoto(ctx, `/people/${friend.id}/avatar`)
-  const myPhoto = await setPhoto(ctx, '/me/avatar')
-  const { undoToken: myPhotoUndo } = await ok(ctx, 'DELETE', '/me/avatar')
+  const friend = await createPerson(ctx, { name: `${mark} Friend`, circleIds: [circles[0].id] })
+  const photo = await setPhoto(ctx, `/people/${friend.id}/avatar`, mark)
 
   const inProject = (title: string, fields: object = {}) =>
     createTask(ctx, project, `${mark} ${title}`, undefined, { notes, ...fields })
@@ -116,14 +162,9 @@ export async function fill(ctx: Harness, mark: string): Promise<Ids> {
   for (const status of ['in_progress', 'done', 'cancelled']) {
     await ok(ctx, 'PATCH', `/tasks/${await inProject(status)}`, { status })
   }
-  // Untouched is what nothing happened to for weeks, and no clock here goes back.
-  const old = await inProject('backlog', { status: 'backlog' })
-  await ctx.db.execute(
-    sql`update tasks set created_at = created_at - interval '70 days' where id = ${old}`,
-  )
-  await ctx.db.execute(
-    sql`update events set occurred_at = occurred_at - interval '70 days' where object_id = ${old}`,
-  )
+  // Untouched is what nothing happened to for weeks, or on the day it was planned for.
+  await backdate(ctx, await inProject('backlog', { status: 'backlog' }), 70)
+  await backdate(ctx, await inProject('left', { scheduledOn: '2026-12-27' }), 3)
 
   const weekly = {
     startsLocal: FIRST,
@@ -168,7 +209,7 @@ export async function fill(ctx: Harness, mark: string): Promise<Ids> {
     channel: 'email',
     subject: `${mark} message`,
     occurredAt: '2026-12-27T11:00:00Z',
-    parties: [{ type: 'address', address: SHARED_ADDRESS, label: mark, role: 'from' }],
+    parties: [{ type: 'address', address: addressOf(shared), label: mark, role: 'from' }],
   })
 
   const reading = await createReading(ctx, { kind: 'link', url: linkOf(mark) })
@@ -210,8 +251,8 @@ export async function fill(ctx: Harness, mark: string): Promise<Ids> {
     await ok(ctx, 'PUT', `/reminders/${type}/${id}`, { onDay: TODAY, why: mark })
     await post('/resources', { owner: { type, id }, url: linkOf(mark), name: mark })
   }
-  await post('/resources', { owner: { type: 'task', id: task }, url: SHARED_LINK })
-  await createReading(ctx, { kind: 'link', url: SHARED_LINK })
+  await post('/resources', { owner: { type: 'task', id: task }, url: linkOf(shared) })
+  await createReading(ctx, { kind: 'link', url: linkOf(shared) })
   const relation = await post('/relations', {
     from: { type: 'task', id: task },
     to: { type: 'note', id: note.id },
@@ -223,33 +264,16 @@ export async function fill(ctx: Harness, mark: string): Promise<Ids> {
     name: `${mark} link`,
   })
   await ok(ctx, 'PATCH', `/resources/${resource.id}`, { pinnedRank: 1 })
+  const otherResource = await post('/resources', {
+    owner: { type: 'project', id: project },
+    url: `${linkOf(mark)}/other`,
+  })
 
   const deletedNote = await post('/notes', { title: `${mark} deleted`, body: notes })
   const deletion = await remove(ctx, `/notes/${deletedNote.id}`)
   const otherDeletion = await remove(ctx, `/tasks/${await inProject('deleted')}`)
 
-  const counts = { before: {}, after: {}, moved: {} }
-  await ctx.db.insert(migrationReports).values({
-    workspaceId,
-    ranAt: ctx.app.clock(),
-    backupRef: mark,
-    backupBytes: '1',
-    counts,
-    items: [
-      {
-        key: 'guess',
-        section: 'names',
-        type: 'person',
-        id: person.id,
-        title: mark,
-        was: mark,
-        now: mark,
-        why: null,
-        attention: true,
-        checked: false,
-      },
-    ],
-  })
+  await reportMigration(ctx, mark, person.id)
 
   return {
     ...things,
@@ -267,28 +291,114 @@ export async function fill(ctx: Harness, mark: string): Promise<Ids> {
     folder: folder.id,
     relation: relation.id,
     resource: resource.id,
+    otherResource: otherResource.id,
     photo,
-    myPhoto,
+    myPhoto: photo,
     photoUndo,
-    myPhotoUndo,
+    myPhotoUndo: photoUndo,
     deletedNote: deletedNote.id,
     deletion,
     otherDeletion,
     mark,
+    shared,
   }
 }
 
 /**
- * A team of `owner` with one thing of each kind. Most endpoints do not answer for a team, and some
- * never will, so an account of its own fills its private workspace, which then becomes the team.
+ * More of each kind in the private workspace of `ctx`, before and after all that `fill` makes, and
+ * the address and link of each of `shared`. So a count, a first, a last, and an "only one" that
+ * took these in would be another.
+ */
+export async function fillMore(ctx: Harness, ids: Ids, shared: readonly string[]): Promise<void> {
+  const { mark } = ids
+  const post = (url: string, body: object) => ok<{ id: string }>(ctx, 'POST', url, body)
+  const project = await createProject(ctx, `${mark} more`)
+  await ok(ctx, 'PATCH', `/projects/${project}`, { purpose: mark, endDate: '2026-12-30' })
+  await ok(ctx, 'PUT', `/projects/${project}/weeks/${TODAY}`, { line: mark })
+  const organisation = await createOrganisation(ctx, { name: `${mark} more`, type: `a ${mark}` })
+  for (const name of shared) {
+    const holder = await createPerson(ctx, {
+      name: `${mark} ${name}`,
+      channels: [{ kind: 'email', value: addressOf(name) }],
+    })
+    await post('/resources', { owner: { type: 'person', id: holder.id }, url: linkOf(name) })
+    await createReading(ctx, { kind: 'link', url: linkOf(name) })
+    await post('/communication', {
+      direction: 'received',
+      channel: 'email',
+      subject: `${mark} message`,
+      occurredAt: '2026-12-27T12:00:00Z',
+      parties: [{ type: 'address', address: addressOf(name), label: mark, role: 'from' }],
+    })
+  }
+  for (const [n, day] of ['2026-09-01', '2026-12-26', TODAY, '2027-01-20'].entries()) {
+    const title = `${mark} ${day}`
+    const [from, until] = [`${day}T07:00:00Z`, `${day}T23:00:00Z`]
+    const isPast = day <= TODAY
+    const person = await createPerson(ctx, {
+      name: title,
+      circleIds: [circleId.parse(ids.circle)],
+      birthday: { calendar: 'solar', year: 1980, month: 12, day: 28 + n },
+    })
+    await ok(ctx, 'PUT', `/people/${person.id}/roles`, {
+      roles: [{ organisationId: organisation.id, title: mark, from: '2020-01' }],
+    })
+    const plan = { projectId: project, title, scheduledOn: day, dueAt: until }
+    const { id: task } = await post('/tasks', plan)
+    const { id: done } = await post('/tasks', { projectId: project, title })
+    await ok(ctx, 'PATCH', `/tasks/${done}`, { status: 'done' })
+    await backdate(ctx, task, 200 - n)
+    await backdate(ctx, done, n === 0 ? 200 : n)
+    await createMeeting(ctx, {
+      title,
+      startsLocal: `${day}T07:30`,
+      attendeeIds: [person.id],
+      projectId: project,
+    })
+    if (isPast) {
+      await post('/communication', {
+        direction: 'sent',
+        channel: 'email',
+        subject: title,
+        occurredAt: from,
+        awaitingReply: true,
+        followUpOn: day,
+        parties: [{ type: 'person', id: person.id, role: 'to' }],
+      })
+    }
+    const book = await createReading(ctx, { kind: 'book', title })
+    await ok(ctx, 'PATCH', `/reading/${book.id}`, isPast ? { status: 'done' } : { planOn: day })
+    const { id: note } = await post('/notes', { title, body: sentenceOf(mark) })
+    if (day !== TODAY) await ok(ctx, 'PUT', `/notes/days/${day}`, { body: title })
+    await post('/relations', { from: { type: 'task', id: task }, to: { type: 'note', id: note } })
+    await ok(ctx, 'PUT', `/reminders/task/${task}`, { onDay: isPast ? TODAY : day, why: mark })
+    const link = await post('/resources', {
+      owner: { type: 'project', id: project },
+      url: `${linkOf(mark)}/${day}`,
+    })
+    await ok(ctx, 'PATCH', `/resources/${link.id}`, { pinnedRank: n + 1 })
+    await post('/notes/folders', { name: title })
+    const gone = await post('/notes', { title, body: mark })
+    await remove(ctx, `/notes/${gone.id}`)
+  }
+  await ctx.db.execute(
+    sql`update events set occurred_at = occurred_at + interval '30 minutes' where object_id = ${project}`,
+  )
+}
+
+/**
+ * A team of the account `owner`, full of what `make` puts in it. Most endpoints do not answer for a
+ * team, and some never will, so an account of its own fills its private workspace, which then
+ * becomes the team.
  */
 export async function filledTeam(
   ctx: Harness,
-  owner: Ids,
+  owner: string,
   mark: string,
+  make: (maker: Harness, mark: string) => Promise<Ids>,
 ): Promise<{ id: WorkspaceId; ids: Ids }> {
-  const maker = await secondUser(ctx, `maker-of-${owner.user}@example.com`)
-  const ids = await fill(maker, mark)
+  const maker = await secondUser(ctx, `maker-of-${owner}@example.com`)
+  const ids = await make(maker, mark)
   const { workspaceId: id } = await ok<{ workspaceId: WorkspaceId }>(maker, 'GET', '/auth/me')
   await ctx.db
     .update(workspaces)
@@ -296,7 +406,7 @@ export async function filledTeam(
     .where(eq(workspaces.id, id))
   await ctx.db
     .update(workspaceMembers)
-    .set({ userId: owner.user as never })
+    .set({ userId: owner as never })
     .where(eq(workspaceMembers.workspaceId, id))
   return { id, ids }
 }
