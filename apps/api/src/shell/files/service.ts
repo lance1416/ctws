@@ -41,9 +41,12 @@ async function setAside(
   opts: { dueAt: Date; ownerId?: string },
 ): Promise<UndoToken> {
   const id = newId(undoTokenSchema)
+  // A file whose bytes the store lost is on its way out while its holder still names it, so it
+  // may be let go of again: it then keeps its first date, and the token returned puts nothing back.
   await tx
     .insert(fileDeletes)
     .values({ id, fileId: file, ownerId: opts.ownerId ?? null, dueAt: opts.dueAt })
+    .onConflictDoNothing({ target: fileDeletes.fileId })
   return id
 }
 

@@ -69,6 +69,8 @@ export const photoRoutes: FastifyPluginAsyncZod<{
   /**
    * A stored picture, to those who may see it. It never changes under its id, so it is kept for
    * good; `private`: it is behind a session, and no shared cache may hand it to anyone else.
+   * A person who leaves a team can keep a picture that the browser already has; a new request is
+   * refused. This is accepted.
    */
   const send = async (req: FastifyRequest, reply: FastifyReply, id: FileId, what: string) => {
     const store = storeOf(app)

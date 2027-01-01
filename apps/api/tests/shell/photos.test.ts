@@ -168,9 +168,9 @@ describe('photos in a team', () => {
   }
 
   /** What `who` is told about a photo, beside what anyone is told about one that never was. */
-  async function hidden(who: Harness, id: string) {
-    const res = await call(who, 'GET', `/api/v1/avatars/${id}`)
-    const nobody = await call(who, 'GET', `/api/v1/avatars/${NO_SUCH}`)
+  async function hidden(who: Harness, id: string, at = '/api/v1/avatars') {
+    const res = await call(who, 'GET', `${at}/${id}`)
+    const nobody = await call(who, 'GET', `${at}/${NO_SUCH}`)
     expect(res.statusCode).toBe(404)
     expect(res.json()).toEqual(nobody.json())
   }
@@ -207,7 +207,7 @@ describe('photos in a team', () => {
     for (const member of [ctx, other]) {
       expect((await call(member, 'GET', `/api/v1/files/${id}`)).statusCode).toBe(200)
     }
-    await hidden(outsider, id)
+    await hidden(outsider, id, '/api/v1/files')
   })
 
   it("keeps an account's photo in their own workspace, whichever the page shows", async () => {
@@ -357,6 +357,43 @@ describe('a server with no storage', () => {
       title: 'Photos need file storage, which this server doesn’t have set up.',
     })
     expect((await createPerson(ctx, { name: 'Lena' })).avatarId).toBeNull()
+  })
+})
+
+describe('a photo whose bytes the store has lost', () => {
+  /** An account photo that the database knows and the store no longer has. */
+  async function lost() {
+    const { ctx } = await setup()
+    const id = await setMine(ctx)
+    await store.remove(await keyOf(ctx, id))
+    return { ctx, url: `/api/v1/avatars/${id}` }
+  }
+
+  it('is a 404 each time it is asked for before the sweep', async () => {
+    const { ctx, url } = await lost()
+    for (let asked = 0; asked < 2; asked += 1) {
+      const res = await call(ctx, 'GET', url)
+      expect(res.statusCode, res.body).toBe(404)
+    }
+  })
+
+  it('is a 404 to requests that arrive together', async () => {
+    const { ctx, url } = await lost()
+    const all = await Promise.all([1, 2, 3, 4].map(() => call(ctx, 'GET', url)))
+    expect(all.map((res) => res.statusCode)).toEqual([404, 404, 404, 404])
+  })
+
+  it('can still be replaced', async () => {
+    const { ctx, url } = await lost()
+    await call(ctx, 'GET', url)
+    await setMine(ctx)
+  })
+
+  it('can still be taken off', async () => {
+    const { ctx, url } = await lost()
+    await call(ctx, 'GET', url)
+    const off = await call(ctx, 'DELETE', '/api/v1/me/avatar')
+    expect(off.statusCode, off.body).toBe(200)
   })
 })
 

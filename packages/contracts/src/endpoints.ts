@@ -723,7 +723,9 @@ export const api = {
     get: endpoint({
       method: 'GET',
       path: '/avatars/:avatarId',
-      summary: "A photo, as WebP: the account's own or one of its people's. Cached for good.",
+      summary:
+        "A photo, as WebP: the account's own, a teammate's, or a person's in one of its " +
+        'workspaces. Cached for good.',
       params: avatarParams,
       ok: 200,
       refusals: [404, 503],
