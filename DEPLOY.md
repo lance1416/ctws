@@ -45,8 +45,9 @@ to see it.
 
 `READING_UNFURL=false` stops every request the server makes to other sites: reading titles, link
 cards and pictures in messages and notes, which then stay links. With it on (the default), a site whose
-picture someone presses to see learns that it was seen, when, and this server's address, but not
-who pressed. The server keeps none of these pictures.
+picture someone presses to see learns that it was seen, when, and this server's address. It gets no
+cookie and not the reader's own address, but a sender can give each message its own picture address,
+and so learn that this message was read. The server keeps none of these pictures.
 
 **Use a URL-safe password — `openssl rand -hex 32`, not `-base64`.** Compose assembles
 `DATABASE_URL` by interpolating the password into a URL, so `/`, `+`, `=`, `#` and `?` make that
