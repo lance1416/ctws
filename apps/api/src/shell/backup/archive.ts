@@ -60,13 +60,21 @@ type ArchiveWriter = {
 
 /**
  * Writes an archive to `out`. When `fill` fails, `out` is cut off before the end that age marks,
- * so what was written can never pass for a whole dump.
+ * so what was written can never pass for a whole dump. When the archive cannot go on, `stopped`
+ * tells `fill` to stop what it has running.
  */
 export async function writeArchive(
   out: Writable,
   passphrase: string,
-  fill: (archive: ArchiveWriter) => Promise<void>,
+  fill: (archive: ArchiveWriter, stopped: AbortSignal) => Promise<void>,
 ): Promise<void> {
+  const stopped = new AbortController()
+  // Why `out` could not be written to, when that is what went wrong first.
+  let unwritten: Error | undefined
+  let isFillFailed = false
+  out.once('error', (error) => {
+    if (!isFillFailed) unwritten = error
+  })
   const tar = pack()
   const gzip = createGzip()
   const age = new Encrypter()
@@ -82,12 +90,15 @@ export async function writeArchive(
       const sink = tar.entry({ name, size: body.length, mode: 0o600 }, (e) =>
         e ? reject(e) : resolve(),
       )
+      // Given up with the tar while it waits to be taken, the entry says why as well, and an error
+      // nobody listens for ends the process. The callback has it already.
+      sink.on('error', () => undefined)
       sink.end(body)
     })
 
   const filled = (async () => {
     try {
-      await fill({
+      const archive: ArchiveWriter = {
         manifest: (m) => entry(MANIFEST, Buffer.from(JSON.stringify(m, null, 2))),
         async database(sql) {
           let n = 0
@@ -112,23 +123,31 @@ export async function writeArchive(
           }
           await entry(`${FILES}${key}`, body)
         },
-      })
+      }
+      await fill(archive, stopped.signal)
       tar.finalize()
     } catch (error) {
+      isFillFailed = true
       tar.destroy(error instanceof Error ? error : new Error(String(error)))
       throw error
     }
   })()
   // The first to fail is the reason; the others fail after it, and because of it.
-  await Promise.all([
-    filled,
-    pipeline(tar, gzip),
-    pipeline(sealed, out).catch((error: Error) => {
-      // Nowhere to write to: stop `fill` as well, which would wait for room for ever.
-      tar.destroy(error)
-      throw error
-    }),
-  ])
+  try {
+    await Promise.all([
+      filled,
+      pipeline(tar, gzip),
+      pipeline(sealed, out).catch((error: Error) => {
+        // Nowhere to write to: stop `fill` as well, which would wait for room for ever.
+        tar.destroy(error)
+        throw error
+      }),
+    ])
+  } catch (error) {
+    stopped.abort()
+    if (!unwritten) throw error
+    throw new DumpError(`The dump could not be written: ${unwritten.message}`, { cause: unwritten })
+  }
 }
 
 export type ArchivePart =
