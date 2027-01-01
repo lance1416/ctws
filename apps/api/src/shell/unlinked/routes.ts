@@ -49,6 +49,9 @@ async function namesOf(
  * Where a person, project or organisation is named in other things' text without an @: the
  * sources asked for any of its names, each sentence then read for them, and what was let be
  * ("Not this one") left out. The thing's own text is not looked in.
+ *
+ * The newest thing first, by when it was made: linking one place is an edit of its thing, which must
+ * not move the others. The places in one text are in the order of the text.
  */
 async function findUnlinked(
   registry: LinkRegistry,
@@ -71,14 +74,17 @@ async function findUnlinked(
       ),
     )
   const letBe = new Set(dismissed.map((d) => `${d.sourceType}:${d.sourceId}:${d.excerpt}`))
+  const texts = []
+  for (const { type, find } of sources) {
+    for (const row of await find(q, workspaceId, names)) texts.push({ type, ...row })
+  }
+  texts.sort((a, b) => +b.createdAt - +a.createdAt || (a.id < b.id ? 1 : -1))
   const found: Found[] = []
-  for (const source of sources) {
-    for (const row of await source.find(q, workspaceId, names)) {
-      if (source.type === target.type && row.id === target.id) continue
-      for (const place of unlinkedIn(row.text, names, target)) {
-        if (letBe.has(`${source.type}:${row.id}:${place.excerpt}`)) continue
-        found.push({ ...place, source: { type: source.type, id: row.id } })
-      }
+  for (const { type, id, text } of texts) {
+    if (type === target.type && id === target.id) continue
+    for (const place of unlinkedIn(text, names, target)) {
+      if (letBe.has(`${type}:${id}:${place.excerpt}`)) continue
+      found.push({ ...place, source: { type, id } })
     }
   }
   return found

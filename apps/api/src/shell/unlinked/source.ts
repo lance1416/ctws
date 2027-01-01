@@ -19,6 +19,7 @@ export function textSourceOf(def: {
   id: AnyPgColumn
   workspace: AnyPgColumn
   text: AnyPgColumn
+  created: AnyPgColumn
   /** Its name to mentions: which field of the thing the sentence is in. */
   field: string
   /** Set on a row that is deleted softly: such a row is not looked in. */
@@ -39,11 +40,13 @@ export function textSourceOf(def: {
         ...words.map((w) => sql`${def.text} ilike ${likePattern(w)} escape ${LIKE_ESCAPE}`),
       )
       const rows = await q
-        .select({ id: def.id, text: def.text })
+        .select({ id: def.id, text: def.text, createdAt: def.created })
         .from(def.table)
         .where(live(workspaceId, any))
       return rows.flatMap((r) =>
-        typeof r.text === 'string' ? [{ id: String(r.id), text: r.text }] : [],
+        typeof r.text === 'string'
+          ? [{ id: String(r.id), text: r.text, createdAt: r.createdAt as Date }]
+          : [],
       )
     },
     async read(q, workspaceId, id) {

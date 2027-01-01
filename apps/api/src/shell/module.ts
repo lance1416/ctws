@@ -33,12 +33,12 @@ export type WeekCounts = (
  */
 export type TextSource = {
   type: ObjectType
-  /** Its things whose text has any of `words` in it, whatever their case. */
+  /** Its things whose text has any of `words` in it, whatever their case; in no order. */
   find(
     q: Queryable,
     workspaceId: WorkspaceId,
     words: readonly string[],
-  ): Promise<{ id: string; text: string }[]>
+  ): Promise<{ id: string; text: string; createdAt: Date }[]>
   read(q: Queryable, workspaceId: WorkspaceId, id: string): Promise<string | null>
   /** Writes `next` over the text when it is still `was`; false when it changed meanwhile. */
   rewrite(tx: Tx, ctx: Actor, id: string, was: string, next: string): Promise<boolean>

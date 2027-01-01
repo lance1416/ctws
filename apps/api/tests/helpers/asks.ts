@@ -212,11 +212,9 @@ export const ASKS: Record<Name, (theirs: Ids, mine: Ids) => readonly Ask[]> = {
   'migration.done': () => [{}],
 
   'unlinked.of': (t) =>
-    // All, as they have no order and so no first few.
-    (['person', 'project', 'organisation'] as const).map((type) => ({
-      params: end(type, t),
-      query: { all: 'true' },
-    })),
+    (['person', 'project', 'organisation'] as const).flatMap((type) =>
+      [{}, { all: 'true' }].map((query) => ({ params: end(type, t), query })),
+    ),
   'unlinked.link': places,
   'unlinked.unlink': places,
   'unlinked.dismiss': places,

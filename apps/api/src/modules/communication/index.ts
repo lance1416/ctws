@@ -67,6 +67,7 @@ export const communicationModule = fixedModule({
     id: communications.id,
     workspace: communications.workspaceId,
     text: communications.body,
+    created: communications.createdAt,
     field: 'body',
     updated: communications.updatedAt,
     log: (tx, ctx, id, was, next) =>

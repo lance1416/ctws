@@ -14,7 +14,7 @@ afterEach(async () => {
 
 const setup = () => setupWith(cleanups, 'me@example.com')
 
-const call = (ctx: Harness, method: 'GET' | 'POST', url: string, payload?: object) =>
+const call = (ctx: Harness, method: 'GET' | 'POST' | 'PATCH', url: string, payload?: object) =>
   ctx.app.inject({
     method,
     url: `/api/v1${url}`,
@@ -109,6 +109,42 @@ describe('a person named without @', () => {
     expect([first.items.length, first.total]).toEqual([20, 21])
     const all = (await call(ctx, 'GET', `/unlinked/person/${lena.id}?all=true`)).json()
     expect([all.items.length, all.total]).toEqual([21, 21])
+  })
+
+  it('gives the newest thing first, and the same first ones when one of them is written in', async () => {
+    const at = new Date('2026-03-02T09:00:00Z').getTime()
+    let made = 0
+    const ctx = await setupWith(cleanups, 'me@example.com', {
+      // Each request a second after the one before.
+      clock: () => new Date(at + made * 1000),
+    })
+    const lena = await createPerson(ctx, { name: 'Lena Fischer' })
+    const p = await createProject(ctx, 'Home')
+    const ids: string[] = []
+    for (let i = 0; i < 24; i += 1) {
+      made += 1
+      const text = `Call ${i} with Lena Fischer.\n\nAnd ${i} without Lena Fischer.`
+      const id =
+        i % 2 ? await note(ctx, text) : await createTask(ctx, p, 'T', undefined, { notes: text })
+      ids.unshift(id)
+    }
+    const seen = async () =>
+      (await unlinked(ctx, 'person', lena.id)).items.map(
+        (i: { source: { id: string }; excerpt: string }) => `${i.source.id} ${i.excerpt}`,
+      )
+    const expected = ids.flatMap((id, n) => [
+      `${id} Call ${23 - n} with Lena Fischer.`,
+      `${id} And ${23 - n} without Lena Fischer.`,
+    ])
+    expect(await seen()).toEqual(expected.slice(0, 20))
+
+    // An edit is no reason for a place to go elsewhere, and in the table the row does move.
+    made += 1
+    for (const url of [`/tasks/${ids[1]}`, `/tasks/${ids[23]}`, `/notes/${ids[22]}`]) {
+      const edited = await call(ctx, 'PATCH', url, { title: 'Changed' })
+      expect(edited.statusCode, edited.body).toBe(200)
+    }
+    expect(await seen()).toEqual(expected.slice(0, 20))
   })
 
   it('is found by her other names too, in task notes and in messages', async () => {

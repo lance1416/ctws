@@ -46,6 +46,7 @@ export const notesModule = fixedModule({
     id: notes.id,
     workspace: notes.workspaceId,
     text: notes.body,
+    created: notes.createdAt,
     field: 'body',
     updated: notes.updatedAt,
     changedBy: notes.changedById,

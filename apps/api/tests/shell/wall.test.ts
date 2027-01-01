@@ -287,7 +287,8 @@ beforeAll(async () => {
   }
   await learnOwners()
   wire = onTheWire([a, ...Object.values(near)].flatMap((p) => WHERE.map((where) => p[where].id)))
-}, 120_000)
+  // Very many requests, one after the other: several times longer beside other files on a busy Mac.
+}, 300_000)
 afterAll(async () => {
   wire?.stop()
   await Promise.all([beside?.ctx.stop(), alone?.ctx.stop()])
@@ -325,13 +326,12 @@ async function send(who: Harness, name: Name, { params, query, body }: Ask) {
 type Answer = Awaited<ReturnType<typeof send>>['res']
 const isPicture = (res: Answer) => String(res.headers['content-type']).startsWith('image/')
 
-/** What the server answers in no order, by the key that holds it. Each must still be there. */
-const isUnordered = (name: Name, key: string) =>
-  key === 'reasons' || (key === 'items' && name === 'unlinked.of')
-
-/** A value with its unordered lists put in order, by all that they say but the ids. */
-const inOrder = (name: Name) => (key: string, value: unknown) =>
-  isUnordered(name, key) && Array.isArray(value)
+/**
+ * The reasons of a connection put in order, by all that they say but the ids: the server answers
+ * them in none. Each must still be there.
+ */
+const inOrder = (key: string, value: unknown) =>
+  key === 'reasons' && Array.isArray(value)
     ? value
         .map((one) => [JSON.stringify(one).replace(UUID, ''), one] as const)
         .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
@@ -344,7 +344,7 @@ const inOrder = (name: Name) => (key: string, value: unknown) =>
  * about is named by what it is the id of, and every other by its place in the order in which they
  * come.
  */
-function scrub(name: Name, res: Answer, whose: Record<string, Places>) {
+function scrub(res: Answer, whose: Record<string, Places>) {
   const names = new Map<string, string>()
   let others = 0
   for (const [who, places] of Object.entries(whose)) {
@@ -361,7 +361,7 @@ function scrub(name: Name, res: Answer, whose: Record<string, Places>) {
     ...headers
   } = res.headers
   const body = isPicture(res) ? res.rawPayload.toString('base64') : res.body && res.json()
-  const text = JSON.stringify({ status: res.statusCode, headers, body }, inOrder(name))
+  const text = JSON.stringify({ status: res.statusCode, headers, body }, inOrder)
     .replace(/ctws_session=[\w-]{43}/g, 'ctws_session=<token>')
     .replace(UUID, (id) => {
       if (!names.has(id)) names.set(id, `<${(others += 1)}>`)
@@ -416,7 +416,7 @@ async function both(
     const { res, sent } = await send(as(world, person), name, pick(world, person))
     const mate = MATES[asker]
     const whose = { ...(mate && { mate: world.askers[mate] }), theirs: world.a, mine: person }
-    return { res, sent, answer: scrub(name, res, whose) }
+    return { res, sent, answer: scrub(res, whose) }
   }
   asks += 1
   for (const { clock } of [beside, alone]) clock.set(20_000 + asks)

@@ -27,6 +27,7 @@ export const tasksModule = fixedModule({
     id: tasks.id,
     workspace: tasks.workspaceId,
     text: tasks.notes,
+    created: tasks.createdAt,
     field: 'notes',
     deleted: tasks.deletedAt,
     updated: tasks.updatedAt,
