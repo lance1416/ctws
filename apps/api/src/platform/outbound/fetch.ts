@@ -78,7 +78,7 @@ export async function fetchOutside(
     const got = await fetchOnce(url, shape, allow, left, opts.signal).catch(() => null)
     if (!got) return null
     if (got.kind === 'body') return { ...got.fetched, url }
-    const next = checkLinkUrl(new URL(got.location, url).href)
+    const next = checkLinkUrl(got.location, url)
     if (!next) return null
     url = next
   }

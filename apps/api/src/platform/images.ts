@@ -1,3 +1,4 @@
+import { atMost } from '@ctws/core'
 import sharp from 'sharp'
 
 /** The formats a photo may arrive in. Not SVG: it can carry script, and we would serve it. */
@@ -122,9 +123,22 @@ export async function iconFrom(bytes: Buffer): Promise<Buffer | null> {
   }
 }
 
-/** A page's picture as kept: no wider than a card needs, never scaled up, encoded anew as WebP. */
-export async function pictureFrom(bytes: Buffer): Promise<Buffer | null> {
+/** One at a time for the whole server: reading a file of 4 MB was measured to take 320 MB. */
+const oneAtATime = atMost(1)
+
+/**
+ * A page's picture as kept: no wider than a card needs, never scaled up, encoded anew as WebP. Null
+ * as well when given up with `signal` before its turn.
+ */
+export async function pictureFrom(
+  bytes: Buffer,
+  signal = new AbortController().signal,
+): Promise<Buffer | null> {
   if (sniff(bytes) === null) return null
+  return oneAtATime(signal, () => read(bytes))
+}
+
+async function read(bytes: Buffer): Promise<Buffer | null> {
   try {
     return await decode(bytes)
       .autoOrient()

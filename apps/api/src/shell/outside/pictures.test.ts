@@ -58,9 +58,9 @@ const redirect =
 /** As the real one, but 127.0.0.1 is the public address, and any port will do. */
 const allow = (ip: string) => ip === '127.0.0.1'
 const here = { allow, allowPort: () => true }
-const live = () => new AbortController().signal
+const asker = (person = 'Mira', asked = new AbortController()) => ({ person, signal: asked.signal })
 const fetched = (url: string, opts: Parameters<typeof outsidePictures>[0] = here) =>
-  outsidePictures(opts)(url, live())
+  outsidePictures(opts)(url, asker())
 
 describe('a picture from outside', () => {
   it('is made anew as WebP, no wider than it is shown', async () => {
@@ -88,6 +88,15 @@ describe('a picture from outside', () => {
       expect(hits).toEqual(['/go'])
       const all = { ...here, allow: () => true }
       expect(await fetched(`http://public.example:${port}/go`, all)).not.toBeNull()
+    },
+  )
+
+  it.each(['http://[', 'http://a:99999/', '//'])(
+    'is given up where a redirect leads to %s, which is no address',
+    async (nowhere) => {
+      const { port, hits } = await site(redirect(nowhere, picture))
+      expect(await fetched(`http://public.example:${port}/go`)).toBeNull()
+      expect(hits).toEqual(['/go'])
     },
   )
 
@@ -167,13 +176,35 @@ describe('a picture from outside', () => {
       expect(await fetched(url), url).toBeNull()
   })
 
+  it('leaves two of the four places to others, however many one person asks for', async () => {
+    const held: ServerResponse[] = []
+    const { port, hits } = await site((req, res) => {
+      if (req.url!.startsWith('/slow')) held.push(res)
+      else picture(req, res)
+    })
+    const get = outsidePictures(here)
+    const address = (path: string) => `http://public.example:${port}/${path}`
+    const gone = new AbortController()
+    const slow = [1, 2, 3, 4, 5].map((n) => get(address(`slow${n}`), asker('Mira', gone)))
+    await expect.poll(() => hits).toEqual(['/slow1', '/slow2'])
+    expect(await get(address('a.png'), asker('Sam'))).not.toBeNull()
+    expect(hits).toEqual(['/slow1', '/slow2', '/a.png'])
+    // One that ends makes room for the next of the same person.
+    picture(undefined as never, held[0]!)
+    expect(await slow[0]).not.toBeNull()
+    await expect.poll(() => hits.at(-1)).toBe('/slow3')
+    gone.abort()
+    await Promise.all(slow)
+    expect(await get(address('b.png'), asker('Mira'))).not.toBeNull()
+  })
+
   it('waits for one of four places, which one given up makes free', async () => {
     const held: ServerResponse[] = []
     const { port, hits } = await site((_req, res) => void held.push(res))
     const get = outsidePictures(here)
     const asks = Array.from({ length: 7 }, (_, i) => {
       const asked = new AbortController()
-      const answer = get(`http://public.example:${port}/${i}`, asked.signal)
+      const answer = get(`http://public.example:${port}/${i}`, asker(`person ${i}`, asked))
       return { give: () => asked.abort(), answer }
     })
     await expect.poll(() => hits.length).toBe(4)

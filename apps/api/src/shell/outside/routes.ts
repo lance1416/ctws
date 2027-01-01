@@ -15,7 +15,11 @@ export const outsideRoutes: FastifyPluginAsyncZod = async (app) => {
       async (req, reply) => {
         const asker = new AbortController()
         reply.raw.once('close', () => asker.abort())
-        const webp = (await app.pictures?.(req.query.url, asker.signal)) ?? null
+        const webp =
+          (await app.pictures?.(req.query.url, {
+            person: currentUser(req).id,
+            signal: asker.signal,
+          })) ?? null
         // Every failure is the same, or the answers would tell what is on the server's network.
         if (!webp) throw new NotFound('Picture')
         // Kept for a day by this person's own browser, and nowhere else.

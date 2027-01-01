@@ -17,11 +17,13 @@ const path = (url = PICTURE) => `/api/v1/outside-picture?url=${encodeURIComponen
 /** What was asked for, and a picture for the one address that has one. */
 function some() {
   const asked: string[] = []
-  const pictures: OutsidePictures = async (url) => {
+  const askers: string[] = []
+  const pictures: OutsidePictures = async (url, { person }) => {
     asked.push(url)
+    askers.push(person)
     return url === PICTURE ? Buffer.from('webp') : null
   }
-  return { asked, pictures }
+  return { asked, askers, pictures }
 }
 const get = (ctx: Harness, url: string, headers: Record<string, string> = ctx.authed) =>
   ctx.app.inject({ method: 'GET', url, headers })
@@ -82,18 +84,19 @@ describe('a picture from outside', () => {
   })
 
   it('is refused past sixty a minute, for that person alone', async () => {
-    const { pictures } = some()
+    const { askers, pictures } = some()
     const ctx = await setupWith(cleanups, undefined, { pictures })
     for (let i = 0; i < 60; i++) expect((await get(ctx, path())).statusCode).toBe(200)
     expect((await get(ctx, path())).statusCode).toBe(429)
     expect((await get(await secondUser(ctx), path())).statusCode).toBe(200)
+    expect(new Set(askers).size).toBe(2)
   })
 
   it('is given up when the person who asked has gone', async () => {
     let gone = false
     let started = () => {}
     const asked = new Promise<void>((done) => (started = done))
-    const pictures: OutsidePictures = (_url, signal) =>
+    const pictures: OutsidePictures = (_url, { signal }) =>
       new Promise((done) => {
         started()
         signal.addEventListener('abort', () => {

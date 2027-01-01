@@ -58,6 +58,13 @@ describe('isPublicAddress', () => {
     }
   })
 
+  it('refuses a tunnel’s addresses and those of examples, and not their neighbours', () => {
+    for (const ip of ['2001::1', '2001:0:a00:1::', '2001:db8::1', '2001:db8:ffff::1'])
+      expect(isPublicAddress(ip, 6), ip).toBe(false)
+    for (const ip of ['2001:4860:4860::8888', '2001:db7::1', '2001:db9::1'])
+      expect(isPublicAddress(ip, 6), ip).toBe(true)
+  })
+
   it('refuses the IPv4-compatible and IPv4-translated forms too', () => {
     for (const ip of [
       '::7f00:1',

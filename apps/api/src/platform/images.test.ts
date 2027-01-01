@@ -223,6 +223,18 @@ describe('pictureFrom', () => {
     expect(await sharp((await pictureFrom(small))!).metadata()).toMatchObject({ width: 300 })
   })
 
+  it('is read one at a time, as each takes its whole size in memory', async () => {
+    const large = await square(2000, RED)
+    let most = 0
+    const watch = setInterval(() => {
+      most = Math.max(most, sharp.counters().process + sharp.counters().queue)
+    }, 1)
+    const all = await Promise.all([1, 2, 3, 4].map(() => pictureFrom(large)))
+    clearInterval(watch)
+    expect(all.every((webp) => webp !== null)).toBe(true)
+    expect(most).toBe(1)
+  })
+
   it('refuses what is not one of the four pictures', async () => {
     expect(await pictureFrom(Buffer.from('<svg/>'))).toBeNull()
   })

@@ -49,9 +49,10 @@ export function MessageText({
       ) : (
         text.shown && (
           <div
-            // A link or a box in it does its own, and words picked out are being copied.
+            // A link or a box in it does its own, a picture is looked at, and words picked out are
+            // being copied.
             onClick={(e) => {
-              if ((e.target as Element).closest('a, button, input')) return
+              if ((e.target as Element).closest('a, button, input, img, [role="group"]')) return
               if (window.getSelection()?.toString()) return
               onOpen()
             }}

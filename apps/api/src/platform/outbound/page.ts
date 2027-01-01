@@ -41,9 +41,7 @@ export function readPage(body: Buffer, headerCharset: string, base: URL): PageFa
 
 /** An address the page names, absolute and http(s), or null. */
 function absolute(href: string | null, base: URL): string | null {
-  if (!href) return null
-  const url = URL.parse(href, base)
-  return url ? (checkLinkUrl(url.href)?.href ?? null) : null
+  return href ? (checkLinkUrl(href, base)?.href ?? null) : null
 }
 
 /**

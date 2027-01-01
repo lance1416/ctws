@@ -14,8 +14,8 @@ export const PicturesShown = createContext<{ shown: boolean; toggle: () => void 
   toggle: () => {},
 })
 
-/** As many as the server fetches at once: more would only hold up the page's other requests. */
-const inPlace = atMost(4)
+/** As many as the server fetches at once for one person: more would hold up the page's others. */
+const inPlace = atMost(2)
 
 /** Shows the pictures of one text, and hides them: until it is pressed nothing is asked for. */
 export function ShowPictures({ count }: { count: number }) {
@@ -89,27 +89,42 @@ function Fetched({ address, words, link }: { address: string; words: string; lin
     setTries(tries + 1)
   }
 
+  const isLoading = got === null
+  const failed = got === 'failed'
   return (
-    <span ref={box} tabIndex={-1} className="block outline-none">
-      {got === null ? (
-        <span className="flex h-60 items-center justify-center rounded-control bg-hover px-4 text-center text-meta text-muted max-lg:h-50">
-          Loading {words}
+    <span
+      ref={box}
+      role="group"
+      aria-label={words}
+      tabIndex={-1}
+      data-ringed
+      className="block rounded-control"
+    >
+      {failed && link}
+      <span className={failed ? 'flex flex-wrap items-center gap-x-3 text-meta text-muted' : ''}>
+        {/* One element from the first to the last, so that what it comes to say is heard. */}
+        <span
+          role="status"
+          className={
+            isLoading
+              ? 'flex h-60 items-center justify-center rounded-control bg-hover px-4 text-center text-meta text-muted max-lg:h-50'
+              : ''
+          }
+        >
+          {isLoading ? `Loading ${words}` : failed ? 'Couldn’t load this picture.' : null}
         </span>
-      ) : got === 'failed' ? (
-        <>
-          {link}
-          <span className="flex flex-wrap items-center gap-x-3 text-meta text-muted">
-            Couldn’t load this picture.
-            <button
-              type="button"
-              onClick={again}
-              className={`text-ink ${UNDERLINE} max-lg:min-h-11`}
-            >
-              Try again
-            </button>
-          </span>
-        </>
-      ) : (
+        {failed && (
+          <button
+            type="button"
+            aria-label={`Try again, ${words}`}
+            onClick={again}
+            className={`text-ink ${UNDERLINE} max-lg:min-h-11`}
+          >
+            Try again
+          </button>
+        )}
+      </span>
+      {got !== null && got !== 'failed' && (
         <img
           src={got.picture}
           alt={words}

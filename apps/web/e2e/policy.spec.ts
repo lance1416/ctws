@@ -217,6 +217,10 @@ test('pictures from outside in a message show when asked for, and only CTWS is a
       .poll(() => read.getByRole('img', { name }).evaluate((i: HTMLImageElement) => i.naturalWidth))
       .toBe(600)
   expect(await read.getByText('Hi,').boundingBox()).toEqual(above)
+  // A press on one is no press in the words, which opens them to write in.
+  await read.getByRole('img', { name: 'A picture' }).click()
+  await expect(hide).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'What was said' })).toHaveCount(0)
   expect({ outside, pictures }).toEqual({ outside: [], pictures: [PICTURE, `${PICTURE}?2`] })
 
   // Hidden, the page holds on to none of them.
@@ -269,17 +273,20 @@ test('a picture says that it loads, and one that cannot is its link, to try agai
   await page.goto(await message(page, `![A picture](${PICTURE})\n\n![Lost](${PICTURE}?2)`))
   const read = page.locator('[data-note-md]')
   await read.getByRole('button', { name: 'Show pictures 2' }).click()
-  await expect(read.getByText('Loading A picture')).toBeVisible()
-  await expect(read.getByText('Couldn’t load this picture.')).toBeVisible()
+  const says = read.getByRole('status')
+  await expect(says.filter({ hasText: 'Loading A picture' })).toBeVisible()
+  await expect(says.filter({ hasText: 'Couldn’t load this picture.' })).toBeVisible()
   await expect(read.getByRole('link', { name: 'Lost' })).toHaveAttribute('href', `${PICTURE}?2`)
   answers()
   await expect(read.getByRole('img', { name: 'A picture' })).toBeVisible()
   works = true
-  await read.getByRole('button', { name: 'Try again' }).focus()
+  await read.getByRole('button', { name: 'Try again, Lost' }).focus()
   await page.keyboard.press('Enter')
   await expect(read.getByRole('img', { name: 'Lost' })).toBeVisible()
-  // The focus stays where it was pressed, not at the top of the page.
-  expect(await page.evaluate(() => document.activeElement?.querySelector('img')?.alt)).toBe('Lost')
+  // The focus stays at the picture it was pressed for, and is seen and named there.
+  const lost = read.getByRole('group', { name: 'Lost' })
+  await expect(lost).toBeFocused()
+  await expect(lost).toHaveCSS('outline-style', 'solid')
 })
 
 test('each message shows its own pictures, and so does the panel', async ({ page }) => {
