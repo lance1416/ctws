@@ -115,6 +115,8 @@ export async function buildApp(opts: {
           ...out.schema,
           ...(config?.rateLimit ? { 'x-rate-limited': true } : {}),
           ...(config?.refusals ? { 'x-refusals': config.refusals } : {}),
+          ...(config?.forAccount ? { 'x-for-account': true } : {}),
+          ...(config?.privateOnly ? { 'x-private-only': true } : {}),
         },
       }
     },

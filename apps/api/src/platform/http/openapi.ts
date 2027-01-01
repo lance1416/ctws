@@ -1,6 +1,7 @@
 import { problem } from '@ctws/contracts'
 import { STATUS_CODES } from 'node:http'
 import { z } from 'zod'
+import { WORKSPACE_HEADER } from './serve'
 
 type Operation = {
   parameters?: unknown[]
@@ -9,6 +10,8 @@ type Operation = {
   security?: unknown[]
   'x-rate-limited'?: boolean
   'x-refusals'?: readonly number[]
+  'x-for-account'?: boolean
+  'x-private-only'?: boolean
 }
 type Spec = {
   components?: { schemas?: Record<string, unknown> }
@@ -29,6 +32,16 @@ const MEANING: Record<number, string> = {
   409: 'The current state does not allow it.',
   422: 'Well formed, but it cannot hold.',
 }
+
+const WORKSPACE_PARAMETER = {
+  name: WORKSPACE_HEADER,
+  in: 'header',
+  required: false,
+  description: 'The workspace that the request is for; without it, the private one of the account.',
+  schema: { type: 'string', format: 'uuid' },
+}
+const NOT_A_MEMBER = 'The account is not in that workspace (`urn:ctws:problem:not-a-member`).'
+const PRIVATE_ONLY = 'A team does not have this (`urn:ctws:problem:private-only`).'
 
 const UNSAFE = new Set(['post', 'put', 'patch', 'delete'])
 
@@ -58,8 +71,10 @@ export function documentedQuery(schema: unknown): unknown {
 /**
  * Adds the refusals an operation can meet. Some follow from how the route is registered: 400 when
  * it takes input, 401 when it sits in the authenticated scope (it declares `security`), 403 when
- * its method needs the client header, 429 when it is rate limited. The rest are the endpoint's
- * own declaration (`x-refusals`). A 204 carries no content.
+ * its method needs the client header or it is for a workspace, 429 when it is rate limited. The rest
+ * are the endpoint's own declaration (`x-refusals`). A 204 carries no content.
+ *
+ * In that scope each operation that is not for the account reads the workspace header.
  */
 export function documentRefusals<T extends object>(spec: T): T {
   const doc = spec as T & Spec
@@ -76,13 +91,22 @@ export function documentRefusals<T extends object>(spec: T): T {
         operation.requestBody !== undefined
       if (takesInput) responses['400'] ??= refusal('The request did not match the schema.')
       if (operation.security) responses['401'] ??= refusal('No valid session.')
+      const forbidden: string[] = []
       for (const status of operation['x-refusals'] ?? []) {
-        responses[String(status)] ??= refusal(MEANING[status] ?? STATUS_CODES[status] ?? '')
+        const meaning = MEANING[status] ?? STATUS_CODES[status] ?? ''
+        if (status === 403) forbidden.push(meaning)
+        else responses[String(status)] ??= refusal(meaning)
       }
+      if (UNSAFE.has(method)) forbidden.push('Sent without the x-ctws-client header.')
+      if (operation.security && !operation['x-for-account']) {
+        operation.parameters = [...(operation.parameters ?? []), WORKSPACE_PARAMETER]
+        forbidden.push(NOT_A_MEMBER)
+        if (operation['x-private-only']) forbidden.push(PRIVATE_ONLY)
+      }
+      if (forbidden.length > 0) responses['403'] ??= refusal(forbidden.join(' '))
       delete operation['x-refusals']
-      if (UNSAFE.has(method)) {
-        responses['403'] ??= refusal('Sent without the x-ctws-client header.')
-      }
+      delete operation['x-for-account']
+      delete operation['x-private-only']
       if (operation['x-rate-limited']) {
         responses['429'] ??= refusal('Too many attempts; try again later.')
         delete operation['x-rate-limited']

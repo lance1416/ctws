@@ -230,6 +230,93 @@ describe('a route of the signed-in scope', () => {
   })
 })
 
+describe('the endpoints that answer for a team', () => {
+  const OPEN = [
+    'projects.list',
+    'projects.get',
+    'projects.create',
+    'projects.update',
+    'projects.putStages',
+    'projects.remove',
+    'projects.lines',
+    'projects.setLine',
+    'links.candidates',
+    'relations.of',
+    'relations.get',
+    'relations.create',
+    'relations.update',
+    'relations.remove',
+    'connections.of',
+    'connections.pair',
+    'connections.connect',
+    'connections.disconnect',
+    'connections.undo',
+    'unlinked.of',
+    'unlinked.link',
+    'unlinked.unlink',
+    'unlinked.dismiss',
+    'tombstones.get',
+    'deletions.list',
+    'deletions.restore',
+    'resources.of',
+    'resources.pinned',
+    'resources.create',
+    'resources.update',
+    'resources.remove',
+    'resources.refreshPreview',
+    'timeline.of',
+    'search.everything',
+    'tasks.board',
+    'tasks.all',
+    'tasks.calendar',
+    'tasks.today',
+    'tasks.ready',
+    'tasks.movement',
+    'tasks.search',
+    'tasks.create',
+    'tasks.get',
+    'tasks.update',
+    'tasks.remove',
+    'tasks.dependencies',
+    'tasks.addDependency',
+    'tasks.removeDependency',
+    'meetings.all',
+    'meetings.list',
+    'meetings.calendar',
+    'meetings.series',
+    'meetings.occurrences',
+    'meetings.occurrence',
+    'meetings.create',
+    'meetings.update',
+    'meetings.updateOccurrence',
+    'meetings.continueAs',
+    'meetings.lost',
+    'meetings.rejoin',
+    'meetings.takeBack',
+    'meetings.cancel',
+    'meetings.cancelOccurrence',
+    'meetings.restoreOccurrence',
+    'meetings.cancelFrom',
+    'notes.list',
+    'notes.get',
+    'notes.create',
+    'notes.update',
+    'notes.remove',
+    'notes.earlier',
+    'notes.tickItem',
+    'notes.itemTask',
+    'noteFolders.list',
+    'noteFolders.create',
+    'noteFolders.update',
+    'noteFolders.remove',
+  ]
+
+  it('are these', () => {
+    const names = (Object.keys(BY_NAME) as Name[]).filter((name) => BY_NAME[name].space === 'any')
+    expect(names.sort()).toEqual([...OPEN].sort())
+  })
+})
+
 describe('the table of endpoints', () => {
   const WITHOUT_SESSION: Endpoint[] = [
     api.auth.registration,
@@ -279,6 +366,26 @@ describe('the table of endpoints', () => {
       }
     }
     expect(open).toEqual([])
+  })
+
+  it('says that an answer is of one workspace, whatever the answer', async () => {
+    // Two pages ask at one address, and a cache must not give one the answer of the other.
+    const nobody = { ...a, authed: { 'x-ctws-client': 'web' } }
+    const noClient = { ...a, authed: { cookie: a.cookie } }
+    const wrong: string[] = []
+    const nothing = idsOfNothing('nothing')
+    for (const name of Object.keys(ASKS) as Name[]) {
+      const e = BY_NAME[name]
+      if (WITHOUT_SESSION.includes(e)) continue
+      const { params, query } = ASKS[name](nothing, nothing)[0]!
+      const body = e.method === 'GET' ? undefined : { no: 'such' }
+      for (const who of [a, inTeam(a, T), inTeam(a, NEVER), nobody, noClient]) {
+        const res = await send(who, e.method, href(e, params, query), body)
+        const isSaid = res.headers.vary === 'x-ctws-workspace'
+        if (isSaid === (e.space === 'account')) wrong.push(`${name} ${res.statusCode}`)
+      }
+    }
+    expect(wrong).toEqual([])
   })
 
   it('refuses a HEAD as it does the GET', async () => {

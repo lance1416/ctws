@@ -7,8 +7,8 @@ type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 /**
  * The refusals an operation documents beyond the ones its registration implies (400 for input,
- * 401 inside the session scope, 403 for an unsafe method without the client header, 429 when it
- * is rate limited).
+ * 401 inside the session scope, 403 for an unsafe method without the client header and for a
+ * workspace that is not the account's or that the operation is not for, 429 when it is rate limited).
  */
 type Refusal = 401 | 403 | 404 | 409 | 413 | 422 | 503
 

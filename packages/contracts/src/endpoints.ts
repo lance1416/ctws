@@ -395,6 +395,7 @@ export const api = {
       query: projectListQuery,
       ok: 200,
       response: projectListResponse,
+      space: 'any',
     }),
     get: endpoint({
       method: 'GET',
@@ -404,6 +405,7 @@ export const api = {
       ok: 200,
       response: projectResponse,
       refusals: [404],
+      space: 'any',
     }),
     create: endpoint({
       method: 'POST',
@@ -413,6 +415,7 @@ export const api = {
       ok: 201,
       response: projectResponse,
       location: itemAt('/projects/:id'),
+      space: 'any',
     }),
     update: endpoint({
       method: 'PATCH',
@@ -423,6 +426,7 @@ export const api = {
       ok: 200,
       response: projectResponse,
       refusals: [404, 409],
+      space: 'any',
     }),
     putStages: endpoint({
       method: 'PUT',
@@ -433,6 +437,7 @@ export const api = {
       ok: 200,
       response: stagesResponse,
       refusals: [404, 409],
+      space: 'any',
     }),
     remove: endpoint({
       method: 'DELETE',
@@ -444,6 +449,7 @@ export const api = {
       ok: 200,
       response: deletedResponse,
       refusals: [404, 409],
+      space: 'any',
     }),
     lines: endpoint({
       method: 'GET',
@@ -452,6 +458,7 @@ export const api = {
       query: projectLinesQuery,
       ok: 200,
       response: projectLinesResponse,
+      space: 'any',
     }),
     setLine: endpoint({
       method: 'PUT',
@@ -462,6 +469,7 @@ export const api = {
       ok: 200,
       response: projectResponse,
       refusals: [404],
+      space: 'any',
     }),
   },
 
@@ -474,6 +482,7 @@ export const api = {
       ok: 200,
       response: candidatesResponse,
       refusals: [404],
+      space: 'any',
     }),
   },
 
@@ -486,6 +495,7 @@ export const api = {
       ok: 200,
       response: relationsResponse,
       refusals: [404],
+      space: 'any',
     }),
     get: endpoint({
       method: 'GET',
@@ -495,6 +505,7 @@ export const api = {
       ok: 200,
       response: relationResponse,
       refusals: [404],
+      space: 'any',
     }),
     create: endpoint({
       method: 'POST',
@@ -506,6 +517,7 @@ export const api = {
       response: relationResponse,
       location: itemAt('/relations/:id'),
       refusals: [404],
+      space: 'any',
     }),
     update: endpoint({
       method: 'PATCH',
@@ -516,6 +528,7 @@ export const api = {
       ok: 200,
       response: relationResponse,
       refusals: [404, 409],
+      space: 'any',
     }),
     remove: endpoint({
       method: 'DELETE',
@@ -524,6 +537,7 @@ export const api = {
       params: relationParams,
       ok: 204,
       refusals: [404, 409],
+      space: 'any',
     }),
   },
 
@@ -537,6 +551,7 @@ export const api = {
       ok: 200,
       response: connectionsResponse,
       refusals: [404],
+      space: 'any',
     }),
     pair: endpoint({
       method: 'GET',
@@ -546,6 +561,7 @@ export const api = {
       ok: 200,
       response: connectionPairResponse,
       refusals: [404],
+      space: 'any',
     }),
     connect: endpoint({
       method: 'POST',
@@ -556,6 +572,7 @@ export const api = {
       ok: 200,
       response: connectResponse,
       refusals: [404, 409, 422],
+      space: 'any',
     }),
     disconnect: endpoint({
       method: 'POST',
@@ -566,6 +583,7 @@ export const api = {
       ok: 200,
       response: disconnectResponse,
       refusals: [404, 409],
+      space: 'any',
     }),
     undo: endpoint({
       method: 'POST',
@@ -574,6 +592,7 @@ export const api = {
       body: undoConnectionBody,
       ok: 204,
       refusals: [404, 409, 422],
+      space: 'any',
     }),
   },
 
@@ -617,6 +636,7 @@ export const api = {
       ok: 200,
       response: unlinkedResponse,
       refusals: [404],
+      space: 'any',
     }),
     link: endpoint({
       method: 'POST',
@@ -626,6 +646,7 @@ export const api = {
       body: unlinkedPlaceBody,
       ok: 204,
       refusals: [404, 409],
+      space: 'any',
     }),
     unlink: endpoint({
       method: 'POST',
@@ -635,6 +656,7 @@ export const api = {
       body: unlinkedPlaceBody,
       ok: 204,
       refusals: [404, 409],
+      space: 'any',
     }),
     dismiss: endpoint({
       method: 'POST',
@@ -644,6 +666,7 @@ export const api = {
       body: unlinkedPlaceBody,
       ok: 204,
       refusals: [404],
+      space: 'any',
     }),
   },
   reminders: {
@@ -772,6 +795,7 @@ export const api = {
       ok: 200,
       response: tombstoneResponse,
       refusals: [404],
+      space: 'any',
     }),
   },
   deletions: {
@@ -782,6 +806,7 @@ export const api = {
       query: deletionsQuery,
       ok: 200,
       response: deletionsResponse,
+      space: 'any',
     }),
     restore: endpoint({
       method: 'POST',
@@ -794,6 +819,7 @@ export const api = {
       ok: 200,
       response: restoredResponse,
       refusals: [404, 409],
+      space: 'any',
     }),
     remove: endpoint({
       method: 'DELETE',
@@ -826,6 +852,7 @@ export const api = {
       ok: 200,
       response: resourcesResponse,
       refusals: [404],
+      space: 'any',
     }),
     pinned: endpoint({
       method: 'GET',
@@ -834,6 +861,7 @@ export const api = {
         "What the projects still worked on pin in their heads: the workbench's pinned links, by project, then by digit.",
       ok: 200,
       response: resourcesResponse,
+      space: 'any',
     }),
     create: endpoint({
       method: 'POST',
@@ -846,6 +874,7 @@ export const api = {
       response: resourceResponse,
       location: itemAt('/resources/:id'),
       refusals: [404],
+      space: 'any',
     }),
     update: endpoint({
       method: 'PATCH',
@@ -856,6 +885,7 @@ export const api = {
       ok: 200,
       response: resourceResponse,
       refusals: [404, 409, 422],
+      space: 'any',
     }),
     remove: endpoint({
       method: 'DELETE',
@@ -865,6 +895,7 @@ export const api = {
       ok: 200,
       response: deletedResponse,
       refusals: [404],
+      space: 'any',
     }),
     refreshPreview: endpoint({
       method: 'POST',
@@ -874,6 +905,7 @@ export const api = {
       ok: 200,
       response: resourceResponse,
       refusals: [404],
+      space: 'any',
     }),
   },
 
@@ -887,6 +919,7 @@ export const api = {
       ok: 200,
       response: timelineResponse,
       refusals: [404],
+      space: 'any',
     }),
   },
 
@@ -911,6 +944,7 @@ export const api = {
       query: searchEverythingQuery,
       ok: 200,
       response: searchEverythingResponse,
+      space: 'any',
     }),
   },
 
@@ -946,6 +980,7 @@ export const api = {
       ok: 200,
       response: projectTasksResponse,
       refusals: [404],
+      space: 'any',
     }),
     all: endpoint({
       method: 'GET',
@@ -954,6 +989,7 @@ export const api = {
       query: viewQuery('all'),
       ok: 200,
       response: allTasksResponse,
+      space: 'any',
     }),
     calendar: endpoint({
       method: 'GET',
@@ -962,6 +998,7 @@ export const api = {
       query: calendarView,
       ok: 200,
       response: calendarEntriesResponse,
+      space: 'any',
     }),
     today: endpoint({
       method: 'GET',
@@ -970,6 +1007,7 @@ export const api = {
       query: viewQuery('today'),
       ok: 200,
       response: todayResponse,
+      space: 'any',
     }),
     ready: endpoint({
       method: 'GET',
@@ -978,6 +1016,7 @@ export const api = {
       query: viewQuery('ready'),
       ok: 200,
       response: readyResponse,
+      space: 'any',
     }),
     reviewWeeks: endpoint({
       method: 'GET',
@@ -1045,6 +1084,7 @@ export const api = {
       query: viewQuery('movement'),
       ok: 200,
       response: movementResponse,
+      space: 'any',
     }),
     search: endpoint({
       method: 'GET',
@@ -1053,6 +1093,7 @@ export const api = {
       query: searchQueryOf(SEARCH_LIMIT),
       ok: 200,
       response: searchTasksResponse,
+      space: 'any',
     }),
     create: endpoint({
       method: 'POST',
@@ -1063,6 +1104,7 @@ export const api = {
       response: taskResponse,
       location: itemAt('/tasks/:id'),
       refusals: [404, 409],
+      space: 'any',
     }),
     get: endpoint({
       method: 'GET',
@@ -1072,6 +1114,7 @@ export const api = {
       ok: 200,
       response: taskResponse,
       refusals: [404],
+      space: 'any',
     }),
     update: endpoint({
       method: 'PATCH',
@@ -1084,6 +1127,7 @@ export const api = {
       ok: 200,
       response: taskResponse,
       refusals: [404, 409, 422],
+      space: 'any',
     }),
     remove: endpoint({
       method: 'DELETE',
@@ -1096,6 +1140,7 @@ export const api = {
       ok: 200,
       response: deletedResponse,
       refusals: [404],
+      space: 'any',
     }),
     dependencies: endpoint({
       method: 'GET',
@@ -1105,6 +1150,7 @@ export const api = {
       ok: 200,
       response: dependencyLists,
       refusals: [404],
+      space: 'any',
     }),
     addDependency: endpoint({
       method: 'PUT',
@@ -1113,6 +1159,7 @@ export const api = {
       params: dependencyParams,
       ok: 204,
       refusals: [404, 409],
+      space: 'any',
     }),
     removeDependency: endpoint({
       method: 'DELETE',
@@ -1121,6 +1168,7 @@ export const api = {
       params: dependencyParams,
       ok: 204,
       refusals: [404],
+      space: 'any',
     }),
   },
 
@@ -1132,6 +1180,7 @@ export const api = {
       query: meetingListQuery,
       ok: 200,
       response: meetingListResponse,
+      space: 'any',
     }),
     list: endpoint({
       method: 'GET',
@@ -1140,6 +1189,7 @@ export const api = {
       query: meetingsQuery,
       ok: 200,
       response: meetingsResponse,
+      space: 'any',
     }),
     calendar: endpoint({
       method: 'GET',
@@ -1148,6 +1198,7 @@ export const api = {
       query: meetingCalendarView,
       ok: 200,
       response: meetingEntriesResponse,
+      space: 'any',
     }),
     series: endpoint({
       method: 'GET',
@@ -1157,6 +1208,7 @@ export const api = {
       ok: 200,
       response: meetingSeries,
       refusals: [404],
+      space: 'any',
     }),
     occurrences: endpoint({
       method: 'GET',
@@ -1169,6 +1221,7 @@ export const api = {
       ok: 200,
       response: seriesOccurrencesResponse,
       refusals: [404],
+      space: 'any',
     }),
     occurrence: endpoint({
       method: 'GET',
@@ -1178,6 +1231,7 @@ export const api = {
       ok: 200,
       response: meetingOccurrence,
       refusals: [404],
+      space: 'any',
     }),
     contactsBefore: endpoint({
       method: 'GET',
@@ -1198,6 +1252,7 @@ export const api = {
       response: meetingOccurrence,
       location: occurrenceAt,
       refusals: [404, 422],
+      space: 'any',
     }),
     update: endpoint({
       method: 'PATCH',
@@ -1208,6 +1263,7 @@ export const api = {
       ok: 200,
       response: meetingSeries.extend(changedAs),
       refusals: [404, 422],
+      space: 'any',
     }),
     updateOccurrence: endpoint({
       method: 'PATCH',
@@ -1220,6 +1276,7 @@ export const api = {
       ok: 200,
       response: meetingOccurrence,
       refusals: [404, 422],
+      space: 'any',
     }),
     continueAs: endpoint({
       method: 'POST',
@@ -1234,6 +1291,7 @@ export const api = {
       response: meetingOccurrence.extend(changedAs),
       location: occurrenceAt,
       refusals: [404, 422],
+      space: 'any',
     }),
     lost: endpoint({
       method: 'POST',
@@ -1246,6 +1304,7 @@ export const api = {
       ok: 200,
       response: lostResponse,
       refusals: [404, 422],
+      space: 'any',
     }),
     rejoin: endpoint({
       method: 'POST',
@@ -1257,6 +1316,7 @@ export const api = {
       ok: 200,
       response: meetingOccurrence,
       refusals: [404, 409],
+      space: 'any',
     }),
     takeBack: endpoint({
       method: 'POST',
@@ -1270,6 +1330,7 @@ export const api = {
       ok: 200,
       response: meetingSeries,
       refusals: [404, 409],
+      space: 'any',
     }),
     cancel: endpoint({
       method: 'DELETE',
@@ -1280,6 +1341,7 @@ export const api = {
       ok: 200,
       response: deletedResponse,
       refusals: [404],
+      space: 'any',
     }),
     cancelOccurrence: endpoint({
       method: 'DELETE',
@@ -1289,6 +1351,7 @@ export const api = {
       ok: 200,
       response: deletedResponse,
       refusals: [404],
+      space: 'any',
     }),
     restoreOccurrence: endpoint({
       method: 'POST',
@@ -1298,6 +1361,7 @@ export const api = {
       ok: 200,
       response: meetingOccurrence,
       refusals: [404],
+      space: 'any',
     }),
     cancelFrom: endpoint({
       method: 'DELETE',
@@ -1311,6 +1375,7 @@ export const api = {
       ok: 200,
       response: deletedResponse,
       refusals: [404, 409],
+      space: 'any',
     }),
   },
 
@@ -1768,6 +1833,7 @@ export const api = {
       query: noteListQuery,
       ok: 200,
       response: notesResponse,
+      space: 'any',
     }),
     get: endpoint({
       method: 'GET',
@@ -1777,6 +1843,7 @@ export const api = {
       ok: 200,
       response: noteResponse,
       refusals: [404],
+      space: 'any',
     }),
     create: endpoint({
       method: 'POST',
@@ -1795,6 +1862,7 @@ export const api = {
       response: noteResponse,
       location: itemAt('/notes/:id'),
       refusals: [404, 409],
+      space: 'any',
     }),
     update: endpoint({
       method: 'PATCH',
@@ -1809,6 +1877,7 @@ export const api = {
       ok: 200,
       response: noteResponse,
       refusals: [404, 409],
+      space: 'any',
     }),
     remove: endpoint({
       method: 'DELETE',
@@ -1818,6 +1887,7 @@ export const api = {
       ok: 200,
       response: deletedResponse,
       refusals: [404],
+      space: 'any',
     }),
     day: endpoint({
       method: 'GET',
@@ -1836,6 +1906,7 @@ export const api = {
       query: earlierQuery,
       ok: 200,
       response: earlierResponse,
+      space: 'any',
     }),
     tickItem: endpoint({
       method: 'POST',
@@ -1847,6 +1918,7 @@ export const api = {
       ok: 200,
       response: noteResponse,
       refusals: [404, 409],
+      space: 'any',
     }),
     itemTask: endpoint({
       method: 'POST',
@@ -1857,6 +1929,7 @@ export const api = {
       ok: 200,
       response: noteResponse,
       refusals: [404, 409],
+      space: 'any',
     }),
     putDay: endpoint({
       method: 'PUT',
@@ -1888,6 +1961,7 @@ export const api = {
       summary: 'Every folder of notes, by name.',
       ok: 200,
       response: noteFoldersResponse,
+      space: 'any',
     }),
     create: endpoint({
       method: 'POST',
@@ -1899,6 +1973,7 @@ export const api = {
       response: noteFolderResponse,
       location: itemAt('/notes/folders/:id'),
       refusals: [404, 409],
+      space: 'any',
     }),
     update: endpoint({
       method: 'PATCH',
@@ -1909,6 +1984,7 @@ export const api = {
       ok: 200,
       response: noteFolderResponse,
       refusals: [404, 409],
+      space: 'any',
     }),
     remove: endpoint({
       method: 'DELETE',
@@ -1918,6 +1994,7 @@ export const api = {
       ok: 200,
       response: deletedResponse,
       refusals: [404],
+      space: 'any',
     }),
   },
 

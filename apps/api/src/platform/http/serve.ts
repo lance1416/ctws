@@ -42,12 +42,17 @@ export const on = <E extends Endpoint>(
   options: RouteShorthandOptions = {},
 ): Served => ({ endpoint, handler: handler as unknown as Handler<Endpoint>, options })
 
+/** Which workspace the request is for, when the page shows another than the person's own. */
+export const WORKSPACE_HEADER = 'x-ctws-workspace'
+
 declare module 'fastify' {
   interface FastifyContextConfig {
     /** The refusals an operation declares, carried to the OpenAPI pass. */
     refusals?: readonly number[]
     /** The route is for the account, so the workspace that a request names is not read. */
     forAccount?: boolean
+    /** The route, or a view of it, does not answer for a team. */
+    privateOnly?: boolean
   }
   interface FastifyRequest {
     /** The request is for a team; whoever checks the membership sets it. */
@@ -126,6 +131,7 @@ export function serve(app: FastifyInstance, served: readonly Served[]): void {
         ...first.options.config,
         refusals: [...new Set(views.flatMap((v) => v.endpoint.refusals ?? []))],
         forAccount,
+        privateOnly: views.some((v) => !v.endpoint.space),
       },
       schema: {
         summary: views.map((v) => v.endpoint.summary).join(' '),

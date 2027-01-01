@@ -2,6 +2,7 @@ import { workspaceId } from '@ctws/contracts'
 import { dayIn } from '@ctws/core'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Actor, Reader } from '../../platform/db/scope'
+import { WORKSPACE_HEADER } from '../../platform/http/serve'
 import { SESSION_COOKIE, setSessionCookie } from './cookie'
 import { NotAMemberError, OtherAccountError, SessionRequiredError } from './errors'
 import { membershipOf } from './membership'
@@ -16,9 +17,6 @@ declare module 'fastify' {
 
 /** Whose the request is, when the page says: another tab may have changed the session under it. */
 const ACCOUNT_HEADER = 'x-ctws-account'
-
-/** Which workspace the request is for, when the page shows another than the person's own. */
-const WORKSPACE_HEADER = 'x-ctws-workspace'
 
 /**
  * Every route registered in `scope` needs a live session, and a place in the workspace that the
@@ -56,6 +54,11 @@ export function authenticated(scope: FastifyInstance): void {
       teamRole: membership.role,
     }
     req.isTeam = membership.kind === 'team'
+  })
+  // As the last step, so that a refusal says it too, wherever it was made. Two workspaces share
+  // each address: without this a cache could answer for one with what it kept of the other.
+  scope.addHook('onSend', async (req, reply) => {
+    if (!req.routeOptions.config.forAccount) reply.header('vary', WORKSPACE_HEADER)
   })
 }
 
