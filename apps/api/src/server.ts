@@ -7,6 +7,7 @@ import { parseEnv } from './platform/config'
 import { s3Store, storageConfig } from './platform/storage'
 import { readingConfig } from './modules/reading/config'
 import { connectOldMentions } from './shell/relations'
+import { outsidePictures } from './shell/outside'
 import { outsidePreviewer } from './shell/resources'
 import { parseFailAt, runRedesignMigration } from './shell/migration'
 
@@ -15,14 +16,17 @@ const release = await holdInUse(env.databaseUrl)
 const db = createDb(env.databaseUrl, REQUEST_LIMITS)
 // Only read here, never connected to: a store that is down must not keep the api from starting.
 const storage = storageConfig(process.env)
+// READING_UNFURL is the switch for every request to the outside, not for reading links alone.
+const { unfurl: fetches } = readingConfig(process.env)
 // Each module reads its own settings, so a bad one stops the server here too.
 const app = await buildApp({
   env,
   db,
   modules: apiModules(process.env),
   storage: storage ? s3Store(storage) : null,
-  // READING_UNFURL off stops these too: it is the switch for every request to the outside.
-  previews: env.linkCards && readingConfig(process.env).unfurl ? outsidePreviewer() : null,
+  previews: env.linkCards && fetches ? outsidePreviewer() : null,
+  // Not LINK_CARDS: a person presses for each, and the server visits nothing by itself.
+  pictures: fetches ? outsidePictures() : null,
 })
 
 // The move to the new layout runs once per workspace, after the schema migrations (the image's

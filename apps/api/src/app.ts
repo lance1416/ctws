@@ -32,6 +32,7 @@ import {
   resourceRoutes,
   type Previewer,
 } from './shell/resources'
+import { type OutsidePictures, outsideRoutes } from './shell/outside'
 import { migrationRoutes } from './shell/migration'
 import { tombstoneRoutes } from './shell/tombstones'
 import { deletionRoutes, sweepDeletions } from './shell/deletions'
@@ -81,6 +82,8 @@ export async function buildApp(opts: {
   storage?: ObjectStore | null
   /** How link cards reach the outside; none, and every resource stays a plain link. */
   previews?: Previewer | null
+  /** How a picture from outside is fetched for who asks to see it; none, and it stays a link. */
+  pictures?: OutsidePictures | null
 }): Promise<FastifyInstance> {
   // Ready before the first sign-in, so no request pays for hashing it.
   await warmDummyHash()
@@ -100,6 +103,7 @@ export async function buildApp(opts: {
   app.decorate('clock', opts.clock ?? clockFrom(opts.env.clockPinnedAt))
   app.decorate('storage', opts.storage ?? null)
   app.decorate('previews', opts.previews ?? null)
+  app.decorate('pictures', opts.pictures ?? null)
 
   await app.register(fastifySwagger, {
     openapi: {
@@ -192,6 +196,7 @@ export async function buildApp(opts: {
         await authed.register(photoRoutes, {
           onMissing: (id) => refetchFor(app.db, id, app.clock()),
         })
+        await authed.register(outsideRoutes)
         await authed.register(adminRoutes)
         await authed.register(projectRoutes, { columns, goesWith })
         await authed.register(linkRoutes, { registry, sources: connections })
@@ -274,5 +279,7 @@ declare module 'fastify' {
     storage: ObjectStore | null
     /** How link cards reach the outside; `null` when fetching is off. */
     previews: Previewer | null
+    /** How a picture from outside is fetched; `null` when fetching is off. */
+    pictures: OutsidePictures | null
   }
 }

@@ -5,6 +5,7 @@ import { lockTaskTree } from '../../src/modules/tasks/tree'
 import type { Unfurl } from '../../src/modules/reading/unfurl/unfurl'
 import type { Env } from '../../src/platform/config'
 import type { ObjectStore } from '../../src/platform/storage'
+import type { OutsidePictures } from '../../src/shell/outside'
 import type { Previewer } from '../../src/shell/resources'
 import type { Tx } from '../../src/platform/db/client'
 import type { EnvSource } from '../../src/shell/module'
@@ -33,6 +34,7 @@ export async function appWithUser(email = 'p@example.com', opts: Opts = {}): Pro
       ...(opts.moduleEnv ? { moduleEnv: opts.moduleEnv } : {}),
       ...(opts.storage ? { storage: opts.storage } : {}),
       ...(opts.previews ? { previews: opts.previews } : {}),
+      ...(opts.pictures ? { pictures: opts.pictures } : {}),
     },
   )
   const cookie = await register(ctx, email, opts.timezone ?? 'UTC')
@@ -171,6 +173,7 @@ export type Opts = {
   timezone?: string
   storage?: ObjectStore
   previews?: Previewer
+  pictures?: OutsidePictures
 }
 
 /** `appWithUser`, with its teardown pushed onto the caller's list for `afterEach` to drain. */

@@ -16,6 +16,8 @@ POSTGRES_PASSWORD=<output of: openssl rand -hex 32>
 # PUBLIC_ORIGIN=https://ctws.example.com
 # optional, default false: cards for the links you attach
 # LINK_CARDS=true
+# optional, default true: false stops every request to other sites
+# READING_UNFURL=false
 # optional, default ctws
 # POSTGRES_USER=ctws
 # POSTGRES_DB=ctws
@@ -38,7 +40,13 @@ whatever a name resolves to or a page redirects to. Links already there are read
 it on, five a minute, oldest first, so 300 links take an hour. A page that gives nothing is left
 as a plain link and not asked again; "Refresh preview" asks once more. With the setting off (the
 default) the server visits none of them. It does not govern the title fetched for a pasted
-reading link.
+reading link, nor a picture from another site, which the server fetches only when a person presses
+to see it.
+
+`READING_UNFURL=false` stops every request the server makes to other sites: reading titles, link
+cards and pictures in messages, which then stay links. With it on (the default), a site whose
+picture someone presses to see learns that it was seen, when, and this server's address, but not
+who pressed. The server keeps none of these pictures.
 
 **Use a URL-safe password — `openssl rand -hex 32`, not `-base64`.** Compose assembles
 `DATABASE_URL` by interpolating the password into a URL, so `/`, `+`, `=`, `#` and `?` make that
