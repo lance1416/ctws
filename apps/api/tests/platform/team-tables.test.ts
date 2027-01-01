@@ -53,14 +53,14 @@ async function writeAsBefore(db: Database): Promise<{ user: string; workspace: s
 }
 
 /** Every column that says who, with its table. */
-const WHO = [
+const WHO: [table: string, column: string][] = [
   ['events', 'by_id'],
   ['deletions', 'by_id'],
-  ...['tasks', 'notes', 'meetings'].flatMap((table) => [
+  ...['tasks', 'notes', 'meetings'].flatMap((table): [string, string][] => [
     [table, 'made_by_id'],
     [table, 'changed_by_id'],
   ]),
-] as [string, string][]
+]
 
 describe('the migration that lets a workspace be a team', () => {
   async function upgraded() {
