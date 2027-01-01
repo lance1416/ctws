@@ -196,6 +196,9 @@ async function send<E extends Endpoint>(
     res = await fetch(`${API_BASE}${href(endpoint, params, query)}`, {
       method: endpoint.method,
       headers,
+      // The browser knows an answer by its address, which is the same in every workspace: going
+      // back to a page, it would take the other workspace's for this one's.
+      ...(endpoint.space === 'any' ? { cache: 'no-store' } : {}),
       ...(sent !== undefined ? { body: sent } : file ? { body: file } : {}),
       ...(keepalive ? { keepalive } : {}),
       ...(options?.signal ? { signal: options.signal } : {}),
@@ -210,7 +213,8 @@ async function send<E extends Endpoint>(
   if (!res.ok) {
     const refusal = parseProblem(text)
     // Taken out of the team, or never in it: this page has nothing to show.
-    if (refusal?.type === 'urn:ctws:problem:not-a-member' && workspace === space.team)
+    const isThisPages = workspace !== null && workspace === space.team
+    if (isThisPages && refusal?.type === 'urn:ctws:problem:not-a-member')
       window.location.replace('/')
     throw new ApiError(
       res.status,

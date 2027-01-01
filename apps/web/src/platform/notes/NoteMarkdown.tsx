@@ -15,6 +15,7 @@ import remarkBreaks from 'remark-breaks'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import type { PluggableList } from 'unified'
+import { addressIn, space } from '../http/space'
 import { MERMAID_LANG, noteFeatures } from './features'
 import { remarkBr } from './lineBreaks'
 import { MentionContext, mentionOf, taggedLine } from './mention'
@@ -91,9 +92,11 @@ function NoteLink({
     return draw ? draw({ ...mention, words, line }) : <span>{children}</span>
   }
   if (!href) return <span>{children}</span>
+  // A page of the app, unless it says its workspace, is of the workspace the note is in.
+  const to = /^\/(?!t\/|api\/)/.test(href) ? addressIn(space.team, href) : href
   return (
     <a
-      href={href}
+      href={to}
       target={isLetter(href) ? undefined : '_blank'}
       rel="noreferrer noopener"
       aria-label={silent ? href : undefined}

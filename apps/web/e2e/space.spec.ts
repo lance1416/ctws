@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { expect, test, type Page } from '@playwright/test'
 import {
   makeProject,
@@ -99,6 +101,8 @@ test('nothing private is on a team’s page, nor asked for there', async ({ page
   )
   await page.goto('/')
   await expect(page.locator('[data-back-from]')).toBeVisible()
+  // The private page's own last requests are not the team's.
+  await page.waitForLoadState('networkidle')
 
   const unnamed: string[] = []
   page.on('request', (r) => {
@@ -129,4 +133,57 @@ test('nothing private is on a team’s page, nor asked for there', async ({ page
   await seen()
   // These are about the account, or the same for everybody.
   expect(unnamed.filter((p) => !/^\/api\/v1\/(auth\/|calendar\/days|cities)/.test(p))).toEqual([])
+})
+
+test.describe('Back and Forward between two workspaces', () => {
+  // Until a page has loaded, the browser may answer what it reads on the way back from its own
+  // store, where the two workspaces' lists have one address.
+  test('a page that is still loading shows its own workspace', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'the sizes that tell a stored answer are Chromium’s')
+    await registerFreshUser(page)
+    const team = await makeTeam(page)
+    await makeTask(page, await makeProject(page, 'Work'), MINE)
+    await page.goto(`/t/${team}/tasks`)
+    await newTask(page, OURS)
+
+    const slow = createServer((_, res) => void setTimeout(() => res.end(), 500))
+    await new Promise<void>((done) => slow.listen(0, '127.0.0.1', done))
+    try {
+      const { port } = slow.address() as AddressInfo
+      await page.addInitScript((src) => {
+        new Image().src = `${src}?${performance.timeOrigin}`
+      }, `http://127.0.0.1:${port}/picture`)
+      const shows = async (own: string, other: string) => {
+        await expect(row(page, own)).toBeVisible()
+        await page.waitForLoadState('networkidle')
+        await expect(row(page, own)).toBeVisible()
+        await expect(row(page, other)).toHaveCount(0)
+      }
+      /** The reads of a workspace that were answered without asking the server. */
+      const stored = () =>
+        page.evaluate(() =>
+          performance
+            .getEntriesByType('resource')
+            .filter((e) => /\/api\/v1\/(tasks|projects)/.test(e.name))
+            .filter((e) => (e as PerformanceResourceTiming).transferSize === 0)
+            .map((e) => e.name),
+        )
+      await page.goto(`/t/${team}/tasks`)
+      await shows(OURS, MINE)
+      await page.goto('/tasks')
+      await shows(MINE, OURS)
+      for (const [go, own, other] of [
+        ['goBack', OURS, MINE],
+        ['goForward', MINE, OURS],
+        ['goBack', OURS, MINE],
+      ] as const) {
+        await page[go]()
+        await shows(own, other)
+        expect(await stored()).toEqual([])
+      }
+    } finally {
+      slow.closeAllConnections()
+      slow.close()
+    }
+  })
 })

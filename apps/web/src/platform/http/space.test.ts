@@ -104,7 +104,8 @@ async function callFrom(
     (e: unknown) => e,
   )
   const init = fetched.mock.calls[0]?.[1] as RequestInit | undefined
-  return { sent: init ? Object.fromEntries(new Headers(init.headers)) : null, error }
+  const sent = init ? Object.fromEntries(new Headers(init.headers)) : null
+  return { sent, cache: init?.cache, error }
 }
 
 describe('a request', () => {
@@ -151,6 +152,18 @@ describe('a request', () => {
   })
 })
 
+describe('the browser’s own store of answers', () => {
+  // By the address alone, one workspace's answer stands for the other's on the way back.
+  it('is not used for what a workspace holds, on a private page too', async () => {
+    for (const pathname of ['/', `/t/${T}/tasks`])
+      expect((await callFrom(pathname, OPEN)).cache).toBe('no-store')
+  })
+
+  it('is used for what is the same in every workspace', async () => {
+    expect((await callFrom(`/t/${T}/tasks`, (table) => table.auth.me)).cache).toBeUndefined()
+  })
+})
+
 describe('the answer that the person is not in the team', () => {
   const refused = () =>
     json({ type: 'urn:ctws:problem:not-a-member', title: 'You are not in this team.' }, 403)
@@ -165,6 +178,8 @@ describe('the answer that the person is not in the team', () => {
     await callFrom(`/t/${T}/tasks`, OPEN, { answer: refused(), workspace: OTHER })
     await callFrom('/', OPEN, { answer: refused(), workspace: OTHER })
     await callFrom(`/t/${T}/tasks`, OPEN, { answer: json({ title: 'No.' }, 403) })
+    // A private page is where it would go: it must not load itself again and again.
+    await callFrom('/', OPEN, { answer: refused() })
     expect(location.replace).not.toHaveBeenCalled()
   })
 })
