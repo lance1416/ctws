@@ -387,6 +387,58 @@ for (const [width, name] of [
     await context.setOffline(false)
   })
 
+/** What opens from the top bar, whole in the window, with the button that opened it. */
+const opened = async (page: Page, button: RegExp, box: ReturnType<Page['getByRole']>) => {
+  const opener = page.getByRole('banner').getByRole('button', { name: button })
+  const from = (await opener.boundingBox())!
+  await opener.click()
+  await expect(box).toBeVisible()
+  // The box of a menu grows as it opens.
+  await expect.poll(() => box.evaluate((el) => el.getAnimations().length)).toBe(0)
+  const at = (await box.boundingBox())!
+  const { width, height } = page.viewportSize()!
+  expect(at.x, `${button}`).toBeGreaterThanOrEqual(0)
+  expect(at.y, `${button}`).toBeGreaterThanOrEqual(0)
+  expect(at.x + at.width, `${button}`).toBeLessThanOrEqual(width)
+  expect(at.y + at.height, `${button}`).toBeLessThanOrEqual(height)
+  await page.keyboard.press('Escape')
+  await expect(box).toBeHidden()
+  return { from, at }
+}
+
+test('what opens from the top bar of a team lies inside the window', async ({ page, context }) => {
+  await registerFreshUser(page, '/')
+  const team = await makeTeam(page, LONG)
+  const capture = page.getByRole('dialog', { name: 'Capture' })
+  for (const width of [1024, 1279, 1280]) {
+    await page.setViewportSize({ width, height: 800 })
+    await page.goto(`/t/${team}/meetings`)
+    await page.waitForLoadState('networkidle')
+    await opened(page, /^Capture/, capture)
+    await opened(page, /^Search/, page.getByRole('dialog', { name: /^Search/ }))
+    await opened(page, /^Workspace: /, page.getByRole('menu'))
+    await opened(page, /^Account/, page.getByRole('menu'))
+    await context.setOffline(true)
+    await expect(page.getByRole('banner').getByText('Offline')).toBeVisible()
+    await opened(page, /^Capture/, capture)
+    await context.setOffline(false)
+  }
+})
+
+test('without a team, Capture opens under the left end of its button', async ({ page }) => {
+  await registerFreshUser(page, '/')
+  for (const width of [1024, 1279, 1440]) {
+    await page.setViewportSize({ width, height: 800 })
+    await page.goto('/')
+    const { from, at } = await opened(
+      page,
+      /^Capture/,
+      page.getByRole('dialog', { name: 'Capture' }),
+    )
+    expect(Math.abs(at.x - from.x)).toBeLessThan(1)
+  }
+})
+
 test('without a team, the top bar is as it was', async ({ page }) => {
   await registerFreshUser(page, '/')
   for (const width of [1024, 1280, 1440]) {
