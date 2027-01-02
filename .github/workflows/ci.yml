@@ -109,9 +109,9 @@ jobs:
           docker compose run --rm -T -e DUMP_PASSPHRASE api node dist/data.js restore < "$RUNNER_TEMP/ctws.age"
           docker compose --profile pinned up -d --wait api api-pinned
       # A person can go back to the release before without losing anything: it has to run on a
-      # database that this version has upgraded and written to. After the dump, which is restored
-      # only where nobody has an account.
-      - name: the release before runs on the new database
+      # database that this version has upgraded and written to. And forward again: this version on
+      # what the older one wrote. After the dump, which is restored only where nobody has an account.
+      - name: the release before runs on the new database, and this one after it
         if: matrix.part == 1
         env:
           FORK: ${{ github.event.repository.fork }}
@@ -163,6 +163,7 @@ jobs:
           smoke "$image" --account step-back@example.com
           smoke "$image" --account new-after-step-back@example.com --register
           docker compose up -d --no-build --wait api
+          smoke 'the new build again' --account step-back@example.com
       - run: pnpm --filter @ctws/web e2e --shard=${{ matrix.part }}/4
       - if: failure()
         run: docker compose --profile pinned logs api api-pinned storage

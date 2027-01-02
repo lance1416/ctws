@@ -1,14 +1,15 @@
 /**
  * Whether a server works on the database it was given: signs in, then reads and changes one thing
- * of each of a few kinds, and deletes a task and brings it back. CI runs it on a new version, and
- * then on the release before on that same database, which a person who goes back gets.
+ * of each of a few kinds, and deletes a task and brings it back. CI runs it on a new version, then
+ * on the release before on that same database, which a person who goes back gets, and then on the
+ * new one again. Each run leaves another task deleted, and the next one brings it back.
  *
  *   node tools/step-back/smoke.mjs --base http://localhost:3000 \
  *     --account someone@example.com --password '...' [--register]
  *
  * With `--register` it makes the account and the things. Without, it signs in, finds those that a
- * run before made, whichever version that was, and reads what that run wrote. It stops with exit code 1 at the first answer that
- * is not a 2xx, or that does not say what was written.
+ * run before made, whichever version that was, and reads what that run wrote. It stops with exit
+ * code 1 at the first answer that is not a 2xx, or that does not say what was written.
  */
 import assert from 'node:assert/strict'
 import { parseArgs } from 'node:util'
@@ -63,11 +64,14 @@ async function call(method, path, body) {
 }
 
 const NAME = 'Step back'
+/** The task that is deleted from one run to the next. */
+const AWAY = 'Step back, deleted'
 
 /** The things of a new account; answers the path of each. */
 async function make() {
   const project = await call('POST', '/projects', { name: NAME })
   const task = await call('POST', '/tasks', { projectId: project.id, title: NAME })
+  const away = await call('POST', '/tasks', { projectId: project.id, title: AWAY })
   const note = await call('POST', '/notes', { title: NAME, body: 'As it was' })
   const meeting = await call('POST', '/meetings', {
     title: NAME,
@@ -75,26 +79,32 @@ async function make() {
     timeZone: 'UTC',
     durationMinutes: 30,
   })
-  return pathsOf(project, task, note, meeting)
+  return pathsOf(project, task, away, note, meeting)
 }
 
-/** The same things, out of the lists that a page shows them in. */
+/** The same things, out of the lists that a page shows them in, once the deleted one is back. */
 async function find() {
-  const one = (list, key) => {
-    const found = list.find((x) => x[key] === NAME)
-    assert(found, `"${NAME}" is not in its list`)
+  const { deletions } = await call('GET', '/deletions?type=task')
+  const deleted = deletions.find((x) => x.title === AWAY)
+  assert(deleted, `"${AWAY}" is not in the list of what was deleted`)
+  await call('POST', `/deletions/${deleted.id}/restore`)
+  const one = (list, key, name = NAME) => {
+    const found = list.find((x) => x[key] === name)
+    assert(found, `"${name}" is not in its list`)
     return found
   }
   const project = one((await call('GET', '/projects')).projects, 'name')
   const { tasks } = await call('GET', `/tasks?projectId=${project.id}`)
   const { notes } = await call('GET', '/notes')
   const { meetings } = await call('GET', '/meetings?view=all')
-  return pathsOf(project, one(tasks, 'title'), one(notes, 'title'), one(meetings, 'title'))
+  const [task, away] = [one(tasks, 'title'), one(tasks, 'title', AWAY)]
+  return pathsOf(project, task, away, one(notes, 'title'), one(meetings, 'title'))
 }
 
-const pathsOf = (project, task, note, meeting) => ({
+const pathsOf = (project, task, away, note, meeting) => ({
   project: `/projects/${project.id}`,
   task: `/tasks/${task.id}`,
+  away: `/tasks/${away.id}`,
   note: `/notes/${note.id}`,
   meeting: `/meetings/${meeting.meetingId}`,
   reminder: `/reminders/task/${task.id}`,
@@ -113,6 +123,7 @@ function changesAt(time) {
   return {
     project: { purpose: text },
     task: { notes: text },
+    away: { notes: text },
     note: { body: text },
     meeting: { location: text },
     reminder: { onDay: nextDay, why: text },
@@ -147,6 +158,8 @@ const { undo } = await call('DELETE', paths.task)
 assert(undo, 'the deleted task cannot be brought back')
 await call('POST', `/deletions/${undo.deletionId}/restore`)
 await holds(changes)
+// Last, for the next run to bring back.
+await call('DELETE', paths.away)
 
 const { version } = await call('GET', '/health')
 console.log(`${version} works for ${opt.account}`)
