@@ -1,11 +1,13 @@
 import {
   type DeletedKind,
   type DeletionId,
+  idFrom,
   OBJECT_TYPES,
   type ObjectType,
   type RestoredResponse,
   type UserId,
   userId,
+  workspaceId as workspaceIdSchema,
   type WorkspaceId,
 } from '@ctws/contracts'
 import { eq, sql } from 'drizzle-orm'
@@ -20,6 +22,7 @@ import { stillIn, whoAre } from '../members'
 import { sayPersonLeft } from '../members/left'
 import { takeRemindersBack } from '../reminders/lent'
 import { reminderTable } from '../reminders/mine'
+import { type Sender, trace } from '../trace/store'
 import { DeletedAgainError, IsBackError, RestoreExpiredError, TooOldError } from './errors'
 import { forget } from './forget'
 import { takeHeldBack } from './held'
@@ -122,6 +125,7 @@ export async function restoreDeletion(
   ctx: Actor,
   kinds: Restorables,
   id: DeletionId,
+  from: Sender,
 ): Promise<RestoredResponse> {
   const { workspaceId, now } = ctx
   return db.transaction(async (tx) => {
@@ -219,6 +223,10 @@ export async function restoreDeletion(
       .update(deletions)
       .set({ restoredAt: now, kept: null, title: '', facts })
       .where(eq(deletions.id, row.id))
+    if (row.objectType === 'team') {
+      const teamId = idFrom(workspaceIdSchema, row.objectId)
+      await trace(tx, from, 'team_restored', { userId: ctx.by, teamId })
+    }
     return answer({ ...placed, ...settled, personLeft }, missing)
   })
 }

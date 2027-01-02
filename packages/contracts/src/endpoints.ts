@@ -212,6 +212,7 @@ import {
   updateTeamBody,
 } from './team'
 import { tombstoneParams, tombstoneResponse } from './tombstone'
+import { traceQuery, traceResponse } from './trace'
 import {
   deletedResponse,
   deletionParams,
@@ -430,6 +431,16 @@ export const api = {
       ok: 200,
       response: resetLinkResponse,
       refusals: [403, 404],
+      space: 'account',
+    }),
+    trace: endpoint({
+      method: 'GET',
+      path: '/admin/trace',
+      summary: 'Sign-ins, passwords, invitations and teams of the last 90 days, newest first.',
+      query: traceQuery,
+      ok: 200,
+      response: traceResponse,
+      refusals: [403],
       space: 'account',
     }),
   },

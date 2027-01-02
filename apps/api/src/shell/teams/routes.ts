@@ -7,6 +7,7 @@ import { actorOf, currentUser } from '../auth/authenticated'
 import { LinkOverError } from '../auth/errors'
 import { signInLimits } from '../auth/limits'
 import { needName } from '../auth/profile'
+import { senderOf, trace } from '../trace/store'
 import { TeamsOffError } from './errors'
 import {
   invitationsOf,
@@ -27,7 +28,7 @@ export const teamRoutes: FastifyPluginAsyncZod = async (app) => {
       const { yourName, ...team } = req.body
       return app.db.transaction(async (tx) => {
         await needName(tx, by, yourName)
-        return createTeam(tx, { by, now: app.clock() }, team)
+        return createTeam(tx, { by, from: senderOf(req) }, team)
       })
     }),
 
@@ -36,47 +37,56 @@ export const teamRoutes: FastifyPluginAsyncZod = async (app) => {
     on(api.teams.members, async (req) => membersOf(app.db, currentUser(req).workspaceId)),
 
     on(api.teams.removeMember, async (req) => {
-      const { workspaceId } = currentUser(req)
+      const { workspaceId: teamId, id: userId } = currentUser(req)
+      const aboutId = req.params.userId
       return againOnDeadlock(() =>
         app.db.transaction(async (tx) => {
-          const wasIn = await endMembership(tx, actorOf(req), req.params.userId)
+          if (!(await endMembership(tx, actorOf(req), aboutId))) return { withdrawn: 0 }
+          await trace(tx, senderOf(req), 'removed', { userId, aboutId, teamId })
           // Who was removed may hold another link. The team is locked by now, so no join is under way.
-          return { withdrawn: wasIn ? await withdrawOpen(tx, workspaceId, app.clock()) : 0 }
+          return { withdrawn: await withdrawOpen(tx, teamId, app.clock()) }
         }),
       )
     }),
 
     on(api.teams.remove, async (req) =>
-      removeTeam(app.db, { ...actorOf(req), homeId: currentUser(req).homeId }, req.body.name),
+      removeTeam(
+        app.db,
+        { ...actorOf(req), homeId: currentUser(req).homeId, from: senderOf(req) },
+        req.body.name,
+      ),
     ),
 
     on(api.teams.leave, async (req) => {
+      const { workspaceId: teamId, id: userId } = currentUser(req)
       await againOnDeadlock(() =>
-        app.db.transaction(
-          async (tx) => void (await endMembership(tx, actorOf(req), currentUser(req).id)),
-        ),
+        app.db.transaction(async (tx) => {
+          if (await endMembership(tx, actorOf(req), userId))
+            await trace(tx, senderOf(req), 'left', { userId, teamId })
+        }),
       )
     }),
 
     on(api.teams.invite, async (req) => {
       const { workspaceId, id: by } = currentUser(req)
-      return makeInvitation(app.db, { workspaceId, by, now: app.clock() })
+      return makeInvitation(app.db, { workspaceId, by, from: senderOf(req) })
     }),
 
     on(api.teams.invitations, async (req) =>
       invitationsOf(app.db, currentUser(req).workspaceId, app.clock()),
     ),
 
-    on(api.teams.withdraw, async (req) =>
-      withdrawInvitation(app.db, currentUser(req).workspaceId, req.params.id, app.clock()),
-    ),
+    on(api.teams.withdraw, async (req) => {
+      const { workspaceId, id: by } = currentUser(req)
+      return withdrawInvitation(app.db, { workspaceId, by, from: senderOf(req) }, req.params.id)
+    }),
 
     on(
       api.invitations.join,
       async (req) => {
         if (!app.env.teams) throw new LinkOverError()
         return {
-          workspaceId: await joinByInvitation(app.db, currentUser(req).id, req.body, app.clock()),
+          workspaceId: await joinByInvitation(app.db, currentUser(req).id, req.body, senderOf(req)),
         }
       },
       signInLimits(app),

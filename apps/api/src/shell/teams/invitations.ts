@@ -18,6 +18,7 @@ import { hashPassword } from '../auth/password'
 import { nameForOthers, needName } from '../auth/profile'
 import { addAccount } from '../auth/service'
 import { users, workspaceMembers, workspaces } from '../auth/tables'
+import { type Sender, trace } from '../trace/store'
 import { join } from './service'
 import { invitations } from './tables'
 
@@ -30,15 +31,19 @@ const NAME = {
 }
 
 export async function makeInvitation(
-  db: Queryable,
-  { workspaceId, by, now }: { workspaceId: WorkspaceId; by: UserId; now: Date },
+  db: Db,
+  { workspaceId, by, from }: { workspaceId: WorkspaceId; by: UserId; from: Sender },
 ): Promise<{ id: InvitationId; token: string; expiresAt: string }> {
   const id = newId(invitationId)
   const token = newToken()
-  const expiresAt = new Date(now.getTime() + LASTS_MS)
-  await db
-    .insert(invitations)
-    .values({ id, workspaceId, tokenHash: digest(token), madeById: by, createdAt: now, expiresAt })
+  const { at: createdAt } = from
+  const expiresAt = new Date(createdAt.getTime() + LASTS_MS)
+  await db.transaction(async (tx) => {
+    await tx
+      .insert(invitations)
+      .values({ id, workspaceId, tokenHash: digest(token), madeById: by, createdAt, expiresAt })
+    await trace(tx, from, 'invited', { userId: by, teamId: workspaceId })
+  })
   return { id, token, expiresAt: expiresAt.toISOString() }
 }
 
@@ -79,24 +84,26 @@ const isLive = (now: Date) =>
 
 /** One that was used is not found, so that nobody takes the person for shut out. */
 export async function withdrawInvitation(
-  db: Queryable,
-  workspaceId: WorkspaceId,
+  db: Db,
+  { workspaceId, by, from }: { workspaceId: WorkspaceId; by: UserId; from: Sender },
   id: InvitationId,
-  now: Date,
 ): Promise<void> {
-  const withdrawn = await db
-    .update(invitations)
-    .set({ withdrawnAt: now })
-    .where(
-      and(
-        eq(invitations.id, id),
-        eq(invitations.workspaceId, workspaceId),
-        isNull(invitations.usedAt),
-        isNull(invitations.withdrawnAt),
-      ),
-    )
-    .returning({ id: invitations.id })
-  if (withdrawn.length === 0) throw new NotFound('Invitation')
+  await db.transaction(async (tx) => {
+    const withdrawn = await tx
+      .update(invitations)
+      .set({ withdrawnAt: from.at })
+      .where(
+        and(
+          eq(invitations.id, id),
+          eq(invitations.workspaceId, workspaceId),
+          isNull(invitations.usedAt),
+          isNull(invitations.withdrawnAt),
+        ),
+      )
+      .returning({ id: invitations.id })
+    if (withdrawn.length === 0) throw new NotFound('Invitation')
+    await trace(tx, from, 'invitation_withdrawn', { userId: by, teamId: workspaceId })
+  })
 }
 
 /**
@@ -171,13 +178,14 @@ async function enter(
   tx: Tx,
   { token, workspaceId }: { token: string; workspaceId: WorkspaceId },
   userId: UserId,
-  now: Date,
+  from: Sender,
 ): Promise<void> {
   await tx
     .update(invitations)
-    .set({ usedAt: now, usedById: userId })
+    .set({ usedAt: from.at, usedById: userId })
     .where(eq(invitations.tokenHash, digest(token)))
-  await join(tx, workspaceId, userId, now)
+  await join(tx, workspaceId, userId, from.at)
+  await trace(tx, from, 'joined', { userId, teamId: workspaceId })
 }
 
 /** Makes an account a member by a link; for one who is in the team already, the link stays. */
@@ -185,8 +193,9 @@ export async function joinByInvitation(
   db: Db,
   userId: UserId,
   { token, yourName }: { token: string; yourName?: string | undefined },
-  now: Date,
+  from: Sender,
 ): Promise<WorkspaceId> {
+  const now = from.at
   return db.transaction(async (tx) => {
     // Before the name is asked for: nobody should give one for nothing.
     const [found] = await openedBy(tx, token, now)
@@ -202,7 +211,7 @@ export async function joinByInvitation(
       )
     if (member) return workspaceId
     await holdInvitation(tx, token, now)
-    await enter(tx, { token, workspaceId }, userId, now)
+    await enter(tx, { token, workspaceId }, userId, from)
     return workspaceId
   })
 }
@@ -212,15 +221,16 @@ export async function registerByInvitation(
   db: Db,
   { password, ...input }: { email: string; password: string; timezone: string },
   { token, name }: { token: string; name: string },
-  now: Date,
+  from: Sender,
 ): Promise<{ userId: UserId; workspaceId: WorkspaceId; role: Role }> {
+  const now = from.at
   const passwordHash = await hashPassword(password)
   return db.transaction(async (tx) => {
     // First of all, as an e-mail that is taken is told only to who has a link that works.
     const workspaceId = await holdInvitation(tx, token, now)
     const made = await addAccount(tx, { ...input, passwordHash }, { now, role: 'member' })
     await needName(tx, made.userId, name)
-    await enter(tx, { token, workspaceId }, made.userId, now)
+    await enter(tx, { token, workspaceId }, made.userId, from)
     return made
   })
 }

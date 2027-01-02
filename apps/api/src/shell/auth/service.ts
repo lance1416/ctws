@@ -88,11 +88,15 @@ export async function warmDummyHash(): Promise<void> {
   await getDummyHash()
 }
 
+/**
+ * Whose account the e-mail is, and the hash that the password is right for; each null where there
+ * is none.
+ */
 export async function authenticate(
   db: Queryable,
   email: string,
   password: string,
-): Promise<{ userId: UserId; passwordHash: string } | null> {
+): Promise<{ userId: UserId | null; proven: { userId: UserId; passwordHash: string } | null }> {
   const [row] = await db
     .select({ id: users.id, passwordHash: users.passwordHash })
     .from(users)
@@ -100,10 +104,11 @@ export async function authenticate(
     .limit(1)
   if (!row) {
     await verifyPassword(await getDummyHash(), password)
-    return null
+    return { userId: null, proven: null }
   }
   const { id: userId, passwordHash } = row
-  return (await verifyPassword(passwordHash, password)) ? { userId, passwordHash } : null
+  const isRight = await verifyPassword(passwordHash, password)
+  return { userId, proven: isRight ? { userId, passwordHash } : null }
 }
 
 /** An account as a request acts for it: who, in which workspace, with which roles. */

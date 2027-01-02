@@ -20,6 +20,7 @@ import { HOME_FIRST, IS_HOME } from '../auth/service'
 import { users, workspaceMembers, workspaces } from '../auth/tables'
 import { lockTasksOf, sayPersonLeft } from '../members/left'
 import { createInbox } from '../projects/service'
+import { type Sender, trace } from '../trace/store'
 import { OwnerStaysError } from './errors'
 
 /*
@@ -65,9 +66,10 @@ async function addMember(
  */
 export async function createTeam(
   tx: Tx,
-  { by, now }: { by: UserId; now: Date },
+  { by, from }: { by: UserId; from: Sender },
   input: { id?: WorkspaceId | undefined; name: string; color: ProjectColor },
 ): Promise<Team> {
+  const now = from.at
   await needName(tx, by, undefined)
   const { id: workspaceId = newId(workspaceIdSchema), name, color } = input
   // Of two at once the second waits here until the first is done, and then sees its team.
@@ -83,6 +85,7 @@ export async function createTeam(
   }
   await addMember(tx, { workspaceId, userId: by, role: 'owner' }, now)
   await createInbox(tx, { workspaceId, now })
+  await trace(tx, from, 'team_made', { userId: by, teamId: workspaceId })
   return { id: workspaceId, name, color, role: 'owner' }
 }
 

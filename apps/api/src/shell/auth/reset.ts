@@ -4,6 +4,7 @@ import { alias } from 'drizzle-orm/pg-core'
 import type { Db, Queryable, Tx } from '../../platform/db/client'
 import { NotFound } from '../../platform/errors'
 import { digest, newToken } from '../../platform/token'
+import { type Sender, trace } from '../trace/store'
 import { LinkOverError } from './errors'
 import { hashPassword, verifyPassword } from './password'
 import { revokeOtherSessions } from './session'
@@ -16,8 +17,9 @@ import { passwordResets, sessions, users } from './tables'
 export async function makeResetLink(
   db: Db,
   userId: UserId,
-  { madeBy, now }: { madeBy: UserId; now: Date },
+  { madeBy, from }: { madeBy: UserId; from: Sender },
 ): Promise<{ token: string; expiresAt: Date }> {
+  const now = from.at
   const token = newToken()
   const expiresAt = new Date(now.getTime() + DAY_MS)
   await db.transaction(async (tx) => {
@@ -31,6 +33,7 @@ export async function makeResetLink(
     await tx
       .insert(passwordResets)
       .values({ tokenHash: digest(token), userId, madeById: madeBy, createdAt: now, expiresAt })
+    await trace(tx, from, 'reset_link_made', { userId: madeBy, aboutId: userId })
   })
   return { token, expiresAt }
 }
@@ -85,8 +88,9 @@ export async function checkResetLink(db: Queryable, token: string, now: Date): P
 export async function resetPassword(
   db: Db,
   { token, password }: { token: string; password: string },
-  now: Date,
+  from: Sender,
 ): Promise<void> {
+  const now = from.at
   // Hashed before the link is looked at, so that a refusal takes as long as a reset does.
   const passwordHash = await hashPassword(password)
   await db.transaction(async (tx) => {
@@ -105,6 +109,7 @@ export async function resetPassword(
       .where(eq(users.id, account.id))
     await tx.delete(sessions).where(eq(sessions.userId, account.id))
     await endLinksBy(tx, account.id)
+    await trace(tx, from, 'password_reset', { userId: account.id })
   })
 }
 
@@ -117,7 +122,7 @@ export async function changePassword(
   db: Db,
   userId: UserId,
   { current, next }: { current: string; next: string },
-  { session, now }: { session: string; now: Date },
+  { session, from }: { session: string; from: Sender },
 ): Promise<boolean> {
   const [row] = await db
     .select({ passwordHash: users.passwordHash })
@@ -128,13 +133,14 @@ export async function changePassword(
   return db.transaction(async (tx) => {
     const changed = await tx
       .update(users)
-      .set({ passwordHash, passwordChangedAt: now })
+      .set({ passwordHash, passwordChangedAt: from.at })
       .where(and(eq(users.id, userId), eq(users.passwordHash, row.passwordHash)))
       .returning({ id: users.id })
     if (changed.length === 0) return false
     await revokeOtherSessions(tx, userId, session)
     await endLinksFor(tx, userId)
     await endLinksBy(tx, userId)
+    await trace(tx, from, 'password_changed', { userId })
     return true
   })
 }

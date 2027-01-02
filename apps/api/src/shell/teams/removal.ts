@@ -7,6 +7,7 @@ import { NotAMemberError } from '../auth/errors'
 import { isOpenTeam } from '../auth/membership'
 import { workspaceMembers, workspaces } from '../auth/tables'
 import { keep, type Restorable, RestoreExpiredError } from '../deletions'
+import { type Sender, trace } from '../trace/store'
 import { OtherNameError } from './errors'
 
 const NO_FILES = sql`select null::uuid as id where false`
@@ -17,7 +18,7 @@ const NO_FILES = sql`select null::uuid as id where false`
  */
 export async function removeTeam(
   db: Db,
-  { homeId, ...ctx }: Actor & { homeId: WorkspaceId },
+  { homeId, from, ...ctx }: Actor & { homeId: WorkspaceId; from: Sender },
   name: string,
 ): Promise<DeletedResponse> {
   const team = ctx.workspaceId
@@ -42,6 +43,7 @@ export async function removeTeam(
       .update(workspaces)
       .set({ deletedUntil: new Date(undo.until) })
       .where(eq(workspaces.id, team))
+    await trace(tx, from, 'team_deleted', { userId: ctx.by, teamId: team })
     return { undo }
   })
 }

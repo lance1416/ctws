@@ -146,6 +146,7 @@ export const ASKS: Record<Name, (theirs: Ids, mine: Ids) => readonly Ask[]> = {
   'admin.getUser': (t) => [{ params: { id: t.user } }],
   'admin.updateUser': (t) => [{ params: { id: t.user }, body: { disabled: true } }],
   'admin.resetLink': (t) => [{ params: { id: t.user } }],
+  'admin.trace': (t) => [{}, { query: { account: t.user } }, { query: { q: t.mark } }],
 
   'projects.list': () => [{}, { query: { archived: 'true' } }, { query: { limit: 1 } }],
   'projects.get': (t) => [{ params: { id: t.project } }],

@@ -84,8 +84,13 @@ export async function findSessionAccount(
   return { account, renewedUntil: expiresAt }
 }
 
-export async function revokeSession(db: Queryable, token: string): Promise<void> {
-  await db.delete(sessions).where(eq(sessions.tokenHash, digest(token)))
+/** Ends a session, and says whose it was; null when there was none. */
+export async function revokeSession(db: Queryable, token: string): Promise<UserId | null> {
+  const [ended] = await db
+    .delete(sessions)
+    .where(eq(sessions.tokenHash, digest(token)))
+    .returning({ userId: sessions.userId })
+  return ended?.userId ?? null
 }
 
 /** Ends every session of the account but the one `keep` is the token of. */

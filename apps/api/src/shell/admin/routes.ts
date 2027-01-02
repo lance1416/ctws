@@ -5,6 +5,8 @@ import { on, serve } from '../../platform/http/serve'
 import { currentUser } from '../auth/authenticated'
 import { makeResetLink } from '../auth/reset'
 import { registerUser } from '../auth/service'
+import { readTrace } from '../trace/read'
+import { senderOf } from '../trace/store'
 import { AdminRequiredError } from './errors'
 import { getAdminUser, listUsers, updateUser } from './service'
 
@@ -15,8 +17,8 @@ function adminOnly(scope: FastifyInstance): void {
   })
 }
 
-// Account management only. Nothing here reads or writes workspace content: an instance admin
-// administers accounts, it does not gain access to other users' data.
+// Accounts, and who signed in to them. Nothing here reads or writes workspace content: an instance
+// admin administers accounts, it does not gain access to other users' data.
 export const adminRoutes: FastifyPluginAsyncZod = async (app) => {
   adminOnly(app)
 
@@ -42,9 +44,13 @@ export const adminRoutes: FastifyPluginAsyncZod = async (app) => {
     ),
 
     on(api.admin.resetLink, async (req) => {
-      const made = { madeBy: currentUser(req).id, now: app.clock() }
+      const made = { madeBy: currentUser(req).id, from: senderOf(req) }
       const { token, expiresAt } = await makeResetLink(app.db, req.params.id, made)
       return { token, expiresAt: expiresAt.toISOString() }
     }),
+
+    on(api.admin.trace, async (req) =>
+      readTrace(app.db, { now: app.clock(), zone: currentUser(req).timezone }, req.query),
+    ),
   ])
 }

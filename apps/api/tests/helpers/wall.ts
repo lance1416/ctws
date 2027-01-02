@@ -272,9 +272,10 @@ async function full(own: Harness, mark: string, shared: readonly string[]): Prom
 
 type Row = { table: string; row: Record<string, unknown>; text: string }
 
-/** Every row there is, whole. */
+/** Every row there is, whole, but the admin's list of who did what, which is of no workspace. */
 async function rowsIn(ctx: Harness): Promise<Row[]> {
-  const tables = [...new Set([...Object.keys(await everything(ctx)), 'deletions', 'file_deletes'])]
+  const { trace_lines: _, ...kept } = await everything(ctx)
+  const tables = [...new Set([...Object.keys(kept), 'deletions', 'file_deletes'])]
   return Object.entries(await rowsOfAll(ctx, tables)).flatMap(([table, rows]) =>
     (rows as Row['row'][]).map((row) => ({ table, row, text: `${table} ${JSON.stringify(row)}` })),
   )
@@ -598,6 +599,9 @@ const REFUSED: Record<string, number | Record<Where, number>> = {
   'admin.createUser 0': 403,
   'admin.updateUser 0': 403,
   'admin.resetLink 0': 403,
+  'admin.trace 0': 403,
+  'admin.trace 1': 403,
+  'admin.trace 2': 403,
   // Nor may he make a team, and the owner of one stays in it.
   'teams.create 0': 403,
   'teams.removeMember 0': 409,
@@ -672,6 +676,7 @@ const SAYS: Record<string, (where: Where) => object> = {
 const IMPERSONAL: readonly Name[] = [
   'admin.getUser',
   'admin.listUsers',
+  'admin.trace',
   'auth.registration',
   'calendar.days',
   'cities.search',

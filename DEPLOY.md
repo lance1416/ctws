@@ -262,7 +262,8 @@ stored files (photos and link pictures). Use it to keep a copy somewhere else, o
 another server. What was deleted and can still be brought back is in it too. The 30 days go on while
 the file is kept: after a restore, what was deleted more than 30 days ago cannot be brought back,
 and is removed for good in the first minute. The file itself still holds it. A dump does not hold
-`.env`, and it leaves out sessions, so everyone signs in again after a restore.
+`.env`, and it leaves out sessions, so everyone signs in again after a restore. The list of
+sign-ins, with network addresses, is in it: of the last 90 days, counted from the restore too.
 
 Give the passphrase once per terminal. This shows no prompt and nothing of what you type: type the
 passphrase, then press Enter. Given this way it is in neither the shell's history nor the process

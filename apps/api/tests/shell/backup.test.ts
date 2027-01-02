@@ -179,6 +179,8 @@ describe('a dump', () => {
 
     const before = await contents(ctx.env.databaseUrl)
     expect(before['public.sessions']).toHaveLength(1)
+    // Who signed in is no way in, and goes along.
+    expect(before['public.trace_lines']).toHaveLength(1)
     const target = await empty()
     const there = memoryStore()
     await expect(putBack(first.file, target, { store: there })).resolves.toMatchObject({ files: 1 })

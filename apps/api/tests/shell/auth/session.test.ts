@@ -111,7 +111,7 @@ describe('session', () => {
   })
 
   it('tolerates revoking a session that does not exist', async () => {
-    await expect(revokeSession(ctx.db, 'nothing-like-a-token')).resolves.toBeUndefined()
+    await expect(revokeSession(ctx.db, 'nothing-like-a-token')).resolves.toBeNull()
   })
 
   it('sets expiry from the ttl and the clock it is given', async () => {
@@ -147,7 +147,7 @@ describe('session', () => {
       })
 
       it(`revokeSession resolves for ${JSON.stringify(value.slice(0, 20))}`, async () => {
-        await expect(revokeSession(ctx.db, value)).resolves.toBeUndefined()
+        await expect(revokeSession(ctx.db, value)).resolves.toBeNull()
       })
     }
   })

@@ -21,11 +21,13 @@ import { changePassword, checkResetLink, resetPassword } from './reset'
 import { createSession, createSessionIfUnchanged, revokeSession } from './session'
 import { migrationPending } from '../migration'
 import { lookAt, registerByInvitation } from '../teams/invitations'
+import { senderOf, traceAside } from '../trace/store'
 import type { Account } from './service'
 
 /** Registration, sign-in and sign-out, and what a link opens: reachable without a session. */
 export const publicAuthRoutes: FastifyPluginAsyncZod = async (app) => {
   const authLimit = signInLimits(app)
+  const note = traceAside(app)
 
   serve(app, [
     on(api.auth.registration, async () => ({
@@ -41,7 +43,7 @@ export const publicAuthRoutes: FastifyPluginAsyncZod = async (app) => {
         // Closed: only the first account gets through, and who is invited.
         const { userId, workspaceId, role } =
           token !== undefined && name !== undefined
-            ? await registerByInvitation(db, account, { token, name }, app.clock())
+            ? await registerByInvitation(db, account, { token, name }, senderOf(req))
             : await registerUser(db, account, {
                 now: app.clock(),
                 onlyIfFirst: env.authRegistration === 'closed',
@@ -51,6 +53,7 @@ export const publicAuthRoutes: FastifyPluginAsyncZod = async (app) => {
           now: app.clock(),
         })
         setSessionCookie(reply, env, session.token, session.expiresAt)
+        await note(req, 'signed_in', userId)
         return {
           id: userId,
           email: req.body.email,
@@ -67,16 +70,17 @@ export const publicAuthRoutes: FastifyPluginAsyncZod = async (app) => {
       async (req, reply) => {
         const { env, db } = app
         // An unknown email, a wrong password and a disabled account all read the same.
-        const result = await authenticate(db, req.body.email, req.body.password)
-        if (!result) throw new InvalidCredentialsError()
+        const { userId, proven } = await authenticate(db, req.body.email, req.body.password)
         // Everything a 200 needs is read before a session exists, so a refusal never leaves one.
-        const user = await loadAccount(db, result.userId)
-        if (!user) throw new InvalidCredentialsError()
-
-        const session = await createSessionIfUnchanged(db, result, {
-          ttlDays: env.sessionTtlDays,
-          now: app.clock(),
-        })
+        const user = proven && (await loadAccount(db, proven.userId))
+        const session =
+          user &&
+          (await createSessionIfUnchanged(db, proven, {
+            ttlDays: env.sessionTtlDays,
+            now: app.clock(),
+          }))
+        // Written for an unknown email too, so that both take the same time.
+        await note(req, session ? 'signed_in' : 'sign_in_refused', userId)
         if (!session) throw new InvalidCredentialsError()
         setSessionCookie(reply, env, session.token, session.expiresAt)
         return user
@@ -86,7 +90,8 @@ export const publicAuthRoutes: FastifyPluginAsyncZod = async (app) => {
 
     on(api.auth.logout, async (req, reply) => {
       const token = req.cookies[SESSION_COOKIE]
-      if (token) await revokeSession(app.db, token)
+      const userId = token ? await revokeSession(app.db, token) : null
+      if (userId) await note(req, 'signed_out', userId)
       clearSessionCookie(reply, app.env)
     }),
 
@@ -96,7 +101,7 @@ export const publicAuthRoutes: FastifyPluginAsyncZod = async (app) => {
       authLimit,
     ),
 
-    on(api.auth.reset, async (req) => resetPassword(app.db, req.body, app.clock()), authLimit),
+    on(api.auth.reset, async (req) => resetPassword(app.db, req.body, senderOf(req)), authLimit),
 
     on(
       api.invitations.look,
@@ -146,7 +151,7 @@ export const sessionRoutes: FastifyPluginAsyncZod = async (app) => {
         const account = currentUser(req)
         // Signed in, so there is one.
         const session = req.cookies[SESSION_COOKIE]!
-        const at = { session, now: app.clock() }
+        const at = { session, from: senderOf(req) }
         if (!(await changePassword(app.db, account.id, req.body, at)))
           throw new WrongPasswordError()
       },

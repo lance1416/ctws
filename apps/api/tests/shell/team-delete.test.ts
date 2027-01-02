@@ -103,10 +103,17 @@ const actorOf = async (who: Harness) => {
     zone: 'Pacific/Auckland',
     by: id,
     now,
+    from: { at: now, address: null, browser: null },
   }
 }
 /** Where a command takes a database, and the test holds its transaction. */
 const within = (tx: Tx) => tx as unknown as Db
+
+/** All but the lines on who did what: a restore adds one. */
+async function things() {
+  const { trace_lines: _, ...rest } = await everything(a)
+  return rest
+}
 
 /** A file that the team has, as a person of it with a photo would. */
 async function fileOf(workspace: WorkspaceId, id: string): Promise<string> {
@@ -119,10 +126,14 @@ async function fileOf(workspace: WorkspaceId, id: string): Promise<string> {
 }
 const FILE = '01a1a42a-0000-7000-8000-000000000042'
 
-/** The tables with a row that has this text in it. */
+/**
+ * The tables with a row that has this text in it, but for the admin's list of who did what: a team
+ * that is gone stays in it, by its id alone, for as long as any line does.
+ */
 async function tablesWith(text: string): Promise<string[]> {
   const { rows } = await a.db.execute(sql`
-    select tablename as name from pg_tables where schemaname = 'public' order by 1`)
+    select tablename as name from pg_tables where schemaname = 'public'
+      and tablename <> 'trace_lines' order by 1`)
   const found = []
   for (const { name } of rows as { name: string }[]) {
     const { rows: some } = await a.db.execute(
@@ -212,9 +223,9 @@ describe('a deleted team', () => {
     await a.db.execute(sql`
       insert into invitations (id, workspace_id, token_hash, created_at, expires_at)
       values (${FILE}, ${team}, 'x', ${START}, ${new Date('2027-01-04T10:00:00Z')})`)
-    const before = await everything(a)
+    const before = await things()
     const id = await removed()
-    expect(await everything(a)).not.toEqual(before)
+    expect(await things()).not.toEqual(before)
 
     expect(await restore(a, id)).toMatchObject({
       type: 'team',
@@ -224,7 +235,7 @@ describe('a deleted team', () => {
       archived: false,
       missingConnections: 0,
     })
-    expect(await everything(a)).toEqual(before)
+    expect(await things()).toEqual(before)
     for (const who of [a, b, c]) {
       expect((await meOf(who)).teams.map((t) => t.id)).toEqual([team])
       await ok(inTeam(who, team), 'GET', `/projects/${project}`)
@@ -232,7 +243,7 @@ describe('a deleted team', () => {
     expect((await listed(a)).all).toBe(0)
     // Undo pressed twice is answered the same, and changes nothing.
     expect((await restore(a, id)).title).toBe(NAME)
-    expect(await everything(a)).toEqual(before)
+    expect(await things()).toEqual(before)
   })
 
   it('cannot be restored by a member, or deleted for ever by one', async () => {
@@ -290,11 +301,11 @@ describe('the clean-up', () => {
   })
 
   it('leaves a team that was restored', async () => {
-    const before = await everything(a)
+    const before = await things()
     await restore(a, await removed())
     now = new Date('2027-03-28T10:00:00Z')
     await sweep()
-    expect(await everything(a)).toEqual(before)
+    expect(await things()).toEqual(before)
   })
 
   it('leaves a closed team whose entry is missing until its days are over', async () => {
@@ -339,7 +350,7 @@ describe('the clean-up', () => {
 describe('the files of a team', () => {
   /** What there is, with the entries of the lists, and the files with what is in them. */
   const all = async () => ({
-    ...(await everything(a)),
+    ...(await things()),
     deletions: (await a.db.execute(sql`select to_jsonb(d) as row from deletions d order by id`))
       .rows,
     stored: [...storage.kept].map(([key, { body }]) => [key, body.toString('base64')]).sort(),
@@ -468,7 +479,7 @@ describe('at the same moment', () => {
   })
 
   it('the clean-up passes over a team that a restore has, and takes the others', async () => {
-    const before = await everything(a)
+    const before = await things()
     const second = await makeTeam(a, a, 'Mill Road')
     const ids = [await removed(), await removed(second, 'Mill Road')]
     await a.db.transaction(async (tx) => {
@@ -480,7 +491,7 @@ describe('at the same moment', () => {
     await sweepTeams(a.db, LATER)
     expect(await closedUntil()).toBeNull()
     for (const id of ids) await a.db.execute(sql`delete from deletions where id = ${id}`)
-    expect(await everything(a)).toEqual(before)
+    expect(await things()).toEqual(before)
   })
 
   it('the clean-up waits for no change for long, and looks again at who came back', async () => {
@@ -557,7 +568,7 @@ describe('at the same moment', () => {
     const joining = (await meOf(outsider)).id
     await ok(inTeam(a, team), 'POST', '/teams/this/invitations')
     await ok(outsider, 'PATCH', '/auth/me', { givenName: 'Sam' })
-    const before = await everything(a)
+    const before = await things()
     const actor = await actorOf(a)
     const closing = (tx: Tx) => removeTeam(within(tx), actor, NAME)
     for (const late of [
@@ -575,6 +586,6 @@ describe('at the same moment', () => {
       }),
     )
     await restore(a, (await listed(a)).deletions[0]!.id)
-    expect(await everything(a)).toEqual(before)
+    expect(await things()).toEqual(before)
   })
 })

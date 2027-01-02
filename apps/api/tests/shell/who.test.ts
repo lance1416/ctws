@@ -64,6 +64,7 @@ beforeEach(async () => {
 const registryOf = () =>
   linkRegistry([...ctx.modules.map((m) => m.linkable), projectLinkable], () => now)
 
+const FROM = { at: new Date('2026-10-22T09:00:00Z'), address: null, browser: null }
 type Body = Parameters<typeof createTask>[2]
 const taskBy = async (who: Person, fields: Partial<Body> = {}) => {
   const projectId = await inboxId(ctx.db, team)
@@ -350,7 +351,7 @@ describe('what comes back when an account is gone', () => {
       await cancelMeeting(ctx.db, by(B), meetingId, 'all'),
     ]
     await forgetB()
-    for (const undo of undos) await restoreDeletion(ctx.db, by(A), kinds(), undo!.deletionId)
+    for (const undo of undos) await restoreDeletion(ctx.db, by(A), kinds(), undo!.deletionId, FROM)
 
     expect(await whoOf('tasks', task)).toEqual({ made: null, changed: A.id })
     expect(await eventsBy(task)).toEqual([
@@ -374,7 +375,7 @@ describe('what comes back when an account is gone', () => {
   it('a repeating task has its series again: the next one is untouched, its maker gone', async () => {
     const { id, next, deletion } = await skipped()
     await forgetB()
-    const back = await restoreDeletion(ctx.db, by(A), kinds(), deletion)
+    const back = await restoreDeletion(ctx.db, by(A), kinds(), deletion, FROM)
     expect(back.repeatsNoMore).toBe(false)
     expect(await whoOf('tasks', id)).toEqual(byA())
     expect(await whoOf('tasks', next)).toBeUndefined()
@@ -385,7 +386,7 @@ describe('what comes back when an account is gone', () => {
     // Not in the log, so that only its row says it.
     await keepTask(ctx.db, by(A), next)
     await forgetB()
-    const back = await restoreDeletion(ctx.db, by(A), kinds(), deletion)
+    const back = await restoreDeletion(ctx.db, by(A), kinds(), deletion, FROM)
     expect(back.repeatsNoMore).toBe(true)
     expect(await whoOf('tasks', next)).toEqual(nobody)
   })

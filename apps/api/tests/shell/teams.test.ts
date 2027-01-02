@@ -63,7 +63,7 @@ const idOf = async (who: Harness) => (await meOf(who)).id
 const nameIt = (who: Harness, givenName: string, familyName: string | null = null) =>
   ok(who, 'PATCH', '/auth/me', { givenName, familyName })
 
-const BODY = { name: 'Marsh Lane', color: 'teal' }
+const BODY = { name: 'Marsh Lane', color: 'teal' } as const
 /** The team of A, who is Ada then. */
 const teamOfA = async () =>
   (await ok<{ id: WorkspaceId }>(a, 'POST', '/teams', { ...BODY, yourName: 'Ada North' })).id
@@ -406,7 +406,7 @@ describe('the name of a member', () => {
     const shown = { shown: { type: yourNameFirst } }
     await expect(a.db.transaction((tx) => join(tx, team, by, now))).rejects.toMatchObject(shown)
     const made = a.db.transaction((tx) =>
-      createTeam(tx, { by, now }, { name: 'Mill', color: 'red' }),
+      createTeam(tx, { by, from: { at: now, address: null, browser: null } }, BODY),
     )
     await expect(made).rejects.toMatchObject(shown)
     expect([await countOf('workspaces'), await countOf('workspace_members')]).toEqual(before)

@@ -70,6 +70,10 @@ export type WorkspaceId = z.infer<typeof workspaceId>
 export const invitationId = idOf<'InvitationId'>()
 export type InvitationId = z.infer<typeof invitationId>
 
+/** One line of what the admin sees of sign-ins and invitations. */
+export const traceId = idOf<'TraceId'>()
+export type TraceId = z.infer<typeof traceId>
+
 export const userId = idOf<'UserId'>()
 export type UserId = z.infer<typeof userId>
 
