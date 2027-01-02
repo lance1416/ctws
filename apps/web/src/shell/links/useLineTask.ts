@@ -26,35 +26,43 @@ export function useLineTask(
   open: (id: string) => void,
 ): MakeTask | null {
   const say = useUndo()
-  const projects = useProjects().data
+  const { data: projects, isFetching, refetch } = useProjects()
   // Fixed as the app starts, so the hook's order is too.
   const { target, missing, unavailable } = useRegistry()
     .captures.find((c) => c.capture.kind === 'task')
     ?.capture.useTarget() ?? { target: null, missing: 'No tasks' }
-  const isLate = !target && !missing && !unavailable
+  const isLate = !target && !missing && (isFetching || !unavailable)
   // As they are by the time a task is made, which may be after it was asked for.
   const now = useRef({ target, projects, isLate })
   now.current = { target, projects, isLate }
-  const waiting = useRef<(() => void)[]>([])
+  // Each once, however often Try again is pressed.
+  const waiting = useRef(new Set<() => void>())
   useEffect(() => {
-    if (!isLate) for (const attempt of waiting.current.splice(0)) attempt()
-  }, [isLate])
-  if (!target && !isLate) return null
+    if (isLate) return
+    const ready = [...waiting.current]
+    waiting.current.clear()
+    for (const attempt of ready) attempt()
+  })
+  if (!target && missing) return null
   return ({ id, title }, done) => {
     // Sent again after a failure, both writes find what they did before.
     const make = async (target: CaptureTarget) => {
       await target.submit(title, { projectId, date: null }, (_, create) => create(id))
       if (from) await connect({ from: { type: 'task', id }, to: from })
     }
-    const failed = (why: string | null) => {
+    const failed = (why: string | null, again = attempt) => {
       done(false)
-      say.failed(attempt, why)
+      say.failed(again, why)
+    }
+    const readAgain = () => {
+      waiting.current.add(attempt)
+      void refetch()
     }
     const attempt = () => {
       if (isOffline()) return failed(OFFLINE_WHY)
       const { target, projects, isLate } = now.current
-      if (isLate) return void waiting.current.push(attempt)
-      if (!target) return failed(null)
+      if (isLate) return void waiting.current.add(attempt)
+      if (!target) return failed(null, readAgain)
       const place = projects?.find((p) => p.id === projectId)?.name ?? target.name
       void make(target).then(
         () => {
