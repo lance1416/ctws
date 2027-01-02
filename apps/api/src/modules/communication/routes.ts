@@ -357,14 +357,7 @@ export const communicationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry
     on(api.communication.update, async (req) => {
       return one(
         req,
-        await updateCommunication(
-          registry,
-          app.db,
-          actorOf(req),
-
-          req.params.id,
-          req.body,
-        ),
+        await updateCommunication(registry, app.db, actorOf(req), req.params.id, req.body),
       )
     }),
 

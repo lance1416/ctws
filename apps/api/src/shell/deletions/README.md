@@ -68,9 +68,9 @@ step a restore of an older copy is refused, and the saved copies in `tests/fixtu
 No test sees a value that only means something else: that one is yours to remember.
 A new column needs a default and a new saved copy, and no step.
 
-The rows of `reminders` and `member_reminders` are in a second place too: `parts` of a reminder has them as they were on
-other things, in the table and in the copies. The migration changes those in the table as well, and
-the step those in the copies.
+The rows of `reminders` and `member_reminders` are in a second place too: `parts` of a reminder has
+them as they were on other things, in the table and in the copies. The migration changes those in
+the table as well, and the step those in the copies.
 
 ## What a thing is held for
 
