@@ -29,7 +29,8 @@ type Draft = { url: string; name: string; project: ProjectId | null }
  * N L, pin a link, hung where you are. A task open in the inspector takes it in its Web links
  * (Add); a project's page, with nothing in the inspector, pins it in its head at the first free
  * digit (Pin); anywhere else it asks which project to pin it on. In a team a link is for everybody
- * in it unless a project is picked, and hangs on the Inbox. Esc closes and keeps what was typed.
+ * in it, and hangs on the Inbox, unless a project is picked or open. Esc closes and keeps what was
+ * typed.
  */
 export function PinLink({
   onClose,
@@ -45,12 +46,14 @@ export function PinLink({
   const [kept] = useState(() => keptDraft<Draft>(DRAFT))
   const [url, setUrl] = useState(kept?.url ?? '')
   const [name, setName] = useState(kept?.name ?? '')
-  const [picked, setPicked] = useState<ProjectId | null>(kept?.project ?? null)
+  const on = !pick && onProject ? idFrom(projectIdSchema, onProject) : null
+  // A team always has somewhere to put it, so beside what is open the project is picked already.
+  const beside = space.team && inspected && inspected.type !== 'task' ? on : null
+  const [picked, setPicked] = useState<ProjectId | null>(kept?.project ?? beside)
 
   const task = !pick && inspected?.type === 'task' ? idFrom(taskIdSchema, inspected.id) : null
   const inbox = space.team ? inboxOf(projects)?.id : undefined
-  const at = !pick && !inspected && onProject ? idFrom(projectIdSchema, onProject) : null
-  const here = at === inbox ? null : at
+  const here = inspected || on === inbox ? null : on
   const project = here ?? picked ?? inbox ?? null
   const forTeam = !task && project !== null && project === inbox
   const taskTitle = useQuery({

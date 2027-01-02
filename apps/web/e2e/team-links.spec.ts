@@ -1,6 +1,16 @@
 import { WORKSPACE_HEADER } from '@ctws/contracts'
 import { expect, type Page } from '@playwright/test'
-import { apiPost, makeProject, makeTeam, pickOne, registerFreshUser, test, WEB } from './helpers'
+import {
+  apiPost,
+  comeBack,
+  makeProject,
+  makeTeam,
+  navLink,
+  pickOne,
+  registerFreshUser,
+  test,
+  WEB,
+} from './helpers'
 
 // The pinned links of a team: what hangs on its Inbox is for everybody in it, and comes first.
 
@@ -156,6 +166,122 @@ test('a link is pinned for the whole team, or on a project that is picked', asyn
     `/resources?type=project&id=${inbox}`,
   )
   expect(resources.map((r) => r.pinnedRank)).toEqual([null, null])
+})
+
+const where = (page: Page) => form(page).locator('[data-pin-where]')
+const pressNL = async (page: Page) => {
+  await page.keyboard.press('n')
+  await page.keyboard.press('l')
+}
+
+test('N L on a project’s page pins on that project, and asks with it chosen beside a note', async ({
+  page,
+}) => {
+  const { home, ask } = await aTeam(page)
+  const { id: project } = await ask('POST', '/projects', { name: 'The drowned city' })
+  const { id: note } = await ask('POST', '/notes', { title: 'Story', body: 'The harbour.' })
+  const pinned = async () =>
+    (
+      await ask<{ resources: { name: string; pinnedRank: number | null }[] }>(
+        'GET',
+        `/resources?type=project&id=${project}`,
+      )
+    ).resources.map((r) => [r.name, r.pinnedRank])
+  const pin = async (name: string) => {
+    await form(page)
+      .getByRole('textbox', { name: 'Address' })
+      .fill(`https://files.example.com/${name}`)
+    await form(page).getByRole('textbox', { name: 'Name (optional)' }).fill(name)
+    await form(page).getByRole('button', { name: 'Pin', exact: true }).click()
+    await expect(form(page)).toHaveCount(0)
+  }
+  await page.goto(`${home}projects/${project}`)
+  await expect(page.getByRole('heading', { name: 'The drowned city', level: 1 })).toBeVisible()
+  await pressNL(page)
+  await expect(where(page)).toContainText('Pins on')
+  await expect(where(page)).toContainText('The drowned city')
+  await expect(where(page).getByRole('button')).toHaveCount(0)
+  await pin('Repository')
+  expect(await pinned()).toEqual([['Repository', 1]])
+
+  await page.goto(`${home}projects/${project}?inspect=note:${note}`)
+  await expect(page.getByRole('complementary', { name: 'Inspector' })).toBeVisible()
+  await pressNL(page)
+  await expect(
+    where(page).getByRole('button', { name: 'Projects: The drowned city' }),
+  ).toBeVisible()
+  await pin('Build')
+  expect(await pinned()).toEqual([
+    ['Repository', 1],
+    ['Build', 2],
+  ])
+
+  // The team is still there to pick.
+  await pressNL(page)
+  await pickOne(form(page), 'Projects', 'Whole team')
+  await pin('Chat')
+  expect(await pinned()).toHaveLength(2)
+})
+
+test('the digits follow the list as it changes on an open page', async ({ page }) => {
+  const { home, inbox, ask, hang } = await aTeam(page)
+  const { id: project } = await ask('POST', '/projects', { name: 'The drowned city' })
+  await hang(project, 'Repository', 1)
+  await hang(inbox, 'Cloud folder')
+  const opens = async (digit: string, path: string) => {
+    const opened = page.waitForEvent('popup')
+    await page.keyboard.press(digit)
+    const tab = await opened
+    expect(tab.url()).toBe(`https://files.example.com/${path}`)
+    await tab.close()
+  }
+  await page.goto(home)
+  await expect(names(page)).toHaveText(['Cloud folder', 'Repository'])
+  await opens('2', 'repository')
+
+  await links(page).getByRole('button', { name: 'Pin a link' }).click()
+  await form(page).getByRole('textbox', { name: 'Address' }).fill('https://files.example.com/chat')
+  await form(page).getByRole('textbox', { name: 'Name (optional)' }).fill('Voice chat room')
+  await form(page).getByRole('button', { name: 'Pin', exact: true }).click()
+  await expect(names(page)).toHaveText(['Cloud folder', 'Voice chat room', 'Repository'])
+  await opens('2', 'chat')
+  await opens('3', 'repository')
+
+  // To the Inbox and back in the same page load.
+  await navLink(page, 'Projects').click()
+  await page
+    .getByRole('link', { name: /^Inbox/ })
+    .first()
+    .click()
+  await ofInbox(page).getByRole('button', { name: 'More for Cloud folder' }).click()
+  await page.getByRole('menuitem', { name: 'Delete' }).click()
+  await expect(inboxLinks(page)).toHaveCount(1)
+  await navLink(page, 'Workbench').click()
+  await expect(names(page)).toHaveText(['Voice chat room', 'Repository'])
+  await opens('1', 'chat')
+  await opens('2', 'repository')
+})
+
+test('coming back from a link of the whole team names the team, from either page', async ({
+  page,
+}) => {
+  const { home, inboxPage, inbox, hang } = await aTeam(page)
+  await hang(inbox, 'Cloud folder')
+  const note = page.locator('[data-back-from-note]')
+  for (const [path, link] of [
+    [home, cells(page)],
+    [inboxPage, inboxLinks(page)],
+  ] as const) {
+    await page.goto(path)
+    const opened = page.waitForEvent('popup')
+    await link.first().click()
+    await (await opened).close()
+    await comeBack(page)
+    await expect(note).toContainText('Cloud folder')
+    await expect(note).toContainText('for')
+    await expect(note).toContainText('Marsh Lane')
+    await expect(note).not.toContainText('Inbox')
+  }
 })
 
 test('on a phone all twelve are there, and none goes past the edge', async ({ page }) => {
