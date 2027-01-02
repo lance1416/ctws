@@ -379,19 +379,22 @@ export const ASKS: Record<Name, (theirs: Ids, mine: Ids) => readonly Ask[]> = {
     { params: { id: m.meeting }, body: { change: t.change } },
   ],
   'meetings.create': (t) =>
-    [{}, { projectId: t.project }, { attendeeIds: [t.person] }].map((more) => ({
-      body: {
-        title: 'New',
-        startsLocal: HELD,
-        timeZone: 'UTC',
-        durationMinutes: 30,
-        ...more,
-      },
-    })),
+    [{}, { projectId: t.project }, { attendeeIds: [t.person] }, { members: [t.user] }].map(
+      (more) => ({
+        body: {
+          title: 'New',
+          startsLocal: HELD,
+          timeZone: 'UTC',
+          durationMinutes: 30,
+          ...more,
+        },
+      }),
+    ),
   'meetings.update': (t, m) => [
     { params: { id: t.meeting }, body: { title: 'Changed' } },
     { params: { id: m.meeting }, body: { projectId: t.project } },
     { params: { id: m.meeting }, body: { attendeeIds: [t.person] } },
+    { params: { id: m.meeting }, body: { members: [t.user] } },
   ],
   'meetings.updateOccurrence': (t) => [{ ...at(HELD, t), body: { durationMinutes: 45 } }],
   'meetings.rejoin': (t) => [{ params: { id: t.laterPart } }],
@@ -399,6 +402,8 @@ export const ASKS: Record<Name, (theirs: Ids, mine: Ids) => readonly Ask[]> = {
     { params: { id: t.series }, body: { from: SECOND, title: 'Changed' } },
     { params: { id: m.series }, body: { from: SECOND, projectId: t.project } },
     { params: { id: m.series }, body: { from: SECOND, attendeeIds: [t.person] } },
+    // Later than all that the other questions are about, as a mate can be chosen.
+    { params: { id: m.meeting }, body: { from: '2027-03-01T09:00', members: [t.user] } },
   ],
   'meetings.lost': (t) => [
     { params: { id: t.meeting }, body: { startsLocal: '2026-12-07T10:00' } },

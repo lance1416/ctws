@@ -58,7 +58,8 @@ async function notesWritten(q: Queryable, workspaceId: WorkspaceId) {
 /** The page's search: the title, the place, or the name of someone in it, case apart. */
 function foundBy(series: SeriesRow, text: string): boolean {
   const wanted = text.toLowerCase()
-  const people = [...series.attendees, ...series.deletedAttendees].map((a) => a.name)
+  const { attendees, deletedAttendees, members } = series
+  const people = [...attendees, ...deletedAttendees, ...(members?.people ?? [])].map((a) => a.name)
   return [series.title, series.location ?? '', ...people].some((s) =>
     s.toLowerCase().includes(wanted),
   )

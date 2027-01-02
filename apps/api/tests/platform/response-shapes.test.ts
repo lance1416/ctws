@@ -190,6 +190,7 @@ describe('a read answers with exactly the fields its contract names', () => {
       projectId,
       projectName: 'Work',
       attendees: [{ id: person.id, name: 'Ying', avatarId: null }],
+      members: null,
       deletedAttendees: [],
     })
   })

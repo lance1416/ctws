@@ -20,6 +20,7 @@ const weekly: MeetingOccurrence = {
   projectId: null,
   projectName: null,
   attendees: [],
+  members: null,
   deletedAttendees: [],
 }
 

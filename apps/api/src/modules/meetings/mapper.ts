@@ -19,6 +19,7 @@ export function toOccurrenceResponse(o: OccurrenceRow): MeetingOccurrence {
     projectId: o.projectId,
     projectName: o.projectName,
     attendees: o.attendees,
+    members: o.members,
     deletedAttendees: o.deletedAttendees,
   }
 }
@@ -37,6 +38,7 @@ export function toSeriesResponse(s: SeriesRow, parts: MeetingId[]): MeetingSerie
     projectId: s.projectId,
     projectName: s.projectName,
     attendees: s.attendees,
+    members: s.members,
     parts,
   }
 }
