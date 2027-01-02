@@ -26,6 +26,10 @@ export const isOpenKey = (e: KeyboardEvent) =>
 export const isTaskKey = (e: KeyboardEvent): boolean =>
   (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key === 'Enter'
 
+/** Asks for a link where the cursor is. */
+export const isLinkKey = (e: KeyboardEvent): boolean =>
+  (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k'
+
 /** Whether a press is one of the page's own, which the editor and its vim pass on untouched. */
 export const isNoteKey = (e: KeyboardEvent): boolean => isOutlineKey(e) || isSourceKey(e)
 

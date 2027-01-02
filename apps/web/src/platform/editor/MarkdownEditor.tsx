@@ -104,7 +104,12 @@ export type Selected = { anchor: number; head: number }
 export type Held = { at: number; top: number } | { bottom: number }
 
 /** What an editor takes over from the box it replaces. */
-export type TakenOver = { selected: Selected | null; held: Held | null }
+export type TakenOver = {
+  selected: Selected | null
+  held: Held | null
+  /** A link was asked for there, which only the editor can put in. */
+  asksLink: boolean
+}
 
 /** What a page may do to the editor it holds: the outline's jump to a heading. */
 export type EditorHandle = {
@@ -563,6 +568,7 @@ export default function MarkdownEditor({
     // What the stand-in left, taken once: let go a moment later, as a remount in React's strict
     // mode comes straight after and takes it too.
     const given = takeOver?.current?.selected ?? null
+    const asksLink = takeOver?.current?.asksLink ?? false
     const held = startLine === undefined ? (takeOver?.current?.held ?? null) : null
     arriving.current = given !== null
     const arrived = setTimeout(() => (arriving.current = false), ARRIVING_MS)
@@ -619,6 +625,7 @@ export default function MarkdownEditor({
       // Taken over in the middle of an `@`: the box's list went with the box; this one asks again.
       const caret = given !== null && given.anchor === given.head
       if (caret && mentions && completionStatus(created.state) === null) startCompletion(created)
+      if (given !== null && asksLink) linkHere(created)
     }
     return () => {
       clearTimeout(arrived)

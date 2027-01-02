@@ -1,4 +1,4 @@
-import { isBeforeKey } from '../../platform/editor/noteKeys'
+import { isBeforeKey, isLinkKey } from '../../platform/editor/noteKeys'
 import type { LinkCandidate, ObjectType } from '@ctws/contracts'
 import { useQueryClient } from '@tanstack/react-query'
 import {
@@ -140,7 +140,13 @@ function StandIn({
   handover: RefObject<TakenOver | null>
   cursor: RefObject<Cursor | null>
 }) {
-  const mentioned = useMentionText(value, onChange)
+  // The link's key pressed here, where no link can be put in: the editor asks for it as it arrives.
+  // Words typed since show that the writing has gone on.
+  const asksLink = useRef(false)
+  const mentioned = useMentionText(value, (next) => {
+    asksLink.current = false
+    onChange(next)
+  })
   const stored = useRef(value)
   stored.current = value
   const area = useRef<HTMLTextAreaElement | null>(null)
@@ -164,6 +170,7 @@ function StandIn({
       handover.current = {
         selected: isIn ? selectedIn(box, stored.current) : null,
         held: heldIn(box, stored.current),
+        asksLink: asksLink.current,
       }
     }
   }, [handover, cursor])
@@ -178,6 +185,9 @@ function StandIn({
         if (onBefore && isBeforeKey(e.nativeEvent) && selectionStart + selectionEnd === 0) {
           e.preventDefault()
           onBefore()
+        } else if (isLinkKey(e.nativeEvent)) {
+          e.preventDefault()
+          asksLink.current = true
         } else box.onKeyDown?.(e)
       }}
       {...(placeholder ? { placeholder } : {})}

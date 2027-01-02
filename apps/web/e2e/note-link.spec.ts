@@ -140,6 +140,32 @@ test('on a computer it is over full screen too', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Leave full screen' })).toBeVisible()
 })
 
+test('the key pressed before the editor has arrived asks once it has', async ({ page }) => {
+  let arrive = () => {}
+  const held = new Promise<void>((r) => (arrive = r))
+  await page.route(/MarkdownEditor/, async (route) => {
+    await held
+    await route.continue()
+  })
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Move')
+  const task = await makeTask(page, pid, 'Pick a mover')
+  await page.goto(`/projects/${pid}?task=${task}`)
+  await page.getByRole('button', { name: 'Full screen' }).click()
+  const box = page.locator('textarea[aria-label="Writing"]')
+  await expect(box).toBeFocused()
+  await page.keyboard.type('Pay ')
+  await page.keyboard.press('ControlOrMeta+Shift+K')
+  arrive()
+  await expect(address(page)).toBeFocused()
+  await page.keyboard.type(PAY)
+  await page.keyboard.press('Enter')
+  const text = page.getByRole('textbox', { name: 'Writing' })
+  await expect(text).toBeFocused()
+  await page.keyboard.type(' now')
+  await expect(text).toHaveText(`Pay ${PAY} now`)
+})
+
 test('a link asked for in a form does not send the form', async ({ page }) => {
   await registerFreshUser(page)
   await page.goto('/communication')
