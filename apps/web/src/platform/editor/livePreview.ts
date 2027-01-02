@@ -10,7 +10,7 @@ import {
 } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, keymap } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
-import { fromLinkWords, headingWords, untagged } from '@ctws/core'
+import { fromLinkWords, headingWords, memberIn, untagged } from '@ctws/core'
 import { mentionOf, taggedLine } from '../notes/mention'
 import { drawnFrom, LEAD, ListIndent, pastSpace } from './listIndent'
 import { headingStep } from './outline'
@@ -301,7 +301,8 @@ function insideCode(state: EditorState, pos: number): boolean {
 }
 
 /**
- * `[words](address)`: a mention a chip, its words, or the words with their marks; any other link
+ * `[words](address)`: a mention a chip, its words, or the words with their marks; a member their
+ * name; any other link
  * underlined words, its address shown on the cursor's line, cut short; `[words][name]` with no such
  * name in the text stays as typed. False for brackets that are no link.
  */
@@ -346,6 +347,14 @@ function link(
     if (at) out.push(mark.range(open.to, open.to + at))
     if (open.to + at < close.from) out.push(style('cm-md-mention').range(open.to + at, close.from))
     out.push(hide.range(close.from, node.to))
+    return true
+  }
+  if (memberIn(address)) {
+    out.push(hide.range(node.from, open.to), hide.range(close.from, node.to))
+    if (open.to < close.from) out.push(style('cm-md-member').range(open.to, close.from))
+    if (active) return true
+    for (const { from } of node.getChildren('Escape')) out.push(hide.range(from, from + 1))
+    tail(state, close.from, node.to, out)
     return true
   }
   if (open.to < close.from && isFollowed(address))

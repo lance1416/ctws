@@ -1,9 +1,12 @@
+import { idFrom, userId } from '@ctws/contracts'
 import { describe, expect, it } from 'vitest'
 import {
   asLinkWords,
   fromLinkWords,
   mentionLink,
   linkWords,
+  memberIn,
+  memberMention,
   mentionAddress,
   mentionsIn,
 } from './mentions'
@@ -125,5 +128,36 @@ describe('mentionsIn', () => {
 
   it('writes the address the editor inserts', () => {
     expect(mentionAddress('person', mira)).toBe(`ctws://person/${mira}`)
+  })
+})
+
+describe('a member of a team in a text', () => {
+  const maya = idFrom(userId, '0199f1a2-0000-7000-8000-00000000000c')
+
+  it('is a name with an address of its own, and mentions no thing', () => {
+    const at = memberMention('Maya Lindqvist', maya)
+    expect(at).toBe(`[@Maya Lindqvist](ctws://member/${maya})`)
+    expect(mentionsIn(`Ask ${at} first.`)).toEqual([])
+    // What is beside it in the sentence is mentioned as ever.
+    const both = `${at} asks ${mentionLink('task', amazon, 'Amazon')}.`
+    expect(mentionsIn(both)).toEqual([{ type: 'task', id: amazon, excerpt: both }])
+  })
+
+  it.each(['苏晴', 'Maya [art] Lindqvist', 'Maya (London)', 'Ma]ya', String.raw`Ma\ya`, 'Ma)ya'])(
+    'reads %s as it is written',
+    (name) => {
+      const at = memberMention(name, maya)
+      expect(linkWords(`Ask ${at}.`)).toBe(`Ask @${name}.`)
+      expect(mentionsIn(at)).toEqual([])
+      // A name in it is no place to make a mention of somebody of one’s own.
+      expect(unlinkedIn(at, [name], { type: 'person', id: mira })).toEqual([])
+    },
+  )
+
+  it('is known by its address, in either case, and nothing else is', () => {
+    expect(memberIn(`ctws://member/${maya}`)).toBe(maya)
+    expect(memberIn(`CTWS://Member/${maya.toUpperCase()}`)).toBe(maya)
+    for (const other of [undefined, '', `ctws://person/${maya}`, 'ctws://member/me', `x${maya}`])
+      expect(memberIn(other)).toBeNull()
   })
 })

@@ -1,5 +1,5 @@
-import type { ObjectType } from '@ctws/contracts'
-import { mentionLink } from '@ctws/core'
+import type { ObjectType, UserId } from '@ctws/contracts'
+import { memberMention, mentionLink } from '@ctws/core'
 import {
   autocompletion,
   closeCompletion,
@@ -74,14 +74,20 @@ import {
   vimHoldsEscape,
   wholeLetters,
 } from './vim'
+import { space } from '../http/space'
 import { isMac } from '../keyboard/keys'
 import { isFocusFree } from '../ui/focusFree'
 import { usePhone } from '../ui/phone'
 import { mentionDisplay, type MentionDisplay } from './widgets'
 import './editor.css'
 
-/** One thing `@` offers: what it is, the words it is written with, and its kind's heading. */
-export type MentionOption = { type: ObjectType; id: string; title: string; section: string }
+/**
+ * One thing or member `@` offers: what it is, the words it is written with, its kind's heading, and
+ * what tells it from another of its name.
+ */
+export type MentionOption = { title: string; section: string; detail?: string } & (
+  { type: ObjectType; id: string } | { type: 'member'; id: UserId }
+)
 
 export type EditorMentions = MentionDisplay & {
   /**
@@ -92,7 +98,7 @@ export type EditorMentions = MentionDisplay & {
     options: readonly MentionOption[]
     lastLine: string | null
   }>
-  /** A row's mark in the list: the kind's icon, a person's initials. */
+  /** A row's mark in the list: the kind's icon, a person's photo or initials. */
   mark: (option: MentionOption) => HTMLElement
 }
 
@@ -254,9 +260,10 @@ async function offered(
       label: o.title,
       section: sections.get(o.section)!,
       type: o.type,
+      ...(o.detail !== undefined && { detail: o.detail }),
       // Stored as notes store a mention, a space after it as the text box gave one; drawn as
-      // its chip once the cursor leaves the line.
-      apply: `${mentionLink(o.type, o.id, o.title)} `,
+      // its chip once the cursor leaves the line, a member as the name alone.
+      apply: `${o.type === 'member' ? memberMention(o.title, o.id) : mentionLink(o.type, o.id, o.title)} `,
     }
     optionOf.set(completion, o)
     return completion
@@ -565,6 +572,7 @@ export default function MarkdownEditor({
         autocompletion({
           override: [mentionSource(mentions)],
           icons: false,
+          tooltipClass: () => (space.team ? 'cm-at-team' : ''),
           addToOptions: [
             {
               render: (completion) => {

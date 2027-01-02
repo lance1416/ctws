@@ -9,7 +9,6 @@ import {
   useRef,
   useState,
 } from 'react'
-import { space } from '../../../platform/http/space'
 import type { EditorHandle } from '../../../platform/editor/MarkdownEditor'
 import { NEW_NOTE } from '../../../platform/notes/noteDrafts'
 import { useFitText } from '../../../platform/forms/useFitText'
@@ -18,7 +17,7 @@ import { SaveFailed, SavingSays } from '../../../platform/notes/SaveFailed'
 import { standIn } from '../../../platform/ui/formStyles'
 import { caretPoint } from '../../../platform/ui/caretPoint'
 import { usePhone } from '../../../platform/ui/phone'
-import { MarkdownField } from '../../../shell/links'
+import { MarkdownField, startHint } from '../../../shell/links'
 import { useNoteDraft, useNoteDrafts } from '../../../shell/notes'
 import { connect } from '../../../shell/connections'
 import { createNote, noteKeys, notesQuery } from '../api'
@@ -350,7 +349,7 @@ export function NoteEditor({
             onChange={setBody}
             label={TEXT}
             onBefore={toTitle}
-            placeholder={`Start writing. # makes a heading, - [ ] a check box, @ names ${space.team ? 'a task or a meeting' : 'a person'}.`}
+            placeholder={startHint()}
             // A note opened to read on a phone waits for a tap: no keyboard, no row over it.
             autoFocus={note !== null && !phone}
             className="min-h-80"

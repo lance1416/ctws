@@ -206,6 +206,25 @@ describe('the live preview', () => {
     expect(here).toContainEqual(['](ctws://person/01a18f86-c7d2-7431-b071-f14f685fdd6f)', 'hidden'])
   })
 
+  it('draws a member as the name, on the cursor’s line and off it, never the address', () => {
+    const address = '](ctws://member/01a18f86-c7d2-7431-b071-f14f685fdd6f)'
+    for (const text of [
+      `With [@Maya Lindqvist${address} to‸day`,
+      `With [@Maya Lindqvist${address} today\n\n‸`,
+    ]) {
+      const all = drawn(text)
+      expect(all, text).toContainEqual(['[', 'hidden'])
+      expect(all, text).toContainEqual(['@Maya Lindqvist', 'cm-md-member'])
+      expect(all, text).toContainEqual([address, 'hidden'])
+      expect(all.map(([, what]) => what).join(' '), text).not.toMatch(/Widget|cm-md-link/)
+    }
+    const off = drawn(String.raw`[@Maya \[art\]${address}.` + '\n\n‸')
+    expect(off.filter(([words]) => words === '\\')).toEqual([
+      ['\\', 'hidden'],
+      ['\\', 'hidden'],
+    ])
+  })
+
   it('draws the tag of a line that became a task on the cursor’s line too, and no other', () => {
     const task = '[@Ask Sam](ctws://task/01a18f86-c7d2-7431-b071-f14f685fdd6f)'
     expect(drawn(`- [ ] Ask‸ Sam ${task}`)).toContainEqual([task, 'MentionWidget'])

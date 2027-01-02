@@ -27,6 +27,7 @@ import type {
   TakenOver,
 } from '../../platform/editor/MarkdownEditor'
 import { sightOf } from '../../platform/editor/sight'
+import { space } from '../../platform/http/space'
 import { storedRange } from '../../platform/notes/mention'
 import { caretPoint, lineAtHeight } from '../../platform/ui/caretPoint'
 import { isFocusFree } from '../../platform/ui/focusFree'
@@ -40,7 +41,10 @@ import { useRegistry } from '../registry'
 import { everythingQuery } from '../search/api'
 import { recentList } from '../search/recent'
 import { KIND_ORDER, KIND_WORDS } from '../search/view'
+import { membersQuery } from '../teams/api'
+import { PersonMark } from '../teams/PersonMark'
 import { AskLink } from './AskLink'
+import { MEMBERS, membersNamed, type OfferedMember } from './members'
 import { MentionChip } from './MentionChip'
 import { MentionArea, useMentionText } from './MentionArea'
 import { type LineTasks, useLineTask } from './useLineTask'
@@ -50,6 +54,9 @@ const MarkdownEditor = lazy(() => import('../../platform/editor/MarkdownEditor')
 
 /** How many of each kind `@` offers, as the text box does. */
 const PER_KIND = 4
+
+/** For how long the members read for one letter after `@` are those for the next. */
+const MEMBERS_MS = 10_000
 
 type Field = {
   /** The text as stored, mentions as links. */
@@ -280,7 +287,7 @@ function useEditorMentions(): { editor: EditorMentions; portals: ReactNode[] } {
   const [recent] = useState(() => (userId ? recentList(userId).map((r) => r.id) : []))
   const [drawn, setDrawn] = useState<ReadonlyMap<HTMLElement, ReactNode>>(() => new Map())
   // What search said of each thing offered, for its mark in the list.
-  const [found] = useState(() => new Map<string, LinkCandidate>())
+  const [found] = useState(() => new Map<string, LinkCandidate | OfferedMember>())
 
   const host = useCallback((node: ReactNode) => {
     const el = document.createElement('span')
@@ -294,8 +301,18 @@ function useEditorMentions(): { editor: EditorMentions; portals: ReactNode[] } {
 
   const editor: EditorMentions = {
     search: async (words) => {
-      const hits = await qc.fetchQuery(everythingQuery(words, recent))
-      const options = KIND_ORDER.flatMap((type) =>
+      const { team } = space
+      const [hits, all] = await Promise.all([
+        qc.fetchQuery(everythingQuery(words, recent)),
+        // The things are offered whether or not the members could be read.
+        team ? qc.fetchQuery({ ...membersQuery(team), staleTime: MEMBERS_MS }).catch(() => []) : [],
+      ])
+      const members = membersNamed(words, all, userId)
+      const people = members.slice(0, PER_KIND).map((m): MentionOption => {
+        found.set(`member:${m.id}`, m)
+        return { ...m, section: MEMBERS }
+      })
+      const things = KIND_ORDER.flatMap((type) =>
         (hits.groups.find((g) => g.type === type)?.items.slice(0, PER_KIND) ?? []).map(
           (t): MentionOption => {
             found.set(`${t.type}:${t.id}`, t)
@@ -303,16 +320,26 @@ function useEditorMentions(): { editor: EditorMentions; portals: ReactNode[] } {
           },
         ),
       )
-      const more = hits.groups.reduce((n, g) => n + g.total, 0) - options.length
+      const options = [...people, ...things]
+      const more = hits.groups.reduce((n, g) => n + g.total, members.length) - options.length
       return { options, lastLine: more > 0 ? moreOffersWords(more) : null }
     },
     mark: (option) => {
+      const thing = found.get(`${option.type}:${option.id}`)
+      if (option.type === 'member')
+        return host(
+          <PersonMark
+            person={{
+              name: option.title,
+              avatarId: thing?.type === 'member' ? thing.avatarId : null,
+            }}
+          />,
+        )
       // Each kind's own mark, as search draws it: a person's initials, a project's square.
       const { Mark } = registry.relationFor(option.type)
-      const thing = found.get(`${option.type}:${option.id}`)
       const Icon = KIND_ICON[option.type]
       return host(
-        Mark && thing ? (
+        Mark && thing && thing.type !== 'member' ? (
           <Mark thing={thing} />
         ) : (
           <Icon size={14} aria-hidden="true" className={`shrink-0 ${KIND_TEXT[option.type]}`} />
