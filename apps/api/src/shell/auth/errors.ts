@@ -1,3 +1,4 @@
+import { TEAM_REFUSALS } from '@ctws/contracts'
 import { DomainError } from '../../platform/errors'
 
 export class EmailTakenError extends DomainError {
@@ -60,7 +61,7 @@ export class OtherAccountError extends DomainError {
 export class NotAMemberError extends DomainError {
   constructor() {
     super('forbidden', {
-      type: 'urn:ctws:problem:not-a-member',
+      type: TEAM_REFUSALS.notAMember,
       title: 'You are not in this team.',
     })
   }

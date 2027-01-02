@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { href, type WorkspaceId } from '@ctws/contracts'
+import { href, TEAM_REFUSALS, type WorkspaceId } from '@ctws/contracts'
 import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
@@ -44,8 +44,7 @@ export const NOW = new Date(`${TODAY}T10:00:00Z`)
 const COMMON = 'zzmine'
 export const A_NAME = 'zzaprivate'
 const NEVER = '00000000-0000-7000-8000-000000000000' as WorkspaceId
-const NOT_A_MEMBER = 'urn:ctws:problem:not-a-member'
-const PRIVATE_ONLY = 'urn:ctws:problem:private-only'
+const { notAMember: NOT_A_MEMBER, privateOnly: PRIVATE_ONLY } = TEAM_REFUSALS
 const UUID = /[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/g
 
 /**

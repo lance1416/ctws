@@ -1,4 +1,4 @@
-import { type UserId, type WorkspaceId, workspaceId } from '@ctws/contracts'
+import { type UserId, WORKSPACE_HEADER, type WorkspaceId, workspaceId } from '@ctws/contracts'
 import { and, eq } from 'drizzle-orm'
 import { newId } from '../../src/platform/db/ids'
 import { workspaceMembers, workspaces } from '../../src/shell/auth/tables'
@@ -59,5 +59,5 @@ export async function removeMember(ctx: Harness, team: WorkspaceId, who: Harness
 /** `ctx` with the header that names the team. */
 export const inTeam = (ctx: Harness, team: WorkspaceId): Harness => ({
   ...ctx,
-  authed: { ...ctx.authed, 'x-ctws-workspace': team },
+  authed: { ...ctx.authed, [WORKSPACE_HEADER]: team },
 })

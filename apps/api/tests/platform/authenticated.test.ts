@@ -1,4 +1,4 @@
-import { api, API_BASE, type Endpoint } from '@ctws/contracts'
+import { api, API_BASE, type Endpoint, TEAM_REFUSALS, WORKSPACE_HEADER } from '@ctws/contracts'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { withApp } from '../helpers/app'
 
@@ -44,13 +44,13 @@ describe('the authenticated scope', () => {
       const key = keyOf(method, path)
       const spaces = at.get(key)!.map((e) => e.space)
       const isRead = op.security !== undefined && !spaces.includes('account')
-      const header = op.parameters?.find((p) => p.name === 'x-ctws-workspace')
+      const header = op.parameters?.find((p) => p.name === WORKSPACE_HEADER)
       const refused = op.responses['403']?.description ?? ''
       expect(
         {
           header: header && { in: header.in, required: header.required },
-          member: refused.includes('urn:ctws:problem:not-a-member'),
-          private: refused.includes('urn:ctws:problem:private-only'),
+          member: refused.includes(TEAM_REFUSALS.notAMember),
+          private: refused.includes(TEAM_REFUSALS.privateOnly),
           client: refused.includes('x-ctws-client'),
         },
         key,

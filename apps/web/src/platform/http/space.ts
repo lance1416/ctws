@@ -33,11 +33,6 @@ export const pathNow = (): string => pathIn(pathname())
 export const addressIn = (team: WorkspaceId | null, path: string): string =>
   team ? `/t/${team}${path}` : path
 
-/** Loads a page of a workspace. What is not saved yet goes with this page: save it first. */
-export function openSpace(team: WorkspaceId | null, path = '/'): void {
-  window.location.assign(addressIn(team, path))
-}
-
 /**
  * The name under which the browser keeps something that says what is in a workspace, so that one
  * never shows it in another. A private page's is `key` itself.

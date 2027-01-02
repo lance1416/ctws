@@ -1,4 +1,4 @@
-import { API_BASE, type Endpoint, type ResponseOf } from '@ctws/contracts'
+import { API_BASE, type Endpoint, type ResponseOf, TEAM_REFUSALS } from '@ctws/contracts'
 import type { FastifyInstance, FastifyReply, FastifyRequest, RouteShorthandOptions } from 'fastify'
 import { serializerCompiler } from 'fastify-type-provider-zod'
 import { z } from 'zod'
@@ -42,9 +42,6 @@ export const on = <E extends Endpoint>(
   options: RouteShorthandOptions = {},
 ): Served => ({ endpoint, handler: handler as unknown as Handler<Endpoint>, options })
 
-/** Which workspace the request is for, when the page shows another than the person's own. */
-export const WORKSPACE_HEADER = 'x-ctws-workspace'
-
 declare module 'fastify' {
   interface FastifyContextConfig {
     /** The refusals an operation declares, carried to the OpenAPI pass. */
@@ -64,7 +61,7 @@ declare module 'fastify' {
 class PrivateOnlyError extends DomainError {
   constructor() {
     super('forbidden', {
-      type: 'urn:ctws:problem:private-only',
+      type: TEAM_REFUSALS.privateOnly,
       title: 'A team does not have this.',
     })
   }

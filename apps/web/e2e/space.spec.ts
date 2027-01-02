@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { WORKSPACE_HEADER } from '@ctws/contracts'
 import { expect, type Page } from '@playwright/test'
 import {
   lateLine,
@@ -107,7 +108,7 @@ test('nothing private is on a team’s page, nor asked for there', async ({ page
   const unnamed: string[] = []
   page.on('request', (r) => {
     const { pathname } = new URL(r.url())
-    if (!pathname.startsWith('/api/v1/') || r.headers()['x-ctws-workspace'] === team) return
+    if (!pathname.startsWith('/api/v1/') || r.headers()[WORKSPACE_HEADER] === team) return
     unnamed.push(pathname)
   })
   const seen = async () => {
@@ -149,7 +150,7 @@ test('a picture from outside shows on a team’s page when it is asked for', asy
   await registerFreshUser(page)
   const team = await makeTeam(page)
   const made = await page.request.post('/api/v1/notes', {
-    headers: { ...WEB, 'x-ctws-workspace': team },
+    headers: { ...WEB, [WORKSPACE_HEADER]: team },
     data: { title: 'Plan', body: `![A picture](${address})` },
   })
   expect(made.status(), await made.text()).toBe(201)

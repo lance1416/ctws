@@ -1,4 +1,10 @@
-import type { api, Endpoint, WorkspaceId } from '@ctws/contracts'
+import {
+  type api,
+  type Endpoint,
+  TEAM_REFUSALS,
+  WORKSPACE_HEADER,
+  type WorkspaceId,
+} from '@ctws/contracts'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CallOptions } from './api'
 import { addressIn, pathIn, spaceOf } from './space'
@@ -6,7 +12,7 @@ import { addressIn, pathIn, spaceOf } from './space'
 const T = '0190a7c2-6f00-7000-8000-00000000000a' as WorkspaceId
 const OTHER = '0190a7c2-6f00-7000-8000-00000000000b' as WorkspaceId
 
-const location = { pathname: '/', replace: vi.fn(), assign: vi.fn() }
+const location = { pathname: '/', replace: vi.fn() }
 
 /** A page just loaded at `pathname`: which workspace it shows is read once, as its code loads. */
 function pageAt(pathname: string) {
@@ -66,15 +72,6 @@ describe('a page', () => {
     const ofOther = (await import('./space')).spaceKey('ctws:trail')
     expect(new Set(['ctws:trail', ofTeam, ofOther]).size).toBe(3)
   })
-
-  it('is loaded again to show another workspace', async () => {
-    pageAt('/tasks')
-    const { openSpace } = await import('./space')
-    openSpace(T, '/notes')
-    openSpace(T)
-    openSpace(null)
-    expect(location.assign.mock.calls).toEqual([[`/t/${T}/notes`], [`/t/${T}/`], ['/']])
-  })
 })
 
 type Pick = (table: typeof api) => Endpoint
@@ -113,14 +110,14 @@ describe('a request', () => {
     (await callFrom(pathname, OPEN, options)).sent
 
   it('names the workspace of a team’s page, a read too, and says nothing on a private one', async () => {
-    expect(await headersOf('/')).not.toHaveProperty('x-ctws-workspace')
-    expect(await headersOf(`/t/${T}/tasks`)).toHaveProperty('x-ctws-workspace', T)
+    expect(await headersOf('/')).not.toHaveProperty(WORKSPACE_HEADER)
+    expect(await headersOf(`/t/${T}/tasks`)).toHaveProperty(WORKSPACE_HEADER, T)
   })
 
   it('names another workspace when it is for a thing of that one', async () => {
-    expect(await headersOf('/', { workspace: T })).toHaveProperty('x-ctws-workspace', T)
+    expect(await headersOf('/', { workspace: T })).toHaveProperty(WORKSPACE_HEADER, T)
     expect(await headersOf(`/t/${T}/tasks`, { workspace: OTHER })).toHaveProperty(
-      'x-ctws-workspace',
+      WORKSPACE_HEADER,
       OTHER,
     )
   })
@@ -129,7 +126,7 @@ describe('a request', () => {
     for (const name of ['me', 'registration', 'register', 'login', 'logout'] as const) {
       const { sent } = await callFrom(`/t/${T}/tasks`, (table) => table.auth[name])
       expect(sent).not.toBeNull()
-      expect(sent).not.toHaveProperty('x-ctws-workspace')
+      expect(sent).not.toHaveProperty(WORKSPACE_HEADER)
     }
   })
 
@@ -142,7 +139,7 @@ describe('a request', () => {
     ] as const) {
       const { sent, error } = await callFrom(pathname, CLOSED, options)
       expect(sent).toBeNull()
-      expect(error).toMatchObject({ status: 403, type: 'urn:ctws:problem:private-only' })
+      expect(error).toMatchObject({ status: 403, type: TEAM_REFUSALS.privateOnly })
       // Who wrote the page is told which request it was.
       expect(logged).toHaveBeenLastCalledWith(expect.stringContaining('GET /projects'))
     }
@@ -166,7 +163,7 @@ describe('the browser’s own store of answers', () => {
 
 describe('the answer that the person is not in the team', () => {
   const refused = () =>
-    json({ type: 'urn:ctws:problem:not-a-member', title: 'You are not in this team.' }, 403)
+    json({ type: TEAM_REFUSALS.notAMember, title: 'You are not in this team.' }, 403)
 
   it('leaves the team’s page for the private Workbench', async () => {
     const { error } = await callFrom(`/t/${T}/tasks`, OPEN, { answer: refused() })

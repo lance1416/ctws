@@ -33,7 +33,11 @@ export const deletions = pgTable(
     title: text('title').notNull(),
     /** When the thing was deleted. Not `deletedAt`, by which `scoped` knows a row that is gone. */
     wentAt: timestamp('deleted_at', { withTimezone: true }).notNull(),
-    /** Who did it; empty from before teams, or when the account is gone. */
+    /**
+     * Who did it. Empty from before teams, from the version before this one, for what the server did
+     * by itself, and when the account is gone. Whoever it was, anyone in the workspace may
+     * bring the thing back.
+     */
     byId: uuid('by_id')
       .$type<UserId>()
       .references(() => users.id, { onDelete: 'set null' }),

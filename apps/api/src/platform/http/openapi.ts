@@ -1,7 +1,6 @@
-import { problem } from '@ctws/contracts'
+import { problem, TEAM_REFUSALS, WORKSPACE_HEADER } from '@ctws/contracts'
 import { STATUS_CODES } from 'node:http'
 import { z } from 'zod'
-import { WORKSPACE_HEADER } from './serve'
 
 type Operation = {
   parameters?: unknown[]
@@ -40,8 +39,8 @@ const WORKSPACE_PARAMETER = {
   description: 'The workspace that the request is for; without it, the private one of the account.',
   schema: { type: 'string', format: 'uuid' },
 }
-const NOT_A_MEMBER = 'The account is not in that workspace (`urn:ctws:problem:not-a-member`).'
-const PRIVATE_ONLY = 'A team does not have this (`urn:ctws:problem:private-only`).'
+const NOT_A_MEMBER = `The account is not in that workspace (\`${TEAM_REFUSALS.notAMember}\`).`
+const PRIVATE_ONLY = `A team does not have this (\`${TEAM_REFUSALS.privateOnly}\`).`
 
 const UNSAFE = new Set(['post', 'put', 'patch', 'delete'])
 

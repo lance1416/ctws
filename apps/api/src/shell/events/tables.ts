@@ -24,7 +24,11 @@ export const events = pgTable(
     type: text('type').notNull(),
     payload: jsonb('payload').notNull(),
     occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
-    /** Who did it; empty from before teams, or when the account is gone. */
+    /**
+     * Who did it. Empty from before teams, from the version before this one, for what the server did
+     * by itself, and when the account is gone. Anyone may take back one that has nobody; any
+     * other, only who did it.
+     */
     byId: uuid('by_id')
       .$type<UserId>()
       .references(() => users.id, { onDelete: 'set null' }),

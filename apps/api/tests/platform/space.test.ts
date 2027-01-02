@@ -1,6 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import fastifyCookie from '@fastify/cookie'
-import { api, endpoint, href, type Endpoint, type UserId, type WorkspaceId } from '@ctws/contracts'
+import {
+  api,
+  endpoint,
+  href,
+  TEAM_REFUSALS,
+  WORKSPACE_HEADER,
+  type Endpoint,
+  type UserId,
+  type WorkspaceId,
+} from '@ctws/contracts'
 import { eq, sql } from 'drizzle-orm'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod'
@@ -31,8 +40,7 @@ import { addMember, inTeam, makeTeam, removeMember } from '../helpers/teams'
 
 /** A workspace that there is not. */
 const NEVER = '00000000-0000-7000-8000-000000000000' as WorkspaceId
-const NOT_A_MEMBER = 'urn:ctws:problem:not-a-member'
-const PRIVATE_ONLY = 'urn:ctws:problem:private-only'
+const { notAMember: NOT_A_MEMBER, privateOnly: PRIVATE_ONLY } = TEAM_REFUSALS
 
 /** The owner of the team, and someone who is not in it. */
 let a: Harness
@@ -248,7 +256,7 @@ describe('an endpoint in a team', () => {
     })
     const app = await appWith((scope) => serve(scope, [named]))
     const res = await app.inject({ url: '/api/v1/things?view=open', headers: a.authed })
-    expect(res.headers.vary).toBe('accept, x-ctws-workspace')
+    expect(res.headers.vary).toBe(`accept, ${WORKSPACE_HEADER}`)
     await app.close()
   })
 
@@ -564,7 +572,7 @@ describe('the table of endpoints', () => {
       const body = e.method === 'GET' ? undefined : { no: 'such' }
       for (const who of [a, inTeam(a, T), inTeam(a, NEVER), nobody, noClient]) {
         const res = await send(who, e.method, href(e, params, query), body)
-        const isSaid = res.headers.vary === 'x-ctws-workspace'
+        const isSaid = res.headers.vary === WORKSPACE_HEADER
         if (isSaid === (e.space === 'account')) wrong.push(`${name} ${res.statusCode}`)
       }
     }
