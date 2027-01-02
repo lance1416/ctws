@@ -61,6 +61,8 @@ export const meetings = pgTable(
     changedById: uuid('changed_by_id')
       .$type<UserId>()
       .references(() => userKeys.id, { onDelete: 'set null' }),
+    /** The `updated_at` that `changed_by_id` goes with: `changedBy()` writes the three. */
+    changedByAt: timestamp('changed_by_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

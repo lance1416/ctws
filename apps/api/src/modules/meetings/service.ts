@@ -22,7 +22,14 @@ import { replaceRows } from '../../platform/db/replace'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { eventLog } from '../../shell/events'
 import { madeBefore } from '../../shell/made'
-import { assertStill, inTheLog, isOfField, teamIds } from '../../shell/members'
+import {
+  assertStill,
+  changedBy,
+  inTheLog,
+  isOfField,
+  lastChangedBy,
+  teamIds,
+} from '../../shell/members'
 import { assertProjectsVisible } from '../../shell/projects'
 import { assertPeopleVisible } from '../people'
 import { recomputeBounds } from './bounds'
@@ -108,11 +115,11 @@ const copyDeletedAttendees = (tx: Tx, from: MeetingId, to: MeetingId) =>
     select ${to}::uuid, person_id from meeting_deleted_attendees where meeting_id = ${from}
     on conflict do nothing`)
 
-const touch = (q: Queryable, { workspaceId, by, now }: Actor, id: MeetingId) =>
+const touch = (q: Queryable, ctx: Actor, id: MeetingId) =>
   q
     .update(meetings)
-    .set({ changedById: by, updatedAt: now })
-    .where(within(scoped(meetings, workspaceId), eq(meetings.id, id)))
+    .set(changedBy(ctx, ctx.now))
+    .where(within(scoped(meetings, ctx.workspaceId), eq(meetings.id, id)))
 
 /** A new series' own columns, its span with them: it has no exceptions yet. */
 const newSeries = <S extends Series>(series: S) => ({ ...series, ...seriesBounds(series, []) })
@@ -287,7 +294,7 @@ async function editFollowing(e: Edit) {
   const before = await asItWas(tx, series, recurrenceId)
   await tx
     .update(meetings)
-    .set({ rrule: endedBefore(series, recurrenceId), changedById: ctx.by, updatedAt: now })
+    .set({ rrule: endedBefore(series, recurrenceId), ...changedBy(ctx, ctx.now) })
     .where(within(scoped(meetings, workspaceId), eq(meetings.id, series.id)))
 
   const nextId = newId(meetingId)
@@ -373,7 +380,7 @@ type EditedAll = { named: LocalTime; change: string | null }
 
 async function editAll(e: Edit): Promise<EditedAll> {
   const { tx, ctx, series, at, attendeeIds, members, projectId } = e
-  const { workspaceId, now } = ctx
+  const { workspaceId } = ctx
   const { next: after, moved } = wholeAs(series, at, e.fields, e.stop)
   const { startsLocal, rrule } = after
   const fields: Fields = {
@@ -392,8 +399,7 @@ async function editAll(e: Edit): Promise<EditedAll> {
     .set({
       ...fields,
       ...(projectId !== undefined ? { projectId } : {}),
-      changedById: ctx.by,
-      updatedAt: now,
+      ...changedBy(ctx, ctx.now),
     })
     .where(within(scoped(meetings, workspaceId), eq(meetings.id, series.id)))
   const lost = dated
@@ -534,7 +540,7 @@ const removeParts = ({ tx, ctx, series }: Cancel, gone: readonly SeriesRow[]) =>
 
 async function cancelFollowing(c: Cancel): Promise<Undo> {
   const { tx, ctx, series, recurrenceId } = c
-  const { workspaceId, now } = ctx
+  const { workspaceId } = ctx
   assertOccurs(series, recurrenceId!)
   // Every one after it includes those of the parts that took over later.
   const later: SeriesRow[] = []
@@ -557,7 +563,7 @@ async function cancelFollowing(c: Cancel): Promise<Undo> {
   const undo = await remove({ tx, ctx, series, gone: later, span, ended })
   await tx
     .update(meetings)
-    .set({ rrule, changedById: ctx.by, updatedAt: now })
+    .set({ rrule, ...changedBy(ctx, ctx.now) })
     .where(within(scoped(meetings, workspaceId), eq(meetings.id, series.id)))
   await tx.execute(sql`
     delete from meeting_exceptions
@@ -633,7 +639,7 @@ const whoseIn = (tx: Tx, ctx: Actor, series: SeriesRow) =>
       series.rrule && (field === 'startsLocal' || field === 'durationMinutes')
         ? undefined
         : isOfField(field),
-    series.changedById,
+    lastChangedBy(series),
   )
 
 /** Throws when one of these fields of the series is not so any more; `at` as in the patch. */

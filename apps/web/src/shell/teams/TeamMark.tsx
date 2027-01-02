@@ -1,4 +1,4 @@
-import type { ProjectColor } from '@ctws/contracts'
+import type { ProjectColor, Team } from '@ctws/contracts'
 import { TeamIcon } from '../../platform/ui/icons'
 
 /** A lookup, not a template: Tailwind only emits classes it can see. */
@@ -28,6 +28,20 @@ export function TeamMark({ color, size }: { color: ProjectColor; size: keyof typ
     <span aria-hidden="true" className={`inline-flex shrink-0 bg-panel ${round}`}>
       <span className={`grid place-items-center border ${box} ${round} ${TINT[color]}`}>
         <TeamIcon size={icon} />
+      </span>
+    </span>
+  )
+}
+
+/** A team by its name, in its colour: which one a page is of. */
+export function TeamTag({ team: { name, color } }: { team: Pick<Team, 'name' | 'color'> }) {
+  return (
+    <span
+      className={`inline-flex h-5 max-w-full items-center gap-1 rounded-control border px-1.5 text-meta font-medium ${TINT[color]}`}
+    >
+      <TeamIcon size={12} aria-hidden="true" className="shrink-0" />
+      <span title={name} className="truncate text-ink">
+        {name}
       </span>
     </span>
   )

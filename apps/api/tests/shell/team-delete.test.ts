@@ -196,6 +196,7 @@ describe('a deleted team', () => {
         color: 'teal',
         tasks: 0,
         people: 3,
+        by: null,
         deletedAt: START.toISOString(),
         until: LAST,
         daysLeft: 30,

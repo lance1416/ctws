@@ -26,8 +26,8 @@ export function textSourceOf(def: {
   deleted?: AnyPgColumn
   /** Written with the text, the module's "changed" stamp. */
   updated?: AnyPgColumn
-  /** Written with it: who changed the thing. */
-  changedBy?: AnyPgColumn
+  /** Written with it: who changed the thing, and that it was this change. */
+  changedBy?: { id: AnyPgColumn; at: AnyPgColumn }
   log(tx: Tx, ctx: Actor, id: string, was: string, next: string): Promise<void>
 }): TextSource {
   const live = (workspaceId: WorkspaceId, more: SQL | undefined) =>
@@ -67,7 +67,10 @@ export function textSourceOf(def: {
       const stamp = def.updated
         ? sql`, ${sql.identifier(def.updated.name)} = ${instant(ctx.now)}`
         : sql``
-      const who = def.changedBy ? sql`, ${sql.identifier(def.changedBy.name)} = ${ctx.by}` : sql``
+      const who = def.changedBy
+        ? sql`, ${sql.identifier(def.changedBy.id.name)} = ${ctx.by},
+            ${sql.identifier(def.changedBy.at.name)} = ${instant(ctx.now)}`
+        : sql``
       await tx.execute(
         sql`update ${def.table} set ${sql.identifier(def.text.name)} = ${next}${stamp}${who} where ${def.id} = ${id}`,
       )

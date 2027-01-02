@@ -60,6 +60,8 @@ export const relatedStageChanges = (registry: LinkRegistry): TimelineSource => (
           kind: 'change',
           id: r.id,
           at: r.at.toISOString(),
+          // Organisations are in private workspaces only.
+          by: null,
           event: {
             type: 'stage_changed',
             payload: {

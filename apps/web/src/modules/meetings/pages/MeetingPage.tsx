@@ -116,7 +116,7 @@ export function MeetingPage({
       }
     />
   )
-  const timeline = <Timeline of={thing} />
+  const timeline = <Timeline of={thing} made={m} />
   if (panel)
     return (
       <InOrder className="flex flex-col">

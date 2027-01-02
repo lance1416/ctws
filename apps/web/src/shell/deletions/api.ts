@@ -1,11 +1,11 @@
-import { api, type DeletedKind, type DeletionId } from '@ctws/contracts'
+import { api, type DeletedKind, type DeletionId, type UserId } from '@ctws/contracts'
 import { call } from '../../platform/http/api'
 import { listPages } from '../lists'
 
 export const deletionKeys = { all: ['deletions'] as const }
 
 /** What was deleted lately and can still come back, the newest first. */
-export const deletionPagesQuery = (asked: { q?: string; type?: DeletedKind }) =>
+export const deletionPagesQuery = (asked: { q?: string; type?: DeletedKind; by?: UserId }) =>
   listPages([...deletionKeys.all, asked], (cursor, signal) =>
     call(api.deletions.list, { query: { ...asked, ...cursor } }, { signal }),
   )

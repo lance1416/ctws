@@ -58,6 +58,8 @@ const task: TaskResponse = {
   nextId: null,
   assignee: null,
   isNewToMe: false,
+  madeBy: null,
+  changedBy: null,
   createdAt: '2026-10-01T00:00:00Z',
   updatedAt: '2026-10-10T09:00:00Z',
 }

@@ -21,6 +21,10 @@ const weekly: MeetingOccurrence = {
   projectName: null,
   attendees: [],
   members: null,
+  madeBy: null,
+  changedBy: null,
+  createdAt: '2026-10-01T09:00:00.000Z',
+  updatedAt: '2026-10-01T09:00:00.000Z',
   deletedAttendees: [],
 }
 

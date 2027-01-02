@@ -67,6 +67,10 @@ const third: MeetingOccurrence = {
   projectName: null,
   attendees: [],
   members: null,
+  madeBy: null,
+  changedBy: null,
+  createdAt: '2026-10-01T09:00:00.000Z',
+  updatedAt: '2026-10-01T09:00:00.000Z',
   deletedAttendees: [],
 }
 const series = { startsLocal: '2026-10-06T09:30', rrule: third.rrule, durationMinutes: 45 }

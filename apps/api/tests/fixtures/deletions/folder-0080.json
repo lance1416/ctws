@@ -1,0 +1,68 @@
+{
+  "type": "folder",
+  "objectId": "01a2d621-5278-73fa-8270-839a0814f596",
+  "title": "Talks",
+  "facts": {
+    "in": null,
+    "color": null,
+    "tasks": 0,
+    "people": 0,
+    "square": null,
+    "meeting": null,
+    "message": null
+  },
+  "kept": {
+    "made": [],
+    "rows": [
+      {
+        "rows": [
+          {
+            "id": "01a2d621-5278-73fa-8270-839a0814f596",
+            "name": "Talks",
+            "open": false,
+            "parent_id": null,
+            "created_at": "2026-12-28T09:00:00+00:00",
+            "updated_at": "2026-12-28T09:00:00+00:00",
+            "workspace_id": "00000000-0000-7000-8000-000000000000"
+          }
+        ],
+        "table": "note_folders",
+        "schema": 80
+      }
+    ],
+    "files": [],
+    "changed": [
+      {
+        "id": "01a2d621-527c-7011-a5ed-f22f51064e58",
+        "now": {
+          "name": "Ideas",
+          "parent_id": null
+        },
+        "was": {
+          "name": "Ideas",
+          "parent_id": "01a2d621-5278-73fa-8270-839a0814f596"
+        },
+        "held": false,
+        "table": "note_folders",
+        "edited": true,
+        "schema": 80
+      },
+      {
+        "id": "01a2d621-527e-77f5-a816-c7bf8a14e0dc",
+        "now": {
+          "folder_id": null,
+          "anchor_type": null
+        },
+        "was": {
+          "folder_id": "01a2d621-5278-73fa-8270-839a0814f596",
+          "anchor_type": null
+        },
+        "held": false,
+        "table": "notes",
+        "edited": false,
+        "schema": 80
+      }
+    ]
+  },
+  "things": []
+}

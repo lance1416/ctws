@@ -26,7 +26,7 @@ import { CHANNELS } from './channel'
 import { repeat } from './repeat'
 import { pageInfo } from './page'
 import { stageResponse } from './project'
-import { whoResponse } from './team'
+import { signedBy, whoResponse } from './team'
 
 export const TASK_STATUSES = ['backlog', 'todo', 'in_progress', 'done', 'cancelled'] as const
 const taskStatus = z.enum(TASK_STATUSES)
@@ -177,6 +177,7 @@ export const taskResponse = z.object({
   assignee: whoResponse.nullable(),
   /** Another member gave it to the reader, who has not opened, planned or started it yet. */
   isNewToMe: z.boolean(),
+  ...signedBy,
   createdAt: instant,
   updatedAt: instant,
 })

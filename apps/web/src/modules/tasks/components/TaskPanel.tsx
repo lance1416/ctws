@@ -307,7 +307,7 @@ export function TaskPanel({
             />
           </div>
 
-          <Timeline of={{ type: 'task', id: task.id }} />
+          <Timeline of={{ type: 'task', id: task.id }} made={task} />
         </>
       )}
       {adding && (

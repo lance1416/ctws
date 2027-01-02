@@ -4,6 +4,7 @@ import { namedParty } from './communication'
 import { instant } from './common'
 import { communicationThreadId, objectId, relationId } from './id'
 import { objectType } from './object'
+import { whoResponse } from './team'
 
 /**
  * A thing's timeline: what happened to it, and what was said, held or written about it,
@@ -18,6 +19,8 @@ const changeEntry = z.object({
   kind: z.literal('change'),
   id: objectId,
   at: instant,
+  /** Who did it, in a team; null in a private workspace and where it is not known. */
+  by: whoResponse.nullable(),
   event: z.object({ type: z.string(), payload: z.unknown() }),
 })
 

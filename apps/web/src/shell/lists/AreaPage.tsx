@@ -52,7 +52,7 @@ export function AreaPage({
    */
   more?: ReactNode
   /** A line under the title on what the list holds. */
-  about?: string
+  about?: ReactNode
   /** Left out while there is nothing to find. */
   search?: (ListText & { label: string }) | undefined
   filters?: ReactNode
@@ -97,7 +97,7 @@ export function AreaPage({
           {more}
           {action && <ActionButton action={action} />}
         </div>
-        {about && <p className="-mt-1.5 text-ui text-muted">{about}</p>}
+        {about && <div className="-mt-1.5 text-ui text-muted">{about}</div>}
         {/* On a phone the filters are one line that moves sideways; the room above and below is a
         finger's. */}
         <div ref={tools} className="flex flex-wrap items-start gap-2 empty:-mt-2.5">

@@ -52,12 +52,10 @@ test('the settings list it last, and each row says what it was and how long is l
     page.getByText('Things stay here for 30 days. After that they are gone for ever.'),
   ).toBeVisible()
   await expect(page.locator('[data-total]:visible')).toHaveText('5')
-  await expect(row(page, 'Thinking in Systems').getByRole('cell')).toHaveText([
-    'Reading',
-    'Today',
-    '30 days',
-    'Restore',
-  ])
+  await expect(row(page, 'Thinking in Systems').getByRole('cell')).toHaveText(
+    ['Reading', 'Today', '30 days', 'Restore'],
+    { useInnerText: true },
+  )
   await expect(row(page, 'Old flat')).toContainText('Project, with 9 tasks')
   await expect(row(page, 'Old flat')).toContainText('Yesterday')
   await expect(row(page, LONG)).toContainText('Task in Move to Hackney')
@@ -70,6 +68,40 @@ test('the settings list it last, and each row says what it was and how long is l
     row(page, 'Talks').boundingBox(),
   ])
   expect(a!.height).toBe(b!.height)
+})
+
+test('beside the settings at 1024, with and without the names of the bar, each name can be read', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await open(page)
+  const bar = page.getByRole('navigation', { name: 'Modules' })
+  const reading = row(page, 'Thinking in Systems')
+  for (const press of [null, 'Show names'] as const) {
+    if (press) await bar.getByRole('button', { name: press }).click()
+    await expect(
+      bar.getByRole('button', { name: press ? 'Icons only' : 'Show names' }),
+    ).toBeVisible()
+    await expect(page.getByRole('columnheader')).toHaveText([
+      'Name',
+      'What',
+      'Deleted',
+      'Left',
+      'Actions',
+    ])
+    await expect(reading.getByRole('cell')).toHaveText([
+      'Reading',
+      'Today',
+      '30 days left',
+      'Restore',
+    ])
+    for (const cell of await reading.getByRole('cell').all()) await expect(cell).toBeVisible()
+    const room = await reading.getByRole('rowheader').evaluate((head) => {
+      const mark = head.firstElementChild!.getBoundingClientRect()
+      return head.getBoundingClientRect().right - mark.right - 10
+    })
+    expect(room, press ?? 'icons only').toBeGreaterThanOrEqual(200)
+  }
 })
 
 test('Restore says where it went, opens it, and gives the focus to the next row', async ({

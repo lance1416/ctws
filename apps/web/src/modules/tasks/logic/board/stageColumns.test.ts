@@ -47,6 +47,8 @@ const task = (
   nextId: null,
   assignee: null,
   isNewToMe: false,
+  madeBy: null,
+  changedBy: null,
   createdAt: '2026-10-01T09:00:00.000Z',
   updatedAt: '2026-10-01T09:00:00.000Z',
   ...over,

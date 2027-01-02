@@ -20,6 +20,10 @@ export function toOccurrenceResponse(o: OccurrenceRow): MeetingOccurrence {
     projectName: o.projectName,
     attendees: o.attendees,
     members: o.members,
+    madeBy: o.madeBy,
+    changedBy: o.changedBy,
+    createdAt: o.createdAt.toISOString(),
+    updatedAt: o.updatedAt.toISOString(),
     deletedAttendees: o.deletedAttendees,
   }
 }
@@ -39,6 +43,10 @@ export function toSeriesResponse(s: SeriesRow, parts: MeetingId[]): MeetingSerie
     projectName: s.projectName,
     attendees: s.attendees,
     members: s.members,
+    madeBy: s.madeBy,
+    changedBy: s.changedBy,
+    createdAt: s.createdAt.toISOString(),
+    updatedAt: s.updatedAt.toISOString(),
     parts,
   }
 }

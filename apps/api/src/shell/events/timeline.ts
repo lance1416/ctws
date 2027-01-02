@@ -4,6 +4,7 @@ import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 import type { Queryable } from '../../platform/db/client'
 import { DomainError } from '../../platform/errors'
 import { type Reader, scoped, within } from '../../platform/db/scope'
+import { whoAre } from '../members/who'
 import type { Subject } from './log'
 import { tombstones } from '../tombstones/tables'
 import { events } from './tables'
@@ -98,6 +99,7 @@ async function changes(
       // Without what only its Undo reads, which is as long as the thing has dates.
       payload: sql<unknown>`${events.payload} - 'change' - 'before' - 'after' - 'stands'`,
       occurredAt: events.occurredAt,
+      byId: events.byId,
     })
     .from(events)
     .where(
@@ -112,10 +114,12 @@ async function changes(
     )
     .orderBy(desc(events.occurredAt), desc(events.id))
     .limit(span.limit)
+  const who = await whoAre(q, span.reader.isTeam ? rows.map((r) => r.byId) : [])
   return rows.map((r) => ({
     kind: 'change',
     id: r.id,
     at: r.occurredAt.toISOString(),
+    by: (r.byId && who.get(r.byId)) || null,
     event: { type: r.type, payload: r.payload },
   }))
 }

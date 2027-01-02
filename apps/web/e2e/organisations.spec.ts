@@ -437,6 +437,34 @@ test('a panel over the list takes none of its columns', async ({ page }) => {
   expect(wide.x + wide.width).toBeLessThan(stage.x)
 })
 
+test('at 1024 beside the names of the bar each name can be read, and every fact is there', async ({
+  page,
+}) => {
+  await harbour(page)
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await page.goto('/organisations')
+  const bar = page.getByRole('navigation', { name: 'Modules' })
+  await bar.getByRole('button', { name: 'Show names' }).click()
+  await expect(bar.getByRole('button', { name: 'Icons only' })).toBeVisible()
+  const firm = listed(page).filter({ hasText: 'Harbour & Lane LLP' })
+  for (const fact of ['Find a lawyer', 'Shortlisted', 'Today', '2 work there'])
+    await expect(firm.getByText(fact)).toBeVisible()
+  await expect(page.getByRole('columnheader')).toHaveText([
+    'Organisation',
+    'Project',
+    'Stage',
+    'Last contact',
+    'Next',
+    'Work there',
+  ])
+  await expect(firm.getByRole('cell')).toHaveCount(5)
+  const room = await firm.getByRole('rowheader').evaluate((head) => {
+    const mark = head.querySelector('a')!.firstElementChild!.getBoundingClientRect()
+    return head.getBoundingClientRect().right - mark.right - 12
+  })
+  expect(room).toBeGreaterThanOrEqual(200)
+})
+
 test('without the last contacts the list still shows, and says what it lacks', async ({ page }) => {
   await harbour(page)
   let fails = true

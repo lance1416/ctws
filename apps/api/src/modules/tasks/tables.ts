@@ -68,6 +68,8 @@ export const tasks = pgTable(
     changedById: uuid('changed_by_id')
       .$type<UserId>()
       .references(() => userKeys.id, { onDelete: 'set null' }),
+    /** The `updated_at` that `changed_by_id` goes with: `changedBy()` writes the three. */
+    changedByAt: timestamp('changed_by_at', { withTimezone: true }),
     /** In a team, the member whose task it is; empty when he leaves the team. */
     assigneeId: uuid('assignee_id').$type<UserId>(),
     /**

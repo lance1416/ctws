@@ -41,6 +41,7 @@ import type { Entry } from '../../shell/deletions'
 import { notePresent } from './present'
 import { bury, getTombstone } from '../../shell/tombstones'
 import { idsOf, type LinkRegistry } from '../../shell/links'
+import { changedBy } from '../../shell/members'
 import { syncMentions } from '../../shell/relations'
 import { forgetMarks, type Mark, markOf } from '../../shell/saves'
 import { folderOf } from './folders'
@@ -352,9 +353,7 @@ async function editNote(
     .set({
       ...shelf,
       ...set,
-      ...(Object.keys(set).length > 0
-        ? { changedById: ctx.by, updatedAt: editedAt(ctx.now, notes.updatedAt) }
-        : {}),
+      ...(Object.keys(set).length > 0 ? changedBy(ctx, editedAt(ctx.now, notes.updatedAt)) : {}),
     })
     .where(eq(notes.id, id))
     .returning()

@@ -23,7 +23,7 @@ import {
 import { calendarEntriesResponse, WINDOW_REFUSED, windowIsBounded } from './calendar'
 import { CHANNELS } from './channel'
 import { pageInfo, pageQuery, LIST_PAGE, listSearch, listTotals } from './page'
-import { whoResponse } from './team'
+import { signedBy, whoResponse } from './team'
 
 /**
  * A meeting, after iCalendar's `VEVENT` (RFC 5545): a wall clock plus a zone and a duration, so a
@@ -239,6 +239,9 @@ export const contactsBeforeResponse = z.object({
  */
 const members = z.object({ wholeTeam: z.boolean(), people: z.array(whoResponse) }).nullable()
 
+/** Of the series, or of this part of one that was changed from a date on. */
+const signed = { ...signedBy, createdAt: instant, updatedAt: instant }
+
 /** A series as it is stored: the rule and what every occurrence shares. */
 export const meetingSeries = z.object({
   id: meetingId,
@@ -255,6 +258,7 @@ export const meetingSeries = z.object({
   projectName: z.string().nullable(),
   attendees: z.array(z.object({ id: personId, name: z.string(), avatarId: fileId.nullable() })),
   members,
+  ...signed,
   /**
    * A series changed "from this one on" goes on as another: the ids of all of its parts, earliest
    * first, this one among them. One never changed so is its only part.
@@ -290,6 +294,7 @@ export const meetingOccurrence = z.object({
   projectName: z.string().nullable(),
   attendees: z.array(z.object({ id: personId, name: z.string(), avatarId: fileId.nullable() })),
   members,
+  ...signed,
   /** Who was at a date already held and has been deleted since: a name, and no page. */
   deletedAttendees: z.array(z.object({ id: personId, name: z.string() })),
 })

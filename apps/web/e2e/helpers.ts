@@ -538,6 +538,28 @@ export async function joinTeam(page: Page, team: string, joinedAt: string): Prom
   if (!out.includes('INSERT 0 1')) throw new Error(`joinTeam: not joined: ${out}`)
 }
 
+/**
+ * Moves a thing in time, in the database: made at `made`, and its last change at `changed`. With
+ * `unsigned`, that change is as a version before wrote it: who changed it is not said.
+ */
+export function writtenAt(
+  table: 'tasks' | 'notes' | 'meetings',
+  id: string,
+  { made, changed, unsigned = false }: { made: string; changed: string; unsigned?: boolean },
+): void {
+  const whole = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/
+  if (!/^[0-9a-f-]{36}$/.test(id) || ![made, changed].every((at) => whole.test(at))) {
+    throw new Error('writtenAt: refusing a malformed argument')
+  }
+  const signed = unsigned ? '' : `, changed_by_at = '${changed}'`
+  const out = psql(
+    `update ${table} set created_at = '${made}', updated_at = '${changed}'${signed} where id = '${id}'; ` +
+      `update events set occurred_at = case when type = 'created' then '${made}'::timestamptz ` +
+      `else '${changed}'::timestamptz end where object_id = '${id}'`,
+  )
+  if (!out.includes('UPDATE 1')) throw new Error(`writtenAt: no row updated: ${out}`)
+}
+
 /** A team made in the database, with the signed-in account as its owner; gives its id. */
 export async function makeTeam(page: Page, name = 'Marsh Lane'): Promise<string> {
   const me = (await (await page.request.get('/api/v1/auth/me', { headers: WEB })).json()) as {

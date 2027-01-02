@@ -22,7 +22,8 @@ type Whose = (field: string) => Promise<UserId | null>
 
 /**
  * That, as the log of the thing says it: `isOf` finds the events of a field. Of a field that has
- * none only this much is known: whoever changed the thing last is the last who can have changed it.
+ * none only this much is known: whoever changed the thing last, which `lastChangedBy` says, is the
+ * last who can have changed it.
  */
 export const inTheLog =
   (
@@ -30,7 +31,7 @@ export const inTheLog =
     ctx: Actor,
     subject: Subject,
     isOf: (field: string) => SQL | undefined,
-    changedById: UserId | null,
+    lastBy: UserId | null,
   ): Whose =>
   async (field) => {
     const named = isOf(field)
@@ -48,7 +49,7 @@ export const inTheLog =
           .limit(1)
       : []
     if (last) return last.byId
-    return changedById === ctx.by ? changedById : null
+    return lastBy === ctx.by ? lastBy : null
   }
 
 /**

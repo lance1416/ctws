@@ -1,0 +1,90 @@
+{
+  "type": "reading",
+  "objectId": "01a2d621-53dd-7574-97f8-b6b185b1b864",
+  "title": "Dune",
+  "facts": {
+    "in": {
+      "id": "01a2d621-53e1-74d0-bee8-6b3671a86517",
+      "type": "project",
+      "title": "P"
+    },
+    "color": null,
+    "tasks": 0,
+    "people": 0,
+    "square": null,
+    "meeting": null,
+    "message": null
+  },
+  "kept": {
+    "made": [],
+    "rows": [
+      {
+        "rows": [
+          {
+            "id": "01a2d621-53dd-7574-97f8-b6b185b1b864",
+            "url": null,
+            "kind": "book",
+            "title": "Dune",
+            "author": null,
+            "status": "todo",
+            "plan_on": null,
+            "created_at": "2026-12-28T09:00:00+00:00",
+            "deleted_at": null,
+            "project_id": "01a2d621-53e1-74d0-bee8-6b3671a86517",
+            "updated_at": "2026-12-28T09:00:00+00:00",
+            "workspace_id": "00000000-0000-7000-8000-000000000000",
+            "fetched_title": null,
+            "recommended_by": null,
+            "fetched_summary": null
+          }
+        ],
+        "table": "reading_items",
+        "schema": 80
+      },
+      {
+        "rows": [
+          {
+            "id": "01a2d621-53de-704f-9481-5014d8617cb8",
+            "type": "created",
+            "by_id": "00000000-0000-7000-8000-000000000001",
+            "payload": {
+              "to": {
+                "url": null,
+                "kind": "book",
+                "title": "Dune"
+              }
+            },
+            "object_id": "01a2d621-53dd-7574-97f8-b6b185b1b864",
+            "object_type": "reading",
+            "occurred_at": "2026-12-28T09:00:00+00:00",
+            "workspace_id": "00000000-0000-7000-8000-000000000000"
+          },
+          {
+            "id": "01a2d621-53e6-7142-b91e-7d4842a2488a",
+            "type": "field_changed",
+            "by_id": "00000000-0000-7000-8000-000000000001",
+            "payload": {
+              "to": "01a2d621-53e1-74d0-bee8-6b3671a86517",
+              "from": null,
+              "field": "projectId"
+            },
+            "object_id": "01a2d621-53dd-7574-97f8-b6b185b1b864",
+            "object_type": "reading",
+            "occurred_at": "2026-12-28T09:00:00+00:00",
+            "workspace_id": "00000000-0000-7000-8000-000000000000"
+          }
+        ],
+        "table": "events",
+        "schema": 80
+      }
+    ],
+    "files": [],
+    "changed": []
+  },
+  "things": [
+    {
+      "id": "01a2d621-53dd-7574-97f8-b6b185b1b864",
+      "type": "reading"
+    }
+  ]
+}

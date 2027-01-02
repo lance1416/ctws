@@ -1,11 +1,12 @@
 import { z } from 'zod'
 import { CHANNELS } from './channel'
 import { instant } from './common'
-import { deletionId, objectId } from './id'
+import { deletionId, objectId, userId } from './id'
 import { localTime } from './meeting'
 import { OBJECT_TYPES } from './object'
 import { projectColors } from './project'
 import { LIST_PAGE, listSearch, listTotals, pageInfo, pageQuery } from './page'
+import { whoResponse } from './team'
 
 /**
  * What was deleted lately and can still be brought back. One delete is one entry, whatever went
@@ -86,6 +87,8 @@ const deletion = z.object({
   tasks: count,
   /** For a team only: how many members it had, its owner among them. */
   people: count,
+  /** Who deleted it, in a team; null in a private workspace and when the account is gone. */
+  by: whoResponse.nullable(),
   deletedAt: instant,
   /** The last moment it can be brought back: the end of the account's day, 30 days on. */
   until: instant,
@@ -100,6 +103,8 @@ export const deletionsQuery = z
     /** In the name. */
     q: listSearch,
     type: deletedKind.optional(),
+    /** Who deleted it. */
+    by: userId.optional(),
     ...pageQuery(LIST_PAGE),
   })
   .strict()
@@ -112,6 +117,8 @@ export const deletionsResponse = z.object({
   newest: instant.nullable(),
   /** Each kind's own number, the same whatever is asked; a kind with none is left out. */
   kinds: z.array(z.object({ type: deletedKind, count })),
+  /** In a team, who deleted them and how many each, the same whatever is asked; by name. */
+  people: z.array(whoResponse.extend({ count })),
   page: pageInfo,
 })
 export type DeletionsResponse = z.infer<typeof deletionsResponse>

@@ -7,6 +7,7 @@ import { SAVE_HEADER, saveOf } from '../../platform/http/saveOrder'
 import { LONG_SAVE, on, serve } from '../../platform/http/serve'
 import { actorOf, currentUser, readerOf } from '../../shell/auth'
 import type { LinkRegistry } from '../../shell/links'
+import { signed, signersOf, whoAre } from '../../shell/members'
 import { getNote, listNotes, wordCount } from './queries'
 import { createFolder, deleteFolder, listFolders, updateFolder } from './folders'
 import {
@@ -39,6 +40,7 @@ async function respond(
       names.set(`${type}:${thing.id}`, thing.title)
     }
   }
+  const who = await whoAre(q, signersOf(reader, rows))
   return rows.map((n) => ({
     id: n.id,
     title: n.title,
@@ -57,6 +59,7 @@ async function respond(
     words: wordCount(n.body),
     heldAt: n.heldAt?.toISOString() ?? null,
     day: n.day,
+    ...signed(n, who),
     createdAt: n.createdAt.toISOString(),
     updatedAt: n.updatedAt.toISOString(),
   }))
