@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { useBlocker } from 'react-router-dom'
 import { LeaveGuardContext } from './leaveGuard'
-import { useUnsavedText } from './unsavedText'
+import { letGoOf, useUnsavedText } from './unsavedText'
 
 /**
  * One in-pane question for every way to lose an edit: closing, navigating, or logging out (asked
@@ -23,7 +23,11 @@ export type UnsavedGuard = {
   release: (go: () => void) => void
 }
 
-export function useUnsavedGuard(dirty: boolean): UnsavedGuard {
+/** `form`: its own, where the question is not drawn inside it. */
+export function useUnsavedGuard(
+  dirty: boolean,
+  form?: React.RefObject<HTMLFormElement | null>,
+): UnsavedGuard {
   const [askDiscard, setAskDiscard] = useState(false)
   const [logoutVia, setLogoutVia] = useState<(() => void) | null>(null)
   const [exitVia, setExitVia] = useState<(() => void) | null>(null)
@@ -79,6 +83,7 @@ export function useUnsavedGuard(dirty: boolean): UnsavedGuard {
     },
     discard: () => {
       released.current = true
+      letGoOf(form?.current ?? focusOn.current?.closest('form'))
       setAskDiscard(false)
       setLogoutVia(null)
       setExitVia(null)

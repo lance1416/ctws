@@ -410,6 +410,95 @@ test('a form that is refused as the person goes asks first', async ({ page }) =>
   await expect(theSwitch(page)).toHaveText(NAME)
 })
 
+test('a message with words only in its text, refused late, is not left behind', async ({
+  page,
+}) => {
+  await registerFreshUser(page, '/')
+  await makeTeam(page, NAME)
+  const { id } = await apiPost<{ id: string }>(page, '/people', { name: 'Lena Fischer' })
+  const answer = gate()
+  const sent = gate()
+  await page.route('**/api/v1/communication', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    sent.open()
+    await answer.wait
+    await route.fulfill({ status: 500 })
+  })
+  await page.goto(`/people/${id}`)
+  await page
+    .getByRole('main')
+    .getByRole('button', { name: /^Log a message/ })
+    .click()
+  const said = page.getByRole('textbox', { name: 'What was said' })
+  await expect(page.locator('.cm-content')).toBeVisible()
+  await said.fill('The lease comes on Monday.')
+  await page.getByRole('button', { name: /^Save/ }).click()
+  await sent.wait
+  await goTo(page, NAME)
+  await expect(question(page)).toBeVisible()
+  answer.open()
+  await expect(question(page)).toHaveCount(0)
+  await expect(page.getByText('You have unsaved changes.')).toBeVisible()
+  await page.getByRole('button', { name: 'Keep editing' }).click()
+  await expect(said).toContainText('The lease comes on Monday.')
+  expect(pathOf(page)).toBe(`/people/${id}`)
+})
+
+test('the reason of a reminder that is refused asks first, and is there to send again', async ({
+  page,
+}) => {
+  const project = await openProject(page)
+  await apiPost(page, '/tasks', { title: 'Find the lamp', projectId: project })
+  await openTaskPane(page, project, 'Find the lamp')
+  const answer = gate()
+  await page.route('**/reminders/**', async (route) => {
+    if (route.request().method() !== 'PUT') return route.fallback()
+    await answer.wait
+    await route.fulfill({ status: 500 })
+  })
+  await page.locator('body').click({ position: { x: 1, y: 1 } })
+  await page.keyboard.press('r')
+  const dialog = page.getByRole('dialog', { name: 'Remind me about Find the lamp' })
+  await dialog.getByRole('button', { name: 'Tomorrow' }).click()
+  await dialog.getByLabel('Reason (optional)').fill('Ask Lena first')
+  await dialog.getByRole('button', { name: 'Remind me' }).click()
+  await expect(dialog).toHaveCount(0)
+  await goTo(page, NAME)
+  answer.open()
+  await expect(question(page)).toContainText('Something you wrote isn’t saved.')
+  await question(page).getByRole('button', { name: 'Keep writing' }).click()
+  await page.locator('body').click({ position: { x: 1, y: 1 } })
+  await page.keyboard.press('r')
+  await expect(dialog.getByLabel('Reason (optional)')).toHaveValue('Ask Lena first')
+  await page.unrouteAll()
+  await dialog.getByRole('button', { name: 'Tomorrow' }).click()
+  const saved = page.waitForResponse((r) => r.request().method() === 'PUT')
+  await dialog.getByRole('button', { name: 'Remind me' }).click()
+  expect((await saved).ok()).toBe(true)
+  await goTo(page, NAME)
+  await expect(theSwitch(page)).toHaveText(NAME)
+})
+
+test('Discard in one form keeps what is written in another', async ({ page }) => {
+  await registerFreshUser(page, '/')
+  await makeTeam(page, NAME)
+  const { id } = await apiPost<{ id: string }>(page, '/people', { name: 'Lena Fischer' })
+  await page.goto(`/people/${id}`)
+  await page.getByRole('button', { name: 'Add a web link' }).click()
+  const address = webLink(page).getByRole('textbox', { name: 'Address' })
+  await address.fill('example.com/bell')
+  await page
+    .getByRole('main')
+    .getByRole('button', { name: /^Log a message/ })
+    .click()
+  await page.getByRole('textbox', { name: 'Subject' }).fill('The lease')
+  await goTo(page, NAME)
+  await page.getByRole('button', { name: 'Discard changes' }).click()
+  await expect(question(page)).toContainText('Something you wrote isn’t saved.')
+  await question(page).getByRole('button', { name: 'Keep writing' }).click()
+  await expect(address).toHaveValue('example.com/bell')
+})
+
 test('what was said not to be saved, and closed, is not asked about; it is there on return', async ({
   page,
 }) => {

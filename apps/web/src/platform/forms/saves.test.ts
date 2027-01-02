@@ -1,6 +1,7 @@
 import { QueryClient } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../http/api'
+import { isClosed } from '../http/outOfTeam'
 import { forgetDrafts } from '../ui/drafts'
 import { isTextUnsaved, unsavedText } from '../ui/unsavedText'
 import type { FormSpec } from './kept'
@@ -19,6 +20,11 @@ import {
   saveForm,
   unsavedValues,
 } from './saves'
+
+vi.mock(import('../http/outOfTeam'), async (real) => ({
+  ...(await real()),
+  isClosed: vi.fn(() => false),
+}))
 
 type V = { name: string; note: string }
 const spec: FormSpec<V> = {
@@ -203,6 +209,9 @@ describe('a value written in place', () => {
     // Said at the foot and closed there: nothing on the page shows it until it is opened again.
     dismissFailedForms()
     expect([isTextUnsaved(), await finishValues(3000)]).toEqual([false, true])
+    // That page is closed to the person since: the words can be had nowhere else.
+    vi.mocked(isClosed).mockReturnValueOnce(true)
+    expect(unsavedText()).toBe('Yan')
     formShown('f', () => {}, { isPicked: false })
     formSeen('f', true)
     expect([unsavedText(), await finishValues(3000)]).toEqual(['Yan', false])

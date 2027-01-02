@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { holdSent, type SentText, sentTextEnded } from '../../platform/forms/useSentText'
 import { inTurn, newerWaits } from '../../platform/http/inTurn'
 import { isOffline, OFFLINE_WHY } from '../../platform/http/online'
 import { refusalText } from '../../platform/http/retry'
@@ -16,7 +17,8 @@ import {
   type Set,
 } from './api'
 
-const turnOf = (thing: Reminded) => `reminder:${thing.type}:${thing.id}`
+/** What the writes of a thing's reminder wait their turn under, and its reason is held under. */
+export const turnOf = (thing: Reminded) => `reminder:${thing.type}:${thing.id}`
 const same = (a: Reminded) => (r: Reminder) => r.object.type === a.type && r.object.id === a.id
 
 /**
@@ -60,15 +62,18 @@ export function useReminderWrites() {
   }
 
   const set = useMutation({
-    mutationFn: ({ thing, body }: { thing: Reminded; body: Set }) =>
+    mutationFn: ({ thing, body }: { thing: Reminded; body: Set; sent: SentText | null }) =>
       inTurn(turnOf(thing), () => setReminder(thing, body)),
     onMutate: ({ thing, body }) => show(thing, body),
     onError: (e, vars, was) => {
       // One chosen since is what shows, and a Retry would undo it.
-      if (newerWaits(turnOf(vars.thing))) return
+      const isReplaced = newerWaits(turnOf(vars.thing))
+      sentTextEnded(vars.sent, isReplaced)
+      if (isReplaced) return
       putBack(was)
       say.failed(() => set.mutate(vars), refusalText(e))
     },
+    onSuccess: (_, { sent }) => sentTextEnded(sent, true),
     meta: { changes: [], awaits: [reminderKeys.all], ownsError: true },
   })
 
@@ -100,10 +105,10 @@ export function useReminderWrites() {
   }
 
   return {
-    /** Sets the thing's reminder, replacing the one it had. */
-    set: (thing: Reminded, body: Set) => {
+    /** Sets the thing's reminder, replacing the one it had. `typed`: its reason was written now. */
+    set: (thing: Reminded, body: Set, typed = false) => {
       if (!online()) return false
-      set.mutate({ thing, body })
+      set.mutate({ thing, body, sent: holdSent(turnOf(thing), typed ? body.why : null) })
       return true
     },
     /** Takes it away, and offers it back as it `was`. */

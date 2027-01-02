@@ -1,7 +1,7 @@
 import { beforeEach, expect, it } from 'vitest'
 import { forgetDrafts } from '../ui/drafts'
 import { unsavedText } from '../ui/unsavedText'
-import { holdSent, sentTextEnded } from './useSentText'
+import { holdSent, refusedText, sentTextEnded } from './useSentText'
 
 beforeEach(() => forgetDrafts())
 
@@ -15,7 +15,9 @@ it('holds a name until it is saved', () => {
 it('holds one that is refused until the list is changed again, and one that waits its turn', () => {
   const one = holdSent('stages', 'Under water')
   const two = holdSent('stages', 'Ashore')
+  expect(refusedText('stages')).toBeNull()
   sentTextEnded(one, false)
+  expect(refusedText('stages')).toBe('Under water')
   expect(unsavedText()).toBe('Under water\n\nAshore')
   holdSent('circles', null)
   expect(unsavedText()).toBe('Under water\n\nAshore')

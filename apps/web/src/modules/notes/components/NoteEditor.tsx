@@ -288,6 +288,7 @@ export function NoteEditor({
               aria-label="Title"
               // Written where it reads, as the text is: the cursor shows where, no ring round it.
               data-bare
+              data-kept
               placeholder={named ?? 'Title'}
               value={title}
               autoFocus={note === null}

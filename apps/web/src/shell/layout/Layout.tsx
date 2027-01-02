@@ -20,12 +20,7 @@ import {
 } from '../../platform/http/outOfTeam'
 import { finishValues, finishWrites } from '../../platform/forms/saves'
 import { OutOfTeamLine, StaysForText } from '../../platform/ui/OutOfTeam'
-import {
-  isLineUnsaved,
-  isTextUnsaved,
-  letGoOfForms,
-  useTextInBoxes,
-} from '../../platform/ui/unsavedText'
+import { isLineUnsaved, isTextUnsaved, useTextInBoxes } from '../../platform/ui/unsavedText'
 import { useUndo } from '../../platform/ui/undo'
 import type { SessionEnded } from '../auth/Login'
 import { useForgetAccount } from '../auth/useForgetAccount'
@@ -140,11 +135,7 @@ export function Layout() {
   const leaveBy = async ({ go, unsaved, withValues = false }: WayOut) => {
     const withAll = withValues || isClosed()
     // An open form with unsaved edits asks first, and runs this if let go.
-    const formAsks = () =>
-      leaveGuard.current?.(() => {
-        letGoOfForms()
-        void out(true)
-      }) ?? false
+    const formAsks = () => leaveGuard.current?.(() => void out(true)) ?? false
     const out = async (isLetGo: boolean) => {
       const isSaved = await finishAll(LAST_SAVES_MS, withAll)
       // One that was on its way then, and was refused, has its words to lose again.
@@ -153,6 +144,7 @@ export function Layout() {
       ask(unsaved)
       if (!(await finishAll(LATE_SAVES_MS, withAll)) || asked.current !== unsaved) return
       ask(null)
+      if (withAll && !isLetGo && formAsks()) return
       go()
     }
     if (!formAsks()) await out(false)

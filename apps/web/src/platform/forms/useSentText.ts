@@ -24,6 +24,10 @@ export function holdSent(of: string, text: string | null): SentText | null {
   return one
 }
 
+/** What was refused of it, to be sent again. */
+export const refusedText = (of: string): string | null =>
+  [...sent].findLast((s) => s.of === of && s.isRefused)?.text ?? null
+
 export function sentTextEnded(one: SentText | null, isSaved: boolean): void {
   if (!one) return
   if (isSaved) sent.delete(one)

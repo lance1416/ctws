@@ -18,7 +18,8 @@ export function useUnsavedText(text: Source): void {
 
 /** A box for a text. One that finds or confirms something, or that is read as a day, is not. */
 const BOX = 'textarea, input:is([type=text], [type=url], [type=email], [type=tel], :not([type]))'
-const NO_TEXT = '[role=combobox], [role=search] *, [data-reads], [data-finds], [data-saved] *'
+const NO_TEXT =
+  '[role=combobox], [role=search] *, [data-reads], [data-finds], [data-kept], [data-saved] *'
 
 type Box = HTMLInputElement | HTMLTextAreaElement
 /** The boxes that somebody was in, each with what it had as they came to it. */
@@ -36,7 +37,7 @@ const keepsText = (box: Box) => box.closest('form') !== null || box.matches('[ar
 /**
  * The words of every box on the page that differ from what was in it before: nothing else may know
  * of them until they are sent. A form that stays on the page with what it saved says so itself, as
- * `data-saved`.
+ * `data-saved`; so does a box whose words are kept elsewhere as they are typed, as `data-kept`.
  */
 export function useTextInBoxes(): void {
   const inBox = useRef<Box | null>(null)
@@ -70,9 +71,9 @@ export function useTextInBoxes(): void {
   })
 }
 
-/** The person let go of what is in the forms on the page: it is asked about no more. */
-export function letGoOfForms(): void {
-  for (const box of boxes.keys()) if (box.closest('form')) boxes.set(box, box.value)
+/** The person let go of what is in a form: it is asked about no more. */
+export function letGoOf(form: Element | null | undefined): void {
+  for (const box of boxes.keys()) if (form?.contains(box)) boxes.set(box, box.value)
 }
 
 const held = () => [...sources].map((text) => text()).filter((t) => t !== null)
