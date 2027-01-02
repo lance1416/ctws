@@ -4,6 +4,12 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useId, useRef, useState } from 'react'
 import { useComposing } from '../../../../platform/keyboard/composition'
+import {
+  holdSent,
+  type SentText,
+  sentTextEnded,
+  useSentText,
+} from '../../../../platform/forms/useSentText'
 import { problemText } from '../../../../platform/http/api'
 import { Button } from '../../../../platform/ui/Button'
 import { DetailHead, DetailPane } from '../../../../platform/ui/DetailPane'
@@ -47,16 +53,22 @@ export function EditStages({
   const qc = useQueryClient()
   // Said even when a later change went through.
   const [failed, setFailed] = useState<unknown>(null)
+  const list = `stages:${project.id}`
+  useSentText(list)
   const save = useMutation({
-    mutationFn: async (edit: Edit) => {
+    mutationFn: async ({ edit }: { edit: Edit; sent: SentText | null }) => {
       const { queryKey } = projectTasksQuery(project.id)
       const now = qc.getQueryData(queryKey)?.stages ?? stages
       const saved = await putStages(project.id, { stages: edit(asEntries(now)) })
       await qc.cancelQueries({ queryKey })
       qc.setQueryData(queryKey, (was) => was && { ...was, stages: saved.stages })
     },
-    scope: { id: `stages:${project.id}` },
-    onError: setFailed,
+    scope: { id: list },
+    onSuccess: (_, { sent }) => sentTextEnded(sent, true),
+    onError: (error, { sent }) => {
+      sentTextEnded(sent, false)
+      setFailed(error)
+    },
     // A rename or a merge reaches the tasks at those stages, and their tree.
     meta: { changes: ['task'], awaits: [projectTasksQuery(project.id).queryKey], ownsError: true },
   })
@@ -75,13 +87,14 @@ export function EditStages({
     placeOf: (_, over) => placeOf(over),
   })
 
-  const write = (edit: Edit) => {
+  /** `name`: the one that was typed for it. */
+  const write = (edit: Edit, name: string | null = null) => {
     setFailed(null)
-    save.mutate(edit)
+    save.mutate({ edit, sent: holdSent(list, name) })
   }
   /** That stage changed, the others as they are. */
   const change = (id: StageId, to: Partial<Entry>) =>
-    write((now) => now.map((e) => (e.id === id ? { ...e, ...to } : e)))
+    write((now) => now.map((e) => (e.id === id ? { ...e, ...to } : e)), to.name)
   const rename = (stage: StageResponse, name: string) => {
     const other = stages.find((s) => s.id !== stage.id && same(s.name, name))
     if (other) setMerging({ from: stage, into: other })
@@ -161,7 +174,7 @@ export function EditStages({
             onCancel={() => setAdding(false)}
             onAdd={(name) => {
               setAdding(false)
-              write((now) => (now.some((e) => same(e.name, name)) ? now : [...now, { name }]))
+              write((now) => (now.some((e) => same(e.name, name)) ? now : [...now, { name }]), name)
             }}
           />
         ) : (
