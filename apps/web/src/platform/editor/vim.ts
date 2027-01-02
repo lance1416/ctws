@@ -553,6 +553,12 @@ export function vimHoldsEscape(view: EditorView | null = focused): boolean {
   return vim.insertMode || vim.visualMode || pending
 }
 
+/** Whether the letters typed are vim's commands and no text. */
+export function vimCommands(view: EditorView): boolean {
+  const vim = vimOf(view)
+  return Boolean(vim) && !vim?.insertMode
+}
+
 /** Whether vim is in NORMAL with nothing half typed: a j or a k is a plain step. */
 export function vimAtRest(view: EditorView): boolean {
   const vim = vimOf(view)

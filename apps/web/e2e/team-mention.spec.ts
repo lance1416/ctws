@@ -346,6 +346,170 @@ test('a name cut by a part of it, or by its words alone, is pasted whole', async
   await expect.poll(stored).toBe(`Ask  nowk ${maya}${maya}`)
 })
 
+/** The cursor `n` letters from the start of the line, as the line is drawn with a name in it. */
+async function lettersIn(page: Page, n: number, key = 'ArrowRight') {
+  await page.keyboard.press('Home')
+  for (let i = 0; i < n; i++) await page.keyboard.press(key)
+}
+
+test('letters typed at either edge of a whole name go beside it', async ({ page, newContext }) => {
+  const { team, robin, idOf } = await harbour(page, async () => (await newContext()).newPage())
+  const maya = `[@Maya Lindqvist](ctws://member/${idOf('Maya')})`
+  const { stored } = await openNote(page, robin, `/t/${team}`, maya)
+  await lines(page).last().click()
+  await page.keyboard.press('End')
+  await page.keyboard.type('now')
+  await expect.poll(stored).toBe(`${maya}now`)
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect.poll(stored).toBe(maya)
+  // Out of the name by the arrows, to its end and to its start.
+  await page.keyboard.press('End')
+  for (const key of ['ArrowLeft', 'ArrowLeft', 'ArrowLeft']) await page.keyboard.press(key)
+  for (const key of ['ArrowRight', 'ArrowRight', 'ArrowRight']) await page.keyboard.press(key)
+  await page.keyboard.type('!')
+  await expect.poll(stored).toBe(`${maya}!`)
+  await lettersIn(page, 1)
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.type('So ')
+  await expect.poll(stored).toBe(`So ${maya}!`)
+  // A press just beside it.
+  const box = (await named(page).boundingBox())!
+  await page.mouse.click(box.x + box.width - 1, box.y + box.height / 2)
+  await page.keyboard.type('?')
+  await expect.poll(stored).toBe(`So ${maya}?!`)
+  await page.mouse.click(box.x + 1, box.y + box.height / 2)
+  await page.keyboard.type('x')
+  await expect.poll(stored).toBe(`So x${maya}?!`)
+  // Enter there breaks the line, not the mention.
+  await page.keyboard.press('End')
+  for (const key of ['ArrowLeft', 'ArrowLeft', 'ArrowLeft']) await page.keyboard.press(key)
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('Enter')
+  await expect.poll(stored).toBe(`So x${maya}\n?!`)
+})
+
+test('typed or pasted over a part of a whole name, all of it is replaced', async ({
+  page,
+  newContext,
+}) => {
+  const { team, robin, idOf } = await harbour(page, async () => (await newContext()).newPage())
+  const maya = `[@Maya Lindqvist](ctws://member/${idOf('Maya')})`
+  const { stored } = await openNote(page, robin, `/t/${team}`, `Ask ${maya} now`)
+  await lines(page).last().click()
+  await lettersIn(page, 2)
+  for (let i = 0; i < 8; i++) await page.keyboard.press('Shift+ArrowRight')
+  await page.keyboard.type('k them')
+  await expect.poll(stored).toBe('Ask them now')
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect.poll(stored).toBe(`Ask ${maya} now`)
+  // From the end of the line into the name, over it what “As” was copied as.
+  await lettersIn(page, 2, 'Shift+ArrowRight')
+  await page.keyboard.press('ControlOrMeta+c')
+  await page.keyboard.press('End')
+  for (let i = 0; i < 8; i++) await page.keyboard.press('Shift+ArrowLeft')
+  await page.keyboard.press('ControlOrMeta+v')
+  await expect.poll(stored).toBe('Ask As')
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect.poll(stored).toBe(`Ask ${maya} now`)
+})
+
+test('letters inside a name, and at the edge of a web link, stay where they are typed', async ({
+  page,
+  newContext,
+}) => {
+  const { team, robin, idOf } = await harbour(page, async () => (await newContext()).newPage())
+  const maya = `[@Maya Lindqvist](ctws://member/${idOf('Maya')})`
+  const { stored } = await openNote(page, robin, `/t/${team}`, maya)
+  await lines(page).last().click()
+  await page.keyboard.press('End')
+  for (const key of ['ArrowLeft', 'ArrowLeft']) await page.keyboard.press(key)
+  await page.keyboard.type('x')
+  await expect.poll(stored).toBe(maya.replace('vist', 'visxt'))
+  // Its last word written anew is in the name to the last letter; Enter is after it.
+  const box = (await named(page).boundingBox())!
+  await page.mouse.dblclick(box.x + box.width - 20, box.y + box.height / 2)
+  await page.keyboard.type('Berg')
+  const berg = maya.replace('Lindqvist', 'Berg')
+  await expect.poll(stored).toBe(berg)
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('Hi')
+  await expect.poll(stored).toBe(`${berg}\nHi`)
+
+  const web = '[the site](https://example.com/a)'
+  const link = await openNote(page, robin, `/t/${team}`, web)
+  await lines(page).last().click()
+  await lettersIn(page, '[the site'.length)
+  await page.keyboard.type('s')
+  await expect.poll(link.stored).toBe(web.replace('site', 'sites'))
+})
+
+test('letters an IME composes at either edge of a whole name go beside it', async ({
+  page,
+  newContext,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'composition is driven through Chromium’s protocol')
+  const { team, robin, idOf } = await harbour(page, async () => (await newContext()).newPage())
+  const maya = `[@Maya Lindqvist](ctws://member/${idOf('Maya')})`
+  const { stored } = await openNote(page, robin, `/t/${team}`, maya)
+  const cdp = await page.context().newCDPSession(page)
+  const compose = async (...steps: string[]) => {
+    // An IME’s key comes first, as 229.
+    await cdp.send('Input.dispatchKeyEvent', {
+      type: 'rawKeyDown',
+      key: 'Process',
+      windowsVirtualKeyCode: 229,
+    })
+    for (const text of steps)
+      await cdp.send('Input.imeSetComposition', {
+        text,
+        selectionStart: text.length,
+        selectionEnd: text.length,
+      })
+    await cdp.send('Input.insertText', { text: '三' })
+  }
+  await lines(page).last().click()
+  await page.keyboard.press('End')
+  await compose('s', 'sa', 'san')
+  await expect.poll(stored).toBe(`${maya}三`)
+  await lettersIn(page, 1)
+  await page.keyboard.press('ArrowLeft')
+  await compose('s', 'sa', 'san')
+  await expect.poll(stored).toBe(`三${maya}三`)
+  // Over the end of the name and the letter after it.
+  await page.keyboard.press('End')
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+ArrowLeft')
+  await compose('s', 'sa', 'san')
+  await expect.poll(stored).toBe('三三')
+})
+
+test('with vim’s keys: INSERT at either edge writes beside a whole name', async ({
+  page,
+  newContext,
+}) => {
+  const { team, robin, idOf } = await harbour(page, async () => (await newContext()).newPage())
+  await asking(page, null)('PATCH', '/auth/me', { vimKeys: true })
+  const maya = `[@Maya Lindqvist](ctws://member/${idOf('Maya')})`
+  const { stored } = await openNote(page, robin, `/t/${team}`, maya)
+  const mode = page.locator('footer[aria-label="Status"] [data-vim-mode]')
+  await lines(page).last().click()
+  await expect(mode).toContainText('NORMAL')
+  await page.keyboard.press('I')
+  await page.keyboard.type('So ')
+  await page.keyboard.press('End')
+  await page.keyboard.type('!')
+  await expect.poll(stored).toBe(`So ${maya}!`)
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.type('?')
+  await expect.poll(stored).toBe(`So ${maya}?!`)
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('u')
+  await expect.poll(stored).not.toBe(`So ${maya}?!`)
+  await expect(named(page)).toHaveText('@Maya Lindqvist')
+})
+
 test('one Undo after choosing a name has the letters typed back', async ({ page, newContext }) => {
   const { team, robin } = await harbour(page, async () => (await newContext()).newPage())
   const { stored } = await openNote(page, robin, `/t/${team}`, 'Ask ')

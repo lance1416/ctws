@@ -1,11 +1,19 @@
 import { isolateHistory } from '@codemirror/commands'
 import { syntaxTree } from '@codemirror/language'
-import { EditorSelection, EditorState, type Extension, Prec } from '@codemirror/state'
+import {
+  EditorSelection,
+  EditorState,
+  type Extension,
+  Prec,
+  type SelectionRange,
+  StateField,
+} from '@codemirror/state'
 import { type DecorationSet, EditorView, keymap } from '@codemirror/view'
 import { memberIn } from '@ctws/core'
 import type { SyntaxNode } from '@lezer/common'
 import { mentionOf } from '../notes/mention'
 import { linkParts } from './links'
+import { vimCommands } from './vim'
 
 /**
  * A mention of a thing or a member: all of it, where its words start and end in it, and where a `\`
@@ -36,7 +44,8 @@ function mentionAt(
   return { from, to, start, end, escapes: node.getChildren('Escape').map((e) => e.from) }
 }
 
-type Taken = { from: number; to: number; isWhole: boolean }
+type Ends = { from: number; to: number }
+type Taken = Ends & { isWhole: boolean }
 
 /**
  * What goes where the text from `from` to `to` is to go: all of a mention it takes any of the marks
@@ -70,6 +79,19 @@ function takenFor(
   return taken
 }
 
+/** A key that types one; 229 is one an IME has taken, whatever its name. */
+const isLetter = (e: KeyboardEvent) =>
+  e.keyCode === 229 || (e.key.length === 1 && !e.ctrlKey && !e.metaKey)
+
+/**
+ * Whether the last thing done was to write. The cursor is put outside before a letter is, so one
+ * at the end of a name just written in is still in it: its last word is being replaced.
+ */
+const isWriting = StateField.define<boolean>({
+  create: () => false,
+  update: (is, tr) => (tr.docChanged ? tr.isUserEvent('input') : is && !tr.selection),
+})
+
 const SELECTED = ['delete.selection', 'delete.cut']
 const DELETES = ['delete.backward', 'delete.forward', ...SELECTED]
 
@@ -99,41 +121,69 @@ export function wholeMention(hiddenIn: (state: EditorState) => DecorationSet | n
       ...(changes.some((c) => c.isWhole) && { annotations: isolateHistory.of('full') }),
     }
   })
-  /** What is cut is what goes: the selection is made that first, and the clipboard has it all. */
-  const cut = EditorView.domEventHandlers({
-    cut: (_, view) => {
-      const { state } = view
-      const hidden = hiddenIn(state)
-      if (!hidden || state.readOnly || state.selection.ranges.every((r) => r.empty)) return
-      const ranges = state.selection.ranges.map((r) => {
-        if (r.empty) return r
-        const { from, to } = takenFor(state, hidden, r.from, r.to, true)
-        return EditorSelection.range(from, to)
-      })
-      const selection = EditorSelection.create(ranges, state.selection.mainIndex)
-      if (!selection.eq(state.selection)) view.dispatch({ selection })
-    },
-  })
-  /** At an edge of the words the cursor looks to be outside the mention: there it is, then. */
-  const settle = (view: EditorView, forward: boolean) => {
+  /**
+   * Before a key or a text does anything: the ends of the selection where they look to be, by
+   * `ready`, and not among marks that nobody sees.
+   */
+  const settle = (view: EditorView, ready: (r: SelectionRange, hidden: DecorationSet) => Ends) => {
     const { state } = view
-    const { head, empty } = state.selection.main
     const hidden = hiddenIn(state)
-    const m = empty && hidden ? mentionAt(state, hidden, head, -1) : null
-    if (!m || head <= m.from || head >= m.to) return
-    const [isBefore, isAfter] = [head <= m.start, head >= m.end]
-    if (isBefore && (forward || !isAfter)) view.dispatch({ selection: { anchor: m.from } })
-    else if (isAfter) view.dispatch({ selection: { anchor: m.to } })
+    if (!hidden || state.readOnly) return
+    const ranges = state.selection.ranges.map((r) => {
+      const { from, to } = ready(r, hidden)
+      return from === r.from && to === r.to ? r : EditorSelection.range(from, to)
+    })
+    if (ranges.some((r, i) => r !== state.selection.ranges[i]))
+      view.dispatch({ selection: EditorSelection.create(ranges, state.selection.mainIndex) })
   }
-  // End leaves the cursor at the edge of a name: a mention pasted into another is none.
-  const paste = EditorView.domEventHandlers({ paste: (_, view) => settle(view, false) })
+  /** At an edge of its words the cursor looks to be outside a mention: there it is, then. */
+  const outside = (view: EditorView, forward = false) =>
+    settle(view, (r, hidden) => {
+      const m = r.empty ? mentionAt(view.state, hidden, r.head, -1) : null
+      if (!m || r.head <= m.from || r.head >= m.to) return r
+      const [isBefore, isAfter] = [r.head <= m.start, r.head >= m.end]
+      const at = isBefore && (forward || !isAfter) ? m.from : isAfter ? m.to : r.head
+      return { from: at, to: at }
+    })
+  /** A selection with all of the mentions it takes a part of. */
+  const whole = (view: EditorView) =>
+    settle(view, (r, hidden) => (r.empty ? r : takenFor(view.state, hidden, r.from, r.to, true)))
+  const write = (view: EditorView, isLineEnd = false) => {
+    if (vimCommands(view)) return
+    if (isLineEnd || !view.state.field(isWriting)) outside(view)
+    whole(view)
+  }
+
+  const events = EditorView.domEventHandlers({
+    // What is cut is what goes, and the clipboard has it all.
+    cut: (_, view) => whole(view),
+    paste: (_, view) => write(view),
+    // Before the first letter: the cursor cannot be moved under a composition. Safari starts one
+    // before it tells of the key.
+    compositionstart: (_, view) => write(view),
+  })
   const keys = keymap.of([
     {
       any: (view, e) => {
-        if (e.key === 'Backspace' || e.key === 'Delete') settle(view, e.key === 'Delete')
+        if (vimCommands(view)) return false
+        if (e.key === 'Backspace' || e.key === 'Delete') outside(view, e.key === 'Delete')
+        else if (e.key === 'Enter') write(view, true)
+        else if (/^(Process|Unidentified|Dead)$/.test(e.key) || isLetter(e)) write(view)
         return false
       },
     },
   ])
-  return [take, Prec.highest([cut, paste, keys])]
+  // Dictated, or from the list of emoji: a text that no key comes before.
+  const text = EditorView.inputHandler.of((view, from, to, put) => {
+    const { main, ranges } = view.state.selection
+    if (view.composing || ranges.length > 1 || from !== main.from || to !== main.to) return false
+    write(view)
+    if (view.state.selection.main.eq(main)) return false
+    view.dispatch(view.state.replaceSelection(put), {
+      userEvent: 'input.type',
+      scrollIntoView: true,
+    })
+    return true
+  })
+  return [isWriting, take, Prec.highest([events, keys, text])]
 }
