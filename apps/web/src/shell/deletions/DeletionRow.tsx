@@ -19,8 +19,8 @@ import { isSoon, leftWords, whatWords } from './words'
  */
 const COLS = {
   own: '@min-[880px]/table:grid-cols-[minmax(0,1.1fr)_minmax(0,1.2fr)_6rem_4.5rem_8.5rem]',
-  owner: '@min-[880px]/table:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)_8rem_5rem_4.5rem_8.5rem]',
-  member: '@min-[880px]/table:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)_8rem_5rem_4.5rem_5.5rem]',
+  owner: '@min-[880px]/table:grid-cols-[minmax(0,1.62fr)_minmax(0,1fr)_8rem_6rem_4.5rem_8.5rem]',
+  member: '@min-[880px]/table:grid-cols-[minmax(0,1.62fr)_minmax(0,1fr)_8rem_6rem_4.5rem_5.5rem]',
 }
 const NARROW = 'grid-cols-[minmax(0,1fr)_auto]'
 /** Only a reader hears the head of a column that is under the name. */

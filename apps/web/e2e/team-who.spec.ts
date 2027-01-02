@@ -1,5 +1,6 @@
-import { WORKSPACE_HEADER } from '@ctws/contracts'
-import { type Browser, expect, type Page } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
+import { type UserId, WORKSPACE_HEADER } from '@ctws/contracts'
+import { type Browser, expect, type Locator, type Page } from '@playwright/test'
 import {
   joinTeam,
   makeTeam,
@@ -10,6 +11,7 @@ import {
   WEB,
   writtenAt,
 } from './helpers'
+import { fakeTrash } from './trash'
 
 // Who made a team's things, who changed and who deleted them. In a private workspace: nothing.
 
@@ -196,6 +198,24 @@ test.describe('recently deleted in a team', () => {
         })
         expect(room, `${by} at ${width}, ${names}`).toBeGreaterThanOrEqual(200)
       }
+  })
+
+  test('the day of something deleted last year is on one line', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await registerFreshUser(page)
+    const team = await makeTeam(page)
+    await serverSaysNow(page, NOW)
+    const me = { id: randomUUID() as UserId, name: 'Maya Lindqvist', avatarId: null }
+    const gone = { type: 'note', by: me, daysLeft: 15 } as const
+    await fakeTrash(page, [
+      { ...gone, title: 'Paint', deletedAt: '2027-01-09T10:00:00.000Z' },
+      { ...gone, title: 'Old list', deletedAt: '2026-12-28T10:00:00.000Z' },
+    ])
+    await page.goto(`/t/${team}/settings/deleted`)
+    const day = row(page, 'Old list').getByText('Dec 28, 2026')
+    await expect(day).toBeVisible()
+    const high = async (of: Locator) => (await of.boundingBox())!.height
+    expect(await high(day)).toBe(await high(row(page, 'Paint').getByText('Jan 9')))
   })
 
   test('only the owner deletes for ever', async ({ page, browser }) => {
