@@ -1,0 +1,3 @@
+ALTER TABLE "relations" ADD COLUMN "noted_by_id" uuid;--> statement-breakpoint
+ALTER TABLE "relations" ADD CONSTRAINT "relations_noted_by_id_users_id_fk" FOREIGN KEY ("noted_by_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "relations_noted_by_idx" ON "relations" USING btree ("noted_by_id") WHERE "relations"."noted_by_id" is not null;

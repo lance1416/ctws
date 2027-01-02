@@ -335,3 +335,93 @@ describe('the Undo of a change to a meeting', () => {
     expect((await send(ada.at, 'GET', `/meetings/${part.meetingId}`)).statusCode).toBe(200)
   })
 })
+
+describe('the Undo of why two things are connected', () => {
+  let a: { type: 'task'; id: string }
+  let b: { type: 'task'; id: string }
+  beforeEach(async () => {
+    a = { type: 'task', id: await createTask(ada.at, project, 'Paint') }
+    b = { type: 'task', id: await createTask(ada.at, project, 'Order') }
+  })
+  type Steps = { undo: { do: string; relationId: string }[] }
+  const connect = (who: Person, why?: string): Promise<Steps> => (
+    later(),
+    ok(who.at, 'POST', '/connections', { from: a, to: b, as: 'link', ...(why ? { why } : {}) })
+  )
+  const undo = (who: Person, steps: object[]) => (
+    later(),
+    send(who.at, 'POST', '/connections/undo', { steps })
+  )
+  const said = (who: Person, id: string, note: string | null) =>
+    patch(who, `/relations/${id}`, { note })
+  /** What the line says now; undefined where the two are not connected. */
+  const line = async () => {
+    const at = `type=task&id=${a.id}&withType=task&withId=${b.id}`
+    const { reasons } = await ok<{ reasons: { how: string; note: string | null }[] }>(
+      ada.at,
+      'GET',
+      `/connections/pair?${at}`,
+    )
+    return reasons.find((r) => r.how === 'linked')?.note
+  }
+  const relation = async (why?: string) => (await connect(ada, why)).undo[0]!.relationId
+
+  it('puts back the line there was, unless Bo has written another', async () => {
+    const relationId = await relation('Same colour')
+    await said(ada, relationId, 'Same wall')
+    const back = { do: 'why', relationId, note: 'Same colour', ifStill: { note: 'Same wall' } }
+    expect((await undo(ada, [back])).statusCode).toBe(204)
+    expect(await line()).toBe('Same colour')
+    // Its answer was lost, and it is sent again.
+    expect((await undo(ada, [back])).statusCode).toBe(204)
+
+    await said(ada, relationId, 'Same wall')
+    await said(bo, relationId, 'Same day')
+    expect((await undo(ada, [back])).json()).toEqual(refusal('Bo'))
+    expect(await line()).toBe('Same day')
+  })
+
+  it('leaves a line that Bo took away, and names nobody when it was he himself', async () => {
+    const relationId = await relation('Same colour')
+    await said(ada, relationId, 'Same wall')
+    const back = { do: 'why', relationId, note: 'Same colour', ifStill: { note: 'Same wall' } }
+    await said(bo, relationId, null)
+    expect((await undo(ada, [back])).json()).toEqual(refusal('Bo'))
+    expect(await line()).toBeNull()
+    await said(ada, relationId, 'Same day')
+    expect((await undo(ada, [back])).json()).toEqual(refusal(null))
+  })
+
+  it('of a connect that wrote over the line there was does the same', async () => {
+    await connect(ada, 'Same colour')
+    const first = await connect(ada, 'Same wall')
+    expect((await undo(ada, first.undo)).statusCode).toBe(204)
+    expect(await line()).toBe('Same colour')
+    const again = await connect(ada, 'Same wall')
+    await connect(bo, 'Same day')
+    expect((await undo(ada, again.undo)).json()).toEqual(refusal('Bo'))
+    expect(await line()).toBe('Same day')
+  })
+
+  it('of a connect does not take away what Bo wrote on it', async () => {
+    const made = await connect(ada)
+    await said(bo, made.undo[0]!.relationId, 'Same day')
+    expect((await undo(ada, made.undo)).json()).toEqual(refusal('Bo'))
+    expect(await line()).toBe('Same day')
+    await said(bo, made.undo[0]!.relationId, null)
+    expect((await undo(ada, made.undo)).statusCode).toBe(204)
+    expect(await line()).toBeUndefined()
+  })
+
+  it('has the steps of before in the private workspace', async () => {
+    const own = root
+    const inbox = await createProject(own)
+    const [from, to] = [await createTask(own, inbox, 'One'), await createTask(own, inbox, 'Two')]
+    const ends = { from: { type: 'task', id: from }, to: { type: 'task', id: to }, as: 'link' }
+    const made = await ok<Steps>(own, 'POST', '/connections', ends)
+    const { relationId } = made.undo[0]!
+    expect(made.undo).toEqual([{ do: 'unlink', relationId }])
+    const over = await ok<Steps>(own, 'POST', '/connections', { ...ends, why: 'Same day' })
+    expect(over.undo).toEqual([{ do: 'why', relationId, note: null }])
+  })
+})

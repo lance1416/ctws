@@ -1,0 +1,81 @@
+{
+  "type": "organisation",
+  "objectId": "01a2d490-8d7e-72ca-9e5c-b33d05afa951",
+  "title": "Marsh Lane",
+  "facts": {
+    "in": null,
+    "color": null,
+    "tasks": 0,
+    "people": 0,
+    "square": null,
+    "meeting": null,
+    "message": null
+  },
+  "kept": {
+    "made": [],
+    "rows": [
+      {
+        "rows": [
+          {
+            "id": "01a2d490-8d7e-72ca-9e5c-b33d05afa951",
+            "city": null,
+            "name": "Marsh Lane",
+            "note": null,
+            "type": null,
+            "website": null,
+            "city_key": null,
+            "created_at": "2026-12-28T09:00:00+00:00",
+            "updated_at": "2026-12-28T09:00:00+00:00",
+            "workspace_id": "00000000-0000-7000-8000-000000000000"
+          }
+        ],
+        "table": "organisations",
+        "schema": 79
+      },
+      {
+        "rows": [
+          {
+            "id": "01a2d490-8d8e-7416-9b59-2bc288c79034",
+            "rank": 0,
+            "title": null,
+            "to_month": null,
+            "person_id": "01a2d490-8d83-7554-b8af-7077b08866dc",
+            "from_month": null,
+            "workspace_id": "00000000-0000-7000-8000-000000000000",
+            "organisation_id": "01a2d490-8d7e-72ca-9e5c-b33d05afa951"
+          }
+        ],
+        "table": "person_roles",
+        "schema": 79
+      },
+      {
+        "rows": [
+          {
+            "id": "01a2d490-8d7e-72ca-9e5c-b7cef0e22e3d",
+            "type": "created",
+            "by_id": "00000000-0000-7000-8000-000000000001",
+            "payload": {
+              "to": {
+                "name": "Marsh Lane"
+              }
+            },
+            "object_id": "01a2d490-8d7e-72ca-9e5c-b33d05afa951",
+            "object_type": "organisation",
+            "occurred_at": "2026-12-28T09:00:00+00:00",
+            "workspace_id": "00000000-0000-7000-8000-000000000000"
+          }
+        ],
+        "table": "events",
+        "schema": 79
+      }
+    ],
+    "files": [],
+    "changed": []
+  },
+  "things": [
+    {
+      "id": "01a2d490-8d7e-72ca-9e5c-b33d05afa951",
+      "type": "organisation"
+    }
+  ]
+}

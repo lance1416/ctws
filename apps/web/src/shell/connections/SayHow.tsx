@@ -9,6 +9,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { makeOnce } from '../../platform/forms/saves'
 import { NoAnswerError, useSaveGate } from '../../platform/http/online'
+import { ifStill } from '../../platform/http/ifStill'
 import { refusalText } from '../../platform/http/retry'
 import { useComposing } from '../../platform/keyboard/composition'
 import { BlockFailed, SkeletonRows } from '../../platform/ui/Block'
@@ -147,7 +148,10 @@ function HowForm({
           undo:
             note === was
               ? null
-              : () => takeBack([{ do: 'why', relationId, note: was } satisfies UndoStep]),
+              : () =>
+                  takeBack([
+                    { do: 'why', relationId, note: was, ...ifStill({ note }) } satisfies UndoStep,
+                  ]),
         }
       }
       let to = { type: chosen.type, id: chosen.id ?? '', title: chosen.title }

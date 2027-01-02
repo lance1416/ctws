@@ -4,12 +4,13 @@ import {
   RELATION_ORIGINS,
   type RelationId,
   type RelationOrigin,
+  type UserId,
   type WorkspaceId,
 } from '@ctws/contracts'
 import { sql } from 'drizzle-orm'
 import { check, index, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import { inList } from '../../platform/db/sql'
-import { workspaces } from '../auth/tables'
+import { users, workspaces } from '../auth/tables'
 
 /**
  * A relation between any two things, with no kind. Neither end has a foreign key, since
@@ -32,6 +33,10 @@ export const relations = pgTable(
     origin: text('origin').$type<RelationOrigin>().notNull(),
     /** By hand: the optional line of why. */
     note: text('note'),
+    /** Who wrote that line, or took it away; null for nobody known. */
+    notedById: uuid('noted_by_id')
+      .$type<UserId>()
+      .references(() => users.id, { onDelete: 'set null' }),
     /** By mention: which field of `from` holds the text, and the sentence in it. */
     field: text('field'),
     excerpt: text('excerpt'),
@@ -49,6 +54,10 @@ export const relations = pgTable(
     ),
     index('relations_to_idx').on(t.workspaceId, t.toType, t.toId),
     index('relations_from_idx').on(t.workspaceId, t.fromType, t.fromId),
+    // For the key: an account that goes looks here for what it wrote.
+    index('relations_noted_by_idx')
+      .on(t.notedById)
+      .where(sql`${t.notedById} is not null`),
     check('relations_from_type_check', inList(t.fromType, OBJECT_TYPES)),
     check('relations_to_type_check', inList(t.toType, OBJECT_TYPES)),
     check('relations_origin_check', inList(t.origin, RELATION_ORIGINS)),

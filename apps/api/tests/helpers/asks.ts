@@ -196,6 +196,7 @@ export const ASKS: Record<Name, (theirs: Ids, mine: Ids) => readonly Ask[]> = {
   'connections.undo': (t, m) =>
     [
       { do: 'why', relationId: t.relation, note: 'Changed' },
+      { do: 'why', relationId: t.relation, note: 'Again', ifStill: { note: 'Other' } },
       { do: 'unlink', relationId: t.relation },
       {
         do: 'link',

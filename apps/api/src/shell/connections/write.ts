@@ -13,6 +13,7 @@ import { type Endpoint, exists } from '../links/read'
 import { relationsAmong } from '../relations/read'
 import {
   addRelation,
+  assertLineStill,
   findRelation,
   getRelation,
   noteRelation,
@@ -118,13 +119,15 @@ export async function connect(w: Asking, tx: Tx, body: ConnectBody): Promise<Con
   }
 
   const link = before.reasons.find((r) => r.how === 'linked')
+  // Alone in a workspace, nobody else can write over the line.
+  const left = (note: string | null) => (w.ctx.isTeam ? { ifStill: { note } } : {})
   const byLink = as === 'link' || (as === undefined && !already && !inField)
   if (link && why && why !== link.note) {
     await noteRelation(tx, w.ctx, link.relationId, why)
-    undo.unshift({ do: 'why', relationId: link.relationId, note: link.note })
+    undo.unshift({ do: 'why', relationId: link.relationId, note: link.note, ...left(why) })
   } else if (!link && (byLink || why)) {
     const { relation } = await addRelation(tx, w.ctx, { from, to, note: why })
-    undo.unshift({ do: 'unlink', relationId: relation.id })
+    undo.unshift({ do: 'unlink', relationId: relation.id, ...left(relation.note) })
   }
   const [there] = await named(w.registry, tx, w.ctx, to.type, [to.id])
   return { ...(await pairOf(w, tx, from, to)), title: there!.title, already, undo }
@@ -195,6 +198,14 @@ export async function undo(w: Asking, tx: Tx, steps: readonly UndoStep[]): Promi
 }
 
 async function undoOne(w: Asking, tx: Tx, step: UndoStep): Promise<void> {
+  if ((step.do === 'why' || step.do === 'unlink') && step.ifStill)
+    await assertLineStill(
+      tx,
+      w.ctx,
+      step.relationId,
+      step.ifStill,
+      step.do === 'why' ? { note: step.note } : {},
+    )
   switch (step.do) {
     case 'why':
       await noteRelation(tx, w.ctx, step.relationId, step.note)

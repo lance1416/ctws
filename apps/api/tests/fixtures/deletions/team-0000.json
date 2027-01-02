@@ -1,9 +1,10 @@
 {
   "type": "team",
-  "objectId": "01a2d3ed-50d7-754f-9dc0-67acc20dabed",
+  "objectId": "01a2d490-8eac-7733-9286-80e558aa9c00",
   "title": "Marsh Lane",
   "facts": {
     "in": null,
+    "color": "teal",
     "tasks": 0,
     "people": 1,
     "square": null,

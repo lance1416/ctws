@@ -12,6 +12,7 @@ import { newId } from '../../platform/db/ids'
 import { DomainError, NotFound } from '../../platform/errors'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { eventLog } from '../events'
+import { assertStill } from '../members'
 import { type Relation, relations } from './tables'
 
 /** One end of a relation. */
@@ -83,7 +84,7 @@ export async function addRelation(
         ),
       ),
     )
-  if (either) return { relation: await noted(tx, either, note), created: false }
+  if (either) return { relation: await noted(tx, ctx, either, note), created: false }
   const [added] = await tx
     .insert(relations)
     .values({
@@ -95,6 +96,7 @@ export async function addRelation(
       toId: to.id,
       origin: 'manual',
       note: note ?? null,
+      notedById: note ? ctx.by : null,
       createdAt: ctx.now,
     })
     .onConflictDoNothing()
@@ -116,15 +118,24 @@ export async function addRelation(
       ),
     )
   return there
-    ? { relation: await noted(tx, there, note), created: false }
+    ? { relation: await noted(tx, ctx, there, note), created: false }
     : addRelation(tx, ctx, { from, to, note }, same)
 }
 
-const noted = async (tx: Tx, there: Relation, note: string | null | undefined) =>
-  note && note !== there.note ? writeNote(tx, there.id, note) : there
+const noted = async (tx: Tx, ctx: Actor, there: Relation, note: string | null | undefined) =>
+  note && note !== there.note ? writeNote(tx, ctx, there.id, note) : there
 
-async function writeNote(tx: Tx, id: RelationId, note: string | null): Promise<Relation> {
-  const [updated] = await tx.update(relations).set({ note }).where(eq(relations.id, id)).returning()
+async function writeNote(
+  tx: Tx,
+  ctx: Actor,
+  id: RelationId,
+  note: string | null,
+): Promise<Relation> {
+  const [updated] = await tx
+    .update(relations)
+    .set({ note, notedById: ctx.by })
+    .where(eq(relations.id, id))
+    .returning()
   return updated!
 }
 
@@ -160,7 +171,29 @@ export async function noteRelation(
 ): Promise<Relation> {
   const row = await getRelation(tx, ctx.workspaceId, id)
   if (row.origin !== 'manual') throw new MentionIsReadOnly()
-  return writeNote(tx, id, note)
+  return writeNote(tx, ctx, id, note)
+}
+
+/** Locks a relation and throws when its line of why is not as the change that `next` undoes left it. */
+export async function assertLineStill(
+  tx: Tx,
+  ctx: Actor,
+  id: RelationId,
+  ifStill: { note: string | null },
+  next: { note?: string | null },
+): Promise<void> {
+  const [row] = await tx
+    .select()
+    .from(relations)
+    .where(within(scoped(relations, ctx.workspaceId), eq(relations.id, id)))
+    .for('update')
+  if (!row) return
+  await assertStill(
+    tx,
+    ctx,
+    { type: row.fromType, id: row.fromId },
+    { ifStill, next, now: row, isOf: () => undefined, changedById: row.notedById },
+  )
 }
 
 /**
@@ -379,6 +412,7 @@ export async function foldRelations(
       const reasons = next.note?.split('; ').filter((r) => !said.includes(r)) ?? []
       if (there && reasons.length > 0) {
         there.note = [...said, ...reasons].join('; ')
+        there.notedById = ctx.by
         if (!change.includes(there)) change.push(there)
       }
       continue
@@ -394,8 +428,11 @@ export async function foldRelations(
       ),
     )
   }
-  for (const { id, fromId, toId, excerpt, note } of change) {
-    await tx.update(relations).set({ fromId, toId, excerpt, note }).where(eq(relations.id, id))
+  for (const { id, fromId, toId, excerpt, note, notedById } of change) {
+    await tx
+      .update(relations)
+      .set({ fromId, toId, excerpt, note, notedById })
+      .where(eq(relations.id, id))
   }
 }
 

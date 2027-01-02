@@ -283,6 +283,9 @@ const jobs = z.array(
   z.object({ at: z.number().int().nonnegative(), role: personRoleInput }).strict(),
 )
 
+/** In a team, the line of why as the change left it: written over by somebody since, it stays. */
+const lineLeft = z.object({ note: relationNote.nullable() }).strict().optional()
+
 /**
  * One write that takes another back. The client keeps them and sends them as they came; each is
  * checked as any write is, and one already done changes nothing.
@@ -297,8 +300,15 @@ const undoStep = z.discriminatedUnion('do', [
       createdAt: instant,
     })
     .strict(),
-  z.object({ do: z.literal('unlink'), relationId }).strict(),
-  z.object({ do: z.literal('why'), relationId, note: relationNote.nullable() }).strict(),
+  z.object({ do: z.literal('unlink'), relationId, ifStill: lineLeft }).strict(),
+  z
+    .object({
+      do: z.literal('why'),
+      relationId,
+      note: relationNote.nullable(),
+      ifStill: lineLeft,
+    })
+    .strict(),
   z
     .object({
       do: z.literal('put'),

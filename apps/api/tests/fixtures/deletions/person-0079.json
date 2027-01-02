@@ -1,0 +1,178 @@
+{
+  "type": "person",
+  "objectId": "01a2d490-8d2c-771c-bea0-aed6dd68c20e",
+  "title": "Lena Fischer",
+  "facts": {
+    "in": null,
+    "color": null,
+    "tasks": 0,
+    "people": 0,
+    "square": null,
+    "meeting": null,
+    "message": null
+  },
+  "kept": {
+    "made": [],
+    "rows": [
+      {
+        "rows": [
+          {
+            "id": "01a2d490-8d2c-771c-bea0-aed6dd68c20e",
+            "org": null,
+            "city": null,
+            "name": "Lena Fischer",
+            "note": null,
+            "title": null,
+            "circle": null,
+            "gender": null,
+            "city_key": null,
+            "hometown": null,
+            "sort_key": "F",
+            "avatar_id": null,
+            "time_zone": null,
+            "created_at": "2026-12-28T09:00:00+00:00",
+            "deleted_at": null,
+            "given_name": "Lena",
+            "updated_at": "2026-12-28T09:00:00+00:00",
+            "family_name": "Fischer",
+            "middle_name": null,
+            "touch_every": null,
+            "birthday_day": null,
+            "hometown_key": null,
+            "touch_set_at": null,
+            "workspace_id": "00000000-0000-7000-8000-000000000000",
+            "birthday_year": null,
+            "birthday_month": null,
+            "time_zone_source": null,
+            "birthday_calendar": null,
+            "touch_later_since": null,
+            "touch_later_until": null,
+            "birthday_leap_month": false,
+            "birthday_hour_branch": null,
+            "birthday_remind_lead": 7
+          }
+        ],
+        "table": "people",
+        "schema": 79
+      },
+      {
+        "rows": [
+          {
+            "id": "01a2d490-8d34-75d1-8b02-c6890690c5fe",
+            "name": "Lenchen",
+            "rank": 0,
+            "label": null,
+            "person_id": "01a2d490-8d2c-771c-bea0-aed6dd68c20e"
+          }
+        ],
+        "table": "person_aliases",
+        "schema": 79
+      },
+      {
+        "rows": [
+          {
+            "id": "01a2d490-8d34-75d1-8b02-c0ae117878b2",
+            "kind": "email",
+            "rank": 0,
+            "label": null,
+            "value": "lena@example.org",
+            "person_id": "01a2d490-8d2c-771c-bea0-aed6dd68c20e"
+          }
+        ],
+        "table": "person_channels",
+        "schema": 79
+      },
+      {
+        "rows": [
+          {
+            "circle_id": "01a2d490-8d2a-762a-b29f-2d06a3590f89",
+            "person_id": "01a2d490-8d2c-771c-bea0-aed6dd68c20e"
+          }
+        ],
+        "table": "person_circles",
+        "schema": 79
+      },
+      {
+        "rows": [
+          {
+            "person_id": "01a2d490-8d2c-771c-bea0-aed6dd68c20e",
+            "project_id": "01a2d490-8d22-7564-ab7e-5bbf6cc55161",
+            "workspace_id": "00000000-0000-7000-8000-000000000000"
+          }
+        ],
+        "table": "person_projects",
+        "schema": 79
+      },
+      {
+        "rows": [
+          {
+            "id": "01a2d490-8d3b-7629-8772-a8785f342727",
+            "rank": 0,
+            "title": null,
+            "to_month": null,
+            "person_id": "01a2d490-8d2c-771c-bea0-aed6dd68c20e",
+            "from_month": null,
+            "workspace_id": "00000000-0000-7000-8000-000000000000",
+            "organisation_id": "01a2d490-8d26-742f-ab82-fd69c6846a89"
+          }
+        ],
+        "table": "person_roles",
+        "schema": 79
+      },
+      {
+        "rows": [
+          {
+            "person_id": "01a2d490-8d2c-771c-bea0-aed6dd68c20e",
+            "meeting_id": "01a2d490-8d3f-7490-b4eb-232decb9dd95"
+          }
+        ],
+        "table": "meeting_attendees",
+        "schema": 79
+      },
+      {
+        "rows": [
+          {
+            "id": "01a2d490-8d2e-70b3-b617-14c13d004ed8",
+            "type": "created",
+            "by_id": "00000000-0000-7000-8000-000000000001",
+            "payload": {
+              "to": {
+                "name": "Lena Fischer"
+              }
+            },
+            "object_id": "01a2d490-8d2c-771c-bea0-aed6dd68c20e",
+            "object_type": "person",
+            "occurred_at": "2026-12-28T09:00:00+00:00",
+            "workspace_id": "00000000-0000-7000-8000-000000000000"
+          },
+          {
+            "id": "01a2d490-8d3a-740b-9c50-b0788d38f413",
+            "type": "role_added",
+            "by_id": "00000000-0000-7000-8000-000000000001",
+            "payload": {
+              "to": null,
+              "from": null,
+              "title": null,
+              "organisationId": "01a2d490-8d26-742f-ab82-fd69c6846a89",
+              "organisationName": "Marsh Lane"
+            },
+            "object_id": "01a2d490-8d2c-771c-bea0-aed6dd68c20e",
+            "object_type": "person",
+            "occurred_at": "2026-12-28T09:00:00+00:00",
+            "workspace_id": "00000000-0000-7000-8000-000000000000"
+          }
+        ],
+        "table": "events",
+        "schema": 79
+      }
+    ],
+    "files": [],
+    "changed": []
+  },
+  "things": [
+    {
+      "id": "01a2d490-8d2c-771c-bea0-aed6dd68c20e",
+      "type": "person"
+    }
+  ]
+}

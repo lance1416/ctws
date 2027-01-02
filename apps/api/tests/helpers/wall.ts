@@ -629,6 +629,7 @@ const REFUSED: Record<string, number | Record<Where, number>> = {
   // Done by the ask before, or by the delete of the series: where `theirs` is one's own, the two
   // asks of a pair are the same.
   'connections.disconnect 1': 409,
+  'connections.undo 1': 409,
   'unlinked.link 1': 409,
   'unlinked.unlink 1': 409,
   'meetings.takeBack 1': 404,

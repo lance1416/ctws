@@ -47,6 +47,9 @@ async function writeAsBefore(db: Database): Promise<{ user: string; workspace: s
     insert into events (id, workspace_id, object_type, object_id, type, payload, occurred_at)
     values (${randomUUID()}, ${workspace}, 'task', ${task}, 'created', '{}', ${AT})`)
   await db.execute(sql`
+    insert into relations (id, workspace_id, from_type, from_id, to_type, to_id, origin, note)
+    values (${randomUUID()}, ${workspace}, 'task', ${task}, 'note', ${randomUUID()}, 'manual', 'Paint')`)
+  await db.execute(sql`
     insert into deletions (id, workspace_id, object_type, object_id, title, deleted_at, until)
     values (${randomUUID()}, ${workspace}, 'task', ${randomUUID()}, 'Sweep', ${AT}, ${AT})`)
   return { user, workspace }
@@ -58,6 +61,7 @@ const WHO: [table: string, column: string][] = [
   ['deletions', 'by_id'],
   ['tasks', 'assigned_by_id'],
   ['tasks', 'completed_by_id'],
+  ['relations', 'noted_by_id'],
   ...['tasks', 'notes', 'meetings'].flatMap((table): [string, string][] => [
     [table, 'made_by_id'],
     [table, 'changed_by_id'],
