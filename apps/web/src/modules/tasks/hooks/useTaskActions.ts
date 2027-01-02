@@ -15,6 +15,7 @@ import { nextRepeatDay } from '@ctws/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { useGroupAction } from './useGroupAction'
+import { useUndoOfOne } from './useLeftAsIs'
 import { markFresh } from '../logic/freshNext'
 import { repeatBase } from '../logic/repeat'
 import { tasksWord } from '../logic/tasksWord'
@@ -80,6 +81,7 @@ export function useTaskActions({
   const qc = useQueryClient()
   const say = useUndo()
   const group = useGroupAction()
+  const undoOfOne = useUndoOfOne()
   const today = useAccountToday()
   const timeZone = useTimeZone()
 
@@ -206,6 +208,8 @@ export function useTaskActions({
   }
   const send = (edit: Edit) =>
     isOffline() ? Promise.reject(offlineRefusal()) : run.mutateAsync(edit)
+  const takeBack = (id: TaskId, title: string, body: UpdateTaskBody) =>
+    undoOfOne({ id, title }, () => send({ id, body, quiet: true }))
   /** `after` follows though the row that asked is gone from its list by then. */
   const change = (edit: Edit, after: (() => void) | undefined) => {
     run
@@ -263,7 +267,7 @@ export function useTaskActions({
               : 'Status changed',
             undo: () => {
               before.delete(id)
-              return send({ id, body: { status: was, ...ifStill({ status }) } })
+              return takeBack(id, task!.title, { status: was, ...ifStill({ status }) })
             },
           }
         : undefined
@@ -288,12 +292,13 @@ export function useTaskActions({
       if (was && was !== title)
         say.offer({
           said: 'Renamed',
-          undo: () => send({ id, body: { title: was, ...ifStill({ title }) } }),
+          undo: () => takeBack(id, title, { title: was, ...ifStill({ title }) }),
         })
     },
     patch: (id: TaskId, body: Omit<UpdateTaskBody, 'title'>, after?: () => void) => {
       if (refusedOffline(id, body)) return after?.()
       const back = backOf(id, body)
+      const title = held(id)?.title ?? ''
       const undo: Undoable | undefined =
         Object.keys(back).length > 0
           ? {
@@ -303,7 +308,7 @@ export function useTaskActions({
                   : body.scheduledOn === undefined
                     ? 'Due day changed'
                     : 'Plan changed',
-              undo: () => send({ id, body: { ...back, ...ifStill(only(body, back)) } }),
+              undo: () => takeBack(id, title, { ...back, ...ifStill(only(body, back)) }),
             }
           : undefined
       change({ id, body, undo }, after)

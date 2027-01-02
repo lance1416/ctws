@@ -14,7 +14,8 @@ export const changedSince = (error: unknown): { by: string | null } | null =>
   error instanceof ApiError && error.type === CHANGED_SINCE ? { by: error.by ?? null } : null
 
 /** What says that the thing is not as it was: changed, gone, or in a place that refuses the write. */
-const AS_IT_IS_NOW = [404, 409, 422]
+export const isAsItIsNow = (error: unknown) =>
+  error instanceof ApiError && [404, 409, 422].includes(error.status)
 
 /**
  * A later write of an Undo whose first has gone through: in a team, what the others have made of its
@@ -24,6 +25,6 @@ export async function unlessOthers(write: Promise<unknown>): Promise<void> {
   try {
     await write
   } catch (e) {
-    if (!space.team || !(e instanceof ApiError) || !AS_IT_IS_NOW.includes(e.status)) throw e
+    if (!space.team || !isAsItIsNow(e)) throw e
   }
 }

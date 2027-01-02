@@ -18,6 +18,7 @@ import {
   projectTasksQuery,
   ROW_WRITES,
 } from '../../api'
+import { useUndoOfOne } from '../../hooks/useLeftAsIs'
 import { applyMove, leftBy, lostWords, ownBefore, placeOf } from '../../logic/tree/applyMove'
 import { planDrop } from '../../logic/tree/drop'
 import { blockLength, type FlatRow } from '../../logic/tree/flatten'
@@ -77,6 +78,7 @@ export function useTreeMove({
 }) {
   const qc = useQueryClient()
   const say = useUndo()
+  const undoOfOne = useUndoOfOne()
   const key = projectTasksQuery(projectId).queryKey
   const move = useMutation({
     mutationFn: async ({ id, body, undo }: Moving) => {
@@ -96,7 +98,8 @@ export function useTreeMove({
       // Back to what the database holds, and the parent the drop unfolded folds again.
       if (context?.previous) qc.setQueryData(key, context.previous)
       if (context?.unfolded) folds.fold(context.unfolded)
-      say.failed(() => move.mutate(vars), refusalText(e))
+      // Of an Undo, the undo says it.
+      if (!vars.undo) say.failed(() => move.mutate(vars), refusalText(e))
     },
     scope: ROW_WRITES,
     meta: { changes: ['task'], awaits: [key], ownsError: true },
@@ -170,15 +173,17 @@ export function useTreeMove({
             left: { projectId, parentId: plan.parentId, stageId: moved?.stageId ?? null },
             isDone: false,
           }
-          await Promise.all([
-            move.mutateAsync({ id: draggedId, body: back, undo }),
-            lost &&
-              restore.mutateAsync({
-                id: lost.id,
-                body: { ...lost.body, ...ifStill(leftBy(moved!.status)) },
-                after: undo,
-              }),
-          ])
+          await undoOfOne({ id: draggedId, title: moved?.title ?? '' }, () =>
+            Promise.all([
+              move.mutateAsync({ id: draggedId, body: back, undo }),
+              lost &&
+                restore.mutateAsync({
+                  id: lost.id,
+                  body: { ...lost.body, ...ifStill(leftBy(moved!.status)) },
+                  after: undo,
+                }),
+            ]),
+          )
         },
       })
   }

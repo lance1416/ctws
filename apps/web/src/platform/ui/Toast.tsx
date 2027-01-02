@@ -1,4 +1,5 @@
 import { Children, type ComponentProps, useEffect, useRef, useState, type ReactNode } from 'react'
+import { space } from '../http/space'
 import { ICON_BUTTON } from './buttonStyles'
 import { CloseIcon } from './icons'
 
@@ -183,7 +184,10 @@ export function ToastLine({
         </>
       ) : (
         <>
-          <span className={`line-clamp-2 min-w-0 wrap-anywhere ${worded ? '' : 'invisible'}`}>
+          {/* In a team the name of a person comes before what happened: both are read. */}
+          <span
+            className={`${space.team ? 'line-clamp-6' : 'line-clamp-2'} min-w-0 wrap-anywhere ${worded ? '' : 'invisible'}`}
+          >
             {children}
           </span>
           {action && (

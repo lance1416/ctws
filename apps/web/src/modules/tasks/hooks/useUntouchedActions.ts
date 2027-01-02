@@ -11,6 +11,7 @@ import {
   WRITE_AWAITS,
   type UntouchedTasks,
 } from '../api'
+import { useUndoOfOne } from './useLeftAsIs'
 
 type Row = { id: TaskId; title: string }
 
@@ -21,6 +22,7 @@ type Row = { id: TaskId; title: string }
 export function useUntouchedActions() {
   const qc = useQueryClient()
   const say = useUndo()
+  const undoOfOne = useUndoOfOne()
   const take = async (id: TaskId) => {
     await qc.cancelQueries({ queryKey: taskKeys.untouched })
     const was = qc.getQueriesData<UntouchedTasks>({ queryKey: taskKeys.untouched })
@@ -53,7 +55,10 @@ export function useUntouchedActions() {
     meta: { changes: ['task'], awaits: WRITE_AWAITS, ownsError: true },
   })
   const offer = (row: Row) =>
-    say.offer({ said: `Dropped ${row.title}`, undo: () => undone.mutateAsync(row) })
+    say.offer({
+      said: `Dropped ${row.title}`,
+      undo: () => undoOfOne(row, () => undone.mutateAsync(row)),
+    })
   const dropped = useMutation({
     mutationFn: ({ id }: Row) => patchTask(id, { status: 'cancelled' }),
     onMutate: ({ id }) => take(id),

@@ -9,6 +9,7 @@ import {
   pickOne,
   registerFreshUser,
   setMeetingTime,
+  taskMore,
   test,
   WEB,
 } from './helpers'
@@ -60,6 +61,14 @@ const pick = async (page: Page, ...titles: string[]) => {
       .locator('[data-task-tree] [data-row-title]')
       .filter({ hasText: new RegExp(`^${title}$`) })
       .click({ modifiers: ['Shift'] })
+}
+/** Drags a row sideways alone: one level in, under the row above. */
+async function moveUnder(page: Page, title: string) {
+  const from = (await page.locator('[data-row-title]', { hasText: title }).boundingBox())!
+  await page.mouse.move(from.x + 10, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(from.x + 40, from.y + from.height / 2, { steps: 8 })
+  await page.mouse.up()
 }
 /** Opens the tree of a project on the page of its team. */
 async function openTeamTree(page: Page, team: string, projectId: string, title: string) {
@@ -151,12 +160,7 @@ test('a row moved or added under another goes back, with what it took from that 
   await ada('PATCH', `/tasks/${pack}`, { status: 'in_progress' })
   const boxes = await task(ada, pid, 'Boxes')
   await openTeamTree(page, team, pid, 'Boxes')
-  const from = (await page.locator('[data-row-title]', { hasText: 'Boxes' }).boundingBox())!
-  await page.mouse.move(from.x + 10, from.y + from.height / 2)
-  await page.mouse.down()
-  // Sideways alone: one level in, under the row above.
-  await page.mouse.move(from.x + 40, from.y + from.height / 2, { steps: 8 })
-  await page.mouse.up()
+  await moveUnder(page, 'Boxes')
   await expect(foot(page)).toContainText('Moved. “Pack” is no longer in progress')
   await expect.poll(async () => (await read(ada, boxes)).parentId).toBe(pack)
   // The click that ends a drag is held back for a moment, and one that comes at once with it.
@@ -174,6 +178,170 @@ test('a row moved or added under another goes back, with what it took from that 
   await undo(page)
   await expect.poll(() => statusOf(ada, pack)).toBe('in_progress')
   await expect(page.getByText('Buy tape')).toHaveCount(0)
+})
+
+test('of a row moved under another, Try again goes on after the second write failed', async ({
+  page,
+  browser,
+}) => {
+  const { team, ada } = await withBo(page, browser)
+  const pid = await project(ada, 'Office')
+  const pack = await task(ada, pid, 'Pack')
+  await ada('PATCH', `/tasks/${pack}`, { status: 'in_progress' })
+  const boxes = await task(ada, pid, 'Boxes')
+  await openTeamTree(page, team, pid, 'Boxes')
+  await moveUnder(page, 'Boxes')
+  await expect.poll(async () => (await read(ada, boxes)).parentId).toBe(pack)
+  let failed = 0
+  await page.route(`**/api/v1/tasks/${pack}`, (r) =>
+    r.request().method() === 'PATCH' && failed++ === 0
+      ? r.fulfill({ status: 503, body: '' })
+      : r.fallback(),
+  )
+  await expect(async () => {
+    await foot(page).getByRole('button', { name: 'Undo' }).click({ timeout: 500 })
+  }).toPass()
+  await foot(page).getByRole('button', { name: 'Try again' }).click()
+  await expect.poll(() => statusOf(ada, pack)).toBe('in_progress')
+  expect((await read(ada, boxes)).parentId).toBeNull()
+  await expect(foot(page)).toHaveCount(0)
+})
+
+test('a task stays where it is when the place it came from was deleted, and the foot says so', async ({
+  page,
+  browser,
+}) => {
+  const { team, ada, bo } = await withBo(page, browser)
+  const from = await project(ada, 'Office')
+  await project(ada, 'Garden')
+  const move = async (...titles: string[]) => {
+    for (const title of titles) await task(ada, from, title)
+    const parent = await task(ada, from, 'Move house')
+    const paint = await task(ada, from, 'Paint', { parentId: parent })
+    await openTeamTree(page, team, from, 'Paint')
+    await pick(page, ...titles, 'Paint')
+    await pickOne(page, 'Move to…', 'Garden')
+    await expect(foot(page)).toContainText('moved to Garden')
+    await expect.poll(async () => (await read(ada, paint)).parentId).toBeNull()
+    await bo('DELETE', `/tasks/${parent}`)
+    await undo(page)
+    return paint
+  }
+  const stays = '“Paint” stays where it is: the place it came from was deleted.'
+  const paint = await move('Order')
+  await expect(foot(page)).toContainText(`1 put back. ${stays}`)
+  await foot(page).getByRole('button', { name: 'Open' }).click()
+  await expect(page.getByRole('complementary', { name: 'Inspector' })).toContainText('Paint')
+  await bo('DELETE', `/tasks/${paint}`)
+
+  // The same of one, by its own Move to….
+  const parent = await task(ada, from, 'Repairs')
+  const one = await task(ada, from, 'Paint', { parentId: parent })
+  await page.goto(`/t/${team}/tasks/${one}`)
+  await taskMore(page, 'Move to…')
+  await page
+    .getByRole('dialog', { name: /^Move “/ })
+    .getByRole('option', { name: 'Garden' })
+    .click()
+  await expect(foot(page)).toContainText('Moved to Garden')
+  await bo('DELETE', `/tasks/${parent}`)
+  await undo(page)
+  await expect(foot(page)).toContainText(stays)
+  await expect(foot(page).getByRole('button', { name: 'Open' })).toBeVisible()
+})
+
+test('goes last where the one it stood before was deleted', async ({ page, browser }) => {
+  const { team, ada, bo } = await withBo(page, browser)
+  const from = await project(ada, 'Office')
+  await project(ada, 'Garden')
+  const ids: string[] = []
+  for (const title of ['Order', 'Paint', 'Sweep']) ids.push(await task(ada, from, title))
+  await openTeamTree(page, team, from, 'Sweep')
+  await pick(page, 'Order', 'Paint')
+  await pickOne(page, 'Move to…', 'Garden')
+  await expect(foot(page)).toContainText('2 tasks moved to Garden')
+  await bo('DELETE', `/tasks/${ids[2]}`)
+  await undo(page)
+  for (const id of ids.slice(0, 2))
+    await expect.poll(async () => (await read(ada, id)).projectId).toBe(from)
+  await expect(foot(page)).toHaveCount(0)
+})
+
+test('one that was deleted since is said to be', async ({ page, browser }) => {
+  const { team, ada, bo } = await withBo(page, browser)
+  const pid = await project(ada, 'Office')
+  const id = await task(ada, pid, 'Paint')
+  await openTeamTree(page, team, pid, 'Paint')
+  await finish(page, 'Paint')
+  await expect.poll(() => statusOf(ada, id)).toBe('done')
+  await bo('DELETE', `/tasks/${id}`)
+  await undo(page)
+  await expect(foot(page)).toHaveText('“Paint” was deleted after you.')
+})
+
+test('the reason of a connection that somebody has written over stays', async ({
+  page,
+  browser,
+}) => {
+  const { team, ada, bo } = await withBo(page, browser)
+  const pid = await project(ada, 'Office')
+  const ends = {
+    from: { type: 'task', id: await task(ada, pid, 'Paint') },
+    to: { type: 'task', id: await task(ada, pid, 'Order') },
+  }
+  const made = await ada<{ undo: { relationId: string }[] }>('POST', '/connections', {
+    ...ends,
+    as: 'link',
+    why: 'Same colour',
+  })
+  const relation = `/relations/${made.undo[0]!.relationId}`
+  await page.goto(`/t/${team}/tasks/${ends.from.id}`)
+  await page
+    .getByRole('button', { name: /^Connect/ })
+    .first()
+    .click()
+  const window = page.getByRole('dialog', { name: 'Connect to Paint' })
+  await window.getByRole('searchbox').fill('Order')
+  await page.keyboard.press('Enter')
+  const why = window.getByRole('textbox', { name: /^Reason/ })
+  await expect(why).toHaveValue('Same colour')
+  await why.fill('Same wall')
+  await why.press('Enter')
+  await expect(foot(page)).toContainText('Reason saved')
+  await bo('PATCH', relation, { note: 'Same day' })
+  await undo(page)
+  await expect(foot(page)).toHaveText('Bo Berg changed this after you. Nothing was undone.')
+})
+
+test('on a phone a long name and a long title are read whole', async ({ page, browser }) => {
+  const { team, ada, bo } = await withBo(page, browser)
+  const name = 'Maximiliane Featherstonehaugh-Cholmondeley'
+  const [givenName, familyName] = name.split(' ')
+  await bo('PATCH', '/auth/me', { givenName, familyName })
+  const pid = await project(ada, 'Office')
+  const title = 'Ask the landlord for the plans of the second floor and the keys to the cellar'
+  await task(ada, pid, 'Order')
+  const id = await task(ada, pid, title)
+  await openTeamTree(page, team, pid, title)
+  await pick(page, 'Order', title)
+  await page.getByRole('button', { name: 'Mark done' }).click()
+  await expect.poll(() => statusOf(ada, id)).toBe('done')
+  await bo('PATCH', `/tasks/${id}`, { status: 'cancelled' })
+  await undo(page)
+  const said = foot(page).getByText(
+    `1 put back. ${name} changed “${title.slice(0, 60).trimEnd()}…” after you.`,
+  )
+  await expect(said).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  const open = foot(page).getByRole('button', { name: 'Open' })
+  const cut = await said.evaluate(
+    (el) => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight,
+  )
+  expect(cut).toBe(false)
+  const [words, button] = [(await said.boundingBox())!, (await open.boundingBox())!]
+  expect(words.x).toBeGreaterThanOrEqual(0)
+  expect(button.x).toBeGreaterThanOrEqual(words.x + words.width)
+  expect(button.x + button.width).toBeLessThanOrEqual(390)
 })
 
 test('a meeting goes back, unless somebody has changed it since', async ({ page, browser }) => {

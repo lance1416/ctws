@@ -1,12 +1,12 @@
 import type { TaskId, TaskResponse } from '@ctws/contracts'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { isGone } from '../../../platform/http/gone'
-import { changedSince } from '../../../platform/http/ifStill'
 import { isOffline, offlineRefusal } from '../../../platform/http/online'
 import { space } from '../../../platform/http/space'
 import { useUndo } from '../../../platform/ui/undo'
 import { useShowInInspector } from '../../../shell/inspector'
 import { ROW_WRITES, taskKeys, taskQuery } from '../api'
+import { whyLeft } from './useLeftAsIs'
 import { type LeftAsIs, leftWords, notSavedWords, putBackWords } from '../logic/groupWords'
 
 /** One task of a group action. */
@@ -71,9 +71,9 @@ export function useGroupAction() {
         try {
           await m.back(away)
         } catch (e) {
-          const since = changedSince(e)
-          if (!since && !isGone(e)) throw e
-          left.push({ id: m.id, title: m.title, by: since?.by ?? null, isGone: !since })
+          const why = await whyLeft(qc, m.id, e)
+          if (!why) throw e
+          left.push({ id: m.id, title: m.title, ...why })
           return
         }
         away.delete(m.id)
@@ -98,7 +98,7 @@ export function useGroupAction() {
       const [one] = left
       if (!one) return
       const said = leftWords(members.length - left.length, left)
-      if (left.length > 1 || one.isGone) say.note(said)
+      if (left.length > 1 || one.why === 'deleted') say.note(said)
       else say.tell(said, { label: 'Open', onPress: () => open({ type: 'task', id: one.id }) })
     })
   }

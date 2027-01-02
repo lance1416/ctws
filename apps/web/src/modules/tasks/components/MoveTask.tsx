@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useUndo } from '../../../platform/ui/undo'
 import { MoveToProject, useProjects } from '../../../shell/projects'
 import { patchTask, type ProjectTasks, projectTasksQuery, taskKeys } from '../api'
+import { useUndoOfOne } from '../hooks/useLeftAsIs'
 import { useTakeBack, type Step } from '../hooks/useTakeBack'
 import { placeOf, stagesUnder } from '../logic/tree/applyMove'
 
@@ -27,6 +28,7 @@ export function MoveTask({
   const inInbox = projects.find((p) => p.id === task.projectId)?.isInbox === true
   const say = useUndo()
   const takeBack = useTakeBack()
+  const undoOfOne = useUndoOfOne()
   const move = useMutation({
     mutationFn: ({ to, under }: { to: ProjectId; said: string; under?: TaskId }) =>
       patchTask(task.id, { projectId: to, parentId: under ?? null }),
@@ -51,7 +53,7 @@ export function MoveTask({
     onSuccess: (_, { said }, back) => {
       onClose()
       onMoved?.()
-      if (back.length > 0) say.offer({ said, undo: takeBack(back) })
+      if (back.length > 0) say.offer({ said, undo: () => undoOfOne(task, takeBack(back)) })
     },
   })
   return (

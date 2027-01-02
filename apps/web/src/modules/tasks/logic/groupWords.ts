@@ -8,22 +8,52 @@ export function putBackWords(back: number, changed: number): string {
     : `Nothing put back, all ${changed} changed since`
 }
 
-/** A task that an Undo left, in a team: who changed it, where that is known. */
-export type LeftAsIs = { title: string; by: string | null; isGone: boolean }
+/**
+ * Why an Undo left a task, in a team: somebody changed it, `by` where that is known, or deleted it,
+ * or deleted the place it came from; or the server refuses for another reason.
+ */
+export type WhyLeft =
+  { why: 'changed'; by: string | null } | { why: 'deleted' | 'place' | 'refused' }
+export type LeftAsIs = { title: string } & WhyLeft
+
+/** What a title keeps in a line that goes on after it. */
+const TITLE_MAX = 60
+const quoted = (title: string) =>
+  `“${title.length > TITLE_MAX ? `${title.slice(0, TITLE_MAX).trimEnd()}…` : title}”`
+
+/** That, of one task. */
+export function leftOne(left: LeftAsIs): string {
+  const title = quoted(left.title)
+  switch (left.why) {
+    case 'changed':
+      return left.by === null
+        ? `${title} was changed after you.`
+        : `${left.by} changed ${title} after you.`
+    case 'deleted':
+      return `${title} was deleted after you.`
+    case 'place':
+      return `${title} stays where it is: the place it came from was deleted.`
+    case 'refused':
+      return `${title} stays as it is.`
+  }
+}
+
+/** And of several. */
+function leftMany(left: readonly LeftAsIs[]): string {
+  const tasks = tasksWord(left.length)
+  if (left.some(({ why }) => why === 'place' || why === 'refused'))
+    return `${tasks} stay as they are.`
+  const [who, ...others] = new Set(left.map((one) => (one.why === 'changed' ? one.by : null)))
+  return who && others.length === 0
+    ? `${who} changed ${tasks} after you.`
+    : `${tasks} were changed after you.`
+}
 
 /** The same in a team, where somebody else may have changed them. */
 export function leftWords(back: number, left: readonly LeftAsIs[]): string {
-  const [one] = left
-  const after = (() => {
-    if (left.length === 1 && one) {
-      if (one.by !== null) return `${one.by} changed “${one.title}”`
-      return `“${one.title}” was ${one.isGone ? 'deleted' : 'changed'}`
-    }
-    if (one && one.by !== null && left.every(({ by }) => by === one.by))
-      return `${one.by} changed ${tasksWord(left.length)}`
-    return `${tasksWord(left.length)} were changed`
-  })()
-  return `${back > 0 ? `${back} put back` : 'Nothing put back'}. ${after} after you.`
+  const [one, ...others] = left
+  const why = one && others.length === 0 ? leftOne(one) : leftMany(left)
+  return `${back > 0 ? `${back} put back` : 'Nothing put back'}. ${why}`
 }
 
 /** "2 of 8 tasks couldn’t be saved"; of one alone, what a single change says. */
