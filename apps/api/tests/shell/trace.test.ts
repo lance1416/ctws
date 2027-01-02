@@ -11,6 +11,7 @@ import {
 import { sql } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildApp } from '../../src/app'
+import { hubSource } from '../../src/modules'
 import { sweepTrace } from '../../src/shell/trace'
 import { listed, ok, restore, send } from '../helpers/deletions'
 import { appWithUser, type Harness, secondUser } from '../helpers/harness'
@@ -541,7 +542,13 @@ describe('what is kept', () => {
   it('is cleaned up when the server starts, which a failure does not stop', async () => {
     await addLines([{ at: new Date(START.getTime() - 91 * DAY) }, { at: START }])
     const start = async () => {
-      const app = await buildApp({ env: a.env, db: a.db, modules: a.modules, clock: () => now })
+      const app = await buildApp({
+        env: a.env,
+        db: a.db,
+        modules: a.modules,
+        hub: hubSource,
+        clock: () => now,
+      })
       await app.ready()
       await app.close()
     }

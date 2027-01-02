@@ -46,6 +46,22 @@ describe('POST /api/v1/auth/login', () => {
     expect(sessionId(res.headers['set-cookie'])).not.toBe(sessionId(ctx.registerSetCookie))
   })
 
+  it('takes the longest password there may be, and no endless text', async () => {
+    const ctx = await appWithUser()
+    const signIn = async (body: Record<string, string>) =>
+      (
+        await ctx.app.inject({
+          method: 'POST',
+          url: '/api/v1/auth/login',
+          headers,
+          payload: { ...creds, ...body },
+        })
+      ).statusCode
+    // Six bytes each, as JSON writes them.
+    expect(await signIn({ password: '\u0001'.repeat(1024) })).toBe(401)
+    expect(await signIn({ email: 'a'.repeat(20_000) })).toBe(413)
+  })
+
   // One test for both refusals: a wrong password and an address nobody registered have to answer
   // the same thing, or the difference is a way to ask whether an address has an account here.
   it('refuses a wrong password and an unknown address identically', async () => {

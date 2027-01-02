@@ -190,7 +190,7 @@ Alternative, not set up here: run `cloudflared` as another service in this compo
 the tunnel at `http://api:3000`. The `ports:` mapping then becomes unnecessary and nothing is
 published at all.
 
-### Worth one rule at the edge: rate limit `/api/v1/auth/*`
+### Worth one rule at the edge: rate limit signing in
 
 The app already bounds what a sign-in flood can spend. Attempts are counted **per email address**
 (20/min, `AUTH_RATE_LIMIT_MAX`) so one account under attack cannot lock out the others, and a
@@ -209,19 +209,34 @@ What the application cannot do is stay signable-in _while_ that flood is arrivin
 global, so a flood eats the minute's budget and your own sign-in is refused along with it. Keeping
 an unauthenticated endpoint usable under a flood is the edge's job, not the app's.
 
-In the Cloudflare dashboard, under **Security → WAF → Rate limiting rules**:
+In the Cloudflare dashboard, under **Security → WAF → Rate limiting rules**, with this expression:
 
-| Field                      | Value                                                        |
-| -------------------------- | ------------------------------------------------------------ |
-| If incoming requests match | `URI Path` starts with `/api/v1/auth/`                       |
-| Rate                       | 20 requests per 1 minute                                     |
-| Counting characteristics   | IP (or JA4 fingerprint, which survives IPv6 rotation better) |
-| Then take action           | Block, for 1 minute                                          |
+```
+http.request.uri.path in {"/api/v1/auth/login" "/api/v1/auth/register" "/api/v1/auth/reset" "/api/v1/auth/reset/look"}
+```
 
-20/min per source is far above anything a person does — a human signing in makes one request —
-and it keeps the flood off the origin entirely, so the instance ceiling never fires and your own
-sign-in still works. Leave the application's own limits where they are: the edge rule is a second
-layer, and the app must stay safe if the tunnel is ever bypassed.
+| Field                    | Value                      |
+| ------------------------ | -------------------------- |
+| Counting characteristics | IP                         |
+| Rate                     | 10 requests per 10 seconds |
+| Then take action         | Block, for 10 seconds      |
+
+These are values the free plan accepts. Name the four paths rather than everything under
+`/api/v1/auth/`: each page load asks `/api/v1/auth/me` who is signed in, so a rule on the whole
+prefix counts ordinary use and can block it. The rule covers every hostname in the zone.
+
+10 in 10 seconds per source is far above anything a person does -- a human signing in makes one
+request -- and it stops a flood from one address before it reaches the origin, so your own sign-in
+still works. A flood from many addresses can still reach the instance ceiling. Leave the
+application's own limits where they are: the edge rule is a second layer, and the app must stay
+safe if the tunnel is ever bypassed.
+
+To check it, send 20 empty sign-ins. The first ones answer 403 (the app refuses them), and the rest
+429 (Cloudflare does):
+
+```sh
+for i in $(seq 20); do curl -s -o /dev/null -w '%{http_code} ' -X POST https://ctws.example.com/api/v1/auth/login; done; echo
+```
 
 ## 5. Roll back
 

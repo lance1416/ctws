@@ -6,14 +6,17 @@ import { digest } from '../../platform/token'
 /**
  * A bucket per email, or per link where a link is what opens: behind a tunnel every request shares
  * one IP. The same address in any case or spacing is the same bucket, or the limit is trivially
- * evaded.
+ * evaded. The keys stay in memory, so they hold a digest: what was typed can be of any length.
  */
-function byWhatIsNamed(req: FastifyRequest): string {
+export function byWhatIsNamed(req: FastifyRequest): string {
   const { email, token } = (req.body ?? {}) as { email?: unknown; token?: unknown }
   const address = typeof email === 'string' ? email.trim().toLowerCase() : ''
-  if (address) return `email:${address}`
+  if (address) return `email:${digest(address)}`
   return typeof token === 'string' ? `token:${digest(token)}` : senderKey(req)
 }
+
+/** Room for the longest password twice, each character written as an escape, and for the rest. */
+const BODY_BYTES = 16 * 1024
 
 /**
  * The limits on sign-in traffic: per email or link, plus one ceiling on the whole instance's,
@@ -23,7 +26,10 @@ function byWhatIsNamed(req: FastifyRequest): string {
  */
 export function authLimits(app: FastifyInstance) {
   const { authRateLimitMax: max, authCeiling } = app.env
-  const named = { rateLimit: { max, keyGenerator: byWhatIsNamed } }
+  const named = {
+    bodyLimit: BODY_BYTES,
+    config: { rateLimit: { max, keyGenerator: byWhatIsNamed } },
+  }
   const wholeInstance = () =>
     ceiling(app, {
       max: authCeiling,
@@ -34,20 +40,20 @@ export function authLimits(app: FastifyInstance) {
 
   return {
     /** Counts no sender: as long as all are one, a stranger's few tries would shut it for all. */
-    signIn: { config: named, onRequest: shared },
+    signIn: { ...named, onRequest: shared },
     /**
      * For what a link opens, and for a new account; each route has a counter of its own. The sender
      * is counted first, so what is refused here takes nothing from the ceiling of the sign-in.
      */
     door: () => ({
-      config: named,
+      ...named,
       onRequest: [
         limit(app, { max, key: senderKey, detail: 'Too many attempts right now' }),
         shared,
       ],
     }),
     /** Only for who is signed in, so its ceiling is apart: a flood from outside does not fill it. */
-    password: { config: named, onRequest: wholeInstance() },
+    password: { ...named, onRequest: wholeInstance() },
   } satisfies Record<string, RouteShorthandOptions | (() => RouteShorthandOptions)>
 }
 
