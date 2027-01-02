@@ -3,7 +3,7 @@ import { space } from '../platform/http/space'
 import { SETTINGS_ICON } from '../platform/ui/icons'
 import { ymd } from '../platform/time/dates'
 import { serverNow } from '../platform/time/serverClock'
-import { Login, meQuery } from '../shell/auth'
+import { Login, meQuery, TokenOutOfAddress } from '../shell/auth'
 import { Layout, More, MORE_PATH, RouteError, topPage, type PageHandle } from '../shell/layout'
 import { SECTIONS, SETTINGS_PATH, settingsPath } from '../shell/settings'
 import {
@@ -26,6 +26,8 @@ const Settings = lazyPage(() => import('../shell/settings/Settings').then((m) =>
 const MigrationReport = lazyPage(() =>
   import('../shell/account/MigrationReport').then((m) => m.MigrationReport),
 )
+const Join = lazyPage(() => import('../shell/teams/Join').then((m) => m.Join))
+const Reset = lazyPage(() => import('../shell/auth/Reset').then((m) => m.Reset))
 const Calendar = lazyPage(() => import('../shell/calendar/Calendar').then((m) => m.Calendar))
 const Projects = lazyPage(() => import('../shell/projects/Projects').then((m) => m.Projects))
 const NewProject = lazyPage(() => import('../shell/projects/ProjectForm').then((m) => m.NewProject))
@@ -85,6 +87,22 @@ export const router = createBrowserRouter(
         // Keyed, so nothing but the email goes from one to the other.
         { path: '/login', element: <Login key="login" how="login" /> },
         { path: '/signup', element: <Login key="signup" how="register" /> },
+        {
+          path: '/join/:token?',
+          element: (
+            <TokenOutOfAddress to="/join">
+              <Join />
+            </TokenOutOfAddress>
+          ),
+        },
+        {
+          path: '/reset/:token?',
+          element: (
+            <TokenOutOfAddress to="/reset">
+              <Reset />
+            </TokenOutOfAddress>
+          ),
+        },
         {
           // The catch-all is under Layout, so an unknown path is handled like any signed-out visit.
           element: <Layout />,

@@ -16,6 +16,9 @@ function hhmm(zone: string): Intl.DateTimeFormat {
   return f
 }
 
+/** The city a zone is named after: "New York" of `America/New_York`. */
+export const cityOf = (zone: string): string => zone.split('/').pop()!.replace(/_/g, ' ')
+
 const dayFormats = new Map<string, Intl.DateTimeFormat>()
 
 /** The calendar day `at` falls on in `zone`, `YYYY-MM-DD`. */

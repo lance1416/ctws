@@ -503,6 +503,13 @@ export function tasksMadeAt(projectId: string, at: string): void {
   if (!/UPDATE [1-9]/.test(out)) throw new Error(`tasksMadeAt: no row updated: ${out}`)
 }
 
+/** Makes an account the admin: on a server that has accounts, one that registers never is. */
+export function makeAdmin(email: string): void {
+  if (!/^[\w.@-]+$/.test(email)) throw new Error('makeAdmin: refusing a malformed argument')
+  const out = psql(`update users set role = 'admin' where email = '${email}'`)
+  if (!out.includes('UPDATE 1')) throw new Error(`makeAdmin: no row updated: ${out}`)
+}
+
 /** A team made in the database, with the signed-in account as its owner; gives its id. */
 export async function makeTeam(page: Page, name = 'Marsh Lane'): Promise<string> {
   const me = (await (await page.request.get('/api/v1/auth/me', { headers: WEB })).json()) as {

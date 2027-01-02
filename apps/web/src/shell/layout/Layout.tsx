@@ -4,15 +4,15 @@ import { PhoneBack } from './PhoneBack'
 import { useNoteDrafts } from '../notes'
 import { useFollowPlace } from '../deletions'
 import { PinLink } from '../webLinks/PinLink'
-import { forgetDrafts } from '../../platform/ui/drafts'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Navigate, Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom'
 import { accountIsShown, call } from '../../platform/http/api'
 import { forgetLeftTeam, leftTeam } from '../../platform/http/outOfTeam'
 import { useUndo } from '../../platform/ui/undo'
 import type { SessionEnded } from '../auth/Login'
-import { meKey, useAdoptBrowserTheme, useMe } from '../auth/useMe'
+import { useForgetAccount } from '../auth/useForgetAccount'
+import { useAdoptBrowserTheme, useMe } from '../auth/useMe'
 import { ActionsProvider } from '../actions'
 import type { Creator } from '../contract'
 import { NewContext, rememberKind, type NewHow } from '../creates'
@@ -65,7 +65,7 @@ const LAST_SAVES_MS = 3000
  * sees: the front page at `/`, the sign-in page anywhere else.
  */
 export function Layout() {
-  const qc = useQueryClient()
+  const forgetAccount = useForgetAccount()
   const me = useMe()
   const { pathname } = useLocation()
   const leaveGuard: LeaveGuard = useRef(null)
@@ -85,13 +85,7 @@ export function Layout() {
   const logout = useMutation({
     mutationFn: () => call(api.auth.logout),
     meta: { refresh: false },
-    onSuccess: () => {
-      // Every cache, not just the session: the next sign-in may be someone else.
-      qc.clear()
-      qc.setQueryData(meKey, null)
-      forgetDrafts()
-      drafts.forget()
-    },
+    onSuccess: forgetAccount,
   })
 
   // What was typed a moment ago is saved while the session still may be used; what could not be
