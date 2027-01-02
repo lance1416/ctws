@@ -1,0 +1,1 @@
+CREATE INDEX "tasks_next_idx" ON "tasks" USING btree ("next_id") WHERE "tasks"."next_id" is not null;

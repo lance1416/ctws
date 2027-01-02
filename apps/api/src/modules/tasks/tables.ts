@@ -74,6 +74,10 @@ export const tasks = pgTable(
   (t) => [
     index('tasks_project_id_idx').on(t.projectId),
     index('tasks_parent_id_idx').on(t.parentId),
+    // For a delete: the database looks for the task before each one that goes.
+    index('tasks_next_idx')
+      .on(t.nextId)
+      .where(sql`${t.nextId} is not null`),
     check('tasks_status_check', inList(t.status, TASK_STATUSES)),
     unique('tasks_workspace_id_id_key').on(t.workspaceId, t.id),
     // The project and the parent are in the task's own workspace.
