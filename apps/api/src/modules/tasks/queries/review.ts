@@ -21,6 +21,7 @@ import { events } from '../../../shell/events'
 import { unarchivedProjects } from '../../../shell/projects'
 import { InvertedWindowError } from '../errors'
 import { localNow } from '../../../platform/db/time'
+import { listProjectMovement } from './movement'
 import { visibleTasks } from './scope'
 import { standingEvents, statusChanges } from './standing'
 
@@ -152,8 +153,11 @@ export async function listTeamReview(
   timezone: string,
   window: Window,
   by: UserId,
+  now: Date,
 ): Promise<TeamReview> {
   const projects = await unarchivedProjects(q, workspaceId)
+  const movement = await listProjectMovement(q, workspaceId, timezone, now)
+  const standOf = new Map(movement.map((m) => [m.projectId, m]))
   const changes = await recounted(q, workspaceId, timezone, window)
   const moved = new Set(changes.map((c) => c.project_id))
   const mine = changes.filter((c) => c.to_status === 'done' && c.by_id === by && !c.derived)
@@ -163,11 +167,11 @@ export async function listTeamReview(
     (c) => c.task_id,
   )
   return {
-    projects: projects.map((p) => ({
-      ...p,
-      moved: moved.has(p.id),
-      finished: finished.get(p.id)?.length ?? 0,
-    })),
+    projects: projects.map((p) => {
+      const { remaining, quietDays } = standOf.get(p.id)!
+      const done = finished.get(p.id)?.length ?? 0
+      return { ...p, moved: moved.has(p.id), finished: done, remaining, quietDays }
+    }),
     stagesMoved: await listStagesMoved(q, workspaceId, timezone, window, by),
   }
 }

@@ -34,6 +34,9 @@ const listening = () => {
   return heard
 }
 
+const set = (who: Person, id: TaskId, status: string, team = world.teams[0]) =>
+  ok(world.at(who, team), 'PATCH', `/tasks/${id}`, { status })
+
 /** The two stages that the project is given. */
 const stagesIn = async (at: Person['at'], project: string) => {
   const named = [{ name: 'First stage' }, { name: 'Second stage' }]
@@ -223,8 +226,6 @@ describe('the work of a person in his teams', () => {
     }
   }
   const NOTHING = { finished: [], started: [], dropped: [], moved: [] }
-  const set = (who: Person, id: TaskId, status: string, team = world.teams[0]) =>
-    ok(world.at(who, team), 'PATCH', `/tasks/${id}`, { status })
 
   it('is of who did it, not of whose task it is', async () => {
     const { ada, bo, teams, task } = await start()
@@ -462,6 +463,55 @@ describe('the review of a week', () => {
       'of Bo',
     ])
     expect(heard.two()).toEqual([])
+  })
+
+  it('says what is open in a project now, and for how long it is quiet, as its team says it', async () => {
+    const { ada, at, teams, task } = await start()
+    const team = at(ada, teams[0])
+    const ids = [await task(ada, teams[0], 'one'), await task(ada, teams[0], 'two')]
+    await createProject(team, 'Empty')
+    await set(ada, ids[0]!, 'done')
+    later(3 * 24 * 60)
+    const said = (await reviewOf(ada)).projects.filter(
+      (p) => p.workspaceId === teams[0] && !p.isInbox,
+    )
+    expect(said.map((p) => [p.name, p.remaining, p.quietDays])).toEqual([
+      ['Project', 1, 3],
+      ['Empty', 0, null],
+    ])
+    const own = await ok(team, 'GET', '/tasks?view=movement')
+    for (const { id, remaining, quietDays } of said)
+      expect(own.projects).toContainEqual(
+        expect.objectContaining({ projectId: id, remaining, quietDays }),
+      )
+  })
+
+  it('goes by the week of the reader at its edge', async () => {
+    const { ada, bo, at, teams, task } = await start({ zoneOfBo: 'America/Vancouver' })
+    const ids = [await task(ada, teams[0], 'of Ada'), await task(ada, teams[0], 'of Bo')]
+    // 05:00 on Monday in UTC is still Sunday in Vancouver.
+    await createMeeting(at(ada, teams[0]), {
+      title: 'held',
+      startsLocal: '2026-10-26T05:00',
+      timeZone: 'UTC',
+      members: 'team',
+    })
+    now = new Date('2026-10-26T05:30:00Z')
+    await set(ada, ids[0]!, 'done')
+    await set(bo, ids[1]!, 'done')
+    const said = async (who: Person, week: typeof WEEK) => {
+      const { projects, meetingsHeld } = await reviewOf(who, week)
+      return [projects.find((p) => p.name === 'Project')!.finished, meetingsHeld]
+    }
+    const next = { from: '2026-10-26', to: '2026-11-01' }
+    expect([await said(ada, WEEK), await said(ada, next)]).toEqual([
+      [0, 0],
+      [1, 1],
+    ])
+    expect([await said(bo, WEEK), await said(bo, next)]).toEqual([
+      [1, 1],
+      [0, 0],
+    ])
   })
 
   it('has each stage he gave, newest first, of a task finished since too', async () => {

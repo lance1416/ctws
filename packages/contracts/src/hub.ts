@@ -4,7 +4,14 @@ import { calendarDate, instant } from './common'
 import { projectId, taskId, workspaceId } from './id'
 import { projectColor } from './project'
 import { reminderResponse } from './reminder'
-import { childCounts, dayTaskMove, readyTaskResponse, stageMove, todayTaskResponse } from './task'
+import {
+  childCounts,
+  dayTaskMove,
+  projectMovementResponse,
+  readyTaskResponse,
+  stageMove,
+  todayTaskResponse,
+} from './task'
 
 /**
  * A person's own day, out of the private workspace and each team: what these answer is joined from
@@ -92,6 +99,9 @@ const teamReview = z.object({
       moved: z.boolean(),
       /** How many leaves of it the person finished, as `hubFinishedResponse` lists them. */
       finished: z.number().int().nonnegative(),
+      /** As the team's own movement says it, of now and whichever window is asked for. */
+      remaining: projectMovementResponse.shape.remaining,
+      quietDays: projectMovementResponse.shape.quietDays,
     }),
   ),
   /** Each time the person gave a task a stage, newest first. */

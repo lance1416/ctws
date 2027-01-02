@@ -23,7 +23,7 @@ export const taskHub: HubPart<'today' | 'ready' | 'tasks' | 'work' | 'review' | 
 
   work: (q, at, range) => listMyWork(q, at.workspaceId, at.zone, range, at.by),
 
-  review: (q, at, range) => listTeamReview(q, at.workspaceId, at.zone, range, at.by),
+  review: (q, at, range) => listTeamReview(q, at.workspaceId, at.zone, range, at.by, at.now),
 
   weeks: async (q, at) => {
     const weeks = await listReviewWeeks(q, at.workspaceId, at.zone, at.now, his(at))
