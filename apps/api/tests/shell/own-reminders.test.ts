@@ -45,6 +45,11 @@ function dice(seed: number) {
   }
 }
 
+/** The sample in `of` parts, a test for each: together they run every case of it. */
+const inParts = (of: number) => range(of).map((i) => [i + 1, of] as const)
+const partOf = <T>(sample: readonly T[], part: number, of: number) =>
+  sample.filter((_, i) => i % of === part - 1)
+
 /** Without `ALL`, about one in `every`. */
 function some<T>(all: readonly T[], every: number): readonly T[] {
   if (ALL) return all.filter((_, i) => i % PARTS === PART - 1)
@@ -210,13 +215,17 @@ const remindersFor = (n: number, subset: number, days: keyof typeof DAYS) =>
   )
 
 describe('of a thread', () => {
-  it.each([
-    [2, 4],
-    [3, 48],
-    [4, 400],
-  ])(
-    '%i messages have their own again',
-    async (n, every) => {
+  it.each(
+    (
+      [
+        [2, 4, 2],
+        [3, 48, 4],
+        [4, 400, 5],
+      ] as const
+    ).flatMap(([n, every, parts]) => inParts(parts).map((part) => [n, ...part, every] as const)),
+  )(
+    '%i messages have their own again, part %i of %i',
+    async (n, part, of, every) => {
       const cases = range(2 ** n).flatMap((subset) =>
         (Object.keys(DAYS) as (keyof typeof DAYS)[]).flatMap((days) =>
           [n - 1, n].flatMap((k) =>
@@ -238,7 +247,7 @@ describe('of a thread', () => {
       const wrong = new Wrong()
       let ctx = await setup()
       let ids = await thread(ctx, n)
-      for (const one of some(cases, every)) {
+      for (const one of partOf(some(cases, every), part, of)) {
         const reminders = remindersFor(n, one.subset, one.days)
         for (const [i, id] of ids.entries()) await put(ctx, 'communication', id, reminders[i]!)
         const before = await allOf(ctx)
@@ -519,12 +528,12 @@ const FOR_EVER = [2, 3].flatMap((k) =>
 )
 
 describe.each(['communication', 'meeting'] as const)('of each %s', (type) => {
-  it(
-    'nothing of the others is lost or changed when one goes for ever',
-    async () => {
+  it.each(inParts(4))(
+    'nothing of the others is lost or changed when one goes for ever, part %i of %i',
+    async (part, of) => {
       const wrong = new Wrong()
       const next = harnesses()
-      for (const one of some(FOR_EVER, 80)) {
+      for (const one of partOf(some(FOR_EVER, 80), part, of)) {
         const reminders = remindersFor(4, one.subset, one.days)
         const m = await modelled(await next(), type, 3, reminders, (at, steps) =>
           wrong.add(at, `${one.subset} ${one.days}: ${steps}`),

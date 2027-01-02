@@ -200,7 +200,8 @@ if (opt.teams) {
       `the team "${name}" does not have its task`,
     )
   }
-  await call('POST', '/teams/this/remove', { name: AWAY }, teams[1].id)
+  const away = teams.find((x) => x.name === AWAY)
+  await call('POST', '/teams/this/remove', { name: AWAY }, away.id)
   assert.deepEqual(await teamNames(), [NAME], 'the deleted team is not closed')
 }
 

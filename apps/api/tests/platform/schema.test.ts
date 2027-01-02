@@ -23,20 +23,28 @@ async function columns(table: string) {
 }
 
 describe('migrations', () => {
-  it('leave an index under each key to a thing of which there can be thousands', async () => {
+  it('leave an index under each key to a thing that a delete can take thousands of', async () => {
     // Each row that is deleted is looked for through these: without one, the whole table is read
     // for each, and the delete of a project or a team with many tasks is never done in time.
     const { rows } = await ctx.db.execute(sql`
       select c.conrelid::regclass::text || '.' || a.attname as key from pg_constraint c
       join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[cardinality(c.conkey)]
       where c.contype = 'f'
-        and c.confrelid::regclass::text in ('tasks', 'notes', 'people', 'meetings', 'events',
-          'communications', 'communication_threads', 'reading_items', 'organisations')
+        and c.confrelid::regclass::text in (
+          select table_name from information_schema.columns where column_name = 'workspace_id')
         and not exists (select 1 from pg_index i where i.indrelid = c.conrelid
           and (i.indkey[0] = a.attnum
             or (i.indkey[0] = c.conkey[1] and i.indkey[1] = a.attnum)))
       order by 1`)
-    expect(rows).toEqual([])
+    // Of these a delete takes a few: projects, folders, and the files of a minute.
+    expect(rows.map(({ key }) => key)).toEqual([
+      'communications.project_id',
+      'note_folders.parent_id',
+      'people.avatar_id',
+      'resources.icon_id',
+      'resources.image_id',
+      'users.avatar_id',
+    ])
   })
 
   it('creates the auth tables', async () => {

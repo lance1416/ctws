@@ -246,6 +246,7 @@ describe('roles', () => {
       url: `/api/v1/people/${p.id}`,
       headers: ctx.authed,
     })
+    expect(person.statusCode, person.body).toBe(200)
     expect((person.json() as PersonResponse).roles).toEqual([])
   })
 })

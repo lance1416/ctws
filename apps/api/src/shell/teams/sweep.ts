@@ -27,8 +27,9 @@ async function homeOfOwner(tx: Tx, team: WorkspaceId): Promise<WorkspaceId> {
 /**
  * Removes one team, if its days are over still: a restore may have opened it since it was found.
  * One that somebody has, as a restore does, is left for the next time, and so is one in which a
- * change goes on for longer than a moment: the other teams wait for neither. Its files go at the next sweep of files, which finds the bytes by their
- * rows, so the rows outlive the team in the private workspace of its owner.
+ * change goes on for longer than a moment: the other teams wait for neither. Its files go at the
+ * next sweep of files, which finds the bytes by their rows, so the rows outlive the team in the
+ * private workspace of its owner.
  */
 async function removeForEver(tx: Tx, team: WorkspaceId, now: Date): Promise<void> {
   await tx.execute(sql`set local lock_timeout = '2s'`)
