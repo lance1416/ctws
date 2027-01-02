@@ -15,6 +15,10 @@ export function plainProblem(status: number, detail?: string): Problem {
   }
 }
 
+/**
+ * Answers with the problem. A hook that refuses must `return reply` after it: the answer may still
+ * be on its way through other hooks, and a hook that returns nothing lets the route run meanwhile.
+ */
 export function sendProblem(reply: FastifyReply, problem: Problem): void {
   reply.status(problem.status).type('application/problem+json').send(problem)
 }

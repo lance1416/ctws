@@ -47,7 +47,9 @@ export async function registerGuards(app: FastifyInstance): Promise<void> {
       : has((text) => LONE_SURROGATE.test(text))
         ? 'Text cannot contain half of a character (a lone surrogate).'
         : null
-    if (detail) return sendProblem(reply, plainProblem(400, detail))
+    if (!detail) return
+    sendProblem(reply, plainProblem(400, detail))
+    return reply
   })
 
   // CSRF: a browser cannot send a custom header cross-origin without a preflight, and no origin
@@ -58,9 +60,13 @@ export async function registerGuards(app: FastifyInstance): Promise<void> {
 }
 
 /** Refuses a request without the client's header; also for a read that must not be an `<img>`'s. */
-export async function clientHeaderOnly(req: FastifyRequest, reply: FastifyReply): Promise<void> {
+export async function clientHeaderOnly(
+  req: FastifyRequest,
+  reply: FastifyReply,
+): Promise<FastifyReply | undefined> {
   if (req.headers[CSRF_HEADER]) return
-  return sendProblem(reply, plainProblem(403, `Missing ${CSRF_HEADER} header`))
+  sendProblem(reply, plainProblem(403, `Missing ${CSRF_HEADER} header`))
+  return reply
 }
 
 /**
@@ -79,6 +85,7 @@ export function ceiling(
     window.count += 1
     if (window.count <= max) return
     reply.header('retry-after', Math.ceil((window.until - now) / 1000))
-    return sendProblem(reply, plainProblem(429, detail))
+    sendProblem(reply, plainProblem(429, detail))
+    return reply
   }
 }

@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from 'node:crypto'
 import Fastify from 'fastify'
 import { createLocalJWKSet } from 'jose'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -32,6 +33,22 @@ beforeEach(() => {
   erred = vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 afterEach(() => vi.restoreAllMocks())
+/** Keys that are there and that no token of Access can be checked with. */
+const unusable = () => {
+  const short = generateKeyPairSync('rsa', { modulusLength: 1024 }).publicKey
+  const curve = generateKeyPairSync('ec', { namedCurve: 'P-256' }).publicKey
+  return [
+    { ...first.jwk, use: 'enc' },
+    { ...first.jwk, alg: 'RS512' },
+    { ...first.jwk, n: undefined },
+    { ...short.export({ format: 'jwk' }), kid: 'short', alg: 'RS256' },
+    { ...curve.export({ format: 'jwk' }), kid: 'curve', alg: 'ES256' },
+  ]
+}
+
+const endless = () =>
+  new ReadableStream({ pull: (to) => to.enqueue(new TextEncoder().encode(' '.repeat(1024))) })
+
 describe('who came in', () => {
   it('is the address in the token, and nobody for a service token', async () => {
     const app = Fastify()
@@ -47,6 +64,25 @@ describe('who came in', () => {
       await who({ email: undefined, nbf: undefined, sub: '', common_name: 'a.access' }),
     ).toEqual({ who: null })
     expect(await who({ email: 7 })).toEqual({ who: null })
+    await app.close()
+  })
+})
+
+describe('a refusal that is slow to leave', () => {
+  it.each(['GET', 'POST'] as const)('ends the request, so a %s does nothing', async (method) => {
+    const app = Fastify()
+    app.decorate('clock', () => NOW)
+    app.setErrorHandler(handleError)
+    app.addHook('onSend', () => new Promise<void>((done) => setTimeout(done, 20)))
+    requireAccess(app, { teamDomain: DOMAIN, audience: AUDIENCE }, () => async () => {
+      throw new TypeError('fetch failed')
+    })
+    let ran = 0
+    app.route({ method, url: '/', handler: async () => `${(ran += 1)}` })
+    const unread = await app.inject({ method, url: '/', headers: sent(await token(first)) })
+    const without = await app.inject({ method, url: '/' })
+    await new Promise((done) => setTimeout(done, 40))
+    expect([unread.statusCode, without.statusCode, ran]).toEqual([503, 403, 0])
     await app.close()
   })
 })
@@ -123,7 +159,7 @@ describe('the keys of Cloudflare', () => {
     expect(await come(first)).toBe(200)
   })
 
-  it('no longer let in a key that was withdrawn, ten minutes later at most', async () => {
+  it('no longer let in a key that was withdrawn, once they are read again after ten minutes', async () => {
     publish(first, second)
     const come = open()
     expect(await come(first)).toBe(200)
@@ -131,6 +167,8 @@ describe('the keys of Cloudflare', () => {
     later(599)
     expect(await come(first)).toBe(200)
     later(1)
+    // This one starts the reading, and does not wait for it.
+    expect(await come(first)).toBe(200)
     expect(await come(first)).toBe(403)
     expect(await come(second)).toBe(200)
   })
@@ -141,6 +179,12 @@ describe('the keys of Cloudflare', () => {
     ['it answers with a page', async () => new Response('<html>')],
     ['it answers with something else', async () => Response.json({ hello: 1 })],
     ['it answers with no keys', async () => Response.json({ keys: [] })],
+    ['it has no key that signs', async () => Response.json({ keys: unusable() })],
+    [
+      'its answer is too long',
+      async () => Response.json({ keys: [first.jwk], x: 'x'.repeat(65_536) }),
+    ],
+    ['its answer has no end', async () => new Response(endless())],
   ])('go on when %s, and with none kept nobody comes in', async (_what, bad) => {
     const come = open()
     expect(await come(first)).toBe(200)
@@ -172,6 +216,37 @@ describe('the keys of Cloudflare', () => {
     expect(asked).toHaveLength(1)
     arrive(Response.json({ keys: [first.jwk] }))
     expect(await Promise.all([early, late])).toEqual([200, 200])
+  })
+
+  it('go on without a wait while Cloudflare does not answer', async () => {
+    const come = open()
+    expect(await come(first)).toBe(200)
+    answer = () => new Promise(() => {})
+    later(3600)
+    for (let i = 0; i < 3; i++) expect(await come(first)).toBe(200)
+    expect(asked).toHaveLength(2)
+  })
+
+  it('go on for seven days after the last reading, and no longer', async () => {
+    const come = open()
+    expect(await come(first)).toBe(200)
+    down()
+    later(7 * 86_400 - 1)
+    expect(await come(first)).toBe(200)
+    later(1)
+    for (let i = 0; i < 20; i++) expect(await come(first)).toBe(503)
+    publish(first)
+    later(5)
+    expect(await come(first)).toBe(200)
+  })
+
+  it('are read before the first answer after a long rest', async () => {
+    const come = open()
+    expect(await come(first)).toBe(200)
+    publish(second)
+    later(8 * 86_400)
+    expect(await come(first)).toBe(403)
+    expect(await come(second)).toBe(200)
   })
 
   it('say once why they cannot be read', async () => {

@@ -1,3 +1,4 @@
+import type { webcrypto } from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 import {
   createLocalJWKSet,
@@ -38,11 +39,18 @@ const CLOCKS_APART_S = 30
 const SECOND = 1000
 /** How old the keys may be before they are read again, so one that was withdrawn stops counting. */
 const KEYS_FRESH_MS = 600 * SECOND
+/**
+ * How long they go on when no new reading succeeds: as long as Cloudflare itself still accepts a key
+ * that it has replaced.
+ */
+const KEYS_LAST_MS = 7 * 24 * 3600 * SECOND
 /** The least time between two readings, however many tokens name a key that is not among them. */
 const READ_AGAIN_MS = 30 * SECOND
 /** The same while there are no keys at all and nobody can come in. */
 const RETRY_MS = 5 * SECOND
 const READ_TIMEOUT_MS = 5 * SECOND
+/** Two keys and their certificates are some 6 KB. */
+const ANSWER_MAX_BYTES = 64 * 1024
 /** How often a reason for refusing is said, as anybody can send as many requests as he likes. */
 const SAY_AGAIN_MS = 60 * SECOND
 
@@ -54,23 +62,52 @@ class KeysUnreadError extends Error {
   }
 }
 
+/** The body of an answer, given up as soon as it is longer than any list of keys. */
+async function textOf(answer: Response): Promise<string> {
+  const parts: Uint8Array[] = []
+  let size = 0
+  for await (const part of answer.body ?? []) {
+    size += part.byteLength
+    if (size > ANSWER_MAX_BYTES) throw new KeysUnreadError('TOO_LONG')
+    parts.push(part)
+  }
+  return Buffer.concat(parts).toString('utf8')
+}
+
+/** Whether a token can be checked with the key `kid`: a public RSA key that signs, long enough. */
+async function canCheck(keys: JWTVerifyGetKey, kid: string | undefined): Promise<boolean> {
+  try {
+    const key = await keys(
+      { alg: 'RS256', ...(kid !== undefined && { kid }) },
+      { payload: '', signature: '' },
+    )
+    return (
+      key instanceof CryptoKey && (key.algorithm as webcrypto.RsaKeyAlgorithm).modulusLength >= 2048
+    )
+  } catch {
+    return false
+  }
+}
+
 async function readKeys(domain: string, ask: typeof fetch): Promise<JWTVerifyGetKey> {
   const answer = await ask(`https://${domain}/cdn-cgi/access/certs`, {
     redirect: 'error',
     signal: AbortSignal.timeout(READ_TIMEOUT_MS),
   })
   if (answer.status !== 200) throw new KeysUnreadError(`HTTP_${answer.status}`)
-  const set = (await answer.json()) as JSONWebKeySet
+  const set = JSON.parse(await textOf(answer)) as JSONWebKeySet
   const keys = createLocalJWKSet(set)
-  // Taken, an empty set would replace good keys and lock everybody out.
-  if (set.keys.length === 0) throw new KeysUnreadError('NO_KEYS')
+  // A set that no token can be checked with would replace good keys and lock everybody out.
+  const usable = await Promise.all(set.keys.map(({ kid }) => canCheck(keys, kid)))
+  if (!usable.includes(true)) throw new KeysUnreadError('NO_USABLE_KEY')
   return keys
 }
 
 /**
  * The keys as Cloudflare publishes them, read at the start and kept. jose's own remote set is not
  * used: it refuses every token once its keys are old and a new reading fails, and it asks again for
- * each request while readings fail.
+ * each request while readings fail. Here keys that are old serve on while they are read again, so
+ * only a token signed with a key that is not known waits for Cloudflare.
  */
 export function cloudflareKeys(clock: Clock, ask: typeof fetch = fetch): KeysOf {
   return (domain) => {
@@ -102,9 +139,9 @@ export function cloudflareKeys(clock: Clock, ask: typeof fetch = fetch): KeysOf 
     void renew(0)
 
     return async (header, token) => {
-      if (!kept) await renew(RETRY_MS)
-      else if (since(readAt) >= KEYS_FRESH_MS) await renew(READ_AGAIN_MS)
-      if (!kept) throw new KeysUnreadError('NONE_KEPT')
+      if (since(readAt) >= KEYS_LAST_MS) await renew(RETRY_MS)
+      else if (since(readAt) >= KEYS_FRESH_MS) void renew(READ_AGAIN_MS)
+      if (!kept || since(readAt) >= KEYS_LAST_MS) throw new KeysUnreadError('NONE_KEPT')
       try {
         return await kept(header, token)
       } catch (error) {
@@ -211,10 +248,11 @@ export function requireAccess(
       // `cloudflareKeys` has said already why it could not read them.
       if (!(error instanceof KeysUnreadError)) failed('access check', error)
       reply.headers({ 'cache-control': 'no-store', 'retry-after': RETRY_MS / SECOND })
-      return sendProblem(
+      sendProblem(
         reply,
         plainProblem(503, 'Can’t check your Cloudflare Access sign-in. Try again in a moment.'),
       )
+      return reply
     }
   })
 }

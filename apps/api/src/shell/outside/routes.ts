@@ -23,7 +23,7 @@ export const outsideRoutes: FastifyPluginAsyncZod = async (app) => {
         // Every failure is the same, or the answers would tell what is on the server's network.
         if (!webp) throw new NotFound('Picture')
         // Kept for a day by this person's own browser, and nowhere else.
-        reply.header('cache-control', 'private, max-age=86400').type('image/webp').send(webp)
+        return reply.header('cache-control', 'private, max-age=86400').type('image/webp').send(webp)
       },
       {
         // A text can hold this very address as a picture, and the browser would ask for it with no
