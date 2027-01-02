@@ -50,10 +50,16 @@ declare module 'fastify' {
     forAccount?: boolean
     /** The route, or a view of it, does not answer for a team. */
     privateOnly?: boolean
+    /** It answers for a team only. */
+    teamOnly?: boolean
+    /** It answers the owner of the workspace only. */
+    ownerOnly?: boolean
   }
   interface FastifyRequest {
     /** The request is for a team; whoever checks the membership sets it. */
     isTeam?: boolean
+    /** The person owns the workspace of the request; set there too. */
+    isOwner?: boolean
   }
 }
 
@@ -63,6 +69,26 @@ class PrivateOnlyError extends DomainError {
     super('forbidden', {
       type: TEAM_REFUSALS.privateOnly,
       title: 'A team does not have this.',
+    })
+  }
+}
+
+/** The endpoint is about a team, and the request is for a private workspace. */
+class TeamOnlyError extends DomainError {
+  constructor() {
+    super('forbidden', {
+      type: TEAM_REFUSALS.teamOnly,
+      title: 'Only a team has this.',
+    })
+  }
+}
+
+/** The person is in the workspace, and does not own it. */
+class OwnerOnlyError extends DomainError {
+  constructor() {
+    super('forbidden', {
+      type: TEAM_REFUSALS.ownerOnly,
+      title: 'Only the owner of the team can do this.',
     })
   }
 }
@@ -129,6 +155,8 @@ export function serve(app: FastifyInstance, served: readonly Served[]): void {
         refusals: [...new Set(views.flatMap((v) => v.endpoint.refusals ?? []))],
         forAccount,
         privateOnly: views.some((v) => !v.endpoint.space),
+        teamOnly: views.some((v) => v.endpoint.space === 'team'),
+        ownerOnly: views.some((v) => v.endpoint.owner),
       },
       schema: {
         summary: views.map((v) => v.endpoint.summary).join(' '),
@@ -142,6 +170,8 @@ export function serve(app: FastifyInstance, served: readonly Served[]): void {
         const picked = pick(req)
         const { endpoint: view, handler } = picked
         if (req.isTeam && !view.space) throw new PrivateOnlyError()
+        if (!req.isTeam && view.space === 'team') throw new TeamOnlyError()
+        if (!req.isOwner && view.owner) throw new OwnerOnlyError()
         reply.code(view.ok)
         const body = await handler(req as RequestFor<Endpoint>, reply)
         if (view.ok === 204) return reply.send()

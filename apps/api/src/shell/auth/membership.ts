@@ -1,5 +1,5 @@
-import type { TeamRole, WorkspaceId, WorkspaceKind } from '@ctws/contracts'
-import { and, eq } from 'drizzle-orm'
+import type { Team, TeamRole, UserId, WorkspaceId, WorkspaceKind } from '@ctws/contracts'
+import { and, asc, eq } from 'drizzle-orm'
 import type { Queryable } from '../../platform/db/client'
 import type { Account } from './service'
 import { workspaceMembers, workspaces } from './tables'
@@ -28,4 +28,21 @@ export async function membershipOf(
     )
   if (!row || (row.kind === 'private' && row.workspaceId !== person.homeId)) return null
   return row
+}
+
+/** The teams of a person, in the order in which they joined them. */
+export async function teamsOf(q: Queryable, userId: UserId): Promise<Team[]> {
+  const rows = await q
+    .select({
+      id: workspaces.id,
+      name: workspaces.name,
+      color: workspaces.color,
+      role: workspaceMembers.role,
+    })
+    .from(workspaceMembers)
+    .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
+    .where(and(eq(workspaceMembers.userId, userId), eq(workspaces.kind, 'team')))
+    .orderBy(asc(workspaceMembers.joinedAt), asc(workspaces.id))
+  // The database holds a team to a name and a colour.
+  return rows.map((row) => ({ ...row, name: row.name!, color: row.color! }))
 }

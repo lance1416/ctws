@@ -41,6 +41,8 @@ export function authenticated(scope: FastifyInstance): void {
     // The browser drops the cookie at its own expiry, so it slides with the session.
     if (session.renewedUntil) setSessionCookie(reply, scope.env, token, session.renewedUntil)
     req.user = session.account
+    // Of the private workspace, until the request turns out to be for another.
+    req.isOwner = true
     const named = req.headers[WORKSPACE_HEADER]
     if (named === undefined || req.routeOptions.config.forAccount) return
     // Read for each request, so that a person who was removed is out at the next one.
@@ -53,6 +55,7 @@ export function authenticated(scope: FastifyInstance): void {
       teamRole: membership.role,
     }
     req.isTeam = membership.kind === 'team'
+    req.isOwner = membership.role === 'owner'
   })
   // As the last step, so that a refusal says it too, wherever it was made. Two workspaces share
   // each address: without this a cache could answer for one with what it kept of the other.

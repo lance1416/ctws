@@ -43,6 +43,7 @@ describe('the authenticated scope', () => {
     for (const { path, method, op } of operations()) {
       const key = keyOf(method, path)
       const spaces = at.get(key)!.map((e) => e.space)
+      const isOwners = at.get(key)!.some((e) => e.owner)
       const isRead = op.security !== undefined && !spaces.includes('account')
       const header = op.parameters?.find((p) => p.name === WORKSPACE_HEADER)
       const refused = op.responses['403']?.description ?? ''
@@ -51,6 +52,8 @@ describe('the authenticated scope', () => {
           header: header && { in: header.in, required: header.required },
           member: refused.includes(TEAM_REFUSALS.notAMember),
           private: refused.includes(TEAM_REFUSALS.privateOnly),
+          team: refused.includes(TEAM_REFUSALS.teamOnly),
+          owner: refused.includes(TEAM_REFUSALS.ownerOnly),
           client: refused.includes('x-ctws-client'),
         },
         key,
@@ -58,6 +61,8 @@ describe('the authenticated scope', () => {
         header: isRead ? { in: 'header', required: false } : undefined,
         member: isRead,
         private: isRead && spaces.includes(undefined),
+        team: isRead && spaces.includes('team'),
+        owner: isOwners,
         client: method !== 'get',
       })
     }

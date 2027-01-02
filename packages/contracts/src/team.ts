@@ -1,4 +1,7 @@
 import { z } from 'zod'
+import { instant, nameText, patchOf } from './common'
+import { fileId, userId, workspaceId } from './id'
+import { projectColor } from './project'
 
 /** A private workspace is one account's own; a team is shared by its members. */
 export const WORKSPACE_KINDS = ['private', 'team'] as const
@@ -19,4 +22,44 @@ export const TEAM_REFUSALS = {
   notAMember: 'urn:ctws:problem:not-a-member',
   /** The endpoint does not answer for a team. */
   privateOnly: 'urn:ctws:problem:private-only',
+  /** The endpoint answers for a team only. */
+  teamOnly: 'urn:ctws:problem:team-only',
+  /** Only the owner of the workspace may do this. */
+  ownerOnly: 'urn:ctws:problem:owner-only',
+  /** A team always has its owner, who can neither leave nor be removed. */
+  ownerStays: 'urn:ctws:problem:owner-stays',
+  /** The other members would have no name to show for this person. */
+  yourNameFirst: 'urn:ctws:problem:your-name-first',
 } as const
+
+/** A team, and what the person who asks is in it. */
+export const teamResponse = z.object({
+  id: workspaceId,
+  name: z.string(),
+  color: projectColor,
+  role: z.enum(TEAM_ROLES),
+})
+export type Team = z.infer<typeof teamResponse>
+
+/** `yourName` is for an account that has no name yet; one that has keeps its own. */
+export const createTeamBody = z
+  .object({ name: teamName, color: projectColor, yourName: nameText.optional() })
+  .strict()
+
+export const updateTeamBody = patchOf({ name: teamName, color: projectColor })
+
+/** An account as the other members of its teams see it. */
+const who = z.object({ id: userId, name: z.string(), avatarId: fileId.nullable() })
+export type Who = z.infer<typeof who>
+
+const teamMember = who.extend({
+  role: z.enum(TEAM_ROLES),
+  timezone: z.string(),
+  joinedAt: instant,
+})
+export type TeamMember = z.infer<typeof teamMember>
+
+/** The owner first, then in the order in which they joined. */
+export const teamMembersResponse = z.array(teamMember)
+
+export const teamMemberParams = z.object({ userId }).strict()

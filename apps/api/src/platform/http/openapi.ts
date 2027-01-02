@@ -11,6 +11,8 @@ type Operation = {
   'x-refusals'?: readonly number[]
   'x-for-account'?: boolean
   'x-private-only'?: boolean
+  'x-team-only'?: boolean
+  'x-owner-only'?: boolean
 }
 type Spec = {
   components?: { schemas?: Record<string, unknown> }
@@ -41,6 +43,8 @@ const WORKSPACE_PARAMETER = {
 }
 const NOT_A_MEMBER = `The account is not in that workspace (\`${TEAM_REFUSALS.notAMember}\`).`
 const PRIVATE_ONLY = `A team does not have this (\`${TEAM_REFUSALS.privateOnly}\`).`
+const TEAM_ONLY = `Only a team has this (\`${TEAM_REFUSALS.teamOnly}\`).`
+const OWNER_ONLY = `Only for the owner of the workspace (\`${TEAM_REFUSALS.ownerOnly}\`).`
 
 const UNSAFE = new Set(['post', 'put', 'patch', 'delete'])
 
@@ -101,11 +105,15 @@ export function documentRefusals<T extends object>(spec: T): T {
         operation.parameters = [...(operation.parameters ?? []), WORKSPACE_PARAMETER]
         forbidden.push(NOT_A_MEMBER)
         if (operation['x-private-only']) forbidden.push(PRIVATE_ONLY)
+        if (operation['x-team-only']) forbidden.push(TEAM_ONLY)
+        if (operation['x-owner-only']) forbidden.push(OWNER_ONLY)
       }
       if (forbidden.length > 0) responses['403'] ??= refusal(forbidden.join(' '))
       delete operation['x-refusals']
       delete operation['x-for-account']
       delete operation['x-private-only']
+      delete operation['x-team-only']
+      delete operation['x-owner-only']
       if (operation['x-rate-limited']) {
         responses['429'] ??= refusal('Too many attempts; try again later.')
         delete operation['x-rate-limited']

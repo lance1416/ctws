@@ -16,6 +16,7 @@ import {
   registrationOpen,
   setTimezone,
 } from './service'
+import { teamsOf } from './membership'
 import { profileOf, setProfile } from './profile'
 import { createSession, revokeOtherSessions, revokeSession } from './session'
 import { migrationPending } from '../migration'
@@ -98,6 +99,8 @@ export const sessionRoutes: FastifyPluginAsyncZod = async (app) => {
     migrationReport: await migrationPending(app.db, account.workspaceId),
     passwordChangedAt: (await passwordChangedAt(app.db, account.id))?.toISOString() ?? null,
     ...(await choicesOf(app.db, account.id)),
+    teams: app.env.teams ? await teamsOf(app.db, account.id) : [],
+    teamsOffered: app.env.teams && account.role === 'admin',
   })
 
   serve(app, [

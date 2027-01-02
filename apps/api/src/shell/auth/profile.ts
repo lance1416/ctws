@@ -1,9 +1,9 @@
 import type { FileId, UpdateMeBody, UserId } from '@ctws/contracts'
-import { displayName, type NameParts } from '@ctws/core'
+import { displayName, type NameParts, splitName } from '@ctws/core'
 import { eq } from 'drizzle-orm'
-import type { Db, Queryable } from '../../platform/db/client'
+import type { Db, Queryable, Tx } from '../../platform/db/client'
 import { isUniqueViolation } from '../../platform/db/sql'
-import { NameRequiredError, UsernameTakenError } from './errors'
+import { NameRequiredError, UsernameTakenError, YourNameFirstError } from './errors'
 import { users } from './tables'
 
 /** Who the account says it is: its name in parts, its handle and its photo. */
@@ -18,8 +18,11 @@ export type Profile = {
 
 type Parts = Pick<Profile, 'givenName' | 'middleName' | 'familyName'>
 
-/** The name as a person's would be shown, or null with no part given. */
-function shown(parts: Parts): string | null {
+/**
+ * The name that other members see, from its parts, as a person's would be shown; null without one.
+ * Never the username or the e-mail, which are the account's own business.
+ */
+export function nameForOthers(parts: Parts): string | null {
   if (!parts.givenName && !parts.middleName && !parts.familyName) return null
   const asPerson: NameParts = {
     givenName: parts.givenName ?? '',
@@ -47,7 +50,7 @@ export async function profileOf(db: Queryable, userId: UserId): Promise<Profile>
     username: null,
     avatarId: null,
   }
-  return { ...parts, name: shown(parts) }
+  return { ...parts, name: nameForOthers(parts) }
 }
 
 /**
@@ -75,7 +78,7 @@ export async function setProfile(
         middleName: patch.middleName === undefined ? (now?.m ?? null) : patch.middleName,
         familyName: patch.familyName === undefined ? (now?.f ?? null) : patch.familyName,
       }
-      if (shown(after) === null) throw new NameRequiredError()
+      if (nameForOthers(after) === null) throw new NameRequiredError()
     }
     try {
       await tx.update(users).set(set).where(eq(users.id, userId))
@@ -84,4 +87,31 @@ export async function setProfile(
       throw error
     }
   })
+}
+
+/**
+ * For who makes or joins a team, where the others see a name: keeps `yourName` if the account has
+ * none, and refuses when there is neither. The account stays locked, so that two who name it at
+ * once do not mix their parts.
+ */
+export async function needName(
+  tx: Tx,
+  userId: UserId,
+  yourName: string | undefined,
+): Promise<void> {
+  const [now] = await tx
+    .select({
+      givenName: users.givenName,
+      middleName: users.middleName,
+      familyName: users.familyName,
+    })
+    .from(users)
+    .where(eq(users.id, userId))
+    // Not the stronger lock: a row that says who made it may be written meanwhile.
+    .for('no key update')
+  if (now && nameForOthers(now) !== null) return
+  const { why: _, ...parts } = splitName(yourName ?? '')
+  // A comma alone is no name either.
+  if (nameForOthers(parts) === null) throw new YourNameFirstError()
+  await tx.update(users).set(parts).where(eq(users.id, userId))
 }

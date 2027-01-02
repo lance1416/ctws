@@ -86,3 +86,13 @@ export class NameRequiredError extends DomainError {
     })
   }
 }
+
+/** Who makes or joins a team has no name for the other members to see, and gave none. */
+export class YourNameFirstError extends DomainError {
+  constructor() {
+    super('unprocessable', {
+      type: TEAM_REFUSALS.yourNameFirst,
+      title: 'Add your name first. The other members see it.',
+    })
+  }
+}
