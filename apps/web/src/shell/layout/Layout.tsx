@@ -8,7 +8,7 @@ import { useMutation } from '@tanstack/react-query'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Navigate, Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom'
 import { accountIsShown, call } from '../../platform/http/api'
-import { forgetLeftTeam, leftTeam } from '../../platform/http/outOfTeam'
+import { forgetLeftTeam, isClosed, leftTeam } from '../../platform/http/outOfTeam'
 import { useUndo } from '../../platform/ui/undo'
 import type { SessionEnded } from '../auth/Login'
 import { useForgetAccount } from '../auth/useForgetAccount'
@@ -308,6 +308,8 @@ function useSayLeftTeam() {
   useEffect(() => {
     // Just after a sign-in the teams are not read yet: the person may be in this one again.
     if (!account || !teams) return
+    // The next page says it, not the one that is being left.
+    if (isClosed()) return
     const team = leftTeam(account)
     if (!team) return
     const forget = () => {
