@@ -4,7 +4,6 @@ import { on, serve } from '../../platform/http/serve'
 import { currentUser } from './authenticated'
 import { clearSessionCookie, SESSION_COOKIE, setSessionCookie } from './cookie'
 import { InvalidCredentialsError, LinkOverError, WrongPasswordError } from './errors'
-import { signInLimits } from './limits'
 import {
   authenticate,
   loadAccount,
@@ -26,7 +25,6 @@ import type { Account } from './service'
 
 /** Registration, sign-in and sign-out, and what a link opens: reachable without a session. */
 export const publicAuthRoutes: FastifyPluginAsyncZod = async (app) => {
-  const authLimit = signInLimits(app)
   const note = traceAside(app)
 
   serve(app, [
@@ -62,7 +60,7 @@ export const publicAuthRoutes: FastifyPluginAsyncZod = async (app) => {
           role,
         }
       },
-      authLimit,
+      app.limits.door(),
     ),
 
     on(
@@ -85,7 +83,7 @@ export const publicAuthRoutes: FastifyPluginAsyncZod = async (app) => {
         setSessionCookie(reply, env, session.token, session.expiresAt)
         return user
       },
-      authLimit,
+      app.limits.signIn,
     ),
 
     on(api.auth.logout, async (req, reply) => {
@@ -98,10 +96,14 @@ export const publicAuthRoutes: FastifyPluginAsyncZod = async (app) => {
     on(
       api.auth.resetLook,
       async (req) => checkResetLink(app.db, req.body.token, app.clock()),
-      authLimit,
+      app.limits.door(),
     ),
 
-    on(api.auth.reset, async (req) => resetPassword(app.db, req.body, senderOf(req)), authLimit),
+    on(
+      api.auth.reset,
+      async (req) => resetPassword(app.db, req.body, senderOf(req)),
+      app.limits.door(),
+    ),
 
     on(
       api.invitations.look,
@@ -109,14 +111,13 @@ export const publicAuthRoutes: FastifyPluginAsyncZod = async (app) => {
         if (!app.env.teams) throw new LinkOverError()
         return lookAt(app.db, req.body.token, app.clock())
       },
-      authLimit,
+      app.limits.door(),
     ),
   ])
 }
 
 /** The signed-in account; registered inside the authenticated scope. */
 export const sessionRoutes: FastifyPluginAsyncZod = async (app) => {
-  const passwordLimit = signInLimits(app)
   const me = async (account: Account) => ({
     ...account,
     ...(await profileOf(app.db, account.id)),
@@ -155,7 +156,7 @@ export const sessionRoutes: FastifyPluginAsyncZod = async (app) => {
         if (!(await changePassword(app.db, account.id, req.body, at)))
           throw new WrongPasswordError()
       },
-      passwordLimit,
+      app.limits.password,
     ),
   ])
 }

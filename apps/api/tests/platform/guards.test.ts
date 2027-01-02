@@ -1,5 +1,7 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { createLocalJWKSet } from 'jose'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { requiresCsrfHeader } from '../../src/platform/http/guards'
+import { AUDIENCE, DOMAIN, keyPair, NOW, type Pair, sent, token } from '../helpers/access'
 import { withApp } from '../helpers/app'
 import { appWithUser, secondUser, type Harness } from '../helpers/harness'
 
@@ -172,6 +174,160 @@ describe('rate limiting', () => {
       codes.push((await ctx.app.inject({ method: 'GET', url: '/api/v1/health' })).statusCode)
     }
     expect(new Set(codes)).toEqual(new Set([200]))
+  })
+})
+
+describe('the doors that a link opens, and the one to a new account', () => {
+  type App = Awaited<ReturnType<typeof withApp>>
+  const apps: App[] = []
+  afterEach(async () => {
+    for (const ctx of apps.splice(0)) await ctx.stop()
+  })
+
+  let pair: Pair
+  beforeAll(async () => {
+    pair = await keyPair('one')
+  })
+  async function started(env: Parameters<typeof withApp>[0] = {}) {
+    const ctx = await withApp(
+      { teams: true, authRegistration: 'closed', ...env },
+      { clock: () => NOW, accessKeys: () => createLocalJWKSet({ keys: [pair.jwk] }) },
+    )
+    apps.push(ctx)
+    return ctx
+  }
+  const behindAccess = (env = {}) =>
+    started({ access: { teamDomain: DOMAIN, audience: AUDIENCE }, ...env })
+
+  let made = 0
+  /** A link or an address that nobody used before, so only who sends is counted. */
+  const fresh = () => String(++made).padStart(43, 'x')
+  const post = async (
+    ctx: App,
+    url: string,
+    payload: Record<string, unknown>,
+    headers: Record<string, string> = {},
+  ) =>
+    (
+      await ctx.app.inject({
+        method: 'POST',
+        url: `/api/v1${url}`,
+        headers: { 'x-ctws-client': 'web', ...headers },
+        payload,
+      })
+    ).statusCode
+  const look = (ctx: App, headers?: Record<string, string>) =>
+    post(ctx, '/invitations/look', { token: fresh() }, headers)
+  const signIn = (ctx: App, headers?: Record<string, string>) =>
+    post(
+      ctx,
+      '/auth/login',
+      { email: `${fresh()}@example.com`, password: 'not it at all' },
+      headers,
+    )
+  const times = async (many: number, ask: () => Promise<number>) => {
+    const codes = new Set<number>()
+    for (let i = 0; i < many; i++) codes.add(await ask())
+    return [...codes]
+  }
+
+  it.each([
+    ['/invitations/look', () => ({ token: fresh() })],
+    ['/auth/reset/look', () => ({ token: fresh() })],
+    ['/auth/reset', () => ({ token: fresh(), password: 'a long enough one' })],
+    [
+      '/auth/register',
+      () => ({ email: `${fresh()}@example.com`, password: 'a long enough one', timezone: 'UTC' }),
+    ],
+  ])('%s: the 21st request in a minute is refused, whatever it names', async (url, body) => {
+    const ctx = await started()
+    expect(await times(20, () => post(ctx, url, body()))).not.toContain(429)
+    expect(await post(ctx, url, body())).toBe(429)
+    // A header that anybody can write gives no new counter.
+    expect(await post(ctx, url, body(), { 'cf-connecting-ip': '203.0.113.9' })).toBe(429)
+    expect(await post(ctx, url, body(), { 'x-forwarded-for': '203.0.113.9' })).toBe(429)
+  })
+
+  it('joining: the 21st request in a minute is refused, whoever is signed in', async () => {
+    const ctx = await started({ authRegistration: 'open' })
+    const [one, two] = [
+      await secondUser(ctx as Harness, 'one@example.com'),
+      await secondUser(ctx as Harness),
+    ]
+    const join = (who: Harness) => post(ctx, '/invitations/join', { token: fresh() }, who.authed)
+    expect(await times(20, () => join(one))).not.toContain(429)
+    expect(await join(two)).toBe(429)
+  })
+
+  it('a refusal says when to come back', async () => {
+    const ctx = await started()
+    await times(20, () => look(ctx))
+    const res = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/invitations/look',
+      headers: { 'x-ctws-client': 'web' },
+      payload: { token: fresh() },
+    })
+    expect(res.json()).toMatchObject({ type: 'about:blank', status: 429 })
+    const seconds = Number(res.headers['retry-after'])
+    expect(seconds).toBeGreaterThan(0)
+    expect(seconds).toBeLessThanOrEqual(60)
+  })
+
+  it('a flood on them leaves the sign-in open, also of its ceiling', async () => {
+    const ctx = await started({ authCeiling: 30 })
+    await times(200, () => look(ctx))
+    expect(await times(10, () => signIn(ctx))).toEqual([401])
+  })
+
+  it('they share the ceiling of the sign-in', async () => {
+    const ctx = await started({ authCeiling: 30 })
+    await times(25, () => signIn(ctx))
+    expect(await times(5, () => look(ctx))).not.toContain(429)
+    expect(await look(ctx)).toBe(429)
+    expect(await signIn(ctx)).toBe(429)
+  })
+
+  it('the sign-in itself counts no sender, or a stranger could shut it with 20 tries', async () => {
+    const ctx = await started()
+    expect(await times(60, () => signIn(ctx))).toEqual([401])
+  })
+
+  it('behind Access each sender has a counter, and the address in the log', async () => {
+    const ctx = await behindAccess()
+    const person = await token(pair)
+    const by = (address: string, jwt = person) => sent(jwt, { 'cf-connecting-ip': address })
+    expect(await times(20, () => look(ctx, by('2001:db8:1:2::1')))).not.toContain(429)
+    // Another address of the same connection is the same sender.
+    expect(await look(ctx, by('2001:db8:1:2:ffff::9'))).toBe(429)
+    expect(await look(ctx, by('2001:db8:1:3::1'))).not.toBe(429)
+    // A service token is proven as well, though it is nobody's.
+    const service = await token(pair, { email: undefined, common_name: 'watch.access' })
+    expect(await look(ctx, by('203.0.113.9', service))).not.toBe(429)
+    expect(await look(ctx, by('2001:db8:1:2::1', service))).toBe(429)
+
+    await signIn(ctx, by('203.0.113.9'))
+    await signIn(ctx, by('203.0.113.10', service))
+    await signIn(ctx, by('203.0.113.9, 203.0.113.10'))
+    const { rows } = await ctx.db.execute('select address from trace_lines order by id')
+    expect(rows.map((r) => r.address).sort()).toEqual(['127.0.0.1', '203.0.113.10', '203.0.113.9'])
+  })
+
+  it('behind Access a link still has a counter of its own, whoever sends', async () => {
+    const ctx = await behindAccess()
+    const jwt = await token(pair)
+    const link = { token: fresh() }
+    let sender = 0
+    const ask = (one = link) =>
+      post(
+        ctx,
+        '/invitations/look',
+        one,
+        sent(jwt, { 'cf-connecting-ip': `203.0.113.${++sender}` }),
+      )
+    expect(await times(20, ask)).not.toContain(429)
+    expect(await ask()).toBe(429)
+    expect(await ask({ token: fresh() })).not.toBe(429)
   })
 })
 

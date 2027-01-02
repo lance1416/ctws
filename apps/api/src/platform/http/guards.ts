@@ -64,6 +64,23 @@ export async function clientHeaderOnly(req: FastifyRequest): Promise<void> {
 }
 
 /**
+ * A limit in a minute for each `key`, beside the one that a route declares, and before the body is
+ * read. Each call makes counters of its own.
+ */
+export function limit(
+  app: FastifyInstance,
+  { max, key, detail }: { max: number; key: (req: FastifyRequest) => string; detail: string },
+): onRequestHookHandler {
+  const count = app.createRateLimit({ max, keyGenerator: key })
+  return async (req, reply) => {
+    const counted = await count(req)
+    if (counted.isAllowed || !counted.isExceeded) return
+    reply.header('retry-after', counted.ttlInSeconds)
+    throw new RefusedError(plainProblem(429, detail))
+  }
+}
+
+/**
  * One counter, with no key, for every request through the routes that share the hook: nothing to
  * rotate past, and no map to grow. Past `max` in a window the rest of the window is refused with a
  * 429 that says when to come back.

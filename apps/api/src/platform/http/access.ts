@@ -216,6 +216,7 @@ export function requireAccess(
   access: Env['access'],
   keysOf: KeysOf = cloudflareKeys(app.clock),
 ): void {
+  app.decorateRequest('accessProven', false)
   app.decorateRequest('accessEmail', null)
   if (!access) return
 
@@ -245,6 +246,7 @@ export function requireAccess(
         currentDate: app.clock(),
         clockTolerance: CLOCKS_APART_S,
       })
+      req.accessProven = true
       req.accessEmail = emailOf(payload)
     } catch (error) {
       const reason = reasonOf(error)
@@ -261,6 +263,8 @@ export function requireAccess(
 
 declare module 'fastify' {
   interface FastifyRequest {
+    /** Whether a token proves that the request came through Access, a service token too. */
+    accessProven: boolean
     /** The address in the proven Access token; null without the check, or for a service token. */
     accessEmail: string | null
   }

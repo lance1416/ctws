@@ -5,5 +5,6 @@ export { memberKeys, userKeys, workspaceKeys } from './tables'
 // For the app, which mounts the routes and guards the rest.
 export { authenticated } from './authenticated'
 export { SESSION_COOKIE } from './cookie'
+export { authLimits } from './limits'
 export { publicAuthRoutes, sessionRoutes } from './routes'
 export { warmDummyHash } from './service'

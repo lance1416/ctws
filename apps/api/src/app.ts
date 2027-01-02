@@ -11,6 +11,7 @@ import {
 import { adminRoutes } from './shell/admin'
 import {
   authenticated,
+  authLimits,
   SESSION_COOKIE,
   publicAuthRoutes,
   sessionRoutes,
@@ -151,6 +152,7 @@ export async function buildApp(opts: {
 
   // CSRF and rate limiting; must precede the routes they guard.
   await registerGuards(app)
+  app.decorate('limits', authLimits(app))
 
   // Before the auth routes, which set and clear the cookie.
   await app.register(fastifyCookie)

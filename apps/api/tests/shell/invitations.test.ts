@@ -202,11 +202,12 @@ describe('POST /invitations/look', () => {
     expect((await join(b, token, 'Bo')).statusCode).toBe(200)
   })
 
-  it('has the limits of the sign-in, for each link', async () => {
+  it('may be asked 20 times a minute', async () => {
     const answers = []
     for (let n = 0; n < 21; n++) answers.push(await look('a'.repeat(43)))
     expect(codesOf(answers)).toEqual([...Array(20).fill(404), 429])
-    expect((await look((await invite()).token)).statusCode).toBe(200)
+    // Nothing proves who sends, so all are one sender, and another link waits as well.
+    expect((await look((await invite()).token)).statusCode).toBe(429)
   })
 
   it('needs the header of the client', async () => {

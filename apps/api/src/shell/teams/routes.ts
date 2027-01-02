@@ -5,7 +5,6 @@ import { againOnDeadlock } from '../../platform/db/deadlock'
 import { AdminRequiredError } from '../admin/errors'
 import { actorOf, currentUser } from '../auth/authenticated'
 import { LinkOverError } from '../auth/errors'
-import { signInLimits } from '../auth/limits'
 import { needName } from '../auth/profile'
 import { senderOf, trace } from '../trace/store'
 import { TeamsOffError } from './errors'
@@ -89,7 +88,7 @@ export const teamRoutes: FastifyPluginAsyncZod = async (app) => {
           workspaceId: await joinByInvitation(app.db, currentUser(req).id, req.body, senderOf(req)),
         }
       },
-      signInLimits(app),
+      app.limits.door(),
     ),
   ])
 }

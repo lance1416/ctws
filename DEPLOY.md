@@ -199,6 +199,12 @@ costs real CPU even when the address does not exist — deliberately, so that a 
 wrong password take the same time. Measured: one refused sign-in is about 13ms of CPU, so 600/min
 is roughly 13% of one core.
 
+Registering, looking at an invitation or a reset link, joining and setting a new password with a link
+are also counted **per sender** (20/min each, the same setting), before the ceiling. With the
+Cloudflare Access check on, a sender is the address that Cloudflare names, or the /64 of an IPv6
+one. Without the check nothing proves that address, so all senders share one count, and somebody who
+fills it holds up those five for the rest of the minute, but not the sign-in.
+
 What the application cannot do is stay signable-in _while_ that flood is arriving: the ceiling is
 global, so a flood eats the minute's budget and your own sign-in is refused along with it. Keeping
 an unauthenticated endpoint usable under a flood is the edge's job, not the app's.
