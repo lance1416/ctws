@@ -46,6 +46,8 @@ const tryTo = (who: Person, url: string, body: object) => (
   later(),
   send(who.at, 'PATCH', url, body)
 )
+/** Long enough for the log to keep a change and the change back of one person as two. */
+const aWhileLater = () => (now = new Date(now.getTime() + 2 * 60_000))
 const refusal = (by: string | null) => ({
   type: 'urn:ctws:problem:changed-since',
   title: `${by ?? 'This was'}${by ? ' changed this' : ' changed'} after you. Nothing was undone.`,
@@ -138,6 +140,33 @@ describe('the Undo of a change to a task', () => {
     await patch(ada, task(id), { scheduledOn: '2026-10-23' })
     const body = { scheduledOn: null, dueAt: null, ifStill: { scheduledOn: TODAY, dueAt } }
     expect((await tryTo(ada, task(id), body)).json()).toEqual(refusal('Bo'))
+  })
+
+  it('leaves what Bo undid and then did again himself', async () => {
+    const id = await createTask(ada.at, project, 'Paint')
+    const undo = { status: 'todo', ifStill: { status: 'done' } }
+    await patch(ada, task(id), { status: 'done' })
+    await patch(bo, task(id), { status: 'todo' })
+    aWhileLater()
+    await patch(bo, task(id), { status: 'done' })
+    expect((await tryTo(ada, task(id), undo)).json()).toEqual(refusal('Bo'))
+    expect(await taskOf(ada.at, id)).toMatchObject({ status: 'done' })
+    // Done once more by Ada, it is hers again.
+    await patch(ada, task(id), { status: 'todo' })
+    aWhileLater()
+    await patch(ada, task(id), { status: 'done' })
+    expect(await patch(ada, task(id), undo)).toMatchObject({ status: 'todo' })
+  })
+
+  it.each([
+    ['asking for what it is already', ['done']],
+    ['taking his own change back at once', ['todo', 'done']],
+  ])('is not stopped by Bo %s', async (_, made) => {
+    const id = await createTask(ada.at, project, 'Paint')
+    await patch(ada, task(id), { status: 'done' })
+    for (const status of made) await patch(bo, task(id), { status })
+    const undo = { status: 'todo', ifStill: { status: 'done' } }
+    expect(await patch(ada, task(id), undo)).toMatchObject({ status: 'todo' })
   })
 
   it('waits for a change of Bo that is under way, and then leaves it', async () => {
@@ -267,6 +296,14 @@ describe('the Undo of a new subtask', () => {
     expect((await send(ada.at, 'DELETE', unless(id))).statusCode).toBe(200)
   })
 
+  it('takes it away when all that has happened since is that its person left', async () => {
+    const id = await createTask(ada.at, project, 'Paint', undefined, { assigneeId: bo.id })
+    await createTask(ada.at, project, 'Buy paint', id, { assigneeId: bo.id })
+    later()
+    await ok(bo.at, 'POST', '/teams/this/leave')
+    expect((await send(ada.at, 'DELETE', unless(id))).statusCode).toBe(200)
+  })
+
   it.each(['set how it repeats', 'changed one two levels down'])(
     'leaves it too when Bo has %s',
     async (what) => {
@@ -328,6 +365,9 @@ describe('the Undo of a change to a project', () => {
     const before = await ok(ada.at, 'GET', url())
     expect((await tryTo(ada, url(), undo)).json()).toEqual(refusal('Bo'))
     expect(await ok(ada.at, 'GET', url())).toEqual(before)
+    aWhileLater()
+    await patch(bo, url(), { [field]: mine })
+    expect((await tryTo(ada, url(), undo)).json()).toEqual(refusal('Bo'))
   })
 })
 
@@ -408,6 +448,9 @@ describe('the Undo of a change to a meeting', () => {
     await patch(bo, url(), { members: [bo.id] })
     const undo = { members: 'team', ifStill: { members: [ada.id] } }
     expect((await tryTo(ada, url(), undo)).json()).toEqual(refusal('Bo'))
+    aWhileLater()
+    await patch(bo, url(), { members: [ada.id] })
+    expect((await tryTo(ada, url(), undo)).json()).toEqual(refusal('Bo'))
   })
 
   it('of a series moved whole is of who moved it, and says who changed it since', async () => {
@@ -477,6 +520,9 @@ describe('the Undo of why two things are connected', () => {
     await said(bo, relationId, 'Same day')
     expect((await undo(ada, [back])).json()).toEqual(refusal('Bo'))
     expect(await line()).toBe('Same day')
+    // Bo has come to the same words, which are his now.
+    await said(bo, relationId, 'Same wall')
+    expect((await undo(ada, [back])).json()).toEqual(refusal('Bo'))
   })
 
   it('leaves a line that Bo took away, and names nobody when it was he himself', async () => {

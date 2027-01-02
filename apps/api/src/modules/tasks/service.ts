@@ -325,7 +325,8 @@ const assertTaskStill = (
 
 /**
  * Throws when somebody else has changed the task or any under it, or put one there. How a task
- * repeats and its notes are not in the log, so who changed each last is asked too.
+ * repeats and its notes are not in the log, so who changed each last is asked too. That its person
+ * has left is no change to it.
  */
 async function assertUntouched(tx: Tx, ctx: Actor, id: TaskId): Promise<void> {
   const [other] = rowsOf(
@@ -336,9 +337,9 @@ async function assertUntouched(tx: Tx, ctx: Actor, id: TaskId): Promise<void> {
         select t.id from tasks t join under u on t.parent_id = u.id
         where t.workspace_id = ${ctx.workspaceId}
       ), done(by, at) as (
-        select by_id, occurred_at from events
+        select by_id, occurred_at from events ev
         where workspace_id = ${ctx.workspaceId} and object_type = 'task'
-          and object_id in (select id from under)
+          and object_id in (select id from under) and not ${isPersonLeftSql('ev')}
         union all
         select changed_by_id, updated_at from tasks
         where workspace_id = ${ctx.workspaceId} and id in (select id from under)

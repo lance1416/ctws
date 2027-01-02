@@ -53,9 +53,10 @@ export const inTheLog =
 
 /**
  * Throws when one of the fields of `ifStill` is not so any more: the action that an Undo takes back
- * left them so. Call it with the row locked. It names who else changed one of them, where there is
- * one. Where the person has himself made all that the Undo writes as in `next`, the Undo has gone
- * through before and is sent again, as its answer was lost.
+ * left them so. It throws too when another person has made one so again, which is his work now. Call
+ * it with the row locked. It names who else changed one of them, where there is one. Where the
+ * person has himself made all that the Undo writes as in `next`, the Undo has gone through before
+ * and is sent again, as its answer was lost.
  */
 export async function assertStill(
   tx: Tx,
@@ -77,10 +78,10 @@ export async function assertStill(
     isDeepStrictEqual(is[field], (fields as Record<string, unknown>)[field])
   const fields = Object.keys(ifStill)
   const changed = fields.filter((field) => !isAs(ifStill)(field))
-  if (changed.length === 0) return
   const by = new Set<UserId | null>()
-  for (const field of changed) by.add(await whose(field))
+  for (const field of changed.length > 0 ? changed : fields) by.add(await whose(field))
   const other = [...by].find((one) => one !== null && one !== ctx.by) ?? null
+  if (changed.length === 0 && other === null) return
   const written = fields.filter((field) => field in next)
   const isOwn = by.size === 1 && by.has(ctx.by)
   if (isOwn && written.length > 0 && written.every(isAs(next))) return
