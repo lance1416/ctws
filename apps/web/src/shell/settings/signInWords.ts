@@ -1,4 +1,10 @@
-import { REFUSED_KEPT, TRACE_DAYS, type Traced, type TracedAccount } from '@ctws/contracts'
+import {
+  KEPT_OF_ACCOUNT,
+  KEPT_OF_NOBODY,
+  TRACE_DAYS,
+  type Traced,
+  type TracedAccount,
+} from '@ctws/contracts'
 import { longDay, nearDay } from '../../platform/time/dates'
 
 /** What a line says was done. */
@@ -29,9 +35,11 @@ export const accountWords = (who: TracedAccount, reader: string | undefined): st
 export const dayHead = (day: string, today: string): string =>
   nearDay(day, today) ?? longDay(day, today)
 
-/** What the list holds. Once old refused sign-ins gave way to new ones it says that too. */
-export const aboutWords = (refused: number): string =>
+const number = (n: number) => n.toLocaleString('en-US')
+
+/** What the list holds. Once the oldest of too many gave way, it says that too. */
+export const aboutWords = (isFull: boolean): string =>
   `Sign-ins, passwords, invitations and teams of the last ${TRACE_DAYS} days. Only the admin sees this page.` +
-  (refused < REFUSED_KEPT
-    ? ''
-    : ` Of refused sign-ins it has the newest ${REFUSED_KEPT.toLocaleString('en-US')}.`)
+  (isFull
+    ? ` Some older ones may be gone: of each account this page keeps the newest ${number(KEPT_OF_ACCOUNT)} sign-ins, ${number(KEPT_OF_ACCOUNT)} sign-outs and ${number(KEPT_OF_ACCOUNT)} refused sign-ins, and of unknown accounts the newest ${number(KEPT_OF_NOBODY)} refused sign-ins.`
+    : '')

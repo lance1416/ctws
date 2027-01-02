@@ -1,4 +1,6 @@
+import { TZDate } from '@date-fns/tz'
 import { type Browser, expect, type Page } from '@playwright/test'
+import { format } from 'date-fns'
 import {
   freshEmail,
   makeAdmin,
@@ -6,6 +8,7 @@ import {
   nameAccount,
   PASSWORD,
   registerFreshUser,
+  serverSaysNow,
   sidewaysScroll,
   signInLines,
   test,
@@ -16,6 +19,8 @@ import { PHONE, undersized } from './targets'
 // The list is of the whole server, which other specs sign in to meanwhile: each test looks for an
 // account of its own, and takes no number of the whole.
 const ZONE = 'Europe/London'
+/** Taken once: the lines are put by it, and the page has its noon for the present. */
+const TODAY = format(new TZDate(new Date(), ZONE), 'yyyy-MM-dd')
 test.use({ timezoneId: ZONE, viewport: { width: 1440, height: 900 } })
 
 const LINES = [
@@ -42,7 +47,7 @@ const LINES = [
   },
 ]
 
-/** Another account, whose own sign-in is not in the list, and who did `lines`. */
+/** Another account, who did `lines` and nothing else. */
 async function somebody(browser: Browser, lines = LINES) {
   const context = await browser.newContext({ timezoneId: ZONE })
   const page = await context.newPage()
@@ -50,11 +55,12 @@ async function somebody(browser: Browser, lines = LINES) {
   const name = `Owen ${email.split('-').at(-1)!.split('@')[0]}`
   await nameAccount(page, name)
   await context.close()
-  signInLines(email, ZONE, lines)
+  signInLines(email, { zone: ZONE, today: TODAY }, lines)
   return { email, name }
 }
 
 async function asAdmin(page: Page) {
+  await serverSaysNow(page, `${TODAY}T12:00:00Z`)
   const email = await registerFreshUser(page, '/')
   makeAdmin(email)
   await nameAccount(page, 'Robin Hale')
@@ -90,11 +96,7 @@ test('the admin sees who did what, when and from where', async ({ page, browser 
   ])
 
   await find(page).fill(email)
-  await expect(rows(page)).toHaveCount(4)
-  // The sign-in that came with the account is at the real time, and is looked for by its words.
-  const made = rows(page).filter({ hasNotText: /Firefox|Safari/ })
-  await expect(made).toContainText('Signed in')
-  await expect(made).toContainText('Chrome on Linux')
+  await expect(rows(page)).toHaveCount(3)
   const reset = rows(page).filter({ hasText: 'Set a new password with a link' })
   await expect(reset.getByRole('cell')).toHaveText([
     '14:01',
@@ -105,8 +107,8 @@ test('the admin sees who did what, when and from where', async ({ page, browser 
     'Firefox on Windows',
   ])
   await expect(page.getByRole('rowgroup', { name: 'Yesterday' })).toContainText('Sign-in refused')
-  await expect(page.locator('[data-count]')).toHaveText(['3', '1'])
-  await expect(main(page)).toContainText(/4 of [\d,]+/)
+  await expect(page.locator('[data-count]')).toHaveText(['2', '1'])
+  await expect(main(page)).toContainText(/3 of [\d,]+/)
 
   // Cut where it does not fit, and whole with the focus.
   const long = page.getByText('2001:db8:4f1a:22:9c0e:5d11:7ab3:61f4')
@@ -121,7 +123,7 @@ test('a filter, and the way back to all', async ({ page, browser }) => {
   await asAdmin(page)
   await page.goto('/settings/sign-ins')
   await find(page).fill(name)
-  await expect(rows(page)).toHaveCount(4)
+  await expect(rows(page)).toHaveCount(3)
   const refused = filters(page).getByRole('button', { name: 'Refused' })
   await refused.click()
   await expect(refused).toHaveAttribute('aria-pressed', 'true')
@@ -140,7 +142,7 @@ test('a filter, and the way back to all', async ({ page, browser }) => {
 
   await filters(page).getByRole('button', { name: 'Account', exact: true }).click()
   await page.getByRole('option', { name }).click()
-  await expect(rows(page)).toHaveCount(4)
+  await expect(rows(page)).toHaveCount(3)
   await find(page).fill('no such account')
   await expect(main(page)).toContainText('No sign-in matches “no such account” with these filters.')
 })
@@ -149,7 +151,7 @@ test('more than fit on a page come with a press each', async ({ page, browser })
   const line = { what: 'signed_in', address: '203.0.113.24', browser: 'Chrome on Mac' }
   const { email } = await somebody(
     browser,
-    Array.from({ length: 119 }, (_, i) => ({
+    Array.from({ length: 120 }, (_, i) => ({
       ...line,
       days: 2 + Math.floor(i / 60),
       time: `10:${String(59 - (i % 60)).padStart(2, '0')}`,
@@ -161,7 +163,7 @@ test('more than fit on a page come with a press each', async ({ page, browser })
   await expect(rows(page)).toHaveCount(50)
   await expect(main(page)).toContainText('50 of 120 shown')
   // A day says all that it has, not what is on the page.
-  await expect(page.locator('[data-count]').nth(1)).toHaveText('60')
+  await expect(page.locator('[data-count]').first()).toHaveText('60')
 
   await page.route(
     '**/admin/trace?*cursor=*',
@@ -194,6 +196,7 @@ test('a refused sign-in is there without what was typed', async ({ page, newCont
   await page.goto(`/settings/sign-ins?what=sign_in_refused&q=${email}`)
   await expect(rows(page)).toHaveCount(1)
   await expect(cells(page, 0).nth(2)).toHaveText(/You$/)
+  await expect(cells(page, 0).last()).toHaveText('Chrome on Linux')
   await page.goto('/settings/sign-ins?account=unknown')
   await expect(cells(page, 0).nth(2)).toHaveText('Unknown account')
   await expect(page.getByText(typed)).toHaveCount(0)
@@ -240,7 +243,7 @@ test('between a phone and a wide screen all of a line is there', async ({ page, 
   const { email } = await somebody(browser)
   await asAdmin(page)
   await page.goto(`/settings/sign-ins?q=${email}`)
-  await expect(rows(page)).toHaveCount(4)
+  await expect(rows(page)).toHaveCount(3)
   for (const text of ['2001:db8:4f1a:22:9c0e:5d11:7ab3:61f4', 'Safari on iPhone'])
     await expect(page.getByText(text)).toBeInViewport({ ratio: 1 })
   expect(await sidewaysScroll(page)).toEqual({ doc: 0, body: 0 })
@@ -255,7 +258,7 @@ test.describe('on a phone', () => {
     await page.goto('/settings')
     await main(page).getByRole('link', { name: 'Sign-ins' }).click()
     await find(page).fill(email)
-    await expect(rows(page)).toHaveCount(4)
+    await expect(rows(page)).toHaveCount(3)
     const refused = rows(page).filter({ hasText: 'Sign-in refused' })
     for (const text of ['11:52', name, '2001:db8:4f1a:22:9c0e:5d11:7ab3:61f4', 'Safari on iPhone'])
       await expect(refused).toContainText(text)

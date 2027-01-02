@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import {
-  REFUSED_KEPT,
+  KEPT_OF_ACCOUNT,
+  KEPT_OF_NOBODY,
   TRACED,
   type Traced,
   type TraceResponse,
@@ -9,6 +10,7 @@ import {
 } from '@ctws/contracts'
 import { sql } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { buildApp } from '../../src/app'
 import { sweepTrace } from '../../src/shell/trace'
 import { listed, ok, restore, send } from '../helpers/deletions'
 import { appWithUser, type Harness, secondUser } from '../helpers/harness'
@@ -354,6 +356,7 @@ describe('GET /admin/trace', () => {
       ],
       accounts: expect.any(Array),
       days: [{ day: '2027-01-12', count: 2 }],
+      isFull: false,
       page: { limit: 50, nextCursor: null },
     })
     expect(new Set(answer.accounts)).toEqual(
@@ -471,26 +474,83 @@ describe('what is kept', () => {
     expect(await rows()).toHaveLength(0)
   })
 
-  it('is of refused sign-ins the newest only, and of the others all', async () => {
-    await a.db.execute(sql`
-      insert into trace_lines (id, at, what)
+  /** Lines of one account, or of none: `many` of them, a second apart, back from `START`. */
+  const flood = (many: number, what: Traced, by: UserId | null) =>
+    a.db.execute(sql`
+      insert into trace_lines (id, at, what, user_id)
       select gen_random_uuid(), ${START.toISOString()}::timestamptz - make_interval(secs => n),
-        case when n % 50 = 0 then 'signed_in' else 'sign_in_refused' end
-      from generate_series(1, ${REFUSED_KEPT + 1000}) n`)
-    const count = async (what: Traced) =>
-      (await read()).whats.find((one) => one.what === what)?.count
-    const others = await count('signed_in')
-    expect(await count('sign_in_refused')).toBeGreaterThan(REFUSED_KEPT)
+        ${what}::text, ${by}::uuid
+      from generate_series(1, ${many}) n`)
+  /** How many lines each has of a kind, and how many seconds ago the oldest is. */
+  const kept = async (what: Traced) => {
+    const { rows: found } = await a.db.execute(sql`
+      select user_id, count(*)::int as n,
+        extract(epoch from ${START.toISOString()}::timestamptz - min(at))::int as ago
+      from trace_lines where what = ${what} group by user_id`)
+    return new Map(found.map((r) => [r.user_id as UserId | null, [r.n, r.ago]]))
+  }
+
+  it('of who has no account, or of one account, puts out no line of another', async () => {
+    const [ada, bo, cy] = [await idOf(a), await idOf(b), await idOf(c)]
+    // The oldest of all, so that any bound that they share would take them.
+    await addLines([
+      { at: new Date(START.getTime() - 2 * DAY), what: 'sign_in_refused', by: ada },
+      { at: new Date(START.getTime() - 2 * DAY), what: 'sign_in_refused', by: bo },
+      { at: new Date(START.getTime() - 2 * DAY), what: 'joined', by: cy },
+    ])
+    await flood(KEPT_OF_NOBODY, 'sign_in_refused', null)
     await sweepTrace(a.db, now)
-    expect(await count('sign_in_refused')).toBe(REFUSED_KEPT)
-    expect(await count('signed_in')).toBe(others)
-    const { rows: oldest } = await a.db.execute(sql`
-      select extract(epoch from ${START.toISOString()}::timestamptz - min(at))::int as ago
-      from trace_lines where what = 'sign_in_refused'`)
-    // The newest 10,000 of which every fiftieth second is another thing.
-    expect(oldest[0]!.ago).toBe(REFUSED_KEPT + Math.floor((REFUSED_KEPT - 1) / 49))
+    expect((await kept('sign_in_refused')).get(null)).toEqual([KEPT_OF_NOBODY, KEPT_OF_NOBODY])
+    await flood(500, 'sign_in_refused', null)
+    await flood(KEPT_OF_ACCOUNT + 500, 'sign_in_refused', cy)
     await sweepTrace(a.db, now)
-    expect(await count('sign_in_refused')).toBe(REFUSED_KEPT)
+    const refused = await kept('sign_in_refused')
+    expect(refused.get(ada)?.[0]).toBe(1)
+    expect(refused.get(bo)?.[0]).toBe(1)
+    // Of those the newest: two of each second up to the 500th.
+    expect(refused.get(null)).toEqual([KEPT_OF_NOBODY, KEPT_OF_NOBODY - 500])
+    expect(refused.get(cy)).toEqual([KEPT_OF_ACCOUNT, KEPT_OF_ACCOUNT])
+    expect((await kept('joined')).get(cy)?.[0]).toBe(1)
+  })
+
+  it('of sign-ins and sign-outs is bounded too, each kind by itself, and no other kind', async () => {
+    const bo = await idOf(b)
+    for (const what of ['signed_in', 'signed_out', 'invited'] as const)
+      await flood(KEPT_OF_ACCOUNT + 5, what, bo)
+    await flood(5, 'sign_in_refused', bo)
+    await sweepTrace(a.db, now)
+    expect((await kept('signed_in')).get(bo)?.[0]).toBe(KEPT_OF_ACCOUNT)
+    expect((await kept('signed_out')).get(bo)?.[0]).toBe(KEPT_OF_ACCOUNT)
+    expect((await kept('sign_in_refused')).get(bo)?.[0]).toBe(5)
+    expect((await kept('invited')).get(bo)?.[0]).toBe(KEPT_OF_ACCOUNT + 5)
+  })
+
+  it('says that it is not all only once a bound was reached', async () => {
+    const bo = await idOf(b)
+    await flood(KEPT_OF_ACCOUNT - 1, 'signed_in', bo)
+    // More than one account may have, but of nobody, and of a kind without a bound.
+    await flood(KEPT_OF_ACCOUNT, 'sign_in_refused', null)
+    await flood(KEPT_OF_ACCOUNT, 'invited', bo)
+    expect((await read()).isFull).toBe(false)
+    await addLines([{ at: START, what: 'signed_in', by: bo }])
+    expect((await read()).isFull).toBe(true)
+    // Of the whole list, whatever is asked.
+    expect((await read('?what=joined')).isFull).toBe(true)
+  })
+
+  it('is cleaned up when the server starts, which a failure does not stop', async () => {
+    await addLines([{ at: new Date(START.getTime() - 91 * DAY) }, { at: START }])
+    const start = async () => {
+      const app = await buildApp({ env: a.env, db: a.db, modules: a.modules, clock: () => now })
+      await app.ready()
+      await app.close()
+    }
+    await start()
+    expect(await rows()).toHaveLength(1)
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await a.db.execute(sql`alter table trace_lines rename column at to other`)
+    await start()
+    expect(said.mock.calls.map(([line]) => JSON.parse(String(line)).work)).toEqual(['trace'])
   })
 
   it('holds each kind of line, and no other', async () => {

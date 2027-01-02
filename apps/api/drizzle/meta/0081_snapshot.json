@@ -1,5 +1,5 @@
 {
-  "id": "bc6a46b0-e742-4977-9495-dcdb7492fa4c",
+  "id": "f39d4593-bfe9-4cb3-9a23-6fba38ac477e",
   "prevId": "49896817-12a3-4535-ac6f-a6db889bb212",
   "version": "7",
   "dialect": "postgresql",
@@ -5436,24 +5436,36 @@
           "method": "btree",
           "with": {}
         },
-        "trace_lines_refused_idx": {
-          "name": "trace_lines_refused_idx",
+        "trace_lines_bounded_idx": {
+          "name": "trace_lines_bounded_idx",
           "columns": [
             {
-              "expression": "at",
+              "expression": "what",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             },
             {
-              "expression": "id",
+              "expression": "user_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
+            },
+            {
+              "expression": "at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "first"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "first"
             }
           ],
           "isUnique": false,
-          "where": "\"trace_lines\".\"what\" = 'sign_in_refused'",
+          "where": "\"trace_lines\".\"what\" in ('signed_in', 'sign_in_refused', 'signed_out')",
           "concurrently": false,
           "method": "btree",
           "with": {}

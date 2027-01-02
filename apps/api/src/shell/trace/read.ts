@@ -12,7 +12,7 @@ import { keyedPageOf, keyedSpan, type PageAsked } from '../../platform/db/page'
 import { textMatches } from '../../platform/db/sql'
 import { nameForOthers } from '../auth/profile'
 import { users, workspaces } from '../auth/tables'
-import { traceSince } from './store'
+import { keptOf, traceSince } from './store'
 import { traceLines } from './tables'
 
 type Accounts = ReadonlyMap<UserId, TracedAccount>
@@ -115,6 +115,7 @@ export async function readTrace(
       count: sum(counted.filter((one) => one.userId === id)),
     })),
     days,
+    isFull: counted.some((one) => one.n >= keptOf(one.what, one.userId)),
     page: page.page,
   }
 }

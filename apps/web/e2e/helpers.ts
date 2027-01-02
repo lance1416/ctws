@@ -511,24 +511,27 @@ export function makeAdmin(email: string): void {
 }
 
 /**
- * Lines of the admin's list of sign-ins for the account of `email`, newest first. Each is at a
- * clock time some days before today in `zone`, so that the page's words for it are known.
+ * The lines that the admin's list of sign-ins has for the account of `email`, in place of its own.
+ * Each is at a clock time in `zone`, some days before `today`, which the page is told too: taken
+ * once, so that a run over midnight still has both on the same day.
  */
 export function signInLines(
   email: string,
-  zone: string,
+  { zone, today }: { zone: string; today: string },
   lines: { what: string; days: number; time: string; address: string; browser: string }[],
 ): void {
   const words = lines.flatMap((l) => [l.what, l.time, l.address, l.browser, zone])
-  if (!/^[\w.@-]+$/.test(email) || !words.every((word) => /^[\w:./ ]+$/.test(word)))
+  const isPlain = words.every((word) => /^[\w:./ ]+$/.test(word)) && /^[\d-]+$/.test(today)
+  if (!/^[\w.@-]+$/.test(email) || !isPlain)
     throw new Error('signInLines: refusing a malformed argument')
   const values = lines.map(
     ({ what, days, time, address, browser }) =>
       `(${Number(days)}, '${time}'::time, '${what}', '${address}', '${browser}')`,
   )
   const out = psql(
-    `insert into trace_lines (id, at, what, user_id, address, browser) ` +
-      `select gen_random_uuid(), ((now() at time zone '${zone}')::date - days + time) ` +
+    `delete from trace_lines where user_id = (select id from users where email = '${email}'); ` +
+      `insert into trace_lines (id, at, what, user_id, address, browser) ` +
+      `select gen_random_uuid(), ('${today}'::date - days + time) ` +
       `at time zone '${zone}', what, users.id, address, browser ` +
       `from users, (values ${values.join(', ')}) v(days, time, what, address, browser) ` +
       `where email = '${email}'`,

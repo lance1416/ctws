@@ -31,10 +31,14 @@ export type Traced = z.infer<typeof traced>
 export const TRACE_DAYS = 90
 
 /**
- * How many refused sign-ins are kept: anybody can make one, so without an end they would fill the
- * disk. The oldest go first, and no other line goes with them.
+ * What can be done as often as somebody likes: without an end it would fill the disk. Of each, the
+ * oldest lines of one account go first, and no line of another account goes for them.
  */
-export const REFUSED_KEPT = 10_000
+export const BOUNDED = ['signed_in', 'sign_in_refused', 'signed_out'] as const satisfies Traced[]
+/** How many of each of those are kept of one account. */
+export const KEPT_OF_ACCOUNT = 1_000
+/** How many refused sign-ins are kept to accounts that there are not, which anybody can make up. */
+export const KEPT_OF_NOBODY = 10_000
 
 /** An account by what it is called now; both null once it is gone for ever. */
 const tracedAccount = z.object({
@@ -90,6 +94,8 @@ export const traceResponse = z.object({
   accounts: z.array(z.object({ account: tracedAccount.nullable(), count })),
   /** How many each day has of those that meet the search and the filters; days are the reader's. */
   days: z.array(z.object({ day: calendarDate, count })),
+  /** Whether older lines may have gone before their days were over, as there were too many. */
+  isFull: z.boolean(),
   page: pageInfo,
 })
 export type TraceResponse = z.infer<typeof traceResponse>

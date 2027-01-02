@@ -262,7 +262,9 @@ export async function buildApp(opts: {
   // and a team is removed.
   eachMinute('deletions', () => sweepDeletions(app.db, app.clock()))
   eachMinute('teams', () => sweepTeams(app.db, app.clock()))
-  eachMinute('trace', () => sweepTrace(app.db, app.clock()))
+  const cleanTrace = () => sweepTrace(app.db, app.clock())
+  eachMinute('trace', cleanTrace)
+  app.addHook('onReady', () => cleanTrace().catch((err) => failed('trace', err)))
 
   // Files let go of are removed a minute at a time. A sweep that fails (the store down) leaves
   // them for the next.

@@ -27,10 +27,12 @@ describe('the words of the sign-ins', () => {
     ])
   })
 
-  it('says that old refused sign-ins gave way once they did', () => {
+  it('says that the oldest gave way only once they did', () => {
     const whole =
       'Sign-ins, passwords, invitations and teams of the last 90 days. Only the admin sees this page.'
-    expect(aboutWords(9_999)).toBe(whole)
-    expect(aboutWords(10_000)).toBe(`${whole} Of refused sign-ins it has the newest 10,000.`)
+    expect(aboutWords(false)).toBe(whole)
+    expect(aboutWords(true)).toBe(
+      `${whole} Some older ones may be gone: of each account this page keeps the newest 1,000 sign-ins, 1,000 sign-outs and 1,000 refused sign-ins, and of unknown accounts the newest 10,000 refused sign-ins.`,
+    )
   })
 })

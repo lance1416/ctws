@@ -80,7 +80,7 @@ export function SignInsSection() {
       title={TITLE}
       total={first?.all}
       words={['sign-in', 'sign-ins']}
-      about={<p>{aboutWords(refused)}</p>}
+      about={<p>{aboutWords(first?.isFull ?? false)}</p>}
       search={
         hasTools ? { label: 'Find an account or an address', wide: true, ...text } : undefined
       }
