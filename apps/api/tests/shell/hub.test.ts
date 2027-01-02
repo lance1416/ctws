@@ -225,7 +225,14 @@ describe('a team that is no more his', () => {
 
 it('does not answer on the page of a team', async () => {
   const { ada, at, teams } = await start()
-  for (const path of ['today', 'ready']) {
+  for (const path of [
+    'today',
+    'ready',
+    'reminders',
+    'weeks',
+    `calendar?from=${TODAY}&to=${TODAY}`,
+    `finished?from=${TODAY}&to=${TODAY}`,
+  ]) {
     expect((await send(at(ada, teams[0]), 'GET', `/hub/${path}`)).statusCode, path).toBe(403)
     expect((await send(ada.at, 'GET', `/hub/${path}`)).statusCode, path).toBe(200)
   }

@@ -48,8 +48,9 @@ export async function calendarTasks(
   q: Queryable,
   at: Mine,
   range: { from: string; to: string },
+  person?: OfPerson,
 ): Promise<CalendarEntry[]> {
-  const rows = await listTaskCalendar(q, at.workspaceId, at.zone, range, at.now)
+  const rows = await listTaskCalendar(q, at.workspaceId, at.zone, range, at.now, person)
   const names = rows.map((t) => t.assigneeId)
   const who = await whoAre(q, names)
   return rows.map((t) => toCalendarEntry(t, { who }))

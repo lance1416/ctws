@@ -367,6 +367,16 @@ export const reviewQuery = viewQuery('review', {
 /** One day's tasks, for the wrap-up of a day. */
 export const dayQuery = viewQuery('day', { day: askedDay })
 
+/** How a task that is still open moved on. */
+export const dayTaskMove = {
+  /** As the day ended. */
+  status: taskStatus,
+  /** As the day found it; null when only the stage moved. */
+  fromStatus: taskStatus.nullable(),
+  /** Stage names; null when the stage did not move. */
+  stage: z.object({ from: z.string().nullable(), to: z.string().nullable() }).nullable(),
+}
+
 const dayTask = { id: taskId, title: z.string(), projectId, projectName: z.string(), at: instant }
 
 /**
@@ -389,12 +399,7 @@ export const dayResponse = z.object({
   moved: z.array(
     z.object({
       ...dayTask,
-      /** As the day ended. */
-      status: taskStatus,
-      /** As the day found it; null when only the stage moved. */
-      fromStatus: taskStatus.nullable(),
-      /** Stage names; null when the stage did not move. */
-      stage: z.object({ from: z.string().nullable(), to: z.string().nullable() }).nullable(),
+      ...dayTaskMove,
     }),
   ),
   dropped: z.array(z.object(dayTask)),

@@ -65,7 +65,7 @@ const CALENDAR_KINDS = [
  * One dated thing on the calendar. The server puts it on its day in the account's zone and says
  * which thing it is and what is known of it; where it opens and how it is said are the web's.
  */
-const calendarEntry = z.object({
+export const calendarEntry = z.object({
   type: objectType,
   /** The thing's own id: a task, a reading item, a person, a meeting series. */
   id: objectId,

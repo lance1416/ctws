@@ -1,12 +1,12 @@
 import type { HubSource, Mine } from '../../shell/hub'
-import { readyTasks, todayTasks } from './lists'
-import { givenAt } from './queries'
+import { calendarTasks, readyTasks, todayTasks } from './lists'
+import { givenAt, listMyWork, listReviewWeeks } from './queries'
 
 /** Of a team, the tasks with the person's name; of a private workspace all, which have no person. */
 const his = (at: Mine) => (at.isTeam ? at.by : undefined)
 
 /** The tasks of a person's own day. */
-export const taskHub: HubSource = {
+export const taskHub: Omit<HubSource, 'meetings'> = {
   today: (q, at) => todayTasks(q, at, his(at)),
 
   ready: async (q, at) => {
@@ -17,5 +17,15 @@ export const taskHub: HubSource = {
       ...t,
       newSince: t.isNewToMe ? (given.get(t.id) ?? t.createdAt) : null,
     }))
+  },
+
+  tasks: (q, at, range) => calendarTasks(q, at, range, his(at)),
+
+  work: (q, at, range) => listMyWork(q, at.workspaceId, at.zone, range, at.by),
+
+  weeks: async (q, at) => {
+    const weeks = await listReviewWeeks(q, at.workspaceId, at.zone, at.now, his(at))
+    // Newest first. What a team did before the person's first says nothing of them.
+    return at.isTeam ? weeks.slice(0, weeks.findLastIndex((w) => w.finished > 0) + 1) : weeks
   },
 }

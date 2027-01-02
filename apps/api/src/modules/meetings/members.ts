@@ -1,4 +1,10 @@
-import type { CreateMeetingBody, MeetingId, MeetingSeries, WorkspaceId } from '@ctws/contracts'
+import type {
+  CreateMeetingBody,
+  MeetingId,
+  MeetingSeries,
+  UserId,
+  WorkspaceId,
+} from '@ctws/contracts'
 import { eq, sql } from 'drizzle-orm'
 import type { Queryable, Tx } from '../../platform/db/client'
 import { replaceRows } from '../../platform/db/replace'
@@ -40,6 +46,15 @@ export async function membersIn(
     people: wholeTeam ? team : team.filter((one) => chosen.get(id)?.includes(one.id)),
   })
 }
+
+/**
+ * Whether this member takes part in a meeting: one for the whole team is for whoever is in it now,
+ * and one for members who have all left is for nobody. A private one is its person's.
+ */
+export const takesPart =
+  (userId: UserId) =>
+  ({ members }: { members: Members }): boolean =>
+    members === null || members.people.some((one) => one.id === userId)
 
 /** A team's meeting has members, and a private one has people: neither takes the other's. */
 export function assertItsOwn(

@@ -226,6 +226,7 @@ export async function buildApp(opts: {
           counters: modules.flatMap((m) => (m.weekCounts ? [m.weekCounts] : [])),
         })
         await authed.register(hubRoutes, {
+          registry,
           source: Object.assign({}, ...modules.map((m) => m.hub ?? {})),
         })
         await authed.register(cityRoutes)

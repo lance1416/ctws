@@ -705,6 +705,9 @@ const IMPERSONAL: readonly Name[] = [
   'cities.search',
   'connections.pair',
   'files.get',
+  // It is of his teams only, and that is taken out of it.
+  'hub.finished',
+  'hub.weeks',
   'outside.picture',
   'people.birthdayPreview',
   'photos.get',

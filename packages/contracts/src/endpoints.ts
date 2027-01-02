@@ -87,7 +87,15 @@ import {
 } from './communication'
 import { citiesResponse, citySearchQuery } from './city'
 import { endpoint, href } from './endpoint'
-import { hubReadyResponse, hubTodayResponse } from './hub'
+import {
+  hubCalendarResponse,
+  hubFinishedResponse,
+  hubReadyResponse,
+  hubRemindersResponse,
+  hubTodayResponse,
+  hubWeeksResponse,
+  hubWindowQuery,
+} from './hub'
 import { candidatesQuery, candidatesResponse } from './link'
 import {
   createMeetingBody,
@@ -1162,6 +1170,36 @@ export const api = {
       summary: 'My tasks that could be started now, from all my workspaces; new ones first.',
       ok: 200,
       response: hubReadyResponse,
+    }),
+    calendar: endpoint({
+      method: 'GET',
+      path: '/hub/calendar',
+      summary: 'My tasks and meetings of all my workspaces on their days.',
+      query: hubWindowQuery,
+      ok: 200,
+      response: hubCalendarResponse,
+    }),
+    reminders: endpoint({
+      method: 'GET',
+      path: '/hub/reminders',
+      summary: 'My reminders of all my workspaces.',
+      ok: 200,
+      response: hubRemindersResponse,
+    }),
+    finished: endpoint({
+      method: 'GET',
+      path: '/hub/finished',
+      summary: 'What I finished, started, dropped and moved on in my teams.',
+      query: hubWindowQuery,
+      ok: 200,
+      response: hubFinishedResponse,
+    }),
+    weeks: endpoint({
+      method: 'GET',
+      path: '/hub/weeks',
+      summary: 'How many leaves I finished each week, in each of my workspaces.',
+      ok: 200,
+      response: hubWeeksResponse,
     }),
   },
 

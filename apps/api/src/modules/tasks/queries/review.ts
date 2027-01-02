@@ -5,6 +5,7 @@ import {
   taskId,
   type ReviewList,
   type ReviewResponse,
+  type UserId,
   type WorkspaceId,
 } from '@ctws/contracts'
 import { sql } from 'drizzle-orm'
@@ -195,6 +196,8 @@ export async function listReviewWeeks(
   workspaceId: WorkspaceId,
   timezone: string,
   now: Date,
+  /** Only what this person marked done. */
+  by?: UserId,
 ): Promise<{ from: string; finished: number }[]> {
   const local = localNow(now, timezone)
   const result = await q.execute(sql`
@@ -223,6 +226,7 @@ export async function listReviewWeeks(
         and ev.object_type = 'task'
         and ev.is_last
         and ev.payload ->> 'to' = 'done'
+        and ${by ? sql`ev.by_id = ${by}` : sql`true`}
         and not coalesce((ev.payload ->> 'derived')::boolean, false)
         and ${visibleTasks(workspaceId, { task: 't', project: 'p' })}
     )

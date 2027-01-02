@@ -21,7 +21,7 @@ export const rowsAt = <T extends object>(
  * them. A team they are out of by its turn, or that is deleted by then, is left out: that they are
  * in it is read in the same moment as its rows.
  */
-async function fromTeams<T>(
+export async function fromTeams<T>(
   db: Db,
   { home, account, teamsOn }: Asker,
   read: (q: Queryable, at: Mine) => Promise<T>,
