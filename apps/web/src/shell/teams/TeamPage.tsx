@@ -14,14 +14,16 @@ import { PhoneBackTo } from '../layout/PhoneBackTo'
 import { SettingsPage } from '../settings/parts'
 import { settingsPath } from '../settings/paths'
 import { isNotAMember, leaveTeam } from './api'
+import { DeleteTeam } from './DeleteTeam'
+import { InvitationLinks } from './InvitationLinks'
 import { TeamDetails } from './TeamDetails'
 import { TeamMark } from './TeamMark'
 import { TeamMembers } from './TeamMembers'
 import { leaveQuestion } from './words'
 
 /**
- * One team: who is in it, and for its owner its name and colour. An address of a team the account
- * is not in, or not any more, goes to the list.
+ * One team: who is in it, and for its owner its name and colour, the links into it and its end. An
+ * address of a team the account is not in, or not any more, goes to the list.
  */
 export function TeamPage({ id }: { id: string }) {
   const me = useMe().data
@@ -40,7 +42,13 @@ function OfTeam({ me, team }: { me: MeResponse; team: Team }) {
       action={!isOwner && <LeaveTeam team={team} />}
     >
       {isOwner && <TeamDetails team={team} />}
-      <TeamMembers team={team} me={me.id} />
+      <TeamMembers team={team} me={me} />
+      {isOwner && (
+        <>
+          <InvitationLinks team={team} />
+          <DeleteTeam team={team} />
+        </>
+      )}
     </SettingsPage>
   )
 }

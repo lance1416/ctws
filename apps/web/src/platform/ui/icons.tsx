@@ -65,6 +65,7 @@ import {
   Image,
   Inbox,
   Info,
+  KeyRound,
   Keyboard,
   LayoutDashboard,
   Link,
@@ -275,6 +276,7 @@ export const CirclesIcon = UsersRound
 export const TeamIcon = UsersRound
 /** What a team is called, and its colour. */
 export const TeamDetailsIcon = Settings2
+export const ResetLinkIcon = KeyRound
 export const RemoveMemberIcon = UserRoundMinus
 /** How the last exchange with someone went: a message sent, one received. */
 /** Who called, on a call. */

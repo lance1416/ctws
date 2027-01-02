@@ -97,6 +97,9 @@ describe('what was deleted', () => {
     [message({ names: ['A', 'B', 'C', 'D', 'E'] }), 'Message to A, B and 3 more'],
     [message({ names: [] }), 'Message'],
     [{ type: 'resource', in: HACKNEY }, 'Web link on Move to Hackney'],
+    [{ type: 'team', people: 4 }, 'Team, with 4 people'],
+    [{ type: 'team', people: 1 }, 'Team, with 1 person'],
+    [{ type: 'team' }, 'Team'],
   ])('%j', (of, words) => {
     expect(whatWords(gone(of), TODAY)).toBe(words)
   })

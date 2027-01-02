@@ -4,61 +4,26 @@ import {
   comeBackAndRead,
   gate,
   holdFirstRead,
-  joinTeam,
   makeAdmin,
   makeTeam,
   nameAccount,
   registerFreshUser,
-  serverSaysNow,
   sidewaysScroll,
   test,
   WEB,
 } from './helpers'
 import { PHONE, undersized } from './targets'
+import { aTeam, block, foot, member, moreFor, NAME, type People, question, title } from './teamPage'
 
 // Settings, Teams: a team, who is in it, and the ends of a membership.
 test.use({ timezoneId: 'Europe/London', viewport: { width: 1440, height: 900 } })
 
-const NOW = '2027-01-12T14:20:10Z'
-const NAME = '死亡无效'
 const SECTIONS = ['Profile', 'Account', 'Preferences', 'Shortcuts', 'Data', 'Recently deleted']
 
 const pathOf = (page: Page) => new URL(page.url()).pathname
 const sections = (page: Page) =>
   page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link')
-const title = (page: Page) => page.getByRole('heading', { level: 1 })
-const block = (page: Page, name: string) => page.getByRole('region', { name, exact: true })
-const member = (page: Page, name: string) => page.locator('[data-member]', { hasText: name })
-const moreFor = (page: Page, name: string) =>
-  page.getByRole('button', { name: `More for ${name}`, exact: true })
-const question = (page: Page) => page.getByRole('alertdialog')
 const newTeam = (page: Page) => page.getByRole('dialog', { name: 'New team' })
-const foot = (page: Page) => page.locator('[data-toast]')
-
-type People = { robin: Page; owen: Page; team: string }
-
-/** Robin's team, with Maya in London, Owen in Toronto and 苏晴 in Vancouver; it is a day in January. */
-async function aTeam(page: Page, newPage: () => Promise<Page>): Promise<People> {
-  await registerFreshUser(page, '/')
-  const team = await makeTeam(page, NAME)
-  const others: Page[] = []
-  for (const [name, timezone, joinedAt] of [
-    ['Maya Lindqvist', 'Europe/London', '2026-12-04T10:00:00Z'],
-    ['Owen Park', 'America/Toronto', '2026-12-06T10:00:00Z'],
-    ['苏晴', 'America/Vancouver', '2027-01-08T20:00:00Z'],
-  ] as const) {
-    const other = await newPage()
-    await registerFreshUser(other, '/')
-    await nameAccount(other, name)
-    const res = await other.request.patch('/api/v1/auth/me', { headers: WEB, data: { timezone } })
-    expect(res.status()).toBe(200)
-    await joinTeam(other, team, joinedAt)
-    others.push(other)
-  }
-  await serverSaysNow(page, NOW)
-  await serverSaysNow(others[1]!, NOW)
-  return { robin: page, owen: others[1]!, team }
-}
 
 async function removeBySomeoneElse({ robin, owen, team }: People) {
   const me = (await (await owen.request.get('/api/v1/auth/me', { headers: WEB })).json()) as {

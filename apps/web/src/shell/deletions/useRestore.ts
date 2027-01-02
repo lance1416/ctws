@@ -2,14 +2,17 @@ import {
   type DeletedKind,
   type DeletionId,
   type Deletion,
+  idFrom,
   OBJECT_TYPES,
   type RestoredResponse,
+  workspaceId,
 } from '@ctws/contracts'
 import { useMutation } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { refusalText } from '../../platform/http/retry'
+import { addressIn } from '../../platform/http/space'
 import { useUndo } from '../../platform/ui/undo'
-import { useAccountToday } from '../auth'
+import { meKey, useAccountToday } from '../auth'
 import { useRegistry } from '../registry'
 import { webLinkKeys } from '../webLinks/api'
 import { deletionKeys, restore } from './api'
@@ -28,13 +31,16 @@ const webLinksHead = () =>
 function useOpenBack() {
   const registry = useRegistry()
   const navigate = useNavigate()
-  const to = (type: DeletedKind, id: string): string => {
+  const to = (type: Exclude<DeletedKind, 'team'>, id: string): string => {
     if (type === 'folder') return `/notes?folder=${id}`
-    // What a web link was on is known, or it could not come back; no team is deleted yet.
-    return type === 'resource' || type === 'team' ? '/' : registry.relationFor(type).to(id)
+    // What a web link was on is known, or it could not come back.
+    return type === 'resource' ? '/' : registry.relationFor(type).to(id)
   }
   return ({ type, objectId, in: held, meeting }: Place) => {
-    if (type === 'resource' && held) {
+    // Another workspace is another page load.
+    if (type === 'team')
+      return window.location.assign(addressIn(idFrom(workspaceId, objectId), '/'))
+    if (type === 'resource' && held && held.type !== 'team') {
       onNextPlace(() => focusOnceThere(webLinksHead))
       return void navigate(to(held.type, held.id))
     }
@@ -66,7 +72,8 @@ export function useRestore() {
     mutationFn: (id: DeletionId) => restore(id),
     meta: {
       changes: OBJECT_TYPES,
-      awaits: [deletionKeys.all, webLinkKeys.all],
+      // The account's own too: its teams are read there.
+      awaits: [deletionKeys.all, webLinkKeys.all, meKey],
       ownsError: true,
     },
   })

@@ -1,5 +1,7 @@
 import {
   api,
+  type DeletedResponse,
+  type InvitationId,
   type MeResponse,
   type Team,
   TEAM_REFUSALS,
@@ -82,5 +84,21 @@ export async function removeMember(
   await call(api.teams.removeMember, { params: { userId } }, { workspace: team })
   qc.setQueryData(membersQuery(team).queryKey, (all) => all?.filter((m) => m.id !== userId))
 }
+
+/** Makes a link into the team. Its token is in this answer only. */
+export const invite = (team: WorkspaceId) => call(api.teams.invite, {}, { workspace: team })
+
+export const withdrawInvitation = (team: WorkspaceId, id: InvitationId) =>
+  call(api.teams.withdraw, { params: { id } }, { workspace: team })
+
+/** Makes a link to a new password, for the admin. Its token is in this answer only. */
+export const makeResetLink = (id: UserId) => call(api.admin.resetLink, { params: { id } })
+
+export const deleteTeam = (team: WorkspaceId, name: string): Promise<DeletedResponse> =>
+  call(api.teams.remove, { body: { name } }, { workspace: team })
+
+/** Takes a team out of the account's own: its page goes to the list then. */
+export const dropTeam = (qc: QueryClient, team: WorkspaceId) =>
+  setTeams(qc, (teams) => teams.filter((t) => t.id !== team))
 
 export const leaveTeam = (team: WorkspaceId) => call(api.teams.leave, {}, { workspace: team })

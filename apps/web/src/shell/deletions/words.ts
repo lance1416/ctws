@@ -57,6 +57,8 @@ export function whatWords(d: Deletion, today: string): string {
     }
     case 'project':
       return d.tasks === 0 ? one : `${one}, with ${countWords(d.tasks, 'task', 'tasks')}`
+    case 'team':
+      return d.people === 0 ? one : `${one}, with ${countWords(d.people, 'person', 'people')}`
     case 'note':
       return held ? `${one} ${d.in?.type === 'folder' ? 'in' : 'on'} ${held}` : one
     case 'resource':
