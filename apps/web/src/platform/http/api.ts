@@ -12,6 +12,7 @@ import {
 } from '@ctws/contracts'
 import { z } from 'zod'
 import { isOffline, NoAnswerError, OFFLINE_WHY } from './online'
+import { outOfTeam } from './outOfTeam'
 import { space } from './space'
 import { validatorWords } from './validatorWords'
 
@@ -249,7 +250,7 @@ async function ask<E extends Endpoint, T>(
   const refusal = parseProblem(refused)
   // Taken out of the team, or never in it: this page has nothing to show.
   const isThisPages = workspace !== null && workspace === space.team
-  if (isThisPages && refusal?.type === TEAM_REFUSALS.notAMember) window.location.replace('/')
+  if (isThisPages && refusal?.type === TEAM_REFUSALS.notAMember) outOfTeam()
   throw new ApiError(
     res.status,
     refusal?.title ?? wordless(res.status),

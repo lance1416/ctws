@@ -11,6 +11,7 @@ import { useEffect } from 'react'
 import type { PhotoWrites } from '../photos/Photo'
 import { asKept, choiceSent, instantNow, withChoices, type Choice } from './choices'
 import { accountShown, ApiError, call, isOtherAccount } from '../../platform/http/api'
+import { teamPageIs } from '../../platform/http/outOfTeam'
 import { setVimKeys } from '../../platform/editor/vim'
 import { draftsAre } from '../../platform/ui/drafts'
 import { applyTheme, readTheme } from '../../platform/ui/theme'
@@ -64,6 +65,7 @@ export const meQuery = () =>
         const { me, again } = withChoices(await call(api.auth.me, {}, { signal }), readFrom)
         if (again) void saveChoice(again, me.id).catch(() => {})
         draftsAre(me.id)
+        teamPageIs(me)
         // A pinned server (acceptance, UAT) says what the present is; every date follows it.
         // Otherwise the browser's own clock is the present.
         if (me.clockPinned) setServerNow(me.now)
