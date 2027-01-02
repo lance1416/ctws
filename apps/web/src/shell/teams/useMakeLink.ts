@@ -11,7 +11,7 @@ const FAILED = 'Couldn’t make a link.'
  */
 export function useMakeLink<Of>(
   make: (of: Of) => Promise<{ token: string; expiresAt: string }>,
-  onMade: () => void = () => {},
+  readAgain: () => void = () => {},
 ) {
   const say = useUndo()
   const isHere = useRef(false)
@@ -28,15 +28,15 @@ export function useMakeLink<Of>(
   const making = useMutation({
     mutationFn: make,
     gcTime: 0,
-    // `onMade` reads what there is to read: the window does not wait for it.
     meta: { refresh: false, ownsError: true },
-    onSuccess: onMade,
     onError: (e, of) => {
       if (!isHere.current) return say.note(FAILED)
       unsay.current = say.failed(() => ask(of), refusalText(e), FAILED)
     },
     onSettled: () => {
       isAsked.current = false
+      // After a failure too: the link may be there, and its answer lost. The window does not wait.
+      readAgain()
     },
   })
   // A second press comes before the page is drawn again.
