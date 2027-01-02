@@ -6,6 +6,7 @@ import {
   type LostBody,
   type LostResponse,
   type SuccessorBody,
+  type UpdateOccurrenceBody,
   type UpdateSeriesBody,
   type PersonId,
   type ProjectId,
@@ -21,7 +22,7 @@ import { replaceRows } from '../../platform/db/replace'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { eventLog } from '../../shell/events'
 import { madeBefore } from '../../shell/made'
-import { teamIds } from '../../shell/members'
+import { assertStill, isOfField, teamIds } from '../../shell/members'
 import { assertProjectsVisible } from '../../shell/projects'
 import { assertPeopleVisible } from '../people'
 import { recomputeBounds } from './bounds'
@@ -29,7 +30,15 @@ import { AlreadyHeldError, BadRuleError, OnceOnlyError } from './errors'
 import { instantOf, type LocalTime } from '../../platform/zone'
 import { rowsOf } from '../../platform/db/raw'
 import { z } from 'zod'
-import { assertItsOwn, carryMembers, type Chosen, chosenOf, inOrder, putMembers } from './members'
+import {
+  assertItsOwn,
+  carryMembers,
+  type Chosen,
+  chosenOf,
+  inOrder,
+  putMembers,
+  withoutLeft,
+} from './members'
 import { endedBefore, keysMade, ruleProblem, type Series, seriesBounds } from './occurrences'
 import { nextPartFrom, partsOf } from './parts'
 import { asItWas, isKept, wholeAsItIs, wholeAsItWas } from './rejoin'
@@ -41,6 +50,7 @@ import {
   getOccurrence,
   getMeeting,
   lockMeeting,
+  occurrenceIn,
   type OccurrenceRow,
   type SeriesRow,
 } from './queries'
@@ -50,7 +60,7 @@ const subject = (id: MeetingId) => ({ type: 'meeting' as const, id })
 
 const heldNote = z.object({ id: z.string(), occurrenceId: z.string() })
 
-type Fields = Omit<UpdateSeriesBody, 'attendeeIds' | 'members' | 'projectId' | 'at'>
+type Fields = Omit<UpdateSeriesBody, 'attendeeIds' | 'members' | 'projectId' | 'at' | 'ifStill'>
 
 /** Which occurrences an edit or a cancel reaches. */
 type Scope = 'one' | 'following' | 'all'
@@ -613,6 +623,52 @@ async function assertVisible(tx: Tx, { workspaceId, members }: SeriesRow, patch:
   if (patch.attendeeIds) await assertPeopleVisible(tx, workspaceId, patch.attendeeIds)
 }
 
+/** The events that say a field was changed. Of one date of a series, when it is has none. */
+const saidOf = (series: SeriesRow) => (field: string) =>
+  series.rrule && (field === 'startsLocal' || field === 'durationMinutes')
+    ? undefined
+    : isOfField(field)
+
+/** Throws when one of these fields of the series is not so any more; `at` as in the patch. */
+async function assertSeriesStill(
+  tx: Tx,
+  ctx: Actor,
+  series: SeriesRow,
+  { members, ...fields }: NonNullable<UpdateSeriesBody['ifStill']>,
+  at?: LocalTime,
+): Promise<void> {
+  // A date that is cancelled or not there any more has no start to be the same.
+  const one = at ? occurrenceIn(series, at) : series
+  await assertStill(tx, ctx, subject(series.id), {
+    ifStill: {
+      ...fields,
+      ...(members && { members: await withoutLeft(tx, ctx.workspaceId, members) }),
+    },
+    now: {
+      ...series,
+      startsLocal: one?.startsLocal,
+      members: series.members && chosenOf(series.members),
+    },
+    isOf: saidOf(series),
+    changedById: series.changedById,
+  })
+}
+
+/** The same of one date of it. */
+const assertOccurrenceStill = (
+  tx: Tx,
+  ctx: Actor,
+  series: SeriesRow,
+  ifStill: NonNullable<UpdateOccurrenceBody['ifStill']>,
+  recurrenceId: LocalTime,
+): Promise<void> =>
+  assertStill(tx, ctx, subject(series.id), {
+    ifStill,
+    now: occurrenceIn(series, recurrenceId) ?? {},
+    isOf: saidOf(series),
+    changedById: series.changedById,
+  })
+
 /** Changes the whole series. */
 export async function updateSeries(
   db: Queryable,
@@ -624,7 +680,10 @@ export async function updateSeries(
   return db.transaction(async (tx) => {
     const series = await lockMeeting(tx, workspaceId, id)
     await assertVisible(tx, series, patch)
-    const { attendeeIds, members, projectId, at, ...fields } = patch
+    const { attendeeIds, members: asked, projectId, at, ifStill, ...fields } = patch
+    if (ifStill) await assertSeriesStill(tx, ctx, series, ifStill, at)
+    // An Undo brings back those who are still in the team.
+    const members = asked && ifStill ? await withoutLeft(tx, workspaceId, asked) : asked
     if (at !== undefined) assertOccurs(series, at)
     const stop = await nextPartFrom(tx, workspaceId, id)
     const edit = { tx, ctx, series, fields, at, attendeeIds, members, projectId, stop }
@@ -643,11 +702,12 @@ export async function updateOccurrence(
   ctx: Actor,
   id: MeetingId,
   recurrenceId: LocalTime,
-  fields: Pick<Fields, 'startsLocal' | 'durationMinutes'>,
+  { ifStill, ...fields }: UpdateOccurrenceBody,
 ): Promise<OccurrenceRow> {
   const { workspaceId } = ctx
   return db.transaction(async (tx) => {
     const series = await lockMeeting(tx, workspaceId, id)
+    if (ifStill) await assertOccurrenceStill(tx, ctx, series, ifStill, recurrenceId)
     // Neither changes a rule, which alone could run on past the next part.
     const others = { attendeeIds: undefined, members: undefined, projectId: undefined }
     const edit = { tx, ctx, series, fields, recurrenceId, ...others, stop: null }

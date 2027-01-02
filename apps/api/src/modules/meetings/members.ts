@@ -90,9 +90,16 @@ export async function putMembers(tx: Tx, series: Series, asked: Chosen): Promise
   await write(tx, series, chosen)
 }
 
+/** Those of them who have not left the team, and do not leave it until the transaction ends. */
+export const withoutLeft = async (
+  tx: Tx,
+  workspaceId: WorkspaceId,
+  chosen: Chosen,
+): Promise<Chosen> => (chosen === 'team' ? chosen : inOrder(await stillIn(tx, workspaceId, chosen)))
+
 /** The same for a series that takes over from another: who has just left does not go with it. */
 export async function carryMembers(tx: Tx, series: Series, was: Chosen): Promise<void> {
-  await write(tx, series, was === 'team' ? was : await stillIn(tx, series.workspaceId, was))
+  await write(tx, series, await withoutLeft(tx, series.workspaceId, was))
 }
 
 /** Each once and in one order, so that two can be compared, and a change taken back is known. */

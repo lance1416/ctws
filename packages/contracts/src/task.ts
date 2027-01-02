@@ -16,6 +16,7 @@ import {
   calendarDate,
   documentText,
   instant,
+  ifStillOf,
   patchOf,
   titleText,
   viewQuery,
@@ -73,7 +74,11 @@ export const taskParams = z.object({ id: taskId }).strict()
 
 /** Deleting one of a repeating task's: skip it and keep the series going, or end it there. */
 export const deleteTaskQuery = z
-  .object({ series: z.enum(['keep', 'stop']).default('stop') })
+  .object({
+    series: z.enum(['keep', 'stop']).default('stop'),
+    /** Only while nobody else has changed it or put a task under it: the Undo of making it. */
+    untouched: z.literal('true').optional(),
+  })
   .strict()
 
 // The server computes rank; neither create nor update accepts one.
@@ -110,9 +115,8 @@ const taskPosition = {
 const POSITION_KEYS = Object.keys(taskPosition)
 
 /** A task's own fields, as an update writes them: null clears one. */
-const taskFields = {
+const taskValues = {
   title,
-  notes: notes.nullable(),
   status: taskStatus,
   scheduledOn: calendarDate.nullable(),
   dueAt: instant.nullable(),
@@ -122,12 +126,20 @@ const taskFields = {
   /** As when it is made; null leaves it without a person. */
   assigneeId: userId.nullable(),
 }
+const taskFields = { ...taskValues, notes: notes.nullable() }
 
 /**
  * A task's own fields, and its position. A position is checked as a whole: the tree stays
  * acyclic, within depth, and on one project. No rank: the server computes it.
  */
 export const updateTaskBody = patchOf({
+  /** Of a move: the project, the parent and the stage, not the place among others. */
+  ifStill: ifStillOf({
+    // First, as a move to another project takes the stage away too.
+    projectId: taskPosition.projectId,
+    parentId: taskPosition.parentId,
+    ...taskValues,
+  }),
   ...taskFields,
   ...taskPosition,
   /**

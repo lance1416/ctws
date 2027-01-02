@@ -334,6 +334,17 @@ function around(recurrenceId: LocalTime): Window {
   return { from: new Date(at - 2 * DAY_MS), to: new Date(at + 2 * DAY_MS) }
 }
 
+/** That date of the series as it is now; none when it is cancelled, or the rule does not make it. */
+export function occurrenceIn(
+  series: SeriesRow,
+  recurrenceId: LocalTime,
+): OccurrenceRow | undefined {
+  // Searched where it is now: an override can move it out of the days around its original slot.
+  const at =
+    series.exceptions.find((e) => e.recurrenceId === recurrenceId)?.startsLocal ?? recurrenceId
+  return expand(series, around(at)).find((o) => o.recurrenceId === recurrenceId)
+}
+
 /** One occurrence by its series and recurrence id. */
 export async function getOccurrence(
   q: Queryable,
@@ -342,10 +353,7 @@ export async function getOccurrence(
   recurrenceId: LocalTime,
 ): Promise<OccurrenceRow> {
   const series = await getMeeting(q, workspaceId, id)
-  // Searched where it is now: an override can move it out of the days around its original slot.
-  const at =
-    series.exceptions.find((e) => e.recurrenceId === recurrenceId)?.startsLocal ?? recurrenceId
-  const one = expand(series, around(at)).find((o) => o.recurrenceId === recurrenceId)
+  const one = occurrenceIn(series, recurrenceId)
   if (one) return one
   const cancelled = series.exceptions.some((e) => e.recurrenceId === recurrenceId && e.cancelled)
   if (cancelled) {

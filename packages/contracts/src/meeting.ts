@@ -15,6 +15,7 @@ import {
   eventTimeZone,
   instant,
   noteText,
+  ifStillOf,
   patchOf,
   titleText,
   viewQuery,
@@ -139,22 +140,34 @@ export const createMeetingBody = z
   .strict()
 export type CreateMeetingBody = z.infer<typeof createMeetingBody>
 
+const { attendeeIds: _people, ...teamsFields } = meetingFields
+
 /**
  * The whole series: what a change to it changes for every occurrence. With `at`, the meeting that
  * was on the screen, `startsLocal` is that meeting's new time and every meeting moves as it does;
  * without it, `startsLocal` is the series' own start.
  */
 export const updateSeriesBody = z
-  .object({ ...meetingFields, at: localTime })
+  .object({
+    ...meetingFields,
+    at: localTime,
+    /** With `at`, its `startsLocal` is that meeting's. Members who have left since do not count. */
+    ifStill: ifStillOf(teamsFields),
+  })
   .partial()
   .strict()
-  .refine((b) => Object.keys(b).some((k) => k !== 'at'), {
+  .refine((b) => Object.keys(b).some((k) => k !== 'at' && k !== 'ifStill'), {
     message: 'expected at least one field',
   })
 export type UpdateSeriesBody = z.infer<typeof updateSeriesBody>
 
 /** One occurrence may differ from its series only in when it is and how long it lasts. */
-export const updateOccurrenceBody = patchOf({ startsLocal: localTime, durationMinutes })
+const occurrenceValues = { startsLocal: localTime, durationMinutes }
+export const updateOccurrenceBody = patchOf({
+  ...occurrenceValues,
+  ifStill: ifStillOf(occurrenceValues),
+})
+export type UpdateOccurrenceBody = z.infer<typeof updateOccurrenceBody>
 
 /**
  * The series from one occurrence on, continued as a new series with these changes: the old one

@@ -1328,7 +1328,7 @@ export const api = {
       query: deleteTaskQuery,
       ok: 200,
       response: deletedResponse,
-      refusals: [404],
+      refusals: [404, 409],
       space: 'any',
     }),
     dependencies: endpoint({
@@ -1451,7 +1451,7 @@ export const api = {
       body: updateSeriesBody,
       ok: 200,
       response: meetingSeries.extend(changedAs),
-      refusals: [404, 422],
+      refusals: [404, 409, 422],
       space: 'any',
     }),
     updateOccurrence: endpoint({
@@ -1464,7 +1464,7 @@ export const api = {
       body: updateOccurrenceBody,
       ok: 200,
       response: meetingOccurrence,
-      refusals: [404, 422],
+      refusals: [404, 409, 422],
       space: 'any',
     }),
     continueAs: endpoint({

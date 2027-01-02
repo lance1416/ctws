@@ -10,7 +10,7 @@ import { NotFound } from '../../platform/errors'
 import type { LocalTime } from '../../platform/zone'
 import { fold } from '../../shell/tombstones'
 import { recomputeBounds } from './bounds'
-import { ChangedSinceError } from './errors'
+import { changedSince } from './errors'
 import { keysMade, type Series } from './occurrences'
 import {
   getMeeting,
@@ -131,6 +131,7 @@ export async function wholeAsItWas(
  */
 async function notesBack(
   tx: Tx,
+  ctx: Actor,
   id: MeetingId,
   before: readonly z.output<typeof heldNote>[],
   was: Series,
@@ -141,7 +142,7 @@ async function notesBack(
     n.occurrenceId !== null && !known.has(n.id) ? [n.occurrenceId] : [],
   )
   const dates = keysMade(was, written)
-  if (written.some((date) => !dates.has(date))) throw new ChangedSinceError()
+  if (written.some((date) => !dates.has(date))) throw await changedSince(tx, ctx, null)
   for (const note of notes) {
     const then = known.get(note.id)
     if (!then) continue
@@ -156,6 +157,9 @@ async function notesBack(
 const keptAs = (workspaceId: WorkspaceId, id: MeetingId, change: string) => sql`
   workspace_id = ${workspaceId} and object_type = 'meeting' and object_id = ${id}
     and type = 'field_changed' and payload ->> 'change' = ${change}`
+
+/** Of the person himself, or of nobody known: an Undo belongs to who made the change. */
+const isOwn = ({ by }: Actor) => sql`(by_id is null or by_id is not distinct from ${by})`
 
 /** Whether a change can be undone: one that took back the last leaves no event, nor does that. */
 export const isKept = async (
@@ -172,7 +176,7 @@ export const isKept = async (
 /**
  * Undoes one change of when a whole series falls: its dates, those moved or cancelled on their own
  * among them, and their notes are as they were. A change to any of that since would be lost, so it
- * is refused then. Undone already, it is not found.
+ * is refused then. Undone already, or made by somebody else, it is not found.
  */
 export async function takeBackChange(
   db: Db,
@@ -186,7 +190,7 @@ export async function takeBackChange(
     const [event] = rowsOf(
       await tx.execute(sql`
         select payload, occurred_at as at from events
-        where ${keptAs(workspaceId, id, change)}`),
+        where ${keptAs(workspaceId, id, change)} and ${isOwn(ctx)}`),
       z.object({
         payload: z.object({ before: wholeAsWas, after: wholeAsLeft }),
         at: z.coerce.date(),
@@ -196,10 +200,10 @@ export async function takeBackChange(
     const { before, after } = event.payload
     const { fields, exceptions, notes } = before
     if (!isDeepStrictEqual(wholeAsItIs(series, Object.keys(fields)), after)) {
-      throw new ChangedSinceError()
+      throw await changedSince(tx, ctx, series.changedById)
     }
 
-    await notesBack(tx, id, notes, { ...series, ...fields } as Series)
+    await notesBack(tx, ctx, id, notes, { ...series, ...fields } as Series)
     await tx
       .update(meetings)
       .set({ ...fields, changedById: ctx.by, updatedAt: now } as Partial<
@@ -223,7 +227,7 @@ export async function takeBackChange(
 /**
  * Undoes a change from one occurrence on: the series it made is taken away, and the one before
  * happens as it did. What was connected to the new one meanwhile goes to the one before. A change
- * to either since would be lost, so it is refused then.
+ * to either since would be lost, so it is refused then; made by somebody else, it is not found.
  */
 export async function rejoinSeries(db: Db, ctx: Actor, id: MeetingId): Promise<OccurrenceRow> {
   const { workspaceId, now } = ctx
@@ -234,24 +238,23 @@ export async function rejoinSeries(db: Db, ctx: Actor, id: MeetingId): Promise<O
       await tx.execute(sql`
         select payload from events
         where workspace_id = ${workspaceId} and object_type = 'meeting' and object_id = ${id}
-          and type = 'created'`),
+          and type = 'created' and ${isOwn(ctx)}`),
       z.object({ payload: z.unknown() }),
     )
     const split = madeBySplit.safeParse(event?.payload)
     if (!split.success) throw new NotFound('Change')
     const { to, before } = split.data
     const earlier = await lockMeeting(tx, workspaceId, idFrom(meetingId, to.continuedFrom)).catch(
-      (error: unknown) => {
-        throw error instanceof NotFound ? new ChangedSinceError() : error
+      async (error: unknown) => {
+        throw error instanceof NotFound ? await changedSince(tx, ctx, null) : error
       },
     )
     // Every write to a series stamps it, and the split stamped both with one moment.
     const then = made.createdAt.getTime()
-    if (made.updatedAt.getTime() !== then || earlier.updatedAt.getTime() !== then) {
-      throw new ChangedSinceError()
-    }
+    const changed = [made, earlier].find((part) => part.updatedAt.getTime() !== then)
+    if (changed) throw await changedSince(tx, ctx, changed.changedById)
 
-    await notesBack(tx, id, before.notes, { ...earlier, rrule: before.rrule })
+    await notesBack(tx, ctx, id, before.notes, { ...earlier, rrule: before.rrule })
     await fold(tx, ctx, 'meeting', id, earlier.id)
     await tx.execute(sql`
       insert into meeting_deleted_attendees (meeting_id, person_id)

@@ -1,3 +1,5 @@
+import { CHANGED_SINCE } from '@ctws/contracts'
+
 /**
  * What a refusal is, which decides its status: 400 a request in the wrong form, 422 one in the
  * right form that cannot hold, 409 one the current state refuses, 503 one this server is not set
@@ -40,5 +42,19 @@ export class DomainError extends Error {
 export class NotFound extends DomainError {
   constructor(readonly entity: string) {
     super('not-found', { detail: `${entity} not found` })
+  }
+}
+
+/**
+ * What an Undo would take back was changed after it, and nothing was written. `by` is the name of who
+ * did that; null when it was the person himself, or nobody is known.
+ */
+export class ChangedSinceError extends DomainError {
+  constructor(by: string | null) {
+    super('conflict', {
+      type: CHANGED_SINCE,
+      title: `${by === null ? 'This was changed' : `${by} changed this`} after you. Nothing was undone.`,
+      members: { by },
+    })
   }
 }

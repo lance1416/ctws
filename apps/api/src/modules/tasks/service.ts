@@ -32,6 +32,7 @@ import type { PgUpdateSetSource } from 'drizzle-orm/pg-core'
 import { z } from 'zod'
 import type { Db, Queryable, Tx } from '../../platform/db/client'
 import type { Save } from '../../platform/http/saveOrder'
+import { events } from '../../shell/events'
 import { markOf } from '../../shell/saves'
 import { madeBefore } from '../../shell/made'
 import { newId } from '../../platform/db/ids'
@@ -41,6 +42,7 @@ import { againOnDeadlock } from '../../platform/db/deadlock'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { bury, type Grave } from '../../shell/tombstones'
 import { editedAt } from '../../platform/db/time'
+import { ChangedSinceError } from '../../platform/errors'
 import { isoOrNull } from '../../platform/values'
 import {
   assertProjectsVisible,
@@ -48,7 +50,7 @@ import {
   type GoesWithProject,
   stagesOf,
 } from '../../shell/projects'
-import { isPersonLeftSql } from '../../shell/members'
+import { assertStill, isPersonLeftSql, nameOfOther } from '../../shell/members'
 import { moveLaterLinks, syncMentions } from '../../shell/relations'
 import { reminderOf } from '../../shell/reminders'
 import {
@@ -276,6 +278,49 @@ type Fields = Pick<
   | 'from'
 >
 
+/** The event that says a field was changed; how a task repeats has none. */
+const SAID: Record<string, TaskEventType> = {
+  title: 'title_changed',
+  status: 'status_changed',
+  scheduledOn: 'scheduled_changed',
+  dueAt: 'due_changed',
+  stageId: 'stage_changed',
+  assigneeId: 'assignee_changed',
+  projectId: 'moved',
+  parentId: 'moved',
+}
+
+const assertTaskStill = (
+  tx: Tx,
+  ctx: Actor,
+  task: Task,
+  ifStill: NonNullable<UpdateTaskBody['ifStill']>,
+) =>
+  assertStill(
+    tx,
+    ctx,
+    { type: 'task', id: task.id },
+    {
+      ifStill: { ...ifStill, ...(ifStill.dueAt && { dueAt: new Date(ifStill.dueAt) }) },
+      now: task,
+      isOf: (field) => (SAID[field] ? eq(events.type, SAID[field]) : undefined),
+      changedById: task.changedById,
+    },
+  )
+
+/** Throws when somebody else has changed the task, or put one under it. */
+async function assertUntouched(tx: Tx, ctx: Actor, id: TaskId): Promise<void> {
+  const [other] = rowsOf(
+    await tx.execute(sql`
+      select by_id as by from events
+      where workspace_id = ${ctx.workspaceId} and object_type = 'task' and by_id <> ${ctx.by}
+        and object_id in (select id from tasks where id = ${id} or parent_id = ${id})
+      order by occurred_at desc, events.id desc limit 1`),
+    z.object({ by: userId }),
+  )
+  if (other) throw new ChangedSinceError(await nameOfOther(tx, ctx, other.by))
+}
+
 /**
  * Applies a PATCH in one transaction: the move first, when it names a position, then the task's
  * own fields. A refused move leaves the fields as they were. A `save` that this editor has since
@@ -289,11 +334,16 @@ export async function updateTask(
   cal: Calendar,
   save: Save | null = null,
 ): Promise<Task> {
-  const { projectId, parentId, beforeId, afterId, ...fields } = body
+  const { projectId, parentId, beforeId, afterId, ifStill, ...fields } = body
   return againOnDeadlock(() =>
     db.transaction(async (tx) => {
       const mark = await markOf(tx, ctx.workspaceId, save)
       if (mark.isLate) return getTask(tx, ctx.workspaceId, id)
+      if (ifStill) {
+        // In the order in which a move takes them.
+        if (projectId !== undefined) await lockTaskTree(tx, ctx.workspaceId)
+        await assertTaskStill(tx, ctx, await lockTask(tx, ctx.workspaceId, id), ifStill)
+      }
       const moved =
         projectId !== undefined && parentId !== undefined
           ? await moveTask(tx, ctx, id, { projectId, parentId, beforeId, afterId })
@@ -692,12 +742,13 @@ export async function deleteTask(
   db: Db,
   ctx: Actor,
   id: TaskId,
-  opts: { series: 'keep' | 'stop'; cal: Calendar },
+  opts: { series: 'keep' | 'stop'; cal: Calendar; untouched?: boolean },
 ): Promise<DeletedResponse['undo']> {
   return db.transaction(async (tx) => {
     await lockDeletions(tx, ctx.workspaceId)
     await lockTaskTree(tx, ctx.workspaceId)
     const task = await lockTask(tx, ctx.workspaceId, id)
+    if (opts.untouched) await assertUntouched(tx, ctx, id)
     const next = opts.series === 'keep' ? await comeRound(tx, ctx, task, opts.cal) : null
     const graves = await subtreeGraves(tx, ctx.workspaceId, [task.id])
     const gone = sql`any(${sql.param(graves.map((g) => g.id))}::uuid[])`

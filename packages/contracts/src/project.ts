@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { projectId, stageId, workspaceId } from './id'
-import { calendarDate, instant, nameText, patchOf } from './common'
+import { calendarDate, instant, nameText, ifStillOf, patchOf } from './common'
 import { LIST_PAGE, pageInfo, pageQuery } from './page'
 
 /**
@@ -36,7 +36,7 @@ export const createProjectBody = z
   })
   .strict()
 
-export const updateProjectBody = patchOf({
+const projectValues = {
   name: nameText,
   color: projectColor,
   initials,
@@ -45,7 +45,8 @@ export const updateProjectBody = patchOf({
   /** The day it should end by; null takes it away. */
   endDate: calendarDate.nullable(),
   archived: z.boolean(),
-})
+}
+export const updateProjectBody = patchOf({ ...projectValues, ifStill: ifStillOf(projectValues) })
 
 /** One of a project's stages, with how many live tasks are at it. */
 export const stageResponse = z.object({

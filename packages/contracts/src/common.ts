@@ -118,7 +118,19 @@ export const patchOf = <Shape extends z.ZodRawShape>(shape: Shape) =>
     .object(shape)
     .partial()
     .strict()
-    .refine((b) => Object.keys(b).length > 0, { message: 'expected at least one field' })
+    .refine((b) => Object.keys(b).some((k) => k !== 'ifStill'), {
+      message: 'expected at least one field',
+    })
+
+/**
+ * `ifStill` of an update, which an Undo in a team sends: what its own action left. Where somebody has
+ * changed one of these since, nothing is written, and the refusal says who it was.
+ */
+export const ifStillOf = <Shape extends z.ZodRawShape>(shape: Shape) =>
+  z.object(shape).partial().strict()
+
+/** The `type` of that refusal; its `by` is the name of who it was, null when nobody is known. */
+export const CHANGED_SINCE = 'urn:ctws:problem:changed-since'
 
 /**
  * What a body was written from: each text it may have had by then, told by the one change

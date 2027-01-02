@@ -1,0 +1,327 @@
+import type { ProjectId, TaskId, UserId, WorkspaceId } from '@ctws/contracts'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { createProject, createTask } from '../helpers/builders'
+import { ok, remove, restore, send, taskOf } from '../helpers/deletions'
+import { appWithUser, eventsOf, type Harness, secondUser } from '../helpers/harness'
+import { addMember, inTeam, makeTeam, removeMember } from '../helpers/teams'
+
+/**
+ * An Undo says what its own action left. Where somebody has changed that since, it writes nothing
+ * and says who it was.
+ */
+const TODAY = '2026-10-22'
+let now: Date
+type Person = { at: Harness; id: UserId }
+let ada: Person
+let bo: Person
+let boAtHome: Harness
+let root: Harness
+let team: WorkspaceId
+let project: ProjectId
+
+beforeEach(async () => {
+  now = new Date(`${TODAY}T09:00:00Z`)
+  root = await appWithUser('ada@example.com', { clock: () => now, env: { teams: true } })
+  const named = async (own: Harness, givenName: string) => {
+    await ok(own, 'PATCH', '/auth/me', { givenName })
+    return { at: own, id: (await ok<{ id: UserId }>(own, 'GET', '/auth/me')).id }
+  }
+  ada = await named(root, 'Ada')
+  bo = await named(await secondUser(root, 'bo@example.com'), 'Bo')
+  team = await makeTeam(root, root)
+  await addMember(root, team, bo.at)
+  boAtHome = bo.at
+  for (const who of [ada, bo]) who.at = inTeam(who.at, team)
+  project = await createProject(ada.at)
+})
+afterEach(() => root.stop())
+
+/** Each change a little after the one before, and an Undo still at once. */
+const later = () => (now = new Date(now.getTime() + 5_000))
+const patch = (who: Person, url: string, body: object) => (later(), ok(who.at, 'PATCH', url, body))
+const tryTo = (who: Person, url: string, body: object) => (
+  later(),
+  send(who.at, 'PATCH', url, body)
+)
+const refusal = (by: string | null) => ({
+  type: 'urn:ctws:problem:changed-since',
+  title: `${by ?? 'This was'}${by ? ' changed this' : ' changed'} after you. Nothing was undone.`,
+  status: 409,
+  by,
+})
+const task = (id: string) => `/tasks/${id}`
+const weekly = { kind: 'rule', rule: 'FREQ=WEEKLY' } as const
+
+describe('the Undo of a change to a task', () => {
+  it('of Done leaves what Bo made of it, and the next one', async () => {
+    const id = await createTask(ada.at, project, 'Rent', undefined, {
+      scheduledOn: TODAY,
+      repeat: weekly,
+    })
+    const { nextId } = await patch(ada, task(id), { status: 'done' })
+    await patch(bo, task(id), { status: 'cancelled' })
+    const before = await eventsOf(root, id)
+    const undo = await tryTo(ada, task(id), { status: 'todo', ifStill: { status: 'done' } })
+    expect(undo.json()).toEqual(refusal('Bo'))
+    expect(await taskOf(ada.at, id)).toMatchObject({ status: 'cancelled', nextId })
+    expect((await send(ada.at, 'GET', task(nextId))).statusCode).toBe(200)
+    expect(await eventsOf(root, id)).toEqual(before)
+  })
+
+  it('works when Bo changed another field, which stays', async () => {
+    const id = await createTask(ada.at, project, 'Paint')
+    await patch(ada, task(id), { status: 'done' })
+    await patch(bo, task(id), { title: 'Paint it', notes: 'Green' })
+    const back = await patch(ada, task(id), { status: 'todo', ifStill: { status: 'done' } })
+    expect(back).toMatchObject({ status: 'todo', title: 'Paint it', notes: 'Green' })
+  })
+
+  it('writes none of several fields when one of them was changed', async () => {
+    const id = await createTask(ada.at, project, 'Paint')
+    const dueAt = '2026-10-30T12:00:00.000Z'
+    await patch(ada, task(id), { scheduledOn: TODAY, dueAt })
+    await patch(bo, task(id), { dueAt: null })
+    const body = { scheduledOn: null, dueAt: null, ifStill: { scheduledOn: TODAY, dueAt } }
+    expect((await tryTo(ada, task(id), body)).json()).toEqual(refusal('Bo'))
+    expect(await taskOf(ada.at, id)).toMatchObject({ scheduledOn: TODAY, dueAt: null })
+  })
+
+  it.each([
+    ['title', 'One', 'Two', 'Three'],
+    ['scheduledOn', null, '2026-10-23', '2026-10-24'],
+    ['dueAt', null, '2026-10-23T12:00:00.000Z', '2026-10-24T12:00:00.000Z'],
+    ['repeat', null, weekly, { kind: 'rule', rule: 'FREQ=DAILY' }],
+  ])('compares %s, by Bo, and is not stopped by its own', async (field, was, mine, his) => {
+    const id = await createTask(ada.at, project, 'One', undefined, {
+      ...(field === 'repeat' ? { scheduledOn: TODAY } : {}),
+    })
+    const undo = { [field]: was, ifStill: { [field]: mine } }
+    await patch(ada, task(id), { [field]: mine })
+    expect((await patch(ada, task(id), undo))[field]).toEqual(was)
+    await patch(ada, task(id), { [field]: mine })
+    await patch(bo, task(id), { [field]: his })
+    expect((await tryTo(ada, task(id), undo)).json()).toEqual(refusal('Bo'))
+    expect(await taskOf(ada.at, id)).toMatchObject({ [field]: his })
+  })
+
+  it('names Bo and not himself when he has changed something else after that', async () => {
+    const id = await createTask(ada.at, project, 'Paint')
+    await patch(ada, task(id), { status: 'done' })
+    await patch(bo, task(id), { status: 'cancelled' })
+    await patch(ada, task(id), { title: 'Paint it' })
+    const undo = await tryTo(ada, task(id), { status: 'todo', ifStill: { status: 'done' } })
+    expect(undo.json()).toEqual(refusal('Bo'))
+  })
+
+  it('names nobody when it was he who changed it since', async () => {
+    const id = await createTask(ada.at, project, 'Paint')
+    await patch(ada, task(id), { status: 'done' })
+    await patch(ada, task(id), { status: 'cancelled' })
+    const undo = await tryTo(ada, task(id), { status: 'todo', ifStill: { status: 'done' } })
+    expect(undo.json()).toEqual(refusal(null))
+  })
+
+  it('of a person puts back who it was, unless Bo gave it on', async () => {
+    const id = await createTask(ada.at, project, 'Paint')
+    const undo = { assigneeId: null, ifStill: { assigneeId: bo.id } }
+    await patch(ada, task(id), { assigneeId: bo.id })
+    await patch(bo, task(id), { assigneeId: ada.id })
+    expect((await tryTo(ada, task(id), undo)).json()).toEqual(refusal('Bo'))
+    await patch(ada, task(id), { assigneeId: bo.id })
+    expect((await patch(ada, task(id), undo)).assignee).toBeNull()
+  })
+})
+
+describe('the Undo of a move', () => {
+  let other: ProjectId
+  let id: TaskId
+  let first: TaskId
+  const back = () => ({
+    projectId: project,
+    parentId: null,
+    ifStill: { projectId: other, parentId: null, stageId: null },
+  })
+  beforeEach(async () => {
+    other = await createProject(ada.at, 'Other')
+    first = await createTask(ada.at, other, 'First')
+    id = await createTask(ada.at, project, 'Paint')
+    await patch(ada, task(id), { projectId: other, parentId: null })
+  })
+
+  it('goes back though Bo has put it in another order', async () => {
+    await patch(bo, task(id), { projectId: other, parentId: null, beforeId: first })
+    expect(await patch(ada, task(id), back())).toMatchObject({ projectId: project })
+  })
+
+  it('stays under the parent that Bo gave it', async () => {
+    await patch(bo, task(id), { projectId: other, parentId: first })
+    expect((await tryTo(ada, task(id), back())).json()).toEqual(refusal('Bo'))
+    expect(await taskOf(ada.at, id)).toMatchObject({ projectId: other, parentId: first })
+  })
+
+  it('stays at the stage that Bo gave it', async () => {
+    const { stages } = await ok(ada.at, 'PUT', `/projects/${other}/stages`, {
+      stages: [{ name: 'Applied' }],
+    })
+    await patch(bo, task(id), { stageId: stages[0].id })
+    expect((await tryTo(ada, task(id), back())).json()).toEqual(refusal('Bo'))
+    expect(await taskOf(ada.at, id)).toMatchObject({ projectId: other, stageId: stages[0].id })
+  })
+})
+
+describe('the Undo of a new subtask', () => {
+  const unless = (id: string) => `/tasks/${id}?series=stop&untouched=true`
+  it('takes it away', async () => {
+    const id = await createTask(ada.at, project, 'Paint')
+    await patch(ada, task(id), { title: 'Paint it' })
+    expect((await send(ada.at, 'DELETE', unless(id))).statusCode).toBe(200)
+  })
+
+  it.each(['changed it', 'put a task under it'])('leaves it when Bo has %s', async (what) => {
+    const id = await createTask(ada.at, project, 'Paint')
+    later()
+    if (what === 'changed it') await patch(bo, task(id), { title: 'Paint it' })
+    else await createTask(bo.at, project, 'Buy paint', id)
+    await patch(ada, task(id), { notes: 'Green' })
+    expect((await send(ada.at, 'DELETE', unless(id))).json()).toEqual(refusal('Bo'))
+    expect((await taskOf(ada.at, id)).id).toBe(id)
+  })
+})
+
+describe('the Undo of a delete', () => {
+  it('changes nothing once Bo has restored the task and changed it', async () => {
+    const id = await createTask(ada.at, project, 'Paint')
+    const gone = await remove(ada.at, task(id))
+    await restore(bo.at, gone)
+    await patch(bo, task(id), { title: 'Paint it', status: 'in_progress' })
+    const before = await taskOf(ada.at, id)
+    const events = await eventsOf(root, id)
+    await restore(ada.at, gone)
+    expect(await taskOf(ada.at, id)).toEqual(before)
+    expect(await eventsOf(root, id)).toEqual(events)
+  })
+})
+
+describe('the Undo of a change to a project', () => {
+  const url = () => `/projects/${project}`
+  it.each([
+    ['name', 'One', 'Two', 'Three'],
+    ['color', 'teal', 'blue', 'red'],
+    ['initials', 'AA', 'BB', 'CC'],
+    ['purpose', null, 'To move', 'To stay'],
+    ['endDate', null, '2026-11-01', '2026-12-01'],
+    ['archived', false, true, false],
+  ])('compares %s', async (field, was, mine, his) => {
+    await patch(ada, url(), { [field]: was })
+    const undo = { [field]: was, ifStill: { [field]: mine } }
+    await patch(ada, url(), { [field]: mine })
+    await patch(ada, url(), undo)
+    await patch(ada, url(), { [field]: mine })
+    await patch(bo, url(), { [field]: his })
+    const before = await ok(ada.at, 'GET', url())
+    expect((await tryTo(ada, url(), undo)).json()).toEqual(refusal('Bo'))
+    expect(await ok(ada.at, 'GET', url())).toEqual(before)
+  })
+})
+
+describe('the Undo of a change to a meeting', () => {
+  const FIRST = '2026-10-26T09:00'
+  const THIRD = '2026-11-09T09:00'
+  let id: string
+  const url = () => `/meetings/${id}`
+  const on = (date: string) => `${url()}/occurrences/${date}`
+  const make = async (rrule: string | null, members?: unknown) => {
+    const made = await ok(ada.at, 'POST', '/meetings', {
+      title: 'Standup',
+      startsLocal: FIRST,
+      timeZone: 'Europe/London',
+      durationMinutes: 30,
+      rrule,
+      ...(members ? { members } : {}),
+    })
+    id = made.meetingId
+  }
+  const seriesNow = () => ok(ada.at, 'GET', url())
+
+  it.each([
+    ['title', 'Standup', 'Two', 'Three'],
+    ['location', null, 'Room 1', 'Room 2'],
+    ['note', null, 'Bring tea', 'Bring milk'],
+    ['durationMinutes', 30, 45, 60],
+  ])('compares %s', async (field, was, mine, his) => {
+    await make('FREQ=WEEKLY')
+    const undo = { [field]: was, ifStill: { [field]: mine } }
+    await patch(ada, url(), { [field]: mine })
+    await patch(ada, url(), undo)
+    await patch(ada, url(), { [field]: mine })
+    await patch(bo, url(), { [field]: his })
+    expect((await tryTo(ada, url(), undo)).json()).toEqual(refusal('Bo'))
+    expect(await seriesNow()).toMatchObject({ [field]: his })
+  })
+
+  it('compares when one date is, and when a date of the series is that an edit names', async () => {
+    await make('FREQ=WEEKLY')
+    const [mine, his] = ['2026-11-09T10:00', '2026-11-09T11:00']
+    const undo = { startsLocal: THIRD, ifStill: { startsLocal: mine } }
+    await patch(ada, on(THIRD), { startsLocal: mine })
+    expect((await patch(ada, on(THIRD), undo)).startsLocal).toBe(THIRD)
+    await patch(ada, on(THIRD), { startsLocal: mine })
+    await patch(bo, on(THIRD), { startsLocal: his })
+    for (const [where, body] of [
+      [on(THIRD), undo],
+      [url(), { ...undo, at: THIRD }],
+    ] as const)
+      expect((await tryTo(ada, where, body)).json()).toEqual(refusal('Bo'))
+    expect((await ok(ada.at, 'GET', on(THIRD))).startsLocal).toBe(his)
+  })
+
+  it('puts back its members without who has left since', async () => {
+    await make(null, [ada.id, bo.id])
+    await patch(ada, url(), { members: [ada.id] })
+    await removeMember(root, team, boAtHome)
+    const undo = { members: [ada.id, bo.id], ifStill: { members: [ada.id] } }
+    expect((await patch(ada, url(), undo)).members).toMatchObject({
+      wholeTeam: false,
+      people: [{ id: ada.id }],
+    })
+  })
+
+  it('does not take for a change of Bo that he has left', async () => {
+    await make(null)
+    await patch(ada, url(), { members: [ada.id, bo.id] })
+    await removeMember(root, team, boAtHome)
+    const undo = { members: 'team', ifStill: { members: [ada.id, bo.id] } }
+    expect((await patch(ada, url(), undo)).members.wholeTeam).toBe(true)
+  })
+
+  it('leaves the members that Bo chose', async () => {
+    await make(null)
+    await patch(ada, url(), { members: [ada.id] })
+    await patch(bo, url(), { members: [bo.id] })
+    const undo = { members: 'team', ifStill: { members: [ada.id] } }
+    expect((await tryTo(ada, url(), undo)).json()).toEqual(refusal('Bo'))
+  })
+
+  it('of a series moved whole is of who moved it, and says who changed it since', async () => {
+    await make('FREQ=WEEKLY')
+    const moved = { startsLocal: '2026-10-26T10:00' }
+    const { change } = await patch(ada, url(), moved)
+    const undo = (who: Person) => send(who.at, 'POST', `${url()}/undo`, { change })
+    expect((await undo(bo)).statusCode).toBe(404)
+    await patch(bo, url(), { durationMinutes: 60 })
+    expect((await undo(ada)).json()).toEqual(refusal('Bo'))
+    await patch(bo, url(), { durationMinutes: 30 })
+    expect((await undo(ada)).statusCode).toBe(200)
+  })
+
+  it('of a split is of who split it, and says who changed either part since', async () => {
+    await make('FREQ=WEEKLY')
+    later()
+    const part = await ok(ada.at, 'POST', `${url()}/successors`, { from: THIRD, title: 'Two' })
+    const undo = (who: Person) => send(who.at, 'POST', `/meetings/${part.meetingId}/rejoin`)
+    expect((await undo(bo)).statusCode).toBe(404)
+    await patch(bo, url(), { location: 'Room 1' })
+    expect((await undo(ada)).json()).toEqual(refusal('Bo'))
+    expect((await send(ada.at, 'GET', `/meetings/${part.meetingId}`)).statusCode).toBe(200)
+  })
+})
