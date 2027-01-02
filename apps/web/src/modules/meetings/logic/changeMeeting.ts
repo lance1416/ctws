@@ -20,7 +20,12 @@ import {
   rejoinSeries,
   takeBackSeries,
 } from '../api'
-import { type MeetingForm, meetingValues, seriesPatch } from '../hooks/useMeetingForm'
+import {
+  type MeetingForm,
+  type MeetingMembers,
+  meetingValues,
+  seriesPatch,
+} from '../hooks/useMeetingForm'
 
 /** A change that was saved: the meeting as it is now, and what puts it back as it was. */
 type Changed = {
@@ -176,6 +181,15 @@ export const peopleChange =
   ({ attendeeIds: now }) => ({
     attendeeIds: withDifference(now, was, next),
   })
+
+/** The same of a team's members; between some and all of it there is no difference to keep. */
+export const membersChange =
+  (next: MeetingMembers, was: MeetingMembers): FieldsChange =>
+  ({ members: now }) => {
+    if (next === 'team' || was === 'team' || !now || now === 'team') return { members: next }
+    const left = withDifference(now, was, next)
+    return { members: left.length > 0 ? left : next }
+  }
 
 /** Runs once the changes before are answered, on what they made of the meeting. */
 async function inMeetingsTurn<T extends { now: MeetingOccurrence | null }>(

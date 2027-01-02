@@ -6,6 +6,7 @@ import { useRef, type ComponentProps, type ReactNode } from 'react'
 import { sameJson } from '../../../platform/forms/kept'
 import { useValueInPlace, type ValueInPlace } from '../../../platform/forms/useValueInPlace'
 import { ValueBox } from '../../../platform/forms/ValueBox'
+import { space } from '../../../platform/http/space'
 import { weekdayDay } from '../../../platform/time/dates'
 import {
   TimeIcon,
@@ -14,6 +15,7 @@ import {
   PLACE_ICON,
   PlacesIcon,
   RepeatIcon,
+  TeamIcon,
 } from '../../../platform/ui/icons'
 import { useUndo } from '../../../platform/ui/undo'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
@@ -32,6 +34,7 @@ import {
   withUntil,
 } from '../api'
 import { Attending } from '../components/Attending'
+import { MembersAttend, MembersBox } from '../components/MembersBox'
 import { AttendingBox } from '../components/AttendingBox'
 import { RepeatBox } from '../components/RepeatBox'
 import { TimeBox } from '../components/TimeBox'
@@ -39,6 +42,7 @@ import {
   changeAtOnce,
   changeInTurn,
   type FieldsChange,
+  membersChange,
   peopleChange,
   takeBackInTurn,
 } from '../logic/changeMeeting'
@@ -46,7 +50,8 @@ import { dayOf } from '../logic/dayOf'
 import { lasted } from '../../../platform/time/lengths'
 import { meetingLink, placeText } from '../logic/meetingPlace'
 import { useGoToMeeting } from './useGoToMeeting'
-import { type MeetingForm, meetingValues } from './useMeetingForm'
+import { type MeetingForm, type MeetingMembers, meetingValues } from './useMeetingForm'
+import { useMembersWords } from './useMembersWords'
 import { type AskScope, useScope } from './useScope'
 
 type Fields = ComponentProps<typeof Values>['fields']
@@ -134,6 +139,13 @@ export function useMeetingValues(m: MeetingOccurrence): {
     change: peopleChange,
     says: () => 'People changed',
   })
+  const members = useOne<MeetingMembers>(m, ask, {
+    id: 'members',
+    is: is.members ?? 'team',
+    change: membersChange,
+    says: () => 'People changed',
+  })
+  const membersWords = useMembersWords(m.members?.people)
   const description = useOne(m, ask, {
     id: 'description',
     is: is.note,
@@ -293,18 +305,31 @@ export function useMeetingValues(m: MeetingOccurrence): {
           />
         ),
       },
-      {
-        id: 'attending',
-        label: 'Attending',
-        icon: KIND_ICON.person,
-        says: [...attending.shown.map(nameOfPerson), 'You'].join(', '),
-        shows: <Attending meeting={m} />,
-        saving: attending.saving,
-        notSaved: inWords(attending, (v) =>
-          v.length === 0 ? 'only you' : v.map(nameOfPerson).join(', '),
-        ),
-        box: (box) => <AttendingBox box={box} start={attending.start} onSet={attending.save} />,
-      },
+      space.team && m.members
+        ? {
+            id: 'attending',
+            label: 'Attending',
+            icon: TeamIcon,
+            says: membersWords(members.shown),
+            ...(!members.saving && { shows: <MembersAttend members={m.members} /> }),
+            saving: members.saving,
+            notSaved: inWords(members, membersWords),
+            box: (box) => (
+              <MembersBox box={box} team={space.team!} start={members.start} onSet={members.save} />
+            ),
+          }
+        : {
+            id: 'attending',
+            label: 'Attending',
+            icon: KIND_ICON.person,
+            says: [...attending.shown.map(nameOfPerson), 'You'].join(', '),
+            shows: <Attending meeting={m} />,
+            saving: attending.saving,
+            notSaved: inWords(attending, (v) =>
+              v.length === 0 ? 'only you' : v.map(nameOfPerson).join(', '),
+            ),
+            box: (box) => <AttendingBox box={box} start={attending.start} onSet={attending.save} />,
+          },
     ],
     description,
     question,

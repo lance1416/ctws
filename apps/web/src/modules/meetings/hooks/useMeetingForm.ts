@@ -2,6 +2,7 @@ import {
   personId,
   projectId,
   ruleEndDay,
+  userId,
   type CreateMeetingBody,
   type MeetingOccurrence,
   type ProjectId,
@@ -11,6 +12,7 @@ import { addDays } from '@ctws/core/day'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
+import { space } from '../../../platform/http/space'
 import { toDayTimeInput } from '../../../platform/time/dates'
 import { typedUrl } from '../../../shell/webLinks'
 import { DEFAULT_HOUR, DEFAULT_MINUTES, withUntil } from '../api'
@@ -32,9 +34,13 @@ export const meetingForm = z.object({
   joinUrl: z.string().nullable(),
   projectId: projectId.nullable(),
   attendeeIds: z.array(personId),
+  /** Who of a team attends; none in a private workspace, nor in a form an older version kept. */
+  members: z.union([z.literal('team'), z.array(userId).min(1)]).nullish(),
   note: z.string(),
 })
 export type MeetingForm = z.infer<typeof meetingForm>
+/** Who of a team attends: all of it, whoever joins, or some. */
+export type MeetingMembers = NonNullable<MeetingForm['members']>
 
 /** Where a new meeting starts, `now` being the account's wall clock. */
 function startOn(day: string | null, now: string): string {
@@ -67,6 +73,7 @@ export const newMeeting = (
   joinUrl: null,
   projectId,
   attendeeIds: [],
+  members: space.team ? 'team' : null,
   note: '',
 })
 
@@ -90,6 +97,9 @@ export const meetingValues = (meeting: MeetingOccurrence): MeetingForm => ({
   ...whereOf(meeting),
   projectId: meeting.projectId,
   attendeeIds: meeting.attendees.map((p) => p.id),
+  members:
+    meeting.members &&
+    (meeting.members.wholeTeam ? 'team' : meeting.members.people.map((p) => p.id)),
   note: meeting.note ?? '',
 })
 
@@ -104,6 +114,7 @@ export function createBody(v: MeetingForm): CreateMeetingBody {
     ...(v.location.trim() ? { location: v.location.trim() } : {}),
     ...(v.projectId ? { projectId: v.projectId } : {}),
     ...(v.attendeeIds.length > 0 ? { attendeeIds: v.attendeeIds } : {}),
+    ...(v.members ? { members: v.members } : {}),
     ...(v.note.trim() ? { note: v.note.trim() } : {}),
   }
 }
@@ -115,6 +126,8 @@ const described = (v: MeetingForm) => ({
   location: v.location.trim() || null,
   projectId: v.projectId,
   attendeeIds: v.attendeeIds,
+  // Nothing to say of it in a private workspace.
+  ...(v.members && { members: v.members }),
   note: v.note.trim() || null,
 })
 

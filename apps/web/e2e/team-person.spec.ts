@@ -6,6 +6,7 @@ import {
   openRow,
   registerFreshUser,
   makeProject,
+  meetingValue,
   makeTask,
   test,
   WEB,
@@ -352,6 +353,206 @@ test.describe('whose a task is', () => {
       await expect(page.locator('[data-found-tasks] [data-row-title]')).toHaveText([
         'Draw the boss room',
       ])
+    })
+  })
+})
+
+const meetingsOf = async (page: Page, h: Harbour) => {
+  await page.goto(`/t/${h.team}/meetings`)
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+}
+const attends = (page: Page) => meetingValue(page.getByRole('main'), 'Attending')
+const window_ = (page: Page) => page.getByRole('form', { name: 'Attending' })
+
+test.describe('who is at a meeting', () => {
+  type Meeting = {
+    meetingId: string
+    recurrenceId: string
+    members: { wholeTeam: boolean; people: { name: string }[] }
+  }
+  const meet = (h: Harbour, more: object = {}) =>
+    h.robin<Meeting>('POST', '/meetings', {
+      title: 'Font review',
+      startsLocal: '2027-01-15T15:00',
+      timeZone: 'Europe/London',
+      durationMinutes: 60,
+      ...more,
+    })
+  const open = (page: Page, h: Harbour, m: Meeting) =>
+    page.goto(`/t/${h.team}/meetings/${m.meetingId}?at=${m.recurrenceId}`)
+  const whoIs = async (h: Harbour, m: Meeting) => {
+    const { members } = await h.robin<Meeting>(
+      'GET',
+      `/meetings/${m.meetingId}/occurrences/${m.recurrenceId}`,
+    )
+    return members.wholeTeam ? 'team' : members.people.map((p) => p.name.split(' ')[0]).sort()
+  }
+
+  test('a new one is for the whole team, or for those selected', async ({ page, newContext }) => {
+    const h = await harbour(page, async () => (await newContext()).newPage())
+    const sent: object[] = []
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && r.url().endsWith('/api/v1/meetings')) sent.push(r.postDataJSON())
+    })
+    await meetingsOf(page, h)
+    await page.getByRole('button', { name: 'New meeting' }).first().click()
+    const form = page.getByRole('dialog', { name: 'New meeting' })
+    await form.getByLabel('Title').fill('Font review')
+    const field = form.getByRole('button', { name: /^Attending: / })
+    await expect(field).toHaveText('Whole team')
+    await field.click()
+    await expect(window_(page).getByRole('radio', { name: 'Whole team' })).toBeChecked()
+    await expect(window_(page).getByRole('listitem')).toHaveCount(4)
+    await expect(window_(page)).toContainText('Anyone who joins the team later attends too.')
+    await window_(page).getByRole('radio', { name: 'Selected members' }).click()
+    const boxes = window_(page).getByRole('checkbox')
+    await expect(boxes).toHaveCount(4)
+    // It starts with the reader, and nobody at all cannot be set.
+    await expect(boxes.first()).toBeChecked()
+    const set = window_(page).getByRole('button', { name: 'Set' })
+    await boxes.first().uncheck()
+    await expect(set).toBeDisabled()
+    await boxes.first().check()
+    await window_(page).getByRole('checkbox', { name: '苏晴' }).check()
+    await set.click()
+    await expect(field).toHaveAccessibleName('Attending: You, 苏晴')
+    await expect(field).toBeFocused()
+    await form.getByRole('button', { name: 'Create', exact: true }).click()
+    await expect(attends(page)).toContainText('You')
+    await expect(attends(page)).toContainText('苏晴')
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toMatchObject({ members: [h.idOf('Robin'), h.idOf('苏晴')] })
+    expect(sent[0]).not.toHaveProperty('attendeeIds')
+  })
+
+  test('its page says who, and changes it, with Undo', async ({ page, newContext }) => {
+    const h = await harbour(page, async () => (await newContext()).newPage())
+    const m = await meet(h)
+    const refused: string[] = []
+    page.on('response', (r) => {
+      if (r.status() >= 400) refused.push(`${r.status()} ${r.url()}`)
+    })
+    await open(page, h, m)
+    await expect(attends(page)).toContainText('Whole team')
+    await expect(attends(page)).toContainText('4 people now, and anyone who joins later')
+    // Everybody who can come is in it or can be picked: no one else is offered.
+    await expect(page.getByRole('button', { name: 'Add person' })).toHaveCount(0)
+    await expect(page.getByText('Nothing yet. Connect a task or a meeting.')).toBeVisible()
+
+    await attends(page).getByRole('button').click()
+    await window_(page).getByRole('radio', { name: 'Selected members' }).click()
+    await window_(page).getByRole('checkbox', { name: 'Owen Park' }).check()
+    await window_(page).getByRole('button', { name: 'Set' }).click()
+    await expect(attends(page)).toContainText('Owen Park')
+    await expect(attends(page)).not.toContainText('Whole team')
+    await expect.poll(() => whoIs(h, m)).toEqual(['Owen', 'Robin'])
+    await expect(page.getByText('Who attends changed to 2 people')).toBeVisible()
+    await foot(page).getByRole('button', { name: 'Undo' }).click()
+    await expect(attends(page)).toContainText('Whole team')
+    await expect.poll(() => whoIs(h, m)).toBe('team')
+    // Taken back, it did not happen.
+    await expect(page.getByText(/^Who attends changed/)).toHaveCount(0)
+    expect(refused).toEqual([])
+  })
+
+  test('who has left is not asked back, by a change or by its Undo', async ({
+    page,
+    newContext,
+  }) => {
+    const h = await harbour(page, async () => (await newContext()).newPage())
+    const m = await meet(h, { members: [h.idOf('Robin'), h.idOf('Maya'), h.idOf('Owen')] })
+    await open(page, h, m)
+    await expect(attends(page)).toContainText('Owen Park')
+    await attends(page).getByRole('button').click()
+    await window_(page).getByRole('checkbox', { name: 'Maya Lindqvist' }).uncheck()
+    await window_(page).getByRole('button', { name: 'Set' }).click()
+    await expect.poll(() => whoIs(h, m)).toEqual(['Owen', 'Robin'])
+    await h.asOwen('POST', '/teams/this/leave')
+    await foot(page).getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(() => whoIs(h, m)).toEqual(['Maya', 'Robin'])
+    await expect(attends(page)).toContainText('Maya Lindqvist')
+    await expect(attends(page)).not.toContainText('Owen Park')
+  })
+
+  test('a new one that was put away does not ask for who has left since', async ({
+    page,
+    newContext,
+  }) => {
+    const h = await harbour(page, async () => (await newContext()).newPage())
+    const form = page.getByRole('dialog', { name: 'New meeting' })
+    const field = form.getByRole('button', { name: /^Attending: / })
+    await meetingsOf(page, h)
+    await page.getByRole('button', { name: 'New meeting' }).first().click()
+    await form.getByLabel('Title').fill('Font review')
+    await field.click()
+    await window_(page).getByRole('radio', { name: 'Selected members' }).click()
+    await window_(page).getByRole('checkbox', { name: 'Owen Park' }).check()
+    await window_(page).getByRole('button', { name: 'Set' }).click()
+    await expect(field).toHaveAccessibleName('Attending: You, Owen Park')
+    await h.asOwen('POST', '/teams/this/leave')
+    await page.reload()
+    if (!(await form.isVisible()))
+      await page.getByRole('button', { name: 'New meeting' }).first().click()
+    await expect(form.getByLabel('Title')).toHaveValue('Font review')
+    await expect(field).toHaveAccessibleName('Attending: You')
+    await form.getByRole('button', { name: 'Create', exact: true }).click()
+    await expect(attends(page)).toContainText('You')
+  })
+
+  test('with the keyboard alone', async ({ page, newContext }) => {
+    const h = await harbour(page, async () => (await newContext()).newPage())
+    const m = await meet(h)
+    await open(page, h, m)
+    await attends(page).getByRole('button').focus()
+    await page.keyboard.press('Enter')
+    await expect(window_(page).getByRole('radio', { name: 'Whole team' })).toBeFocused()
+    await page.keyboard.press('ArrowRight')
+    await expect(window_(page).getByRole('radio', { name: 'Selected members' })).toBeFocused()
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Tab')
+    await expect(window_(page).getByRole('checkbox', { name: 'Maya Lindqvist' })).toBeFocused()
+    await page.keyboard.press('Space')
+    await page.keyboard.press('Enter')
+    await expect(window_(page)).toHaveCount(0)
+    await expect.poll(() => whoIs(h, m)).toEqual(['Maya', 'Robin'])
+  })
+
+  test('no page of a team offers a person of one’s own', async ({ page, newContext }) => {
+    const h = await harbour(page, async () => (await newContext()).newPage())
+    const m = await meet(h)
+    await h.task('Draw the boss room')
+    await openTeamTree(page, h, 'Draw the boss room')
+    await openRow(page, 'Draw the boss room')
+    await expect(pane(page)).toContainText('Write, or type @ to mention a task or a meeting')
+    await pane(page)
+      .getByRole('button', { name: /^Connect/ })
+      .click()
+    const connect = page.getByRole('dialog', { name: /^Connect/ })
+    await expect(connect).toBeVisible()
+    for (const kind of ['person', 'organisation', 'People', 'Organisations'])
+      await expect(connect.getByText(new RegExp(`(^|\\s)${kind}\\b`))).toHaveCount(0)
+    await page.goto(`/t/${h.team}/meetings`)
+    await expect(page.getByText('Font review').first()).toBeVisible()
+    await expect(page.getByRole('main').getByRole('button', { name: /^With/ })).toHaveCount(0)
+    await expect(page.getByRole('main')).toContainText('Whole team')
+    await open(page, h, m)
+    await expect(attends(page)).toBeVisible()
+  })
+
+  test.describe('on a phone', () => {
+    test.use({ viewport: PHONE, hasTouch: true })
+
+    test('selected members, by touch', async ({ page, newContext }) => {
+      const h = await harbour(page, async () => (await newContext()).newPage())
+      const m = await meet(h)
+      await open(page, h, m)
+      await attends(page).getByRole('button').tap()
+      await window_(page).getByRole('radio', { name: 'Selected members' }).tap()
+      const row = window_(page).locator('label', { hasText: 'Maya Lindqvist' })
+      expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      await row.tap()
+      await window_(page).getByRole('button', { name: 'Set' }).tap()
+      await expect.poll(() => whoIs(h, m)).toEqual(['Maya', 'Robin'])
     })
   })
 })

@@ -37,6 +37,14 @@ export function describeMeetingChange(event: {
     return { mark, text: to ? `Place set to ${to}` : 'Place cleared' }
   }
   if (which === 'attendees') return { mark: <PersonIcon size={14} />, text: 'Who attends changed' }
+  if (which === 'members') {
+    const to = field(event.payload, 'to')
+    const who =
+      to === 'team'
+        ? 'the whole team'
+        : Array.isArray(to) && `${to.length} ${to.length === 1 ? 'person' : 'people'}`
+    return who ? { mark: <PersonIcon size={14} />, text: `Who attends changed to ${who}` } : null
+  }
   const words = which ? FIELD_WORDS[which] : undefined
   return words ? { mark, text: `${words} changed` } : null
 }
