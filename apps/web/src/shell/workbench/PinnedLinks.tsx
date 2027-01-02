@@ -1,4 +1,5 @@
 import { resourceLook } from '@ctws/core'
+import { space } from '../../platform/http/space'
 import { isUnread } from '../../platform/http/gone'
 import { PinLink } from '../webLinks/PinLink'
 import type { ResourceResponse } from '@ctws/contracts'
@@ -10,8 +11,10 @@ import { Waiting } from '../../platform/ui/Waiting'
 import { BUTTON, KEY } from '../../platform/ui/buttonStyles'
 import { useAllHere } from '../../platform/ui/useAllHere'
 import { OpenLinkIcon, NewIcon } from '../../platform/ui/icons'
+import { useMe } from '../auth'
 import { ProjectSquare, useEveryProject } from '../projects'
 import { digitHandlers, PINNED_LINKS_SHOWN, WORKBENCH_KEYS } from '../projects/keys'
+import { TeamTag } from '../teams/TeamMark'
 import { followable, pinnedEverywhereQuery, webLinkName } from '../webLinks/api'
 import { useGoOut } from '../webLinks/away'
 import { WebLinkIcon } from '../webLinks/WebLinkIcon'
@@ -24,11 +27,13 @@ function sourceOf(r: ResourceResponse): string {
 
 /**
  * The pinned links: what the projects still worked on pin in their heads, each with the digit that
- * opens it; then a cell to pin another link.
+ * opens it; then a cell to pin another link. In a team, the links for everybody in it come first:
+ * those of its Inbox.
  */
 export function PinnedLinks({ tall }: { tall: boolean }) {
   const pinned = useQuery(pinnedEverywhereQuery())
   const projects = useEveryProject()
+  const team = useMe().data?.teams.find((t) => t.id === space.team)
   const goOut = useGoOut()
   const all = pinned.data ?? []
   // As many as have a digit; "All N" shows the rest here.
@@ -37,10 +42,16 @@ export function PinnedLinks({ tall }: { tall: boolean }) {
   const shown = whole ? all : all.slice(0, PINNED_LINKS_SHOWN)
   const open = (r: ResourceResponse) => {
     const project = projects.data?.find((p) => p.id === r.owner.id)
+    const ofTeam = team && project?.isInbox
     goOut({
       url: r.url,
       name: webLinkName(r),
-      from: { type: 'project', id: r.owner.id, title: project?.name ?? '', projectId: r.owner.id },
+      from: {
+        type: 'project',
+        id: r.owner.id,
+        title: (ofTeam ? team.name : project?.name) ?? '',
+        projectId: ofTeam ? null : r.owner.id,
+      },
     })
   }
   useDocumentKeys(WORKBENCH_KEYS, {
@@ -54,14 +65,19 @@ export function PinnedLinks({ tall }: { tall: boolean }) {
   })
   const badge = { icon: OpenLinkIcon, tint: 'bg-hover text-muted' }
   return (
-    <div ref={place} className="flex flex-col *:min-h-0 *:flex-1">
+    <div
+      ref={place}
+      className={`flex flex-col *:min-h-0 *:flex-1 ${space.team ? '@container' : ''}`}
+    >
       <Block
         badge={badge}
         title="Pinned links"
         count={
           <>
             {more && <span className="mr-2 tabular-nums">{all.length}</span>}
-            <span className="text-muted">Pinned on active projects</span>
+            <span className="text-muted">
+              {space.team ? 'From the team and its active projects' : 'Pinned on active projects'}
+            </span>
           </>
         }
         // In the head, as the other widgets' "All N" is; this one opens the rest in place.
@@ -82,19 +98,32 @@ export function PinnedLinks({ tall }: { tall: boolean }) {
         ) : (
           <ul
             className={`grid min-h-0 flex-1 grid-cols-4 gap-2 p-3 max-sm:grid-cols-2 ${
-              whole && more ? 'auto-rows-[minmax(56px,auto)] overflow-y-auto' : 'auto-rows-fr'
+              space.team ? 'content-start @min-[60rem]:grid-cols-6' : ''
+            } ${
+              whole && more
+                ? 'auto-rows-[minmax(56px,auto)] overflow-y-auto'
+                : space.team
+                  ? 'auto-rows-[minmax(56px,auto)]'
+                  : 'auto-rows-fr'
             }`}
           >
             {shown.map((r, i) => {
               const project = projects.data?.find((p) => p.id === r.owner.id)
               const digit = i < PINNED_LINKS_SHOWN && (
-                <span aria-hidden="true" className={KEY}>
+                // A phone has no digit keys, and beside the team's label no room for the digit.
+                <span aria-hidden="true" className={`${KEY} ${space.team ? 'max-sm:hidden' : ''}`}>
                   {i + 1}
                 </span>
               )
               const where = (
                 <span className="flex min-w-0 items-center gap-1.5 text-meta text-muted">
-                  {project && <ProjectSquare project={project} />}
+                  {team && project?.isInbox ? (
+                    <span className="shrink-0">
+                      <TeamTag team={{ name: 'Team', color: team.color }} />
+                    </span>
+                  ) : (
+                    project && <ProjectSquare project={project} />
+                  )}
                   <span className="truncate">{sourceOf(r)}</span>
                 </span>
               )
@@ -116,14 +145,18 @@ export function PinnedLinks({ tall }: { tall: boolean }) {
                           <WebLinkIcon url={r.url} size={16} />
                           {digit}
                         </span>
-                        <span className="truncate font-medium">{webLinkName(r)}</span>
+                        <span data-link-name className="truncate font-medium">
+                          {webLinkName(r)}
+                        </span>
                         {where}
                       </>
                     ) : (
                       <>
                         <WebLinkIcon url={r.url} size={16} />
                         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                          <span className="truncate font-medium">{webLinkName(r)}</span>
+                          <span data-link-name className="truncate font-medium">
+                            {webLinkName(r)}
+                          </span>
                           {where}
                         </span>
                         {digit}
@@ -144,8 +177,8 @@ export function PinnedLinks({ tall }: { tall: boolean }) {
 }
 
 /**
- * The last cell of the pinned links: pin a link in a project's head, at the first digit free there. It asks
- * in a small dialog: the address, a name if wanted, and the project to pin it on.
+ * The last cell of the pinned links: pin a link in a project's head, at the first digit free there,
+ * or for a whole team. It asks in a small dialog: the address, a name if wanted, and where to pin it.
  */
 function PinALink({ className }: { className: string }) {
   const [open, setOpen] = useState(false)

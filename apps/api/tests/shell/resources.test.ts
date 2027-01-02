@@ -1,7 +1,12 @@
-import type { ResourceResponse } from '@ctws/contracts'
+import { type ResourceResponse, type UserId, WORKSPACE_HEADER, workspaceId } from '@ctws/contracts'
+import { sql } from 'drizzle-orm'
 import { afterEach, describe, expect, it } from 'vitest'
+import type { Actor } from '../../src/platform/db/scope'
+import { addResource } from '../../src/shell/resources/store'
 import { createProject, createTask } from '../helpers/builders'
+import { ok, remove, restore, send } from '../helpers/deletions'
 import { appWithUser, eventsOf, type Harness, secondUser } from '../helpers/harness'
+import { addMember, inTeam, makeTeam } from '../helpers/teams'
 
 /**
  * Resources: an outside address on any thing, with an optional name; a project pins up to nine of
@@ -12,8 +17,8 @@ afterEach(async () => {
   for (const stop of cleanups.splice(0)) await stop()
 })
 
-async function setup() {
-  const ctx = await appWithUser()
+async function setup(teams = false) {
+  const ctx = await appWithUser(undefined, { env: { teams } })
   cleanups.push(ctx.stop)
   const projectId = await createProject(ctx, 'Job hunt')
   const task = await createTask(ctx, projectId, 'Prepare the system design round')
@@ -336,5 +341,130 @@ describe('dragging among the pinned', () => {
     const res = await patch(ctx, b.id, { beforeId: a.id })
     expect(res.statusCode).toBe(200)
     expect(res.json()).toMatchObject({ pinnedRank: null })
+  })
+})
+
+describe('the links of a team', () => {
+  const names = async (who: Harness) =>
+    (await ok<{ resources: ResourceResponse[] }>(who, 'GET', '/resources/pinned')).resources.map(
+      (r) => r.name,
+    )
+  const inboxOf = async (who: Harness) =>
+    (
+      await ok<{ projects: { id: string; isInbox: boolean }[] }>(who, 'GET', '/projects')
+    ).projects.find((p) => p.isInbox)!.id
+  const hang = async (who: Harness, project: string, name: string, pinnedRank?: number) => {
+    const path = name.toLowerCase().replaceAll(' ', '-')
+    const res = await add(
+      who,
+      { type: 'project', id: project },
+      `https://example.com/${path}`,
+      name,
+    )
+    expect(res.statusCode, res.body).toBe(201)
+    const { id } = res.json() as { id: string }
+    if (pinnedRank) await ok(who, 'PATCH', `/resources/${id}`, { pinnedRank })
+    return id
+  }
+  async function twoOf() {
+    const { ctx, projectId } = await setup(true)
+    const id = await makeTeam(ctx, ctx)
+    const other = await secondUser(ctx)
+    await addMember(ctx, id, other)
+    const team = inTeam(ctx, id)
+    return { ctx, projectId, team, member: inTeam(other, id), inbox: await inboxOf(team) }
+  }
+
+  it('are all of its Inbox, in their order, then what its projects pin', async () => {
+    const { team, member, inbox } = await twoOf()
+    const project = await createProject(team, 'The drowned city')
+    await hang(team, project, 'Test build', 2)
+    await hang(team, project, 'Repository', 1)
+    await hang(team, project, 'Not pinned')
+    const twelve = Array.from({ length: 12 }, (_, i) => `Link ${i + 1}`)
+    for (const name of twelve) await hang(team, inbox, name)
+
+    expect(await names(team)).toEqual([...twelve, 'Repository', 'Test build'])
+    expect(await names(member)).toEqual([...twelve, 'Repository', 'Test build'])
+    expect((await listed(member, 'project', inbox)).map((r) => r.name)).toEqual(twelve)
+  })
+
+  it('keep the order they are put in, and a deleted one comes back to its place', async () => {
+    const { team, member, inbox } = await twoOf()
+    const cloud = await hang(team, inbox, 'Cloud folder')
+    await hang(team, inbox, 'Voice chat room')
+    const repository = await hang(team, inbox, 'Repository')
+    await ok(member, 'PATCH', `/resources/${repository}`, { beforeId: cloud })
+    expect(await names(team)).toEqual(['Repository', 'Cloud folder', 'Voice chat room'])
+
+    const undo = await remove(member, `/resources/${cloud}`)
+    expect(await names(team)).toEqual(['Repository', 'Voice chat room'])
+    await restore(member, undo)
+    expect(await names(team)).toEqual(['Repository', 'Cloud folder', 'Voice chat room'])
+  })
+
+  /** Two members add at once: the second asks while what the first added is not yet in the database. */
+  async function atOnce(
+    { team, member, inbox }: Awaited<ReturnType<typeof twoOf>>,
+    first: string,
+    second: string,
+  ) {
+    const owner = { type: 'project' as const, id: inbox }
+    const { id: by } = await ok<{ id: UserId }>(team, 'GET', '/auth/me')
+    const ctx: Actor = {
+      workspaceId: workspaceId.parse(team.authed[WORKSPACE_HEADER]),
+      isTeam: true,
+      zone: 'UTC',
+      by,
+      now: new Date('2027-01-12T09:00:00Z'),
+    }
+    let late: ReturnType<typeof send> | undefined
+    await team.db.transaction(async (tx) => {
+      await addResource(tx, ctx, { owner, url: first, name: 'First' })
+      late = send(member, 'POST', '/resources', { owner, url: second, name: 'Second' })
+      let isIn = false
+      void late.then(() => (isIn = true))
+      const waits = async () =>
+        (
+          await team.db.execute(sql`
+            select 1 from pg_stat_activity
+            where datname = current_database() and wait_event_type = 'Lock'`)
+        ).rows.length > 0
+      while (!isIn && !(await waits())) await new Promise((r) => setTimeout(r, 10))
+    })
+    return late!
+  }
+
+  it('that two members add at once have a place each, so a third fits between them', async () => {
+    const two = await twoOf()
+    const added = await atOnce(two, 'https://example.com/first', 'https://example.com/second')
+    expect(added.statusCode, added.body).toBe(201)
+    const third = await hang(two.team, two.inbox, 'Third')
+    await ok(two.team, 'PATCH', `/resources/${third}`, { beforeId: added.json().id })
+    expect(await names(two.team)).toEqual(['First', 'Third', 'Second'])
+  })
+
+  it('are one link when two members add the same address at once', async () => {
+    const two = await twoOf()
+    const added = await atOnce(two, 'https://example.com/same', 'https://example.com/same')
+    expect(added.statusCode, added.body).toBe(200)
+    expect(await names(two.team)).toEqual(['First'])
+  })
+
+  it('hold one link of the Inbox once, also one with a digit of its own', async () => {
+    const { team, inbox } = await twoOf()
+    await hang(team, inbox, 'Cloud folder')
+    await hang(team, inbox, 'Repository', 1)
+    expect(await names(team)).toEqual(['Cloud folder', 'Repository'])
+  })
+
+  it('leave a private workspace as it was: only what has a digit, also in its Inbox', async () => {
+    const { ctx, projectId, team, inbox } = await twoOf()
+    await hang(team, inbox, 'Of the team')
+    const own = await inboxOf(ctx)
+    await hang(ctx, own, 'Loose')
+    await hang(ctx, own, 'With a digit', 1)
+    await hang(ctx, projectId, 'CV master', 1)
+    expect(await names(ctx)).toEqual(['With a digit', 'CV master'])
   })
 })

@@ -69,6 +69,7 @@ export function WebLinksBlock({
   title,
   projectId,
   flat = false,
+  pinnable = true,
   note,
   startAdding = false,
   onEmpty,
@@ -79,6 +80,8 @@ export function WebLinksBlock({
   projectId: string | null
   /** In the inspector: a part of the page like the others, not a card. */
   flat?: boolean
+  /** Off for a project with no head to pin in. */
+  pinnable?: boolean
   note?: ReactNode
   /** Asked for where there are none yet: its form is open as it comes. */
   startAdding?: boolean
@@ -95,7 +98,7 @@ export function WebLinksBlock({
   const held = all.data ?? NONE
   const rows = cards ? held : held.map((r) => ({ ...r, preview: null }))
   useWaitingCards(owner, cards ? rows : NONE)
-  const pins = owner.type === 'project'
+  const pins = owner.type === 'project' && pinnable
   const say = useUndo()
   const sayDeleted = useSayDeleted()
   const takeBack = useTakeBack()

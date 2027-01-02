@@ -2,6 +2,7 @@ import { idFrom, projectId, type ProjectId, type ProjectResponse } from '@ctws/c
 import { useQuery } from '@tanstack/react-query'
 import { type RefObject, useEffect, useRef, useState } from 'react'
 import { Navigate, useParams, useSearchParams } from 'react-router-dom'
+import { space } from '../../platform/http/space'
 import { useDocumentKeys } from '../../platform/keyboard/keyTable'
 import { BlockFailed } from '../../platform/ui/Block'
 import { type IconComponent, OpenLinkIcon, TreeIcon } from '../../platform/ui/icons'
@@ -10,6 +11,7 @@ import { usePhone } from '../../platform/ui/phone'
 import { useViewParam } from '../../platform/ui/ViewTabs'
 import { PageHeadWaiting } from '../../platform/ui/PageHeadWaiting'
 import { useActions } from '../actions'
+import { useMe } from '../auth'
 import { Connections } from '../connections'
 import { connectionsQuery } from '../connections/api'
 import { DeletedNotice } from '../detail/DeletedNotice'
@@ -157,11 +159,15 @@ function Under({
       <Connections of={thing} />
     </div>
   )
+  // All links of a team's Inbox are for the whole team, and among its pinned links as they are.
+  const team = useMe().data?.teams.find((t) => t.id === space.team)
+  const ofTeam = project.isInbox ? team : undefined
   const webLinks = (!project.isInbox || (pages.data?.length ?? 0) > 0) && (
     <WebLinksBlock
       owner={{ type: 'project', id: project.id }}
-      title={project.name}
-      projectId={project.id}
+      title={ofTeam?.name ?? project.name}
+      projectId={ofTeam ? null : project.id}
+      pinnable={!(project.isInbox && space.team)}
     />
   )
   const unlinked = <MentionedWithoutAt of={thing} />

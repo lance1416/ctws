@@ -1,6 +1,6 @@
 import type { ProjectId } from '@ctws/contracts'
 import { PickMany, PickOne, type Choice } from '../../platform/ui/inline'
-import { useEveryProject, useProjects } from './api'
+import { inboxOf, useEveryProject, useProjects } from './api'
 import { ProjectSquare } from './ProjectSquare'
 
 /** A project beside its name in a picker: its square, as everywhere a project is named. */
@@ -19,22 +19,25 @@ function useLiveChoices(): Choice<ProjectId>[] {
 }
 
 /**
- * One live project or none; `none` is what "none" is called here. An archived project already
- * chosen stays named.
+ * One live project or none; `none` is what "none" is called here, and `inbox` is off where it
+ * stands for the Inbox. An archived project already chosen stays named.
  */
 export function ProjectPicker({
   value,
   onPick,
   none,
+  inbox = true,
   ...inPlace
 }: {
   value: ProjectId | null
   onPick: (id: ProjectId | null) => void
   none: string
+  inbox?: boolean
   startOpen?: boolean
   onClose?: () => void
 }) {
-  const choices = useLiveChoices()
+  const inboxId = inboxOf(useProjects().data ?? [])?.id
+  const choices = useLiveChoices().filter((c) => inbox || c.value !== inboxId)
   const shelved = useEveryProject().data?.find((p) => p.id === value && p.archivedAt)
   return (
     <PickOne
