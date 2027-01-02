@@ -5,6 +5,7 @@ import {
   EditIcon,
   FlagIcon,
   GoOnIcon,
+  KIND_ICON,
   ByStageIcon,
   LockIcon,
   NewIcon,
@@ -12,6 +13,7 @@ import {
   TreeIcon,
 } from '../../../platform/ui/icons'
 import type { ChangeLine } from '../../../shell/contract'
+import { MemberName } from '../../../shell/teams'
 import { ThingNamed } from '../../../shell/timeline'
 import { StatusMark } from '../../../platform/ui/StatusMark'
 
@@ -40,6 +42,11 @@ const named = (payload: unknown) => {
       </ThingNamed>
     )
   )
+}
+/** Whose a task was or is, by the name they had then. */
+const person = (v: unknown) => {
+  const name = text(field(v, 'name'))
+  return name ? <MemberName id={text(field(v, 'id')) ?? ''} name={name} /> : 'no person'
 }
 /** A logged value's `from` or `to`. */
 const side = (payload: unknown, key: 'from' | 'to'): unknown => field(payload, key)
@@ -99,6 +106,15 @@ export function describeTaskChange(
       if (!to) return { mark, text: 'Stage cleared' }
       return { mark, text: from ? `Stage ${from} → ${to}` : `Stage set to ${to}` }
     }
+    case 'assignee_changed':
+      return {
+        mark: <KIND_ICON.person size={14} />,
+        text: (
+          <>
+            Person changed from {person(was)} to {person(now)}
+          </>
+        ),
+      }
     case 'stage_renamed':
       return {
         mark: <ByStageIcon size={14} />,

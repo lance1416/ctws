@@ -2,6 +2,7 @@ import { DUE_CHIP } from '../../../../platform/time/dueTone'
 import { UNDERLINE } from '../../../../platform/ui/buttonStyles'
 import type { TaskId, TodayTaskResponse } from '@ctws/contracts'
 import type { KeyboardEvent, ReactNode } from 'react'
+import { space } from '../../../../platform/http/space'
 import { useSaveGate } from '../../../../platform/http/online'
 import { GATED, ICON_BUTTON } from '../../../../platform/ui/buttonStyles'
 import { usePhone } from '../../../../platform/ui/phone'
@@ -9,6 +10,7 @@ import { MarkDoneIcon, FlagIcon } from '../../../../platform/ui/icons'
 import { ProjectSquare, useEveryProject } from '../../../../shell/projects'
 import { ProgressSquare } from '../../components/ProgressSquare'
 import { StatusButton } from '../../components/StatusControls'
+import { NewTag, PersonTag } from '../../components/TaskPerson'
 import { WaitingBadge } from '../../components/TaskRowParts'
 import { blockedLabel } from '../../logic/blockedLabel'
 import { isFinished, type StatusMove, toggleDoneTarget } from '../../logic/status'
@@ -159,6 +161,7 @@ export function TaskLine({
             } ${isFinished(t.status) ? 'text-muted line-through' : blocked ? 'text-muted' : 'text-ink'}`}
           >
             <span data-row-title className="truncate">
+              <NewTag task={t} />
               {t.title}
             </span>
             {t.repeat && (
@@ -169,7 +172,16 @@ export function TaskLine({
             {blocked && <span className="sr-only">, {blocked}</span>}
           </button>
         }
-        under={<TaskPath task={t} />}
+        under={
+          space.team ? (
+            <span className="flex max-w-full min-w-0 items-center gap-3">
+              <TaskPath task={t} />
+              <PersonTag person={t.assignee} />
+            </span>
+          ) : (
+            <TaskPath task={t} />
+          )
+        }
       />
       <DueChip dueAt={t.dueAt} today={today} timeZone={timeZone} />
       <span className="justify-self-end">

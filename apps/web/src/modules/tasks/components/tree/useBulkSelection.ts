@@ -2,9 +2,11 @@ import { problemText } from '../../../../platform/http/api'
 import { ifStill, unlessOthers } from '../../../../platform/http/ifStill'
 import { isOffline, OFFLINE_WHY } from '../../../../platform/http/online'
 import { refusalText } from '../../../../platform/http/retry'
-import { type ProjectId, type TaskId, type TaskResponse } from '@ctws/contracts'
+import { type ProjectId, type TaskId, type TaskResponse, type Who } from '@ctws/contracts'
 import { useState } from 'react'
 import { moveTask, patchTask } from '../../api'
+import { useMe } from '../../../../shell/auth'
+import { personInside } from '../../../../shell/teams'
 import { useUndo } from '../../../../platform/ui/undo'
 import { useGroupAction, type Member } from '../../hooks/useGroupAction'
 import { placeOf, stagesUnder } from '../../logic/tree/applyMove'
@@ -37,6 +39,7 @@ export function useBulkSelection({
   onError: (message: string | null) => void
 }) {
   const say = useUndo()
+  const me = useMe().data?.id
   const group = useGroupAction()
   const [picked, setSelected] = useState<ReadonlySet<TaskId>>(() => new Set())
   const onScreen = new Set(visible)
@@ -103,6 +106,30 @@ export function useBulkSelection({
         [...follow, ...mark],
         `${tasksWord(open.length)} done`,
         onFinished,
+      )
+    },
+    // Each picked row, and none under it: a subtask keeps whose it is.
+    assign: async (to: Who | null) => {
+      if (refusedOffline()) return
+      onError(null)
+      const rows = visible.flatMap((id) => tasks.find((t) => selected.has(id) && t.id === id) ?? [])
+      const assigneeId = to?.id ?? null
+      const others = rows.filter((t) => (t.assignee?.id ?? null) !== assigneeId)
+      if (others.length === 0) return setSelected(new Set())
+      const many = tasksWord(others.length)
+      await runOverSelection(
+        others.map((t) => ({
+          id: t.id,
+          title: t.title,
+          write: () => patchTask(t.id, { assigneeId }),
+          isAsGiven: (now) => (now.assignee?.id ?? null) === assigneeId,
+          back: () =>
+            patchTask(t.id, { assigneeId: t.assignee?.id ?? null, ...ifStill({ assigneeId }) }),
+        })),
+        rows.map((t) => t.id),
+        to
+          ? `${many} assigned to ${personInside(to, me)}`
+          : `${many} ${others.length === 1 ? 'has' : 'have'} no person now`,
       )
     },
     // To the other project's root, each with what is under it.

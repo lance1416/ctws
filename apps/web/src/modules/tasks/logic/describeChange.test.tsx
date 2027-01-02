@@ -49,6 +49,23 @@ describe('describeTaskChange', () => {
     expect(say('scheduled_changed', { from: '2026-10-22', to: null })).toBe('Plan cleared')
   })
 
+  it('says from whom to whom a task went, and nobody as no person', () => {
+    const [maya, owen] = [
+      { id: 'm', name: 'Maya Lindqvist' },
+      { id: 'o', name: 'Owen Park' },
+    ]
+    expect(say('assignee_changed', { from: null, to: maya })).toBe(
+      'Person changed from no person to Maya Lindqvist',
+    )
+    expect(say('assignee_changed', { from: maya, to: owen })).toBe(
+      'Person changed from Maya Lindqvist to Owen Park',
+    )
+    // Who left the team had it until then.
+    expect(say('assignee_changed', { from: owen, to: null, left: true })).toBe(
+      'Person changed from Owen Park to no person',
+    )
+  })
+
   it('breaks a line between its days, and never inside one', () => {
     expect(text('scheduled_changed', { from: '2026-12-20', to: '2027-01-15' })).toBe(
       'Planned Dec\u00a020,\u00a02026 → Jan\u00a015,\u00a02027',

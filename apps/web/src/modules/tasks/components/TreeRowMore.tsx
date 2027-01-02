@@ -19,6 +19,7 @@ import { useRemind } from '../../../shell/reminders'
 import { useCopyLink } from '../../../shell/thing'
 import { useTaskActions } from '../hooks/useTaskActions'
 import { isFinished } from '../logic/status'
+import { PersonOfMenu, usePersonActs } from './TaskPerson'
 
 /** The "…" of a task in its tree: all that a drag, the row's keys and its hover controls do. */
 export function TreeRowMore({
@@ -46,6 +47,8 @@ export function TreeRowMore({
 }) {
   const box = useRef<HTMLSpanElement>(null)
   const [planning, setPlanning] = useState(false)
+  const [choosing, setChoosing] = useState(false)
+  const personActs = usePersonActs({ task: t }, () => setChoosing(true))
   const remind = useRemind()
   const copyLink = useCopyLink()
   const actions = useTaskActions()
@@ -78,6 +81,7 @@ export function TreeRowMore({
               run: () => moves?.down?.(),
             }),
             { label: 'Move to…', icon: MoveToIcon, run: onMove },
+            ...personActs,
             // A parent's plan is its subtasks', and a finished task has nothing planned.
             ...when(!isParent && !isFinished(t.status), {
               label: 'Plan for a day…',
@@ -98,6 +102,15 @@ export function TreeRowMore({
           [{ label: 'Delete…', icon: DeleteIcon, danger: true, run: onDelete }],
         ]}
       />
+      {choosing && (
+        <PersonOfMenu
+          task={t}
+          onClose={() => {
+            setChoosing(false)
+            setTimeout(() => giveBack(box.current?.querySelector('button') ?? null))
+          }}
+        />
+      )}
       {planning && (
         <DayMenu
           name={`Planned, “${t.title}”`}

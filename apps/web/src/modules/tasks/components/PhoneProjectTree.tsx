@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { DUE_CHIP } from '../../../platform/time/dueTone'
 import { isFirstRead, isUnread } from '../../../platform/http/gone'
+import { space } from '../../../platform/http/space'
 import { BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
 import { CollapseIcon, FlagIcon, NewIcon } from '../../../platform/ui/icons'
 import { useHoldsBelow } from '../../../platform/ui/InOrder'
@@ -31,6 +32,7 @@ import { ProgressSquare } from './ProgressSquare'
 import { RepeatMark } from './RepeatEditor'
 import { WaitingOn } from './DueLabel'
 import { RULE } from './TaskRow'
+import { NewTag, PersonTag } from './TaskPerson'
 import { TaskRowMore } from './TaskRowMore'
 import { TreeRowMore } from './TreeRowMore'
 import { treeMoves } from './tree/useTreeKeys'
@@ -352,13 +354,14 @@ export function PhoneTaskRow({
             className={`line-clamp-2 min-w-0 wrap-anywhere ${counts ? 'text-row-head' : 'text-row'} ${done ? 'text-muted' : 'text-ink'}`}
           >
             {depth > DEEPEST && <span className="text-muted">… </span>}
+            <NewTag task={t} />
             {t.title}
           </span>
           {t.repeat && <RepeatMark repeat={t.repeat} today={today} />}
         </span>
         {under}
         {waiting && <WaitingOn on={waiting} />}
-        {(stage || planned || due || counts) && (
+        {(stage || planned || due || counts || space.team) && (
           <span className="flex flex-wrap items-center gap-1.5">
             {stage && <StageLabel name={stage.name} quiet={stage.quiet} />}
             {planned && <PlannedDay day={planned} today={today} />}
@@ -378,6 +381,7 @@ export function PhoneTaskRow({
                 {counts.done}/{counts.counted}
               </span>
             )}
+            <PersonTag person={t.assignee} />
           </span>
         )}
       </button>

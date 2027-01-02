@@ -16,7 +16,7 @@ import { PhoneTaskRow } from './PhoneProjectTree'
 import { TaskDetail } from './TaskDetail'
 import { TaskRow } from './TaskRow'
 import { TaskRowMore } from './TaskRowMore'
-import { RemindDay, TREE_COL } from './TaskRowParts'
+import { RemindDay, treeCol } from './TaskRowParts'
 import { pageHeading } from './TaskTree'
 import { useRowMenu } from './tree/useRowMenu'
 import { useTreeKeys } from './tree/useTreeKeys'
@@ -229,7 +229,7 @@ function PartOf({
       )}
       <span className="min-w-0 truncate">{under ?? project?.name}</span>
       {remindOn && (
-        <span className={`ml-1.5 flex ${TREE_COL.remindUnder}`}>
+        <span className={`ml-1.5 flex ${treeCol().remindUnder}`}>
           <RemindDay day={remindOn} today={today} />
         </span>
       )}

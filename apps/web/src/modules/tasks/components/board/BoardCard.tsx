@@ -1,5 +1,6 @@
 import type { TaskId } from '@ctws/contracts'
 import { useDraggable } from '@dnd-kit/core'
+import { space } from '../../../../platform/http/space'
 import { nearDay, shortDay } from '../../../../platform/time/dates'
 import { DUE_CHIP } from '../../../../platform/time/dueTone'
 import { FlagIcon, PLACE_ICON } from '../../../../platform/ui/icons'
@@ -9,6 +10,7 @@ import { isFinished } from '../../logic/status'
 import { treeDue } from '../../logic/tree/treeDue'
 import { StatusMark } from '../../../../platform/ui/StatusMark'
 import { WaitingOn } from '../DueLabel'
+import { NewTag, PersonTag } from '../TaskPerson'
 import { WaitingBadge } from '../TaskRowParts'
 
 /** A date on a card: the deadline, the plan, a follow-up. */
@@ -114,6 +116,7 @@ export function CardFace({
           data-board-title
           className={`min-w-0 flex-1 truncate text-ui ${settled ? 'text-muted' : 'text-ink'}`}
         >
+          <NewTag task={task} />
           {task.title}
         </span>
         {pullRequest && (
@@ -126,6 +129,11 @@ export function CardFace({
       {path && (
         <span data-board-path className="truncate pl-6 text-meta text-muted">
           {path}
+        </span>
+      )}
+      {space.team && (
+        <span className="flex min-w-0 pl-6">
+          <PersonTag person={task.assignee} />
         </span>
       )}
       {waiting && (

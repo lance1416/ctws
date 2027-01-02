@@ -10,10 +10,12 @@ import {
   type TodayTaskResponse,
   type UpdateTaskBody,
   type TaskId,
+  type Who,
 } from '@ctws/contracts'
 import { nextRepeatDay } from '@ctws/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useAccountToday, useTimeZone } from '../../../shell/auth'
+import { useAccountToday, useMe, useTimeZone } from '../../../shell/auth'
+import { personInside } from '../../../shell/teams'
 import { useGroupAction } from './useGroupAction'
 import { useUndoOfOne } from './useLeftAsIs'
 import { markFresh } from '../logic/freshNext'
@@ -35,7 +37,12 @@ const before = new Map<TaskId, 'todo' | 'in_progress'>()
 /** A task's dates as a list holds them, for taking a change of them back. */
 type Dates = { scheduledOn?: string | null; dueAt?: string | null }
 /** What a row shows of a patch at once: its dates, its stage, its title. */
-type Shown = Dates & { stageId?: TaskResponse['stageId']; title?: string }
+type Shown = Dates & {
+  stageId?: TaskResponse['stageId']
+  title?: string
+  assignee?: Who | null
+  isNewToMe?: boolean
+}
 /** A task as a list holds it: Today's rows carry no stage. */
 type Held = {
   title: string
@@ -45,6 +52,7 @@ type Held = {
   stageId?: TaskResponse['stageId']
   repeat: TaskResponse['repeat']
   nextId: TaskResponse['nextId']
+  assignee: Who | null
 }
 
 /**
@@ -54,13 +62,15 @@ type Held = {
 type Edit = {
   id: TaskId
   body: UpdateTaskBody
+  /** Whose it is to be, as the rows show a person: the body has only the id. */
+  assignee?: Who | null
   undo?: Undoable | undefined
   /** What asked says itself that it failed. */
   quiet?: boolean
 }
 
 /** Of a change, the fields that its Undo gives back. */
-const only = (body: UpdateTaskBody, back: Shown): UpdateTaskBody =>
+const only = (body: UpdateTaskBody, back: Dates & Pick<Shown, 'stageId'>): UpdateTaskBody =>
   Object.fromEntries(Object.entries(body).filter(([field]) => field in back))
 
 type Heard = 'onShown' | 'onFailed' | 'onSettled'
@@ -84,6 +94,7 @@ export function useTaskActions({
   const undoOfOne = useUndoOfOne()
   const today = useAccountToday()
   const timeZone = useTimeZone()
+  const me = useMe().data?.id
 
   /** No read on its way overwrites what is shown at once. */
   const still = async (ids: readonly TaskId[]) => {
@@ -92,7 +103,7 @@ export function useTaskActions({
   }
 
   /** The change as the lists show it at once; the rollups wait for the refetch. */
-  const show = ({ id, body }: Edit) => {
+  const show = ({ id, body, assignee }: Edit) => {
     onShown?.(id, body)
     const status = body.status
     const shown: Shown = {}
@@ -100,6 +111,14 @@ export function useTaskActions({
     if (body.dueAt !== undefined) shown.dueAt = body.dueAt
     if (body.stageId !== undefined) shown.stageId = body.stageId
     if (body.title !== undefined) shown.title = body.title
+    if (assignee !== undefined) {
+      shown.assignee = assignee
+      // What the reader gives away or takes is no news to them.
+      shown.isNewToMe = false
+      qc.setQueriesData<ReadyTaskResponse[]>({ queryKey: READY }, (old) =>
+        old?.map((t) => (t.id === id ? { ...t, assignee, isNewToMe: false } : t)),
+      )
+    }
     if (Object.keys(shown).length > 0) {
       qc.setQueriesData<ProjectTasks>({ queryKey: taskKeys.lists }, (old) =>
         old ? { ...old, tasks: old.tasks.map((t) => (t.id === id ? { ...t, ...shown } : t)) } : old,
@@ -208,8 +227,10 @@ export function useTaskActions({
   }
   const send = (edit: Edit) =>
     isOffline() ? Promise.reject(offlineRefusal()) : run.mutateAsync(edit)
-  const takeBack = (id: TaskId, title: string, body: UpdateTaskBody) =>
-    undoOfOne({ id, title }, () => send({ id, body, quiet: true }))
+  const takeBack = (id: TaskId, title: string, body: UpdateTaskBody, was?: Who | null) =>
+    undoOfOne({ id, title }, () =>
+      send({ id, body, quiet: true, ...(was !== undefined && { assignee: was }) }),
+    )
   /** `after` follows though the row that asked is gone from its list by then. */
   const change = (edit: Edit, after: (() => void) | undefined) => {
     run
@@ -233,9 +254,9 @@ export function useTaskActions({
     return qc.getQueryData<TaskResponse>(taskKeys.one(id))
   }
   /** What the change takes away of what is known of the task: what an Undo gives back. */
-  const backOf = (id: TaskId, body: UpdateTaskBody): Shown => {
+  const backOf = (id: TaskId, body: UpdateTaskBody) => {
     const was = held(id)
-    const back: Shown = {}
+    const back: Dates & Pick<Shown, 'stageId'> = {}
     if (!was) return back
     if (body.scheduledOn !== undefined) back.scheduledOn = was.scheduledOn
     if (body.dueAt !== undefined) back.dueAt = was.dueAt
@@ -312,6 +333,27 @@ export function useTaskActions({
             }
           : undefined
       change({ id, body, undo }, after)
+    },
+    /** To a member, or to nobody. */
+    assign: (id: TaskId, to: Who | null) => {
+      const assigneeId = to?.id ?? null
+      if (refusedOffline(id, { assigneeId })) return
+      const was = held(id)
+      const from = was?.assignee ?? null
+      const undo: Undoable | undefined =
+        was && from?.id !== to?.id
+          ? {
+              said: to ? `Assigned to ${personInside(to, me)}` : 'No person now',
+              undo: () =>
+                takeBack(
+                  id,
+                  was.title,
+                  { assigneeId: from?.id ?? null, ...ifStill({ assigneeId }) },
+                  from,
+                ),
+            }
+          : undefined
+      change({ id, body: { assigneeId }, assignee: to, undo }, undefined)
     },
     /** One plan for several tasks: one action, with one Undo for all of it. */
     planAll: async (

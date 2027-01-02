@@ -39,6 +39,7 @@ import { todaySegments } from '../../logic/today'
 import { keyOf, NothingIn, Telling, useEmpties } from './emptyBlocks'
 import { WrapUpLine } from '../wrapUp/WrapUpEntry'
 import { LateLater } from '../../components/LateLater'
+import { NewTag, PersonTag } from '../../components/TaskPerson'
 import { useLatePlannedLater } from '../../hooks/useLate'
 import { TopLine } from './TopLine'
 
@@ -314,6 +315,7 @@ function PhoneTaskRow({
           <span className="flex items-center gap-1">
             <span className="flex min-w-0 flex-1 items-center gap-1.5">
               <span data-row-title className="line-clamp-2 min-w-0 wrap-anywhere text-row text-ink">
+                <NewTag task={t} />
                 {t.title}
               </span>
               {t.repeat && <RepeatMark repeat={t.repeat} today={day} />}
@@ -331,6 +333,7 @@ function PhoneTaskRow({
           <span className="flex min-w-0 items-center gap-1.5 text-row-sub text-muted">
             {project && <ProjectSquare project={project} />}
             <span className="truncate">{t.parentTitle ?? t.projectName}</span>
+            <PersonTag person={t.assignee} />
             {carried && (
               <span
                 data-date-hint="carried"

@@ -29,6 +29,7 @@ import { ReminderChip, useRemind } from '../../../shell/reminders'
 import { WebLinksBlock } from '../../../shell/webLinks'
 import { Timeline } from '../../../shell/timeline'
 import { patchTask, WRITE_AWAITS } from '../api'
+import { useSeen } from '../hooks/useSeen'
 import { useTaskActions } from '../hooks/useTaskActions'
 import { openHref } from '../logic/crumb'
 import { dueFrom, dueParts, instantPhrase, lateNote } from '../logic/dueDates'
@@ -40,6 +41,7 @@ import { CreateTaskDialog } from './CreateTaskDialog'
 import { Field, FIELDS } from './InspectorField'
 import { MoveTask } from './MoveTask'
 import { ProgressSquare } from './ProgressSquare'
+import { PersonField, useAssignToMe } from './TaskPerson'
 import { RepeatField } from './RepeatField'
 import { StageDot, StagePicker } from './StageField'
 import { StatusPicker } from './StatusPicker'
@@ -78,11 +80,13 @@ export function TaskPanel({
 
   // As a row's changes: shown at once, with Undo, or Retry when the save fails.
   const actions = useTaskActions()
+  useSeen(task)
   const remind = useRemind()
   const [waiting, setWaiting] = useState(false)
   const [moving, setMoving] = useState(false)
   const [adding, setAdding] = useState(false)
   const copyLink = useCopyLink()
+  const assignToMe = useAssignToMe(task)
   const [repeating, setRepeating] = useState(false)
   const stopRepeat = useMutation({
     mutationFn: () => patchTask(task.id, { repeat: null }),
@@ -123,6 +127,7 @@ export function TaskPanel({
       : []),
     { id: 'task.waitOn', label: 'Waiting on…', icon: LockIcon, run: () => setWaiting(true) },
     moveOf(() => setMoving(true)),
+    ...(assignToMe ? [{ id: 'task.assignToMe', ...assignToMe }] : []),
     {
       id: 'task.copyLink',
       label: 'Copy link',
@@ -215,6 +220,7 @@ export function TaskPanel({
             />
           )}
         </Field>
+        <PersonField task={task} />
         {!counts && (
           <Field icon={<PLACE_ICON.calendar size={16} aria-hidden="true" />} name="Planned">
             <DayMenu

@@ -104,6 +104,7 @@ function notAsItWas(r: RestoredResponse, short: boolean): string | null {
   if (r.renamedFrom !== null)
     return ended(`There is a new ${short ? cut(r.renamedFrom, PLACE_MAX) : r.renamedFrom}`)
   if (r.repeatsNoMore) return 'It does not repeat; the next one does.'
+  if (r.personLeft !== null) return `${r.personLeft} left the team, so it has no person.`
   if (r.seriesStays) return 'How it repeats stays as it is now.'
   if (r.leftElsewhere > 0)
     return r.leftElsewhere === 1
