@@ -12,7 +12,7 @@ import {
   PASSWORD,
   TODAY,
 } from './asks'
-import { ok, rowsOfAll } from './deletions'
+import { ok, rowsOfAll, send as request } from './deletions'
 import { appWithUser, type Harness, secondUser } from './harness'
 import { everything } from './snapshot'
 import { addMember, inTeam, removeMember } from './teams'
@@ -43,8 +43,8 @@ export const NOW = new Date(`${TODAY}T10:00:00Z`)
 /** In every text of everybody, so that a search of one's own things would find all the others. */
 const COMMON = 'zzmine'
 export const A_NAME = 'zzaprivate'
-const NEVER = '00000000-0000-7000-8000-000000000000' as WorkspaceId
-const NOT_A_MEMBER = TEAM_REFUSALS.notAMember
+export const NEVER = '00000000-0000-7000-8000-000000000000' as WorkspaceId
+export const NOT_A_MEMBER = TEAM_REFUSALS.notAMember
 const UUID = /[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/g
 
 /**
@@ -81,12 +81,15 @@ const ASKERS = {
   e: 'own team',
   // Only for the names that are taken, whose answers differ.
   f: 'private',
+  // He is in the team of A still, and it is deleted.
+  g: 'private',
 } as const satisfies Record<string, Where>
 const TITLES = {
   b: 'B',
   c: 'C, in a team with E,',
   d: 'D, removed from the team of A,',
-  e: 'E, removed from the team of A and in one with C,',
+  e: 'E, who left the team of A and is in one with C,',
+  g: 'G, in the team of A, which is deleted,',
 }
 type Asker = keyof typeof ASKERS
 /** Who is in the team of whom: C owns both teams, and E is a member. */
@@ -197,6 +200,46 @@ async function joinMates(ctx: Harness, { c, e }: World['askers']): Promise<void>
   await addMember(ctx, e['own team'].id, c.ctx, 'owner')
 }
 
+/** Lets him in by a link, as anybody gets into a team. */
+async function joinByLink(owner: Harness, who: Harness): Promise<void> {
+  const { token } = await ok<{ token: string }>(owner, 'POST', '/teams/this/invitations')
+  await ok(who, 'POST', '/invitations/join', { token })
+}
+
+/** Whether the account's page names the team, its members are told, and A's own photo is shown. */
+export async function seesTeamOfA({ ctx }: Person): Promise<[boolean, number, number]> {
+  const team = owner['own team']
+  const { teams } = await ok<{ teams: { id: string }[] }>(ctx, 'GET', '/auth/me')
+  const photo = { params: { avatarId: team.ids.myPhoto } }
+  return [
+    teams.some(({ id }) => id === team.id),
+    (await request(inTeam(ctx, team.id), 'GET', '/teams/this/members')).statusCode,
+    (await send(ctx, 'photos.get', photo)).res.statusCode,
+  ]
+}
+const SEEN = [true, 200, 200]
+const NOT_SEEN = [false, 403, 404]
+
+/** He joins the team of A, goes, joins again, and goes in the other way, unless he `stays`. */
+async function comeAndGo(who: Person, first: 'leaves' | 'is removed', stays: boolean) {
+  const team = inTeam(owner.ctx, owner['own team'].id)
+  const go = {
+    leaves: () => ok(inTeam(who.ctx, owner['own team'].id), 'POST', '/teams/this/leave'),
+    'is removed': () => ok(team, 'DELETE', `/teams/this/members/${who.user}`),
+  }
+  const second = first === 'leaves' ? 'is removed' : 'leaves'
+  for (const way of [first, second] as const) {
+    await joinByLink(team, who.ctx)
+    expect(await seesTeamOfA(who)).toEqual(SEEN)
+    if (stays && way === second) return
+    await go[way]()
+    expect(await seesTeamOfA(who)).toEqual(NOT_SEEN)
+  }
+  // The removal ended every open link, and the questions are about one that is open.
+  const made = await ok<{ id: string }>(team, 'POST', '/teams/this/invitations')
+  owner['own team'].ids.invitation = made.id
+}
+
 /** All that there can be in one place. */
 async function full(own: Harness, mark: string, shared: readonly string[]): Promise<Ids> {
   const ids = await fill(own, mark, 'shared-by-nobody')
@@ -233,7 +276,7 @@ export async function thingsIn(ctx: Harness, { id, ids: of, by }: Place): Promis
 }
 
 /** All that is A's: the rows of his workspaces and of his account, what hangs off them, his files. */
-async function thingsOfA(): Promise<string[]> {
+export async function thingsOfA(): Promise<string[]> {
   const files = [...stored.kept]
     .filter(([key]) => key.match(UUID)?.some((id) => idsOfA.has(id)))
     .map(([key, { body }]) => `${key} ${createHash('sha256').update(body).digest('hex')}`)
@@ -243,6 +286,12 @@ async function thingsOfA(): Promise<string[]> {
 /** The files of `beside`. */
 const stored = memoryStore()
 let beside: World
+/** A, who owns the team that the others were in. */
+export let owner: Person
+/** And G, who is in it. */
+export const member = () => beside.askers.g
+/** All that was A's before his team was deleted. */
+export let whileOpen: string[]
 export let alone: World
 /** Every id there was when there was only A, and all that was his before the first question. */
 let idsOfA: Set<string>
@@ -290,6 +339,7 @@ async function makeWorlds(names: readonly Asker[]): Promise<void> {
   const myPhoto = await setPhoto(a.ctx, '/me/avatar', A_NAME)
   for (const where of WHERE) a[where].ids.myPhoto = myPhoto
   beside = { ...besideAt, a, askers: {} as never }
+  owner = a
   idsOfA = new Set((await rowsIn(ctx)).flatMap(({ text }) => text.match(UUID) ?? []))
   before = await thingsOfA()
 
@@ -316,13 +366,26 @@ async function makeWorlds(names: readonly Asker[]): Promise<void> {
     askers: far,
   }
   if (near.c && near.e) await Promise.all([joinMates(ctx, near), joinMates(bare.ctx, far)])
-  for (const name of names.filter((one) => one === 'd' || one === 'e')) {
-    await addMember(ctx, a['own team'].id, near[name].ctx)
-    await removeMember(ctx, a['own team'].id, near[name].ctx)
+  if (near.d) await comeAndGo(near.d, 'leaves', false)
+  if (near.e) await comeAndGo(near.e, 'is removed', false)
+  if (near.g) await comeAndGo(near.g, 'leaves', true)
+  else {
+    // Who came and went leaves nothing but the links.
+    const but = (things: string[]) => things.filter((one) => !one.startsWith('invitations '))
+    expect(but(await thingsOfA())).toEqual(but(before))
   }
-  expect(await thingsOfA()).toEqual(before)
   // A row that should not be there, as a wrong repair would leave it, opens nothing.
   for (const { ctx: asker } of Object.values(near)) await addMember(ctx, a.private.id, asker)
+  if (near.g) {
+    whileOpen = await thingsOfA()
+    const { name } = (
+      await ok<{ teams: { id: string; name: string }[] }>(a.ctx, 'GET', '/auth/me')
+    ).teams.find(({ id }) => id === a['own team'].id)!
+    await ok(inTeam(a.ctx, a['own team'].id), 'POST', '/teams/this/remove', { name })
+    expect(await seesTeamOfA(near.g)).toEqual(NOT_SEEN)
+    // His photo is his own.
+    expect(await seesTeamOfA(a)).toEqual([false, 403, 200])
+  }
   before = await thingsOfA()
   await learnOwners()
   wire = onTheWire([a, ...Object.values(near)].flatMap((p) => WHERE.map((where) => p[where].id)))
@@ -388,7 +451,7 @@ const inOrder = (key: string, value: unknown) =>
  * about is named by what it is the id of, and every other by its place in the order in which they
  * come.
  */
-function scrub(res: Answer, whose: Record<string, Places>) {
+export function scrub(res: Answer, whose: Record<string, Places>) {
   const names = new Map<string, string>()
   let others = 0
   for (const [who, places] of Object.entries(whose)) {

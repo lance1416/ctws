@@ -158,6 +158,8 @@ jobs:
             echo "Running on $1"
             node tools/step-back/smoke.mjs --base http://localhost:3000 --password "$SMOKE_PASSWORD" "${@:2}"
           }
+          # The first account there is, which makes it the admin.
+          smoke 'the new build' --account step-back-teams@example.com --register --teams
           smoke 'the new build' --account step-back@example.com --register
           echo "services: { api: { image: '$image' } }" > "$RUNNER_TEMP/before.yml"
           docker compose -f docker-compose.yml -f "$RUNNER_TEMP/before.yml" up -d --no-build --wait api
@@ -166,6 +168,7 @@ jobs:
           smoke "$image" --account new-after-step-back@example.com --register
           docker compose up -d --no-build --wait api
           smoke 'the new build again' --account step-back@example.com
+          smoke 'the new build again' --account step-back-teams@example.com --teams
       - run: pnpm --filter @ctws/web e2e --shard=${{ matrix.part }}/4
       - if: failure()
         run: docker compose --profile pinned logs api api-pinned storage
