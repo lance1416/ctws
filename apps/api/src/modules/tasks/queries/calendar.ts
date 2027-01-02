@@ -4,7 +4,7 @@ import { z } from 'zod'
 import type { Queryable } from '../../../platform/db/client'
 import { rowsOf } from '../../../platform/db/raw'
 import { localDay } from '../../../platform/db/time'
-import { taskOpenSql, visibleTasks } from './scope'
+import { type OfPerson, ofPersonSql, taskOpenSql, visibleTasks } from './scope'
 
 const calendarRow = z.object({
   id: taskId,
@@ -31,6 +31,7 @@ export async function listTaskCalendar(
   timezone: string,
   range: { from: string; to: string },
   now: Date,
+  person?: OfPerson,
 ): Promise<CalendarRow[]> {
   const today = localDay(now, timezone)
   const result = await q.execute(sql`
@@ -40,6 +41,7 @@ export async function listTaskCalendar(
       from tasks t
       join projects p on p.id = t.project_id
       where ${visibleTasks(workspaceId, { task: 't', project: 'p' })}
+        and ${ofPersonSql('t', person)}
         and (${taskOpenSql('t')} or t.status = 'done')
     )
     select id, greatest(scheduled_on, ${today}::date) as day, title, 'planned' as kind,

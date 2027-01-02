@@ -1,13 +1,16 @@
 import {
   calendarDate,
   type DayResponse,
+  type MyWork,
   projectId,
   taskId,
   TASK_STATUSES,
   type TaskStatus,
+  type UserId,
+  userId,
   type WorkspaceId,
 } from '@ctws/contracts'
-import { addDays } from '@ctws/core'
+import { addDays, dayIn } from '@ctws/core'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Queryable } from '../../../platform/db/client'
@@ -33,6 +36,7 @@ const changeRow = z.object({
   to_value: z.string().nullable(),
   /** A parent's change, worked out from its children rather than made. */
   derived: z.boolean(),
+  by_id: userId.nullable(),
   at: z.string(),
   status_then: status,
 })
@@ -48,27 +52,24 @@ function across(changes: readonly Change[]) {
   return { from: first.from_value, to: last.to_value, derived: last.derived }
 }
 
-/**
- * One day of the account's, from the change log as it stands: each task once, by how the day left
- * it (`statusChanges` has the same rule for finished and dropped). A parent whose status its
- * children decided is not a thing anybody did, save that one they closed heads them.
- */
-export async function listDay(
+/** Each task that changed in a window of the account's days, with its changes in their order. */
+async function changesIn(
   q: Queryable,
   workspaceId: WorkspaceId,
   timezone: string,
-  day: string,
-): Promise<DayResponse> {
-  const t0 = sqlInstant(instantOf(`${calendarDate.parse(day)}T00:00`, timezone))
-  const t1 = sqlInstant(instantOf(`${addDays(day, 1)}T00:00`, timezone))
+  { from, to }: { from: string; to: string },
+): Promise<Change[][]> {
+  const t0 = sqlInstant(instantOf(`${calendarDate.parse(from)}T00:00`, timezone))
+  const t1 = sqlInstant(instantOf(`${addDays(to, 1)}T00:00`, timezone))
   const result = await q.execute(sql`
     select
       t.id as task_id, t.title, p.id as project_id, p.name as project_name,
       t.parent_id, pt.title as parent_title,
       ev.type, ev.payload ->> 'from' as from_value, ev.payload ->> 'to' as to_value,
       coalesce((ev.payload ->> 'derived')::boolean, false) as derived,
+      ev.by_id,
       to_char(ev.occurred_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at,
-      -- Where it stood when the day ended: before the first change since, else where it is now.
+      -- Where it stood when the window ended: before the first change since, else where it is now.
       coalesce((
         select later.payload ->> 'from' from events later
         where ${scoped(events, workspaceId, 'later')}
@@ -102,9 +103,22 @@ export async function listDay(
   for (const r of rowsOf(result, changeRow)) {
     byTask.set(r.task_id, [...(byTask.get(r.task_id) ?? []), r])
   }
+  return [...byTask.values()]
+}
 
+/**
+ * One day of the account's, from the change log as it stands: each task once, by how the day left
+ * it (`statusChanges` has the same rule for finished and dropped). A parent whose status its
+ * children decided is not a thing anybody did, save that one they closed heads them.
+ */
+export async function listDay(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  timezone: string,
+  day: string,
+): Promise<DayResponse> {
   const report: DayResponse = { day, projects: [], moved: [], dropped: [] }
-  for (const changes of byTask.values()) {
+  for (const changes of await changesIn(q, workspaceId, timezone, { from: day, to: day })) {
     const last = changes.at(-1)!
     const task = { id: last.task_id, title: last.title, at: last.at }
     const where = { projectId: last.project_id, projectName: last.project_name }
@@ -150,4 +164,75 @@ export async function listDay(
   report.moved.sort(newestFirst)
   report.dropped.sort(newestFirst)
   return report
+}
+
+/**
+ * What one member of a team did in a window of their days, whoever the tasks are of. How the window
+ * left a task is read from the changes of all: finished is what it left done by this person, and one
+ * that somebody reopened in it is not. In the order of the projects, in each the latest first.
+ */
+export async function listMyWork(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  timezone: string,
+  range: { from: string; to: string },
+  by: UserId,
+): Promise<MyWork> {
+  const tasks = await changesIn(q, workspaceId, timezone, range)
+  const statusesOf = (changes: readonly Change[]) =>
+    changes.filter((c) => c.type === 'status_changed')
+  const closedParents = new Set(
+    tasks.flatMap((changes) => {
+      const left = statusesOf(changes).at(-1)
+      return left?.derived && left.to_value === 'done' ? [left.task_id] : []
+    }),
+  )
+  const places = new Map<string, number>()
+  const mine = (c: Change | undefined): c is Change => c?.by_id === by && !c.derived
+  const toRow = (c: Change) => ({
+    id: c.task_id,
+    title: c.title,
+    projectId: c.project_id,
+    projectName: c.project_name,
+    parent:
+      c.parent_id && c.parent_title !== null ? { id: c.parent_id, title: c.parent_title } : null,
+    at: c.at,
+    day: dayIn(new Date(c.at), timezone),
+  })
+
+  const work: MyWork = { finished: [], started: [], dropped: [], moved: [] }
+  for (const changes of tasks) {
+    const project = changes[0]!.project_id
+    if (!places.has(project)) places.set(project, places.size)
+    const statuses = statusesOf(changes)
+    const start = statuses.findLast((c) => c.to_value === 'in_progress' && mine(c))
+    if (start) work.started.push(toRow(start))
+
+    const left = statuses.at(-1)
+    if (left?.to_value === 'done') {
+      if (!mine(left)) continue
+      const row = toRow(left)
+      const parentClosed = row.parent !== null && closedParents.has(row.parent.id)
+      work.finished.push({ ...row, parentClosed })
+    } else if (left?.to_value === 'cancelled') {
+      if (mine(left)) work.dropped.push(toRow(left))
+    } else if (!closed(changes[0]!.status_then)) {
+      const moves = statuses.filter((c) => c.from_value !== null)
+      const stages = changes.filter((c) => c.type === 'stage_changed')
+      const made = mine(moves.at(-1)) ? across(moves) : null
+      const stage = mine(stages.at(-1)) ? across(stages) : null
+      if (!made && !stage) continue
+      work.moved.push({
+        ...toRow(changes.findLast(mine)!),
+        status: changes[0]!.status_then,
+        fromStatus: made ? status.parse(made.from) : null,
+        stage: stage ? { from: stage.from, to: stage.to } : null,
+      })
+    }
+  }
+
+  const inPlace = (a: { projectId: string; at: string }, b: typeof a) =>
+    places.get(a.projectId)! - places.get(b.projectId)! || b.at.localeCompare(a.at)
+  for (const list of Object.values(work)) list.sort(inPlace)
+  return work
 }

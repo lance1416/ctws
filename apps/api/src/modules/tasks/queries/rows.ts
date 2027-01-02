@@ -23,6 +23,30 @@ export const isLeafSql = (task: string): SQL =>
   )`
 
 /**
+ * A parent's leaves as JSON: done, counted (neither in the backlog nor cancelled) and in the
+ * backlog, the one measure its square and its "1/4" share.
+ */
+export const childCountsSql = (task: string): SQL =>
+  sql`(
+    with recursive under as (
+      select c.id, c.status from tasks c
+      where c.parent_id = ${ident(task)}.id and c.deleted_at is null
+      union all
+      select g.id, g.status from tasks g join under on g.parent_id = under.id
+      where g.deleted_at is null
+    )
+    select json_build_object(
+      'done', count(*) filter (where under.status = 'done'),
+      'counted', count(*) filter (where under.status not in ('backlog', 'cancelled')),
+      'backlog', count(*) filter (where under.status = 'backlog')
+    )
+    from under
+    where not exists (
+      select 1 from tasks k where k.parent_id = under.id and k.deleted_at is null
+    )
+  )`
+
+/**
  * The task's ancestors as a JSON array, root first, parent last; `[]` directly under the project.
  * A chain is at most MAX_TASK_DEPTH long, so the walk per row is bounded.
  */

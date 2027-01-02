@@ -18,6 +18,7 @@ import {
 } from './shell/auth'
 import { connectionRoutes } from './shell/connections'
 import { calendarDayRoutes } from './shell/calendar'
+import { hubRoutes, type HubSource } from './shell/hub'
 import { reviewCountRoutes } from './shell/review'
 import { linkRoutes, linkRegistry } from './shell/links'
 import { timelineRoutes } from './shell/events'
@@ -81,6 +82,8 @@ export async function buildApp(opts: {
   env: Env
   db: Db
   modules: readonly ApiModule[]
+  /** The modules' parts of a person's own day. */
+  hub: HubSource
   clock?: () => Date
   storage?: ObjectStore | null
   /** How link cards reach the outside; none, and every resource stays a plain link. */
@@ -230,6 +233,7 @@ export async function buildApp(opts: {
         await authed.register(reviewCountRoutes, {
           counters: modules.flatMap((m) => (m.weekCounts ? [m.weekCounts] : [])),
         })
+        await authed.register(hubRoutes, { registry, source: opts.hub })
         await authed.register(cityRoutes)
         for (const m of modules) {
           await authed.register(m.routes, { prefix: `/${m.id}`, registry })

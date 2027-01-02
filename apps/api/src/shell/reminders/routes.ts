@@ -81,6 +81,11 @@ const toCalendarEntry = ({ row, object }: Named): CalendarEntry => ({
   projectName: null,
 })
 
+/** All of the person's reminders in this workspace, whose day has come or not. */
+export async function everyReminder(registry: LinkRegistry, q: Queryable, ctx: Actor) {
+  return (await named(registry, q, ctx, await allReminders(q, ctx))).map(toResponse)
+}
+
 /** Reminders hang on any kind of thing, so the shell owns them; the thing's module names it. */
 export const reminderRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = async (
   app,
@@ -102,11 +107,9 @@ export const reminderRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> =
   }
 
   serve(app, [
-    on(api.reminders.list, async (req) => {
-      const ctx = actorOf(req)
-      const rows = await allReminders(app.db, ctx)
-      return { reminders: (await named(registry, app.db, ctx, rows)).map(toResponse) }
-    }),
+    on(api.reminders.list, async (req) => ({
+      reminders: await everyReminder(registry, app.db, actorOf(req)),
+    })),
 
     on(api.reminders.due, async (req) => {
       const ctx = actorOf(req)

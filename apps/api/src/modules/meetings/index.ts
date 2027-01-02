@@ -7,6 +7,8 @@ import { meetingRoutes } from './routes'
 import { meetingSource } from './timeline'
 import { meetingWeekCounts } from './weekCounts'
 
+export { meetingHub } from './hub'
+
 export const meetingsModule = fixedModule({
   id: 'meetings',
   routes: meetingRoutes,

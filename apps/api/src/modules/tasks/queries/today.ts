@@ -4,7 +4,7 @@ import type { z } from 'zod'
 import type { Queryable } from '../../../platform/db/client'
 import { rowsOf } from '../../../platform/db/raw'
 import { dayStart, localDay } from '../../../platform/db/time'
-import { pathRow, pathSql, TASK_COLUMNS } from './rows'
+import { childCountsSql, pathRow, pathSql, TASK_COLUMNS } from './rows'
 import { lateSql, type OfPerson, ofPersonSql, taskOpenSql, visibleTasks } from './scope'
 
 const todayRow = pathRow.extend({
@@ -79,27 +79,10 @@ export async function listToday(
           )
         )
     )
-    -- A parent's leaves, walked only for the parents picked: done, counted (neither in the backlog
-    -- nor cancelled) and in the backlog, the one measure its square and its "1/4" share.
+    -- Walked only for the parents picked.
     select
       picked.*,
-      case when picked.is_parent then (
-        with recursive under as (
-          select c.id, c.status from tasks c where c.parent_id = picked.id and c.deleted_at is null
-          union all
-          select g.id, g.status from tasks g join under on g.parent_id = under.id
-          where g.deleted_at is null
-        )
-        select json_build_object(
-          'done', count(*) filter (where under.status = 'done'),
-          'counted', count(*) filter (where under.status not in ('backlog', 'cancelled')),
-          'backlog', count(*) filter (where under.status = 'backlog')
-        )
-        from under
-        where not exists (
-          select 1 from tasks k where k.parent_id = under.id and k.deleted_at is null
-        )
-      ) end as children
+      case when picked.is_parent then ${childCountsSql('picked')} end as children
     from picked
     order by
       case segment when 'overdue' then 0 when 'today' then 1 else 2 end,

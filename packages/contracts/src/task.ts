@@ -240,7 +240,7 @@ export type RollupResponse = z.infer<typeof rollupResponse>
  * many are done, how many count (neither in the backlog nor cancelled), and how many wait in the
  * backlog.
  */
-const childCounts = z.object({
+export const childCounts = z.object({
   done: z.number().int().min(0),
   counted: z.number().int().min(0),
   backlog: z.number().int().min(0),
@@ -354,6 +354,16 @@ const reviewTask = z.object({
   parent: z.object({ id: taskId, title: z.string() }).nullable(),
 })
 
+/** A task was given a stage. */
+export const stageMove = z.object({
+  taskId,
+  title: z.string(),
+  projectId,
+  projectName: z.string(),
+  to: z.string(),
+  at: instant,
+})
+
 export const reviewResponse = z.object({
   /** The window's own bounds, as days in the account's zone. */
   from: calendarDate,
@@ -371,16 +381,7 @@ export const reviewResponse = z.object({
     }),
   ),
   /** The nodes whose stage changed in the window, newest first. */
-  stagesMoved: z.array(
-    z.object({
-      taskId,
-      title: z.string(),
-      projectId,
-      projectName: z.string(),
-      to: z.string(),
-      at: instant,
-    }),
-  ),
+  stagesMoved: z.array(stageMove),
 })
 export type ReviewResponse = z.infer<typeof reviewResponse>
 
@@ -399,6 +400,16 @@ export const reviewQuery = viewQuery('review', {
 
 /** One day's tasks, for the wrap-up of a day. */
 export const dayQuery = viewQuery('day', { day: askedDay })
+
+/** How a task that is still open moved on. */
+export const dayTaskMove = {
+  /** As the day ended. */
+  status: taskStatus,
+  /** As the day found it; null when only the stage moved. */
+  fromStatus: taskStatus.nullable(),
+  /** Stage names; null when the stage did not move. */
+  stage: z.object({ from: z.string().nullable(), to: z.string().nullable() }).nullable(),
+}
 
 const dayTask = { id: taskId, title: z.string(), projectId, projectName: z.string(), at: instant }
 
@@ -422,12 +433,7 @@ export const dayResponse = z.object({
   moved: z.array(
     z.object({
       ...dayTask,
-      /** As the day ended. */
-      status: taskStatus,
-      /** As the day found it; null when only the stage moved. */
-      fromStatus: taskStatus.nullable(),
-      /** Stage names; null when the stage did not move. */
-      stage: z.object({ from: z.string().nullable(), to: z.string().nullable() }).nullable(),
+      ...dayTaskMove,
     }),
   ),
   dropped: z.array(z.object(dayTask)),
@@ -492,7 +498,7 @@ export const todayResponse = z.object({ tasks: z.array(todayTaskResponse) })
  * A leaf that could be started now: to do, waiting for nothing unfinished and not planned for a
  * later day, in an unarchived project. What Today and the Workbench recommend as the next move.
  */
-const readyTaskResponse = taskResponse.extend({
+export const readyTaskResponse = taskResponse.extend({
   projectName: z.string(),
   path: z.array(pathStep),
 })

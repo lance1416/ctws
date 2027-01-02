@@ -5,6 +5,7 @@ import {
   type MeetingId,
   type PersonId,
   type ProjectId,
+  type UserId,
   type WorkspaceId,
 } from '@ctws/contracts'
 import { and, asc, eq, gt, inArray, isNull, lt, or, sql } from 'drizzle-orm'
@@ -17,7 +18,7 @@ import { anyOf } from '../../platform/db/sql'
 import { groupBy } from '../../platform/values'
 import { signed, signersOf, whoAre } from '../../shell/members'
 import { projectNameSql } from '../../shell/projects'
-import { type Members, membersIn } from './members'
+import { type Members, membersIn, takesPart } from './members'
 import { type Exception, type Occurrence, occurrencesIn } from './occurrences'
 import { partsOf } from './parts'
 import { meetingExceptions, meetings } from './tables'
@@ -374,36 +375,53 @@ export function assertOccurs(series: SeriesRow, recurrenceId: LocalTime): void {
   if (!found.some((o) => o.recurrenceId === recurrenceId)) throw new NotFound('Occurrence')
 }
 
-/** Occurrences for the shell's calendar, each on the day it falls on in the account's zone. */
+/** An occurrence for the shell's calendar, on the day it falls on in the account's zone. */
+const toEntry = (m: OccurrenceRow, zone: string): CalendarEntry => ({
+  type: 'meeting',
+  id: m.meetingId,
+  kind: 'occurrence',
+  recurrenceId: m.recurrenceId,
+  day: localOf(m.startsAt, zone).slice(0, 10),
+  title: m.title,
+  startsAt: m.startsAt.toISOString(),
+  endsAt: m.endsAt.toISOString(),
+  timeZone: m.timeZone,
+  turns: null,
+  joinUrl: m.joinUrl,
+  done: false,
+  repeats: m.rrule !== null,
+  projectId: m.projectId,
+  projectName: m.projectName,
+  assignee: null,
+  members: m.members && !m.members.wholeTeam ? m.members.people : null,
+})
+
+/** Occurrences for the shell's calendar. */
 export async function meetingEntries(
   q: Queryable,
   reader: Reader,
   range: { from: string; to: string },
   asked: PageAsked,
 ): Promise<Page<CalendarEntry>> {
-  const { zone } = reader
-  const window = windowOf(range.from, range.to, zone)
+  const window = windowOf(range.from, range.to, reader.zone)
   const { rows, page } = await listOccurrences(q, reader, window, asked)
-  const entries = rows.map((m): CalendarEntry => ({
-    type: 'meeting',
-    id: m.meetingId,
-    kind: 'occurrence',
-    recurrenceId: m.recurrenceId,
-    day: localOf(m.startsAt, zone).slice(0, 10),
-    title: m.title,
-    startsAt: m.startsAt.toISOString(),
-    endsAt: m.endsAt.toISOString(),
-    timeZone: m.timeZone,
-    turns: null,
-    joinUrl: m.joinUrl,
-    done: false,
-    repeats: m.rrule !== null,
-    projectId: m.projectId,
-    projectName: m.projectName,
-    assignee: null,
-    members: m.members && !m.members.wholeTeam ? m.members.people : null,
-  }))
-  return { rows: entries, page }
+  return { rows: rows.map((m) => toEntry(m, reader.zone)), page }
+}
+
+/** The same of all the meetings that the person takes part in, in time order. */
+export async function entriesOf(
+  q: Queryable,
+  reader: Reader,
+  userId: UserId,
+  range: { from: string; to: string },
+): Promise<CalendarEntry[]> {
+  const window = windowOf(range.from, range.to, reader.zone)
+  const series = await hydrate(q, reader, await selectSeries(q, reader.workspaceId, window))
+  return series
+    .filter(takesPart(userId))
+    .flatMap((s) => expand(s, window))
+    .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
+    .map((m) => toEntry(m, reader.zone))
 }
 
 /** How many occurrences began in a window, cancelled ones not: the review's "Meetings held". */
@@ -411,9 +429,23 @@ export async function occurrencesBegun(
   q: Queryable,
   whose: Whose,
   window: Window,
+  /** Only those that this person takes part in. */
+  userId?: UserId,
 ): Promise<number> {
   const series = await hydrate(q, whose, await selectSeries(q, whose.workspaceId, window))
-  return series
+  return (userId ? series.filter(takesPart(userId)) : series)
     .flatMap((s) => expand(s, window))
     .filter((o) => o.startsAt >= window.from && o.startsAt < window.to).length
+}
+
+/** Which of these meetings are for the whole team; one that is deleted is not in the answer. */
+export async function wholeTeamOf(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  ids: readonly MeetingId[],
+): Promise<{ id: MeetingId; wholeTeam: boolean }[]> {
+  return q
+    .select({ id: meetings.id, wholeTeam: meetings.wholeTeam })
+    .from(meetings)
+    .where(within(scoped(meetings, workspaceId), sql`${meetings.id} = ${anyOf(ids)}`))
 }

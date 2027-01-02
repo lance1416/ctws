@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { buildApp } from '../../src/app'
+import { hubSource } from '../../src/modules'
 import { withApp } from '../helpers/app'
 
 const HTML = { accept: 'text/html,application/xhtml+xml,*/*;q=0.8' }
@@ -111,7 +112,12 @@ describe('serving the built web app', () => {
       ['WEB_DIST unset', undefined],
       ['WEB_DIST pointing at a missing directory', join(tmpdir(), 'ctws-does-not-exist')],
     ])('returns problem+json 404 for non-API paths when %s', async (_label, webDist) => {
-      const app = await buildApp({ env: { ...ctx.env, webDist }, db: ctx.db, modules: ctx.modules })
+      const app = await buildApp({
+        env: { ...ctx.env, webDist },
+        db: ctx.db,
+        modules: ctx.modules,
+        hub: hubSource,
+      })
       await app.ready()
       try {
         for (const url of ['/', '/some/deep/route']) {
@@ -289,7 +295,7 @@ describe('the security headers', () => {
   it('name the script of the page that is sent: a changed one has another hash', async () => {
     const changed = SCRIPT.replace('dark', 'light')
     writeFileSync(join(dist, 'index.html'), page(changed))
-    const app = await buildApp({ env: ctx.env, db: ctx.db, modules: ctx.modules })
+    const app = await buildApp({ env: ctx.env, db: ctx.db, modules: ctx.modules, hub: hubSource })
     try {
       const res = await app.inject({ method: 'GET', url: '/', headers: HTML })
       expect(res.headers['content-security-policy']).toBe(policy(changed))
