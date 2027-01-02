@@ -10,6 +10,7 @@ import {
 } from '@ctws/contracts'
 import { type QueryClient, queryOptions } from '@tanstack/react-query'
 import { call } from '../../platform/http/api'
+import { keepingReplaced } from '../../platform/http/replaced'
 import type { Endpoint } from '../links/api'
 import { listPages } from '../lists'
 import { webLinkKeys } from '../webLinks/api'
@@ -107,7 +108,10 @@ export const undoConnection = (steps: UndoStep[]) => call(api.connections.undo, 
 
 /** The line of why on a link there is; null for none. */
 export const sayWhy = (id: RelationId, note: string | null) =>
-  call(api.relations.update, { params: { id }, body: { note } })
+  keepingReplaced(lineKey(id), { note }, () =>
+    call(api.relations.update, { params: { id }, body: { note } }),
+  )
+export const lineKey = (id: RelationId) => `relation:${id}`
 
 /** The endpoint only: a subject carries its title too, which the server refuses. */
 export const endOf = ({ type, id }: Endpoint): Endpoint => ({ type, id })

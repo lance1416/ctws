@@ -32,6 +32,7 @@ import { useProjects } from '../projects/api'
 import { ProjectSquare } from '../projects/ProjectSquare'
 import { useRegistry } from '../registry'
 import { useAccountToday, useTimeZone } from '../auth/useMe'
+import { useHasSwitch } from '../teams/WorkspaceSwitch'
 import { dayEndIso, fromDayTimeInput } from '../../platform/time/dates'
 import { OpenedBy } from '../shortcuts/OpenedBy'
 import { CaptureLine } from './CaptureLine'
@@ -131,6 +132,7 @@ export function Capture() {
   const set = (part: Partial<Held>) => setHeld((was) => ({ ...was, ...part }))
   const { text, switched, projectId, parent, date, kept, handPlace, handDay, handDue } = held
   const phone = usePhone()
+  const hasSwitch = useHasSwitch()
   const online = useOnline()
   // Where the last line landed, and the page it was said on: another page has moved on.
   const [said, setLanded] = useState<{ name: string; to: string; on: string } | null>(null)
@@ -490,7 +492,8 @@ export function Capture() {
         <div
           role="dialog"
           aria-label="Capture"
-          className={`absolute top-full left-0 ${LAYER.menu} mt-2 flex w-105 flex-col rounded-container bg-float pt-3 shadow-float max-sm:fixed max-sm:inset-x-4 max-sm:w-auto`}
+          // With the workspace switch the button is small, and under 1280 at the right of the bar.
+          className={`absolute top-full left-0 ${hasSwitch ? 'max-xl:right-0 max-xl:left-auto' : ''} ${LAYER.menu} mt-2 flex w-105 flex-col rounded-container bg-float pt-3 shadow-float max-sm:fixed max-sm:inset-x-4 max-sm:w-auto`}
         >
           {/* The box lies over the line that says it on the page. */}
           <div className="mx-3 mb-3 empty:hidden">

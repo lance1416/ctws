@@ -10,6 +10,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { makeOnce } from '../../platform/forms/saves'
 import { NoAnswerError, useSaveGate } from '../../platform/http/online'
 import { ifStill } from '../../platform/http/ifStill'
+import { asReplaced } from '../../platform/http/replaced'
 import { refusalText } from '../../platform/http/retry'
 import { useComposing } from '../../platform/keyboard/composition'
 import { BlockFailed, SkeletonRows } from '../../platform/ui/Block'
@@ -22,7 +23,7 @@ import type { Subject } from '../layout/subject'
 import { useRegistry } from '../registry'
 import { quickProject } from '../projects/quickProject'
 import { KindBadge } from '../search/SearchDialog'
-import { connect, JOINED, endOf, pairQuery, sayWhy } from './api'
+import { connect, JOINED, endOf, lineKey, pairQuery, sayWhy } from './api'
 import type { Chosen } from './ConnectWindow'
 import { useTakeBack } from './useDisconnect'
 import { whyLines } from './why'
@@ -150,7 +151,11 @@ function HowForm({
               ? null
               : () =>
                   takeBack([
-                    { do: 'why', relationId, note: was, ...ifStill({ note }) } satisfies UndoStep,
+                    {
+                      do: 'why',
+                      relationId,
+                      ...asReplaced(lineKey(relationId), { note: was, ...ifStill({ note }) }),
+                    } satisfies UndoStep,
                   ]),
         }
       }

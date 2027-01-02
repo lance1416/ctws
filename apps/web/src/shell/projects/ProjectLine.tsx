@@ -7,6 +7,7 @@ import { useComposing } from '../../platform/keyboard/composition'
 import { shortDay } from '../../platform/time/dates'
 import { NewIcon } from '../../platform/ui/icons'
 import { useAccountToday } from '../auth'
+import { useRegistry } from '../registry'
 import { useLineWriter } from './useLineWriter'
 
 /** The contract's most for one line. */
@@ -126,19 +127,28 @@ export function ProjectLine({
   )
 }
 
-/** The latest line on a project and its week, under its name; the week opens that review. */
+/**
+ * The latest line on a project and its week, under its name; the week opens that review, where there
+ * are reviews.
+ */
 export function LatestLine({ latest }: { latest: ProjectResponse['latestLine'] }) {
   const today = useAccountToday()
+  const hasReview = useRegistry().pinned.some((p) => p.to === '/review')
   if (!latest) return null
+  const week = `Week of ${shortDay(latest.week, today)}`
   return (
     <p data-latest-line className="flex flex-wrap items-baseline gap-x-2 text-ui text-ink">
       <span className="min-w-0 wrap-anywhere">{latest.line}</span>
-      <Link
-        to={`/review?week=${latest.week}`}
-        className="shrink-0 text-meta text-muted hover:text-ink hover:underline max-lg:tap"
-      >
-        Week of {shortDay(latest.week, today)}
-      </Link>
+      {hasReview ? (
+        <Link
+          to={`/review?week=${latest.week}`}
+          className="shrink-0 text-meta text-muted hover:text-ink hover:underline max-lg:tap"
+        >
+          {week}
+        </Link>
+      ) : (
+        <span className="shrink-0 text-meta text-muted">{week}</span>
+      )}
     </p>
   )
 }

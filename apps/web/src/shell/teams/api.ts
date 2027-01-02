@@ -26,7 +26,7 @@ export const teamKeys = {
   invitations: (team: WorkspaceId) => ['teams', team, 'invitations'] as const,
 }
 
-const membersQuery = (team: WorkspaceId | null) =>
+export const membersQuery = (team: WorkspaceId | null) =>
   queryOptions({
     queryKey: teamKeys.members(team),
     queryFn: team

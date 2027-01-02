@@ -131,6 +131,15 @@
   font-weight: inherit;
 }
 
+/* A member of the team: the name stands out, and is no link. */
+[data-note-md] .note-member {
+  font-weight: 500;
+}
+
+[data-note-md] :is(h1, h2, h3, h4, h5, h6, th, strong) .note-member {
+  font-weight: inherit;
+}
+
 [data-note-md] del {
   text-decoration: line-through;
   color: var(--color-muted);

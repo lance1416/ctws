@@ -66,6 +66,14 @@ export function ProjectMore({
   )
 }
 
+/** What is in a project and stays without it, in the order it is said; a team has not all of it. */
+const STAYS = [
+  ['/meetings', 'meetings'],
+  ['/notes', 'notes'],
+  ['/people', 'people'],
+  ['/reading', 'reading'],
+] as const
+
 /**
  * What goes with a project, live or archived, asked of the modules as the question opens; then what
  * stays. Where one of them could not say, everything in it goes.
@@ -92,5 +100,7 @@ export async function deleteQuestion(
   }
   // With tasks to go, what goes with them is counted here too.
   const also = goesWords(taken, tasks ? { on: 'it and its tasks' } : {})
-  return `Delete ${p.name}?${goes}${also} Its meetings, notes, people and reading stay, outside any project. ${backWords()}`
+  const stays = STAYS.filter(([to]) => registry.kinds.some((k) => k.to === to)).map(([, w]) => w)
+  const named = `${stays.slice(0, -1).join(', ')} and ${stays.at(-1)}`
+  return `Delete ${p.name}?${goes}${also} Its ${named} stay, outside any project. ${backWords()}`
 }

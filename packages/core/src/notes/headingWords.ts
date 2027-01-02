@@ -1,5 +1,5 @@
-/** A run of code, its backticks matched; a character kept from being a mark. */
-const CODE = /(?<!`)(`+)(?!`)([\s\S]*?[^`])\1(?!`)/g
+/** A run of code, its backticks matched, the first with no `\` before it. */
+const CODE = /(?=`)(?<!`|(?<!\\)(?:\\\\)*\\)(`+)(?!`)([\s\S]*?[^`])\1(?!`)/g
 /** A formula in the line, `$…$`: what it is written with, less its marks. */
 const MATH = /(?<![$\\])\$(?!\s)([^$\n]+?)(?<!\s)\$(?!\$)/g
 /** Where a footnote is called: a figure above the line, and no word. */

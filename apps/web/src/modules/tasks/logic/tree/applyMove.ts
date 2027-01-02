@@ -1,4 +1,6 @@
 import {
+  type ChangedTaskResponse,
+  type MadeTaskResponse,
   type TaskId,
   type TaskPosition,
   type TaskResponse,
@@ -7,6 +9,7 @@ import {
 } from '@ctws/contracts'
 import { derivedStatus } from '@ctws/core'
 import { byRank } from '@ctws/core/rank'
+import { ifStill } from '../../../../platform/http/ifStill'
 
 /**
  * The optimistic result of a move: stand-in ranks that hold the dropped order until the refetch
@@ -75,6 +78,18 @@ export function stagesUnder(
 }
 
 /**
+ * The same as the move found them, where its answer says it: the page's own (`shown`) may be older.
+ * Sent again after a lost answer, it found the task where it had put it, and says nothing of them.
+ */
+export function stagesLost(
+  { projectId, replaced }: ChangedTaskResponse,
+  shown: ReturnType<typeof stagesUnder>,
+): ReturnType<typeof stagesUnder> {
+  if (!replaced || replaced.projectId === projectId) return shown
+  return (replaced.stages ?? []).map(({ id, stageId }) => ({ id, body: { stageId } }))
+}
+
+/**
  * What a leaf loses when a move gives it its first subtask, as the write that gives it back once
  * the move is undone: a parent takes its status from its subtasks and holds no plan.
  */
@@ -88,10 +103,24 @@ export function ownBefore(
 }
 
 /** What that leaf is once its only subtask, of status `child`, has gone again. */
-export const leftBy = (child: TaskStatus): Pick<TaskResponse, 'status' | 'scheduledOn'> => ({
+const leftBy = (child: TaskStatus): Pick<TaskResponse, 'status' | 'scheduledOn'> => ({
   status: derivedStatus([child])!,
   scheduledOn: null,
 })
+
+/**
+ * The write that gives that leaf its own back, once the Undo has taken its subtask away: as the
+ * server had it, else as the page did (`lost`).
+ */
+export function giveBack(
+  made: Pick<MadeTaskResponse, 'status' | 'replaced'>,
+  lost: ReturnType<typeof ownBefore>,
+): { id: TaskId; body: UpdateTaskBody } | null {
+  const own = made.replaced?.parent
+  if (!own && !lost) return null
+  const { id, ...body } = own ?? { id: lost!.id, ...lost!.body }
+  return { id, body: { ...body, ...ifStill(leftBy(made.status)) } }
+}
 
 const WAS: Partial<Record<TaskStatus, string>> = {
   in_progress: 'in progress',

@@ -38,6 +38,11 @@ type Say = {
   failed: (retry: () => void, refused?: string | null, said?: string) => () => void
   /** What came of it, with nothing to do about it. */
   note: (said: Said) => void
+  /**
+   * What somebody else did, said once nothing else is: it takes the place of no Undo, by its line or
+   * by Ctrl Z.
+   */
+  news: (said: string) => void
   /** What happened out of sight, and one thing to do about it. */
   tell: (said: Said, action: { label: string; onPress: () => void }) => void
   /** Something still not saved, said for as long as it is by whose it is; null once there is nothing. */
@@ -75,6 +80,7 @@ export function UndoProvider({ children }: { children: ReactNode }) {
         n: number
       }
   const [shown, setShown] = useState<Shown | null>(null)
+  const [news, setNews] = useState<readonly string[]>([])
   /** In the order they came: the first stands lowest. */
   const [standing, setStanding] = useState<ReadonlyMap<string, Standing>>(new Map())
   // Read out as it comes, not each time it is back after a line of the moment.
@@ -133,7 +139,8 @@ export function UndoProvider({ children }: { children: ReactNode }) {
       pending.current = null
       setShown({ kind: 'noted', said, n: ++count.current })
     }
-    return { offer, failed, note, tell, stand, takeBack }
+    const news = (said: string) => setNews((was) => [...was, said])
+    return { offer, failed, note, tell, stand, news, takeBack }
   }, [])
   const { takeBack } = say
 
@@ -169,8 +176,16 @@ export function UndoProvider({ children }: { children: ReactNode }) {
       }),
     [mutations],
   )
+  const heard = useCallback(() => setNews(([, ...rest]) => rest), [])
   // Undo and Try again are a write of whoever made the change, never the next account's.
-  useEffect(() => heldForAccount(gone), [gone])
+  useEffect(
+    () =>
+      heldForAccount(() => {
+        gone()
+        setNews([])
+      }),
+    [gone],
+  )
   return (
     <UndoContext.Provider value={say}>
       {children}
@@ -227,8 +242,13 @@ export function UndoProvider({ children }: { children: ReactNode }) {
             {shown.offline ? OFFLINE_WHY : (shown.said ?? COULD_NOT_SAVE)}
           </Toast>
         ))}
+      {!shown && news[0] && (
+        <Toast key={`news ${news.length}`} onGone={heard}>
+          {news[0]}
+        </Toast>
+      )}
       {/* A line of the moment is read first; this one is there again after it. */}
-      {!shown && standing.size > 0 && (
+      {!shown && news.length === 0 && standing.size > 0 && (
         <Foot>
           {[...standing].map(([whose, line]) => (
             <StandingLine
@@ -285,6 +305,7 @@ export function useUndo(): Say {
       offer: () => {},
       failed: () => () => {},
       note: () => {},
+      news: () => {},
       tell: () => {},
       stand: () => {},
     }

@@ -132,6 +132,31 @@ describe('the members of a team’s meeting', () => {
     })
   })
 
+  it('and nobody, when all of them have left', async () => {
+    const { inIt, bea } = await setup()
+    await createMeeting(inIt, { ...weekly, rrule: null, members: [bea.id] as never })
+    await ok(inIt, 'DELETE', `/teams/this/members/${bea.id}`)
+    const { entries } = await ok<{ entries: CalendarEntry[] }>(
+      inIt,
+      'GET',
+      '/meetings?view=calendar&from=2026-12-01&to=2026-12-31',
+    )
+    expect(entries.map((e) => e.members)).toEqual([[]])
+  })
+
+  it('are nobody’s on the calendar of a private workspace, nor is a task', async () => {
+    const { ctx } = await setup()
+    await createMeeting(ctx, { ...weekly, rrule: null })
+    const { projects } = await ok<{ projects: { id: string }[] }>(ctx, 'GET', '/projects')
+    const projectId = projects[0]!.id
+    await ok(ctx, 'POST', '/tasks', { projectId, title: 'Paint', scheduledOn: '2026-12-02' })
+    const range = 'view=calendar&from=2026-12-01&to=2026-12-31'
+    for (const path of ['/meetings', '/tasks']) {
+      const { entries } = await ok<{ entries: CalendarEntry[] }>(ctx, 'GET', `${path}?${range}`)
+      expect(entries.map((e) => [e.assignee, e.members])).toEqual([[null, null]])
+    }
+  })
+
   it('change from all to some, which the history says once, and not when it is taken back', async () => {
     const { ctx, inIt, bea, cy } = await setup()
     const { meetingId: id } = await createMeeting(inIt, weekly)

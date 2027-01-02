@@ -7,6 +7,7 @@ import {
   callForFile,
   create,
   everyPage,
+  forThisAccount,
   OutdatedPageError,
   outlives,
   problemText,
@@ -219,6 +220,9 @@ describe('call', () => {
     expect(await said(save)).toBe('a')
     expect(await said(() => call(api.auth.updateMe, { body: {} }, { account: 'b' }))).toBe('b')
     expect(await said(() => call(api.auth.me))).toBeNull()
+    // A read that nobody asked for is for this account alone.
+    const signal = forThisAccount(new AbortController().signal)
+    expect(await said(() => call(api.noteFolders.list, {}, { signal }))).toBe('a')
     expect(await said(() => call(api.auth.login, { body }))).toBeNull()
     expect(
       await said(() => call(api.auth.register, { body: { ...body, timezone: 'UTC' } })),

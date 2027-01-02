@@ -4,8 +4,8 @@ import { useUndo } from '../../../platform/ui/undo'
 import { MoveToProject, useProjects } from '../../../shell/projects'
 import { patchTask, type ProjectTasks, projectTasksQuery, taskKeys } from '../api'
 import { useUndoOfOne } from '../hooks/useLeftAsIs'
-import { useTakeBack, type Step } from '../hooks/useTakeBack'
-import { placeOf, stagesUnder } from '../logic/tree/applyMove'
+import { useTakeBack } from '../hooks/useTakeBack'
+import { placeOf, stagesLost, stagesUnder } from '../logic/tree/applyMove'
 
 /**
  * Move to…: another project, or a parent there, with the way back to where it was. The Inbox is
@@ -33,27 +33,22 @@ export function MoveTask({
     mutationFn: ({ to, under }: { to: ProjectId; said: string; under?: TaskId }) =>
       patchTask(task.id, { projectId: to, parentId: under ?? null }),
     meta: { changes: ['task'], awaits: [taskKeys.all], ownsError: true },
-    onMutate: ({ to, under }): Step[] => {
+    onMutate: ({ to, under }) => {
       const list = qc.getQueryData<ProjectTasks>(projectTasksQuery(task.projectId).queryKey)
       const place = list && placeOf(list.tasks, task.id, task.projectId)
-      if (!place) return []
-      return [
-        {
-          id: task.id,
-          to: place,
-          left: {
-            projectId: to,
-            parentId: under ?? null,
-            stageId: to === task.projectId ? task.stageId : null,
-          },
-        },
-        ...(to === task.projectId ? [] : stagesUnder(list.tasks, task.id)),
-      ]
+      if (!place) return null
+      const stageId = to === task.projectId ? task.stageId : null
+      return {
+        move: { id: task.id, to: place, left: { projectId: to, parentId: under ?? null, stageId } },
+        stages: to === task.projectId ? [] : stagesUnder(list.tasks, task.id),
+      }
     },
-    onSuccess: (_, { said }, back) => {
+    onSuccess: (moved, { said }, back) => {
       onClose()
       onMoved?.()
-      if (back.length > 0) say.offer({ said, undo: () => undoOfOne(task, takeBack(back)) })
+      if (!back) return
+      const steps = [back.move, ...stagesLost(moved, back.stages)]
+      say.offer({ said, undo: () => undoOfOne(task, takeBack(steps)) })
     },
   })
   return (

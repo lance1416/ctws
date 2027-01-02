@@ -53,6 +53,20 @@ export const inTheLog =
   }
 
 /**
+ * `replaced` of the answer to a change in a team: what each field that it names `was` under the lock.
+ * An Undo has none, and a private workspace has nobody else who could have changed it.
+ */
+export function replacedBy<T extends object>(
+  ctx: Actor,
+  patch: { ifStill?: unknown; [field: string]: unknown },
+  was: T,
+): { replaced?: Partial<T> } {
+  if (!ctx.isTeam || patch.ifStill) return {}
+  const fields = Object.keys(patch).filter((field) => field in was)
+  return { replaced: Object.fromEntries(fields.map((f) => [f, was[f as keyof T]])) as Partial<T> }
+}
+
+/**
  * Throws when one of the fields of `ifStill` is not so any more: the action that an Undo takes back
  * left them so. Call it with the row locked. It names who else changed one of them, where there is
  * one. Where the person has himself made all that the Undo writes as in `next`, the Undo has gone

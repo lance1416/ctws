@@ -8,6 +8,7 @@ import type {
 import { withDifference } from '../../../platform/forms/listChange'
 import { ApiError, type CallOptions } from '../../../platform/http/api'
 import { ifStill } from '../../../platform/http/ifStill'
+import { asReplaced } from '../../../platform/http/replaced'
 import { inTurn } from '../../../platform/http/inTurn'
 import {
   continueSeries,
@@ -17,7 +18,9 @@ import {
   readMoved,
   readOccurrence,
   readSeries,
+  occurrenceKeyOf,
   rejoinSeries,
+  seriesKey,
   takeBackSeries,
 } from '../api'
 import {
@@ -107,7 +110,12 @@ export async function changeMeeting(
         ...own,
         ...(isUndo && ifStill(before(m, own))),
       }),
-      takeBack: () => patchOccurrence(id, recurrenceId, { ...before(m, own), ...ifStill(own) }),
+      takeBack: () =>
+        patchOccurrence(
+          id,
+          recurrenceId,
+          asReplaced(occurrenceKeyOf(id, recurrenceId), { ...before(m, own), ...ifStill(own) }),
+        ),
     }
   }
 
@@ -123,14 +131,15 @@ export async function changeMeeting(
       })
       return readOccurrence(id, recurrenceId)
     }
-    await patchSeries(id, {
+    const back = {
       ...before(m, patch),
       ...(series ? { startsLocal: series.startsLocal, rrule: series.rrule } : {}),
       ...(series && patch.durationMinutes !== undefined
         ? { durationMinutes: series.durationMinutes }
         : {}),
       ...ifStill(leftBy(patch, isDated, saved)),
-    })
+    }
+    await patchSeries(id, asReplaced(seriesKey(id), back))
     return readOccurrence(id, recurrenceId)
   }
 

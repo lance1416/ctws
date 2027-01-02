@@ -151,6 +151,15 @@
   font-weight: inherit;
 }
 
+/* A member of the team, on the cursor's line and off it: the name stands out, and is no link. */
+.cm-md-member {
+  font-weight: 500;
+}
+
+:is(.cm-md-h1, .cm-md-h2, .cm-md-h3, .cm-md-h4, .cm-md-strong) .cm-md-member {
+  font-weight: inherit;
+}
+
 .cm-md-em {
   font-style: italic;
 }
@@ -577,9 +586,35 @@
 }
 
 [data-markdown-editor] .cm-completionDetail {
+  flex: none;
   margin-left: auto;
   font-style: normal;
   color: var(--color-muted);
+}
+
+/* A long name gives way to what tells it from another of its name. */
+[data-markdown-editor] .cm-completionLabel:has(+ .cm-completionDetail) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A team's list has its members over its things: taller, so these show too. Where the window has
+   less room the box is made lower, and the list scrolls in it. */
+[data-markdown-editor] .cm-tooltip.cm-at-team {
+  display: flex;
+  flex-direction: column;
+}
+
+[data-markdown-editor] .cm-tooltip.cm-at-team > ul {
+  min-height: 0;
+  max-height: 20rem;
+}
+
+@media (width < 64rem) {
+  [data-markdown-editor] .cm-tooltip.cm-at-team > ul {
+    max-height: 12rem;
+  }
 }
 
 /* Ctrl F's places in the note. The bar's one is solid: on light the deeper amber, as white on warn

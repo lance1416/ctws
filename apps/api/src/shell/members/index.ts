@@ -2,6 +2,6 @@
 export { changedBy, lastChangedBy, signed, signersOf } from './changed'
 export { NotInThisTeamError } from './errors'
 export { isPersonLeftSql } from './left'
-export { assertStill, inTheLog, isOfField, nameOfOther } from './since'
+export { assertStill, inTheLog, isOfField, nameOfOther, replacedBy } from './since'
 export { stillIn, teamIds } from './team'
 export { teamMember, whoAre } from './who'

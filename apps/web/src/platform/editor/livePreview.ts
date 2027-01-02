@@ -10,7 +10,7 @@ import {
 } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, keymap } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
-import { fromLinkWords, headingWords, untagged } from '@ctws/core'
+import { fromLinkWords, headingWords, memberIn, untagged } from '@ctws/core'
 import { mentionOf, taggedLine } from '../notes/mention'
 import { drawnFrom, LEAD, ListIndent, pastSpace } from './listIndent'
 import { headingStep } from './outline'
@@ -29,6 +29,7 @@ import {
   TableWidget,
 } from './widgets'
 import { BLOCK_MATH, INLINE_MATH } from './literal'
+import { wholeMention } from './wholeMention'
 
 /**
  * Markdown drawn as it will read, except where the cursor is: on the lines the selection touches
@@ -301,7 +302,8 @@ function insideCode(state: EditorState, pos: number): boolean {
 }
 
 /**
- * `[words](address)`: a mention a chip, its words, or the words with their marks; any other link
+ * `[words](address)`: a mention a chip, its words, or the words with their marks; a member their
+ * name; any other link
  * underlined words, its address shown on the cursor's line, cut short; `[words][name]` with no such
  * name in the text stays as typed. False for brackets that are no link.
  */
@@ -340,12 +342,21 @@ function link(
       )
       return true
     }
-    // On the cursor's line the words alone, as they were typed: its address is nobody's to read.
+    // On the cursor's line the words alone: its address is nobody's to read.
     const at = words.startsWith('@') ? 1 : 0
     out.push(hide.range(node.from, open.to))
     if (at) out.push(mark.range(open.to, open.to + at))
     if (open.to + at < close.from) out.push(style('cm-md-mention').range(open.to + at, close.from))
     out.push(hide.range(close.from, node.to))
+    escapes(node, out)
+    return true
+  }
+  if (memberIn(address)) {
+    out.push(hide.range(node.from, open.to), hide.range(close.from, node.to))
+    if (open.to < close.from) out.push(style('cm-md-member').range(open.to, close.from))
+    escapes(node, out)
+    if (active) return true
+    tail(state, close.from, node.to, out)
     return true
   }
   if (open.to < close.from && isFollowed(address))
@@ -363,6 +374,11 @@ function link(
   if (!cursorIn && address.length - scheme > 1)
     out.push(Decoration.replace({ widget: new EllipsisWidget() }).range(url.from + scheme, url.to))
   return true
+}
+
+/** The `\` before a bracket, a backtick or a `$` of a mention's name: never read, so never shown. */
+function escapes(link: SyntaxNode, out: Range<Decoration>[]) {
+  for (const { from } of link.getChildren('Escape')) out.push(hide.range(from, from + 1))
 }
 
 /** An address on its own, as the reader links it: its `<` and `>` marks, on the cursor's line. */
@@ -619,6 +635,7 @@ export const livePreview = StateField.define<Preview>({
     EditorView.outerDecorations.from(field, (p) => p.outer),
     // A chip or a box is one thing to the cursor: it steps over it and deletes it whole.
     EditorView.atomicRanges.of((view) => view.state.field(field).atomic),
+    wholeMention((state) => state.field(field, false)?.atomic ?? null),
     // Up and down step over a drawn block, as CodeMirror moves by what is on screen: into it
     // instead, which shows its source.
     Prec.high(

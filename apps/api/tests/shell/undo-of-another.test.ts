@@ -661,3 +661,151 @@ describe('the Undo of why two things are connected', () => {
     expect(over.undo).toEqual([{ do: 'why', relationId, note: null }])
   })
 })
+
+describe('a change in a team says what it replaced, for its Undo', () => {
+  it('of each field that it names, though the page showed another value', async () => {
+    const id = await createTask(ada.at, project, 'Paint')
+    const dueAt = '2026-10-30T12:00:00.000Z'
+    await patch(bo, task(id), { status: 'in_progress', assigneeId: bo.id, dueAt })
+    const body = { status: 'done', assigneeId: ada.id, dueAt: null }
+    expect((await patch(ada, task(id), body)).replaced).toEqual({
+      status: 'in_progress',
+      assigneeId: bo.id,
+      dueAt,
+    })
+    const undo = { status: 'in_progress', ifStill: { status: 'done' } }
+    expect(await patch(ada, task(id), undo)).not.toHaveProperty('replaced')
+    expect(await patch(ada, task(id), { notes: 'Green' })).not.toHaveProperty('replaced')
+  })
+
+  it('of a move, where it was, the one after it and the stages it took', async () => {
+    const other = await createProject(ada.at, 'Other')
+    const third = await createProject(ada.at, 'Third')
+    const { stages } = await ok(ada.at, 'PUT', `/projects/${other}/stages`, {
+      stages: [{ name: 'Chosen' }],
+    })
+    const stageId = stages[0].id
+    const id = await createTask(ada.at, project, 'House')
+    const under = await createTask(ada.at, project, 'Paint', id)
+    const next = await createTask(ada.at, other, 'Next')
+    await patch(bo, task(id), { projectId: other, parentId: null, beforeId: next })
+    await patch(bo, task(under), { stageId })
+    const at = { projectId: other, parentId: null }
+    const away = await patch(ada, task(id), { projectId: third, parentId: null })
+    expect(away.replaced).toEqual({ ...at, beforeId: next, stages: [{ id: under, stageId }] })
+    const last = await patch(ada, task(next), { projectId: third, parentId: null })
+    expect(last.replaced).toEqual({ ...at, beforeId: null })
+  })
+
+  it('of the first subtask, moved or made, what its parent was', async () => {
+    const own = { scheduledOn: TODAY, status: 'in_progress' } as const
+    const first = await createTask(ada.at, project, 'House', undefined, own)
+    const id = await createTask(ada.at, project, 'Paint')
+    const second = await createTask(ada.at, project, 'Garden', undefined, own)
+    const under = (parentId: string) => ({ projectId: project, parentId })
+    const moved = await patch(ada, task(id), under(first))
+    expect(moved.replaced.parent).toEqual({ id: first, ...own })
+    const made = await ok(ada.at, 'POST', '/tasks', { title: 'Dig', ...under(second) })
+    expect(made.replaced).toEqual({ parent: { id: second, ...own } })
+    const again = await ok(ada.at, 'POST', '/tasks', { title: 'Sow', ...under(second) })
+    expect(again).not.toHaveProperty('replaced')
+  })
+
+  it('of a project, and of the line of why two things are connected', async () => {
+    await patch(bo, `/projects/${project}`, { purpose: 'A quiet room', color: 'teal' })
+    const body = { purpose: 'A loud room', archived: true }
+    const { replaced } = await patch(ada, `/projects/${project}`, body)
+    expect(replaced).toEqual({ purpose: 'A quiet room', archived: false })
+    await patch(ada, `/projects/${project}`, { archived: false })
+
+    const [from, to] = [
+      { type: 'task', id: await createTask(ada.at, project, 'One') },
+      { type: 'task', id: await createTask(ada.at, project, 'Two') },
+    ]
+    const ends = { from, to, as: 'link', why: 'Same day' }
+    const made = await ok(bo.at, 'POST', '/connections', ends)
+    const url = `/relations/${made.undo[0].relationId}`
+    expect((await patch(ada, url, { note: 'Same wall' })).replaced).toEqual({ note: 'Same day' })
+  })
+
+  it('of a meeting, of one date of it and of its members', async () => {
+    const first = '2026-10-26T09:00'
+    const second = '2026-11-02T09:00'
+    const { meetingId } = await ok(ada.at, 'POST', '/meetings', {
+      title: 'Standup',
+      startsLocal: first,
+      timeZone: 'Europe/London',
+      durationMinutes: 30,
+      rrule: 'FREQ=WEEKLY',
+    })
+    const url = `/meetings/${meetingId}`
+    await patch(bo, url, { title: 'Daily', members: [bo.id] })
+    const body = { title: 'Early', members: [ada.id] }
+    const named = await patch(ada, url, body)
+    expect(named.replaced).toEqual({ title: 'Daily', members: [bo.id] })
+    // Of the series, whatever date the change names.
+    const moved = await patch(ada, url, { startsLocal: '2026-11-02T10:00', at: second })
+    expect(moved.replaced).toMatchObject({ startsLocal: first, rrule: 'FREQ=WEEKLY' })
+
+    const one = `${url}/occurrences/${moved.startsLocal}`
+    await patch(bo, one, { startsLocal: '2026-10-26T12:00' })
+    const last = await patch(ada, one, { startsLocal: '2026-10-26T14:00' })
+    expect(last.replaced).toEqual({ startsLocal: '2026-10-26T12:00' })
+    const whole = { from: moved.startsLocal, title: 'Late' }
+    const all = await ok(ada.at, 'POST', `${url}/successors`, whole)
+    expect(all.replaced).toEqual({ title: 'Early' })
+  })
+
+  it('and a private workspace says nothing of it', async () => {
+    const inbox = await createProject(root, 'Own')
+    const over = await createTask(root, inbox, 'House', undefined, { scheduledOn: TODAY })
+    const id = await createTask(root, inbox, 'Paint')
+    const meeting = await ok(root, 'POST', '/meetings', {
+      title: 'Standup',
+      startsLocal: '2026-10-26T09:00',
+      timeZone: 'Europe/London',
+      durationMinutes: 30,
+    })
+    const answers = [
+      await ok(root, 'PATCH', task(id), { status: 'done' }),
+      await ok(root, 'PATCH', task(id), { projectId: inbox, parentId: over }),
+      await ok(root, 'PATCH', `/projects/${inbox}`, { purpose: 'Mine' }),
+      await ok(root, 'PATCH', `/meetings/${meeting.meetingId}`, { title: 'Early' }),
+    ]
+    for (const answer of answers) expect(answer).not.toHaveProperty('replaced')
+  })
+})
+
+describe('opening a repeating task again says whose change keeps the next one', () => {
+  const finished = async (who: Person) => {
+    const more = { scheduledOn: TODAY, repeat: weekly }
+    const id = await createTask(who.at, project, 'Rent', undefined, more)
+    const { nextId } = await patch(who, task(id), { status: 'done' })
+    return { id, next: nextId as string }
+  }
+  const undo = { status: 'todo', ifStill: { status: 'done' } }
+
+  it('with the name of Bo, and nothing when it goes', async () => {
+    const { id, next } = await finished(ada)
+    await patch(bo, task(next), { title: 'Rent and water' })
+    expect((await patch(ada, task(id), undo)).nextKept).toEqual({ by: 'Bo' })
+    const other = await finished(ada)
+    const back = await patch(ada, task(other.id), undo)
+    expect(back).toMatchObject({ status: 'todo', nextId: null })
+    expect(back).not.toHaveProperty('nextKept')
+  })
+
+  it('and not when it is the person who changed it, or in a private workspace', async () => {
+    const { id, next } = await finished(ada)
+    await patch(ada, task(next), { title: 'Rent and water' })
+    expect(await patch(ada, task(id), undo)).not.toHaveProperty('nextKept')
+    const inbox = await createProject(root, 'Own')
+    const more = { scheduledOn: TODAY, repeat: weekly }
+    const own = await createTask(root, inbox, 'Rent', undefined, more)
+    const { nextId } = await ok(root, 'PATCH', task(own), { status: 'done' })
+    await ok(root, 'PATCH', task(nextId), { title: 'Rent and water' })
+    const back = await ok(root, 'PATCH', task(own), { status: 'todo' })
+    expect(back.nextId).toBe(nextId)
+    expect(back).not.toHaveProperty('nextKept')
+  })
+})

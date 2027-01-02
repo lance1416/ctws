@@ -396,6 +396,229 @@ test('the purpose of a project goes back, unless somebody has written another', 
   await expect(page.getByRole('button', { name: 'Purpose: A small room' })).toBeVisible()
 })
 
+/**
+ * The page shows what it read: what Bo does after that it does not know of until its next write.
+ */
+test.describe('what a page did not show yet when somebody had changed it', () => {
+  test('is put back, of one task and of several', async ({ page, browser }) => {
+    const { team, ada, bo } = await withBo(page, browser)
+    const pid = await project(ada, 'Office')
+    const ids: string[] = []
+    for (const title of ['Order', 'Paint', 'Sweep']) ids.push(await task(ada, pid, title))
+    const statuses = () => Promise.all(ids.map((id) => statusOf(ada, id)))
+    await openTeamTree(page, team, pid, 'Sweep')
+    await bo('PATCH', `/tasks/${ids[0]}`, { status: 'in_progress' })
+    await finish(page, 'Order')
+    await expect.poll(statuses).toEqual(['done', 'todo', 'todo'])
+    await undo(page)
+    await expect.poll(statuses).toEqual(['in_progress', 'todo', 'todo'])
+
+    await openTeamTree(page, team, pid, 'Sweep')
+    await bo('PATCH', `/tasks/${ids[1]}`, { status: 'in_progress' })
+    await pick(page, 'Paint', 'Sweep')
+    await page.getByRole('button', { name: 'Mark done' }).click()
+    await expect(foot(page)).toContainText('2 tasks done')
+    await undo(page)
+    await expect.poll(statuses).toEqual(['in_progress', 'in_progress', 'todo'])
+  })
+
+  test('is where a moved task goes back to, each of several too', async ({ page, browser }) => {
+    const { team, ada, bo } = await withBo(page, browser)
+    const pid = await project(ada, 'Office')
+    await project(ada, 'Garden')
+    const attic = await project(ada, 'Attic')
+    const ids: string[] = []
+    for (const title of ['House', 'Order', 'Paint', 'Sweep']) ids.push(await task(ada, pid, title))
+    const [house, order, paint, sweep] = ids as [string, string, string, string]
+    const placeOf = async (id: string) => {
+      const { projectId, parentId } = await read(ada, id)
+      return { projectId, parentId }
+    }
+    await openTeamTree(page, team, pid, 'Sweep')
+    await bo('PATCH', `/tasks/${order}`, { projectId: attic, parentId: null })
+    await bo('PATCH', `/tasks/${paint}`, { projectId: pid, parentId: house })
+    await pick(page, 'Order', 'Paint', 'Sweep')
+    await pickOne(page, 'Move to…', 'Garden')
+    await expect(foot(page)).toContainText('3 tasks moved to Garden')
+    await undo(page)
+    await expect.poll(() => placeOf(order)).toEqual({ projectId: attic, parentId: null })
+    expect(await placeOf(paint)).toEqual({ projectId: pid, parentId: house })
+    expect(await placeOf(sweep)).toEqual({ projectId: pid, parentId: null })
+
+    // The same of one, by its own Move to….
+    await page.goto(`/t/${team}/tasks/${sweep}`)
+    await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0)
+    await bo('PATCH', `/tasks/${sweep}`, { projectId: pid, parentId: house })
+    await taskMore(page, 'Move to…')
+    await page
+      .getByRole('dialog', { name: /^Move “/ })
+      .getByRole('option', { name: 'Garden' })
+      .click()
+    await expect(foot(page)).toContainText('Moved to Garden')
+    await undo(page)
+    await expect.poll(() => placeOf(sweep)).toEqual({ projectId: pid, parentId: house })
+  })
+
+  test('is the stage that a moved task and its subtask get again, or none', async ({
+    page,
+    browser,
+  }) => {
+    const { team, ada, bo } = await withBo(page, browser)
+    const pid = await project(ada, 'Office')
+    await project(ada, 'Garden')
+    const { stages } = await ada<{ stages: { id: string }[] }>('PUT', `/projects/${pid}/stages`, {
+      stages: [{ name: 'Chosen' }],
+    })
+    const stageId = stages[0]!.id
+    const ids: string[] = []
+    for (const [title, parent, staged] of [
+      ['House', null, true],
+      ['Roof', 0, true],
+      ['Door', 0, false],
+      ['Shed', null, true],
+    ] as const) {
+      const more = { ...(parent === null ? {} : { parentId: ids[parent] }) }
+      const id = await task(ada, pid, title, more)
+      if (staged) await ada('PATCH', `/tasks/${id}`, { stageId })
+      ids.push(id)
+    }
+    const [house, roof, door, shed] = ids as [string, string, string, string]
+    const staged = async () => {
+      const all = await Promise.all(ids.map((id) => read(ada, id)))
+      return all.map((t) => (t.projectId === pid ? t.stageId : 'away'))
+    }
+    const given: string[] = []
+    page.on('request', (r) => {
+      const body = r.method() === 'PATCH' ? (r.postDataJSON() as { stageId?: string }) : {}
+      if (body.stageId) given.push(r.url().split('/').at(-1)!)
+    })
+    const without = (id: string) => bo('PATCH', `/tasks/${id}`, { stageId: null })
+
+    await openTeamTree(page, team, pid, 'Shed')
+    for (const id of [house, roof, shed]) await without(id)
+    await bo('PATCH', `/tasks/${door}`, { stageId })
+    await pick(page, 'House', 'Shed')
+    await pickOne(page, 'Move to…', 'Garden')
+    await expect(foot(page)).toContainText('2 tasks moved to Garden')
+    await undo(page)
+    await expect.poll(staged).toEqual([null, null, stageId, null])
+    await expect.poll(() => given).toEqual([door])
+    await expect(foot(page)).toHaveCount(0)
+    expect(await staged()).toEqual([null, null, stageId, null])
+
+    // The same of one, by its own Move to….
+    for (const id of [house, roof]) await ada('PATCH', `/tasks/${id}`, { stageId })
+    await without(door)
+    await openTeamTree(page, team, pid, 'Shed')
+    await openRow(page, 'House')
+    for (const id of [house, roof]) await without(id)
+    await bo('PATCH', `/tasks/${door}`, { stageId })
+    given.length = 0
+    await taskMore(page, 'Move to…')
+    await page
+      .getByRole('dialog', { name: /^Move “/ })
+      .getByRole('option', { name: 'Garden' })
+      .click()
+    await expect(foot(page)).toContainText('Moved to Garden')
+    await undo(page)
+    await expect.poll(() => given).toEqual([door])
+    await expect.poll(staged).toEqual([null, null, stageId, null])
+  })
+
+  test('is what a row dragged under another gives back, its own and that one’s', async ({
+    page,
+    browser,
+  }) => {
+    const { team, ada, bo } = await withBo(page, browser)
+    const pid = await project(ada, 'Office')
+    const { stages } = await ada<{ stages: { id: string }[] }>('PUT', `/projects/${pid}/stages`, {
+      stages: [{ name: 'Chosen' }],
+    })
+    const stageId = stages[0]!.id
+    const pack = await task(ada, pid, 'Pack')
+    const boxes = await task(ada, pid, 'Boxes')
+    await openTeamTree(page, team, pid, 'Boxes')
+    await bo('PATCH', `/tasks/${pack}`, { status: 'in_progress' })
+    await bo('PATCH', `/tasks/${boxes}`, { stageId })
+    await moveUnder(page, 'Boxes')
+    await expect.poll(async () => (await read(ada, boxes)).parentId).toBe(pack)
+    await expect(async () => {
+      await foot(page).getByRole('button', { name: 'Undo' }).click({ timeout: 500 })
+    }).toPass()
+    await expect.poll(async () => (await read(ada, boxes)).parentId).toBeNull()
+    await expect.poll(() => statusOf(ada, pack)).toBe('in_progress')
+    expect(await read(ada, boxes)).toMatchObject({ stageId })
+  })
+
+  test('is put back of a meeting and of a project', async ({ page, browser }) => {
+    const { team, ada, bo } = await withBo(page, browser)
+    const day = dayOffset(1)
+    const { meetingId } = await ada<{ meetingId: string }>('POST', '/meetings', {
+      title: 'Dentist',
+      startsLocal: `${day}T09:00`,
+      timeZone: 'UTC',
+      durationMinutes: 30,
+    })
+    const heading = page.getByRole('heading', { level: 1 })
+    const rename = async (from: string, to: string) => {
+      await heading.getByRole('button', { name: from, exact: true }).click()
+      await page.getByRole('textbox', { name: 'Name', exact: true }).fill(to)
+      await page.keyboard.press('Enter')
+      await expect(foot(page).getByRole('button', { name: 'Undo' })).toBeVisible()
+    }
+    await page.goto(`/t/${team}/meetings/${meetingId}`)
+    await expect(heading).toHaveText('Dentist')
+    await bo('PATCH', `/meetings/${meetingId}`, { title: 'Dentist, with the forms' })
+    await rename('Dentist', 'Doctor')
+    await undo(page)
+    await expect(heading).toHaveText('Dentist, with the forms')
+
+    const pid = await project(ada, 'Office')
+    await page.goto(`/t/${team}/projects/${pid}`)
+    await expect(heading).toHaveText('Office')
+    await bo('PATCH', `/projects/${pid}`, { name: 'The new office' })
+    await rename('Office', 'Studio')
+    await undo(page)
+    await expect(heading).toHaveText('The new office')
+  })
+})
+
+test('a repeating task is open again beside the next one, which somebody has changed', async ({
+  page,
+  browser,
+}) => {
+  const { team, ada, bo } = await withBo(page, browser)
+  const pid = await project(ada, 'Office')
+  const repeat = { kind: 'rule', rule: 'FREQ=WEEKLY' }
+  const id = await task(ada, pid, 'Water the plants', { scheduledOn: dayOffset(0), repeat })
+  const nextOf = async () => (await ada<{ nextId: string | null }>('GET', `/tasks/${id}`)).nextId
+  await openTeamTree(page, team, pid, 'Water the plants')
+  await finish(page, 'Water the plants')
+  await expect.poll(nextOf).not.toBeNull()
+  await bo('PATCH', `/tasks/${await nextOf()}`, { title: 'Water the ferns' })
+  await undo(page)
+  await expect(foot(page)).toHaveText(
+    '“Water the plants” is open again. The next one stays too: Bo Berg changed it.',
+  )
+  expect(await statusOf(ada, id)).toBe('todo')
+
+  // And of several.
+  const paint = await task(ada, pid, 'Paint')
+  const hedge = await task(ada, pid, 'Trim the hedge', { scheduledOn: dayOffset(0), repeat })
+  const following = async () =>
+    (await ada<{ nextId: string | null }>('GET', `/tasks/${hedge}`)).nextId
+  await openTeamTree(page, team, pid, 'Trim the hedge')
+  await pick(page, 'Paint', 'Trim the hedge')
+  await page.getByRole('button', { name: 'Mark done' }).click()
+  await expect(foot(page)).toContainText('2 tasks done')
+  await bo('PATCH', `/tasks/${await following()}`, { title: 'Trim the tree' })
+  await undo(page)
+  await expect(foot(page)).toHaveText(
+    '“Trim the hedge” is open again. The next one stays too: Bo Berg changed it.',
+  )
+  expect([await statusOf(ada, hedge), await statusOf(ada, paint)]).toEqual(['todo', 'todo'])
+})
+
 test('in the private workspace no request says what it left', async ({ page }) => {
   await registerFreshUser(page)
   const ask = asking(page, null)

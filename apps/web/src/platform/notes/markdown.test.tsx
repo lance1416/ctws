@@ -494,3 +494,26 @@ describe('the sanitiser itself', () => {
     expect(JSON.stringify(out)).toContain('user-content-root')
   })
 })
+
+describe('a member of a team', () => {
+  const at = (name: string) =>
+    `Ask [@${name}](ctws://member/0199f0d6-0000-7000-8000-00000000000c) now`
+
+  it.each([null, () => <button>a thing</button>])(
+    'is the name, no link and nothing to press, whoever draws the mentions: %o',
+    (draw) => {
+      const html = renderToStaticMarkup(
+        <MentionContext.Provider value={draw}>
+          <NoteMarkdown source={at('Maya Lindqvist')} />
+        </MentionContext.Provider>,
+      )
+      expect(html).toContain('<span class="note-member">@Maya Lindqvist</span>')
+      expect(html).not.toMatch(/<a|<button|ctws:/)
+    },
+  )
+
+  it('reads a name with brackets or Chinese letters as it is', () => {
+    expect(render(at(String.raw`Maya \[art\] (London)`))).toContain('>@Maya [art] (London)</span>')
+    expect(render(at('苏晴'))).toContain('>@苏晴</span>')
+  })
+})

@@ -1,6 +1,6 @@
 import { follow, lineGone } from '../../platform/editor/follow'
 import { isBeforeKey, type WritingKey, writingKey } from '../../platform/editor/noteKeys'
-import type { LinkCandidate, ObjectType } from '@ctws/contracts'
+import type { LinkCandidate, ObjectType, TeamMember, WorkspaceId } from '@ctws/contracts'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   Component,
@@ -27,6 +27,7 @@ import type {
   TakenOver,
 } from '../../platform/editor/MarkdownEditor'
 import { sightOf } from '../../platform/editor/sight'
+import { space } from '../../platform/http/space'
 import { storedRange } from '../../platform/notes/mention'
 import { caretPoint, lineAtHeight } from '../../platform/ui/caretPoint'
 import { isFocusFree } from '../../platform/ui/focusFree'
@@ -40,7 +41,10 @@ import { useRegistry } from '../registry'
 import { everythingQuery } from '../search/api'
 import { recentList } from '../search/recent'
 import { KIND_ORDER, KIND_WORDS } from '../search/view'
+import { membersQuery } from '../teams/api'
+import { PersonMark } from '../teams/PersonMark'
 import { AskLink } from './AskLink'
+import { MEMBERS, MEMBERS_WAIT_MS, membersNamed, type OfferedMember } from './members'
 import { MentionChip } from './MentionChip'
 import { MentionArea, useMentionText } from './MentionArea'
 import { type LineTasks, useLineTask } from './useLineTask'
@@ -50,6 +54,9 @@ const MarkdownEditor = lazy(() => import('../../platform/editor/MarkdownEditor')
 
 /** How many of each kind `@` offers, as the text box does. */
 const PER_KIND = 4
+
+/** For how long the members read for one letter after `@` are those for the next. */
+const MEMBERS_MS = 10_000
 
 type Field = {
   /** The text as stored, mentions as links. */
@@ -266,6 +273,13 @@ class StandInOnFailure extends Component<{ standIn: ReactNode; children: ReactNo
   }
 }
 
+/** The members of a team being read, and what is known of them once that has taken too long. */
+type MembersRead = {
+  team: WorkspaceId
+  members: Promise<readonly TeamMember[]>
+  late: Promise<readonly TeamMember[] | null>
+}
+
 /**
  * What `@` needs from the app: search's ranking, each kind's mark and the chip the reader draws.
  * The marks and chips are React, drawn into the editor's own elements through portals, so they
@@ -280,7 +294,7 @@ function useEditorMentions(): { editor: EditorMentions; portals: ReactNode[] } {
   const [recent] = useState(() => (userId ? recentList(userId).map((r) => r.id) : []))
   const [drawn, setDrawn] = useState<ReadonlyMap<HTMLElement, ReactNode>>(() => new Map())
   // What search said of each thing offered, for its mark in the list.
-  const [found] = useState(() => new Map<string, LinkCandidate>())
+  const [found] = useState(() => new Map<string, LinkCandidate | OfferedMember>())
 
   const host = useCallback((node: ReactNode) => {
     const el = document.createElement('span')
@@ -292,10 +306,40 @@ function useEditorMentions(): { editor: EditorMentions; portals: ReactNode[] } {
     setDrawn((was) => new Map([...was].filter(([e]) => e !== el)))
   }, [])
 
+  const [read] = useState<{ now: MembersRead | null }>({ now: null })
+  /** The one read of them under way, so that its wait is over once and not with every letter. */
+  const membersRead = (team: WorkspaceId): MembersRead => {
+    if (read.now?.team === team) return read.now
+    const query = membersQuery(team)
+    const known = () => qc.getQueryData(query.queryKey)
+    const now: MembersRead = {
+      team,
+      // The things are offered whether or not the members could be read.
+      members: qc
+        .fetchQuery({ ...query, staleTime: MEMBERS_MS })
+        .catch(() => known() ?? [])
+        .finally(() => {
+          if (read.now === now) read.now = null
+        }),
+      late: new Promise((done) => setTimeout(() => done(known() ?? null), MEMBERS_WAIT_MS)),
+    }
+    return (read.now = now)
+  }
+
   const editor: EditorMentions = {
     search: async (words) => {
-      const hits = await qc.fetchQuery(everythingQuery(words, recent))
-      const options = KIND_ORDER.flatMap((type) =>
+      const { team } = space
+      const reading = team ? membersRead(team) : null
+      const [hits, inTime] = await Promise.all([
+        qc.fetchQuery(everythingQuery(words, recent)),
+        reading && Promise.race([reading.members, reading.late]),
+      ])
+      const members = membersNamed(words, inTime ?? [], userId)
+      const people = members.slice(0, PER_KIND).map((m): MentionOption => {
+        found.set(`member:${m.id}`, m)
+        return { ...m, section: MEMBERS }
+      })
+      const things = KIND_ORDER.flatMap((type) =>
         (hits.groups.find((g) => g.type === type)?.items.slice(0, PER_KIND) ?? []).map(
           (t): MentionOption => {
             found.set(`${t.type}:${t.id}`, t)
@@ -303,16 +347,31 @@ function useEditorMentions(): { editor: EditorMentions; portals: ReactNode[] } {
           },
         ),
       )
-      const more = hits.groups.reduce((n, g) => n + g.total, 0) - options.length
-      return { options, lastLine: more > 0 ? moreOffersWords(more) : null }
+      const options = [...people, ...things]
+      const more = hits.groups.reduce((n, g) => n + g.total, members.length) - options.length
+      return {
+        options,
+        lastLine: more > 0 ? moreOffersWords(more) : null,
+        // Late, they come in with the next letter: in a list that is up every row would move down.
+        ...(reading && !inTime && { later: reading.members }),
+      }
     },
     mark: (option) => {
+      const thing = found.get(`${option.type}:${option.id}`)
+      if (option.type === 'member')
+        return host(
+          <PersonMark
+            person={{
+              name: option.title,
+              avatarId: thing?.type === 'member' ? thing.avatarId : null,
+            }}
+          />,
+        )
       // Each kind's own mark, as search draws it: a person's initials, a project's square.
       const { Mark } = registry.relationFor(option.type)
-      const thing = found.get(`${option.type}:${option.id}`)
       const Icon = KIND_ICON[option.type]
       return host(
-        Mark && thing ? (
+        Mark && thing && thing.type !== 'member' ? (
           <Mark thing={thing} />
         ) : (
           <Icon size={14} aria-hidden="true" className={`shrink-0 ${KIND_TEXT[option.type]}`} />

@@ -114,10 +114,28 @@ const OF_NO_ACCOUNT: readonly Endpoint[] = [
   api.invitations.look,
 ]
 
-/** Whose a write is: refused if the browser has signed in as another since. A read is anyone's. */
-const accountOf = (endpoint: Endpoint, options: CallOptions | undefined) =>
-  options?.account ??
-  (endpoint.method === 'GET' || OF_NO_ACCOUNT.includes(endpoint) ? undefined : accountShown())
+/** The reads that are only for the account the page shows, by the signal each passes on. */
+const ofThisAccount = new WeakSet<AbortSignal>()
+/**
+ * Marks a read that the page makes by itself: answered for another account, it would put that one's
+ * things on this page with nobody having done anything.
+ */
+export function forThisAccount(signal: AbortSignal): AbortSignal {
+  ofThisAccount.add(signal)
+  return signal
+}
+
+/**
+ * Whose a request is: refused if the browser has signed in as another since. A read that somebody
+ * asked for is anyone's.
+ */
+function accountOf(endpoint: Endpoint, options: CallOptions | undefined): string | undefined {
+  if (options?.account) return options.account
+  if (OF_NO_ACCOUNT.includes(endpoint)) return undefined
+  const isAnyones =
+    endpoint.method === 'GET' && !(options?.signal && ofThisAccount.has(options.signal))
+  return isAnyones ? undefined : accountShown()
+}
 
 /** These answer without a session, so for no workspace. */
 const OF_NO_WORKSPACE: readonly Endpoint[] = [...OF_NO_ACCOUNT, api.auth.registration]

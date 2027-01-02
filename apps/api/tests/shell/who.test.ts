@@ -69,10 +69,10 @@ type Body = Parameters<typeof createTask>[2]
 const taskBy = async (who: Person, fields: Partial<Body> = {}) => {
   const projectId = await inboxId(ctx.db, team)
   const body: Body = { projectId, title: 'Paint', status: 'todo', ...fields }
-  return (await createTask(ctx.db, by(who), body, calendarOf(who))).id
+  return (await createTask(ctx.db, by(who), body, calendarOf(who))).task.id
 }
-const patch = (who: Person, id: TaskId, body: Parameters<typeof updateTask>[3]) =>
-  updateTask(ctx.db, by(who), id, body, calendarOf(who))
+const patch = async (who: Person, id: TaskId, body: Parameters<typeof updateTask>[3]) =>
+  (await updateTask(ctx.db, by(who), id, body, calendarOf(who))).task
 
 /** Who changed it is known while `updated_at` is of that change, or of its making. */
 async function whoOf(table: 'tasks' | 'notes' | 'meetings', id: string) {

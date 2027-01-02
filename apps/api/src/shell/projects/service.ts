@@ -13,7 +13,7 @@ import { desc, eq, sql } from 'drizzle-orm'
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core'
 import { eventLog } from '../events'
 import { madeBefore } from '../made'
-import { assertStill, inTheLog, isOfField } from '../members'
+import { assertStill, inTheLog, isOfField, replacedBy } from '../members'
 import { bury, type Grave } from '../tombstones'
 import type { Db, Queryable, Tx } from '../../platform/db/client'
 import { type Actor, type Moment, scoped } from '../../platform/db/scope'
@@ -89,10 +89,12 @@ export async function updateProject(
   ctx: Actor,
   id: ProjectId,
   patch: UpdateProjectBody,
-): Promise<Project> {
+): Promise<{ project: Project; replaced?: Partial<UpdateProjectBody> }> {
   const { workspaceId, now } = ctx
   return db.transaction(async (tx) => {
     const existing = await lockProject(tx, workspaceId, id)
+    const was = { ...existing, archived: existing.archivedAt !== null }
+    const replaced = replacedBy(ctx, patch, was)
     if (patch.ifStill)
       await assertStill(
         tx,
@@ -100,7 +102,7 @@ export async function updateProject(
         {
           ifStill: patch.ifStill,
           next: patch,
-          now: { ...existing, archived: existing.archivedAt !== null },
+          now: was,
         },
         inTheLog(tx, ctx, { type: 'project', id }, isOfField, null),
       )
@@ -117,7 +119,7 @@ export async function updateProject(
     if (patch.archived === true)
       set.archivedAt = sql`coalesce(${projects.archivedAt}, ${instant(now)})`
     if (patch.archived === false) set.archivedAt = null
-    if (Object.keys(set).length === 0) return existing
+    if (Object.keys(set).length === 0) return { project: existing, ...replaced }
 
     const [row] = await tx.update(projects).set(set).where(eq(projects.id, id)).returning()
     const log = eventLog(tx, ctx)
@@ -130,15 +132,14 @@ export async function updateProject(
         })
       }
     }
-    const wasArchived = existing.archivedAt !== null
-    if (patch.archived !== undefined && patch.archived !== wasArchived) {
+    if (patch.archived !== undefined && patch.archived !== was.archived) {
       await log.append({ type: 'project', id }, 'field_changed', {
         field: 'archived',
-        from: wasArchived,
+        from: was.archived,
         to: patch.archived,
       })
     }
-    return row!
+    return { project: row!, ...replaced }
   })
 }
 

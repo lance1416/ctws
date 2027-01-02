@@ -191,7 +191,7 @@ export function CreateTaskDialog({
       for (const id of people) await relateTask(made.id, { type: 'person', id })
       const { projectId: into, parentId: over = null, status = NEW_TASK_STATUS } = body
       sayAdded(
-        { id: made.id, projectId: into, parentId: over, status },
+        { id: made.id, projectId: into, parentId: over, status, replaced: made.replaced },
         before,
         over === null
           ? undefined
