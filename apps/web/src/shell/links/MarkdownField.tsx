@@ -1,4 +1,5 @@
-import { isBeforeKey } from '../../platform/editor/noteKeys'
+import { follow, lineGone } from '../../platform/editor/follow'
+import { isBeforeKey, type WritingKey, writingKey } from '../../platform/editor/noteKeys'
 import type { LinkCandidate, ObjectType } from '@ctws/contracts'
 import { useQueryClient } from '@tanstack/react-query'
 import {
@@ -17,6 +18,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import type {
+  EarlyKey,
   EditorHandle,
   EditorMentions,
   Held,
@@ -140,7 +142,18 @@ function StandIn({
   handover: RefObject<TakenOver | null>
   cursor: RefObject<Cursor | null>
 }) {
-  const mentioned = useMentionText(value, onChange)
+  // The last key pressed here that only the editor can do, which does it as it arrives.
+  const early = useRef<Pressed | null>(null)
+  const mentioned = useMentionText(value, (next) => {
+    // A task is of its line, whatever is written since.
+    if (early.current?.key === 'task') {
+      const { line } = early.current
+      early.current = lineGone(value, next, line)
+        ? null
+        : { key: 'task', line: follow(value, next, line) }
+    }
+    onChange(next)
+  })
   const stored = useRef(value)
   stored.current = value
   const area = useRef<HTMLTextAreaElement | null>(null)
@@ -164,6 +177,7 @@ function StandIn({
       handover.current = {
         selected: isIn ? selectedIn(box, stored.current) : null,
         held: heldIn(box, stored.current),
+        early: early.current && stillMeant(early.current, box),
       }
     }
   }, [handover, cursor])
@@ -175,14 +189,45 @@ function StandIn({
       aria-label={label}
       onKeyDown={(e) => {
         const { selectionStart, selectionEnd } = e.currentTarget
+        const key = writingKey(e.nativeEvent)
         if (onBefore && isBeforeKey(e.nativeEvent) && selectionStart + selectionEnd === 0) {
           e.preventDefault()
           onBefore()
+        } else if (key) {
+          e.preventDefault()
+          early.current = pressed(key, e.currentTarget, stored.current, early.current)
         } else box.onKeyDown?.(e)
       }}
       {...(placeholder ? { placeholder } : {})}
     />
   )
+}
+
+/** A key for the editor to do: a task's with its line, any other with what was selected. */
+type Pressed =
+  { key: 'task'; line: number } | { key: Exclude<WritingKey, 'task'>; from: number; to: number }
+
+function pressed(
+  key: WritingKey,
+  { selectionStart: from, selectionEnd: to }: HTMLTextAreaElement,
+  stored: string,
+  before: Pressed | null,
+): Pressed | null {
+  if (key === 'task') {
+    const [at] = storedRange(stored, from, from)
+    return { key, line: stored.slice(0, at).lastIndexOf('\n') + 1 }
+  }
+  // Bold and then not, as the editor has it.
+  const isOff = key !== 'link' && before?.key === key && before.from === from && before.to === to
+  return isOff ? null : { key, from, to }
+}
+
+/** Words typed since, or the cursor moved, show that the writing has gone on; a task stays its line's. */
+function stillMeant(early: Pressed, box: HTMLTextAreaElement): EarlyKey | null {
+  if (early.key === 'task') return early
+  return early.from === box.selectionStart && early.to === box.selectionEnd
+    ? { key: early.key }
+    : null
 }
 
 /**
