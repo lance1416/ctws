@@ -188,9 +188,7 @@ export async function assertLineStill(
     .where(within(scoped(relations, ctx.workspaceId), eq(relations.id, id)))
     .for('update')
   if (!row) return
-  // Where there was no line and is none, whoever took one away since has nothing to lose.
-  const by = row.note === null && ifStill.note === null ? null : row.notedById
-  await assertStill(tx, ctx, { ifStill, next, now: row }, () => Promise.resolve(by))
+  await assertStill(tx, ctx, { ifStill, next, now: row }, () => Promise.resolve(row.notedById))
 }
 
 /**

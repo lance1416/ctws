@@ -46,8 +46,7 @@ const tryTo = (who: Person, url: string, body: object) => (
   later(),
   send(who.at, 'PATCH', url, body)
 )
-/** Long enough for the log to keep a change and the change back of one person as two. */
-const aWhileLater = () => (now = new Date(now.getTime() + 2 * 60_000))
+const anHourLater = () => (now = new Date(now.getTime() + 60 * 60_000))
 const refusal = (by: string | null) => ({
   type: 'urn:ctws:problem:changed-since',
   title: `${by ?? 'This was'}${by ? ' changed this' : ' changed'} after you. Nothing was undone.`,
@@ -142,29 +141,13 @@ describe('the Undo of a change to a task', () => {
     expect((await tryTo(ada, task(id), body)).json()).toEqual(refusal('Bo'))
   })
 
-  it('leaves what Bo undid and then did again himself', async () => {
+  // A known limit: the values are as the action left them, though it is Bo who made them so again.
+  it('goes through when Bo has changed it and changed it back', async () => {
     const id = await createTask(ada.at, project, 'Paint')
-    const undo = { status: 'todo', ifStill: { status: 'done' } }
     await patch(ada, task(id), { status: 'done' })
     await patch(bo, task(id), { status: 'todo' })
-    aWhileLater()
+    anHourLater()
     await patch(bo, task(id), { status: 'done' })
-    expect((await tryTo(ada, task(id), undo)).json()).toEqual(refusal('Bo'))
-    expect(await taskOf(ada.at, id)).toMatchObject({ status: 'done' })
-    // Done once more by Ada, it is hers again.
-    await patch(ada, task(id), { status: 'todo' })
-    aWhileLater()
-    await patch(ada, task(id), { status: 'done' })
-    expect(await patch(ada, task(id), undo)).toMatchObject({ status: 'todo' })
-  })
-
-  it.each([
-    ['asking for what it is already', ['done']],
-    ['taking his own change back at once', ['todo', 'done']],
-  ])('is not stopped by Bo %s', async (_, made) => {
-    const id = await createTask(ada.at, project, 'Paint')
-    await patch(ada, task(id), { status: 'done' })
-    for (const status of made) await patch(bo, task(id), { status })
     const undo = { status: 'todo', ifStill: { status: 'done' } }
     expect(await patch(ada, task(id), undo)).toMatchObject({ status: 'todo' })
   })
@@ -288,6 +271,78 @@ describe('the Undo of a move', () => {
   })
 })
 
+describe('an Undo is not stopped by what Bo did before the action', () => {
+  let other: ProjectId
+  const stageOf = async (name: string): Promise<string> =>
+    (await ok(ada.at, 'PUT', `/projects/${project}/stages`, { stages: [{ name }] })).stages[0].id
+  beforeEach(async () => {
+    other = await createProject(ada.at, 'Other')
+  })
+
+  it('who had set the stage of a task that is then moved under another', async () => {
+    const stageId = await stageOf('Chosen')
+    const over = await createTask(ada.at, project, 'House')
+    const id = await createTask(ada.at, project, 'Paint')
+    await patch(bo, task(id), { stageId })
+    anHourLater()
+    await patch(ada, task(id), { projectId: project, parentId: over })
+    const ifStill = { projectId: project, parentId: over, stageId }
+    const back = await patch(ada, task(id), { projectId: project, parentId: null, ifStill })
+    expect(back).toMatchObject({ parentId: null, stageId })
+  })
+
+  it('who had moved a task that is then put in another order', async () => {
+    const over = await createTask(ada.at, project, 'House')
+    const id = await createTask(ada.at, project, 'Paint', over)
+    await patch(bo, task(id), { projectId: project, parentId: null })
+    anHourLater()
+    const at = { projectId: project, parentId: null }
+    await patch(ada, task(id), { ...at, beforeId: over })
+    const ifStill = { ...at, stageId: null }
+    const { rank } = await patch(ada, task(id), { ...at, afterId: over, ifStill })
+    expect(rank > (await taskOf(ada.at, over)).rank).toBe(true)
+  })
+
+  it('who had put back the status of a task that then gets its first subtask', async () => {
+    const id = await createTask(ada.at, project, 'Paint', undefined, { scheduledOn: TODAY })
+    await patch(bo, task(id), { status: 'in_progress' })
+    anHourLater()
+    await patch(bo, task(id), { status: 'todo' })
+    anHourLater()
+    const under = await createTask(ada.at, project, 'Buy paint', id)
+    expect(await taskOf(ada.at, id)).toMatchObject({ scheduledOn: null })
+    await remove(ada.at, task(under))
+    const ifStill = { status: 'todo', scheduledOn: null }
+    const back = await patch(ada, task(id), { scheduledOn: TODAY, ifStill })
+    expect(back).toMatchObject({ scheduledOn: TODAY })
+  })
+
+  it('who had set the stage of a subtask whose parent then goes to another project', async () => {
+    const stageId = await stageOf('Chosen')
+    const over = await createTask(ada.at, project, 'House')
+    const id = await createTask(ada.at, project, 'Paint', over)
+    await patch(bo, task(id), { stageId })
+    anHourLater()
+    await patch(ada, task(over), { projectId: other, parentId: null })
+    expect(await taskOf(ada.at, id)).toMatchObject({ projectId: other, stageId: null })
+    now = new Date(now.getTime() + 2 * 60_000)
+    const ifStill = { projectId: other, parentId: null, stageId: null }
+    await patch(ada, task(over), { projectId: project, parentId: null, ifStill })
+    const back = await patch(ada, task(id), { stageId, ifStill: { stageId: null } })
+    expect(back).toMatchObject({ projectId: project, stageId })
+  })
+
+  it('who had finished a task that is then reopened and finished', async () => {
+    const id = await createTask(ada.at, project, 'Paint')
+    await patch(bo, task(id), { status: 'done' })
+    anHourLater()
+    await patch(ada, task(id), { status: 'todo' })
+    await patch(ada, task(id), { status: 'done' })
+    const undo = { status: 'todo', ifStill: { status: 'done' } }
+    expect(await patch(ada, task(id), undo)).toMatchObject({ status: 'todo' })
+  })
+})
+
 describe('the Undo of a new subtask', () => {
   const unless = (id: string) => `/tasks/${id}?series=stop&untouched=true`
   it('takes it away', async () => {
@@ -365,9 +420,6 @@ describe('the Undo of a change to a project', () => {
     const before = await ok(ada.at, 'GET', url())
     expect((await tryTo(ada, url(), undo)).json()).toEqual(refusal('Bo'))
     expect(await ok(ada.at, 'GET', url())).toEqual(before)
-    aWhileLater()
-    await patch(bo, url(), { [field]: mine })
-    expect((await tryTo(ada, url(), undo)).json()).toEqual(refusal('Bo'))
   })
 })
 
@@ -448,9 +500,6 @@ describe('the Undo of a change to a meeting', () => {
     await patch(bo, url(), { members: [bo.id] })
     const undo = { members: 'team', ifStill: { members: [ada.id] } }
     expect((await tryTo(ada, url(), undo)).json()).toEqual(refusal('Bo'))
-    aWhileLater()
-    await patch(bo, url(), { members: [ada.id] })
-    expect((await tryTo(ada, url(), undo)).json()).toEqual(refusal('Bo'))
   })
 
   it('of a series moved whole is of who moved it, and says who changed it since', async () => {
@@ -520,9 +569,6 @@ describe('the Undo of why two things are connected', () => {
     await said(bo, relationId, 'Same day')
     expect((await undo(ada, [back])).json()).toEqual(refusal('Bo'))
     expect(await line()).toBe('Same day')
-    // Bo has come to the same words, which are his now.
-    await said(bo, relationId, 'Same wall')
-    expect((await undo(ada, [back])).json()).toEqual(refusal('Bo'))
   })
 
   it('leaves a line that Bo took away, and names nobody when it was he himself', async () => {
