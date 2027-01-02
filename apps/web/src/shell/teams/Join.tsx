@@ -1,4 +1,4 @@
-import { api, type InvitationLook, type MeResponse } from '@ctws/contracts'
+import { api, type InvitationLook, type MeResponse, TRACE_DAYS } from '@ctws/contracts'
 import { cityOf } from '@ctws/core/clock'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useState } from 'react'
@@ -247,6 +247,7 @@ function NewAccount({ token, look, onOver }: Opened) {
             rule
           />
           <WhatTheySee timezone={timezone} />
+          <WhatTheServerKeeps />
         </div>
       </JoinForm>
       <p className="mt-4 text-ui text-muted">
@@ -340,6 +341,7 @@ function JoinAs({ me, token, look, onOver }: Opened & { me: MeResponse }) {
             <WhatTheySee timezone={me.timezone} />
           </div>
         )}
+        <WhatTheServerKeeps />
       </JoinForm>
       <button
         type="button"
@@ -364,6 +366,14 @@ function WhatTheySee({ timezone }: { timezone: string }) {
     </p>
   )
 }
+
+/** Said before there is a first sign-in to keep. */
+const WhatTheServerKeeps = () => (
+  <p className="mt-1.5 text-meta text-muted">
+    Who runs this server sees when you sign in, from which network address and with which browser,
+    for {TRACE_DAYS} days.
+  </p>
+)
 
 function JoinForm({
   onSubmit,

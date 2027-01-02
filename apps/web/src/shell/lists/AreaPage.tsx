@@ -53,8 +53,8 @@ export function AreaPage({
   more?: ReactNode
   /** A line under the title on what the list holds. */
   about?: ReactNode
-  /** Left out while there is nothing to find. */
-  search?: (ListText & { label: string }) | undefined
+  /** Left out while there is nothing to find; `wide` where its words need the room. */
+  search?: (ListText & { label: string; wide?: boolean }) | undefined
   filters?: ReactNode
   sort?: ReactNode
   /** What acts on the whole list, at the end of the tools. */
@@ -207,14 +207,15 @@ function ActionButton({ action, phone = false }: { action: AreaAction; phone?: b
 function SearchBox({
   box,
   label,
+  wide = false,
   typed,
   type,
   settle,
-}: ListText & { label: string; box: { current: HTMLInputElement | null } }) {
+}: ListText & { label: string; wide?: boolean; box: { current: HTMLInputElement | null } }) {
   return (
     <label
       data-field
-      className="flex h-7 w-55 shrink-0 items-center gap-2 rounded-control border border-line-strong bg-panel px-2 text-muted max-lg:h-11 max-lg:w-full max-lg:px-3"
+      className={`flex h-7 ${wide ? 'w-60' : 'w-55'} shrink-0 items-center gap-2 rounded-control border border-line-strong bg-panel px-2 text-muted max-lg:h-11 max-lg:w-full max-lg:px-3`}
     >
       <PLACE_ICON.search size={14} aria-hidden="true" className="shrink-0" />
       <input

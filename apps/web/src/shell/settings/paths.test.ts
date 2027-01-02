@@ -17,7 +17,7 @@ it('has no Teams for an account that is in none and cannot make one', () => {
   ])
 })
 
-it('has Teams after Account for a member, and for who can make the first one', () => {
+it('has Teams after Account for a member, and for the admin, who has Sign-ins too', () => {
   const withTeams = [
     'Profile',
     'Account',
@@ -28,5 +28,5 @@ it('has Teams after Account for a member, and for who can make the first one', (
     'Recently deleted',
   ]
   expect(labels([team], false)).toEqual(withTeams)
-  expect(labels([], true)).toEqual(withTeams)
+  expect(labels([], true)).toEqual(withTeams.toSpliced(3, 0, 'Sign-ins'))
 })

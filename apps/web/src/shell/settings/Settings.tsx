@@ -21,11 +21,13 @@ import {
 } from './paths'
 import { Profile } from './Profile'
 import { ShortcutsSection } from './ShortcutsSection'
+import { SignInsSection } from './SignInsSection'
 
 const PAGE: Record<SectionId, ComponentType> = {
   profile: Profile,
   account: AccountSection,
   teams: Teams,
+  'sign-ins': SignInsSection,
   preferences: Preferences,
   shortcuts: ShortcutsSection,
   data: DataSection,

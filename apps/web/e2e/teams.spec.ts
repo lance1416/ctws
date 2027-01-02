@@ -55,6 +55,7 @@ test('an admin without a name gives one with the first team, and is in it', asyn
     'Profile',
     'Account',
     'Teams',
+    'Sign-ins',
     'Preferences',
     'Shortcuts',
     'Data',

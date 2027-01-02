@@ -510,6 +510,32 @@ export function makeAdmin(email: string): void {
   if (!out.includes('UPDATE 1')) throw new Error(`makeAdmin: no row updated: ${out}`)
 }
 
+/**
+ * Lines of the admin's list of sign-ins for the account of `email`, newest first. Each is at a
+ * clock time some days before today in `zone`, so that the page's words for it are known.
+ */
+export function signInLines(
+  email: string,
+  zone: string,
+  lines: { what: string; days: number; time: string; address: string; browser: string }[],
+): void {
+  const words = lines.flatMap((l) => [l.what, l.time, l.address, l.browser, zone])
+  if (!/^[\w.@-]+$/.test(email) || !words.every((word) => /^[\w:./ ]+$/.test(word)))
+    throw new Error('signInLines: refusing a malformed argument')
+  const values = lines.map(
+    ({ what, days, time, address, browser }) =>
+      `(${Number(days)}, '${time}'::time, '${what}', '${address}', '${browser}')`,
+  )
+  const out = psql(
+    `insert into trace_lines (id, at, what, user_id, address, browser) ` +
+      `select gen_random_uuid(), ((now() at time zone '${zone}')::date - days + time) ` +
+      `at time zone '${zone}', what, users.id, address, browser ` +
+      `from users, (values ${values.join(', ')}) v(days, time, what, address, browser) ` +
+      `where email = '${email}'`,
+  )
+  if (!out.includes(`INSERT 0 ${lines.length}`)) throw new Error(`signInLines: ${out}`)
+}
+
 /** Gives the signed-in account its name, which whoever is in a team has. */
 export async function nameAccount(page: Page, name: string): Promise<void> {
   const [givenName, familyName = null] = name.split(' ')

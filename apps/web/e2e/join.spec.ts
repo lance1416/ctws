@@ -18,6 +18,9 @@ const OVER = 'This invitation does not work any more'
 
 const pathOf = (page: Page) => new URL(page.url()).pathname
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name })
+/** What is kept of each sign-in, said before there is one. */
+const KEPT =
+  'Who runs this server sees when you sign in, from which network address and with which browser, for 90 days.'
 const box = (page: Page, name: string) => page.getByLabel(name, { exact: true })
 const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click()
 
@@ -112,6 +115,7 @@ test.describe('an invitation', () => {
     await expect(
       page.getByText('The team sees your name and your time zone, Toronto.'),
     ).toBeVisible()
+    await expect(page.getByText(KEPT, { exact: true })).toBeVisible()
     await expect(box(page, 'Password')).toHaveAccessibleDescription('At least 12 characters.')
     for (const [name, fills] of [
       ['Name', 'name'],
@@ -224,6 +228,7 @@ test.describe('an invitation', () => {
     await named(page, 'Owen', 'Park')
     await page.goto(`/join/${token}`)
     await expect(page.getByText('Owen Park')).toBeVisible()
+    await expect(page.getByText(KEPT, { exact: true })).toBeVisible()
     await page.reload()
     await expect(page.getByText(email)).toBeVisible()
     await expect(page.getByRole('textbox')).toHaveCount(0)

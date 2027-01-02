@@ -9,18 +9,25 @@ export const SECTIONS: readonly { id: SectionId; label: string }[] = [
   { id: 'profile', label: 'Profile' },
   { id: 'account', label: 'Account' },
   { id: 'teams', label: 'Teams' },
+  { id: 'sign-ins', label: 'Sign-ins' },
   { id: 'preferences', label: 'Preferences' },
   { id: 'shortcuts', label: 'Shortcuts' },
   { id: 'data', label: 'Data' },
   { id: 'deleted', label: 'Recently deleted' },
 ]
 
-/** The sections this account has: Teams is for who is in one, or can make the first. */
+/**
+ * The sections this account has: Teams is for who is in one, or can make the first. Sign-ins is for
+ * the admin, who alone is offered to make a team.
+ */
 export function sectionsOf(
   me: Pick<MeResponse, 'teams' | 'teamsOffered'> | null | undefined,
 ): typeof SECTIONS {
-  const hasTeams = me != null && (me.teams.length > 0 || me.teamsOffered)
-  return hasTeams ? SECTIONS : SECTIONS.filter((s) => s.id !== 'teams')
+  const isOffered = me?.teamsOffered ?? false
+  const hasTeams = isOffered || (me?.teams.length ?? 0) > 0
+  return SECTIONS.filter(
+    ({ id }) => (id !== 'teams' || hasTeams) && (id !== 'sign-ins' || isOffered),
+  )
 }
 
 export const SETTINGS_PATH = '/settings'

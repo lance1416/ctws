@@ -3,6 +3,7 @@
  * everywhere; nothing else imports `lucide-react` (the lint). Grey unless the icon names a kind or
  * a state; red only when it destroys.
  */
+import type { Traced } from '@ctws/contracts'
 import type { ComponentProps, ComponentType } from 'react'
 import {
   Archive,
@@ -75,6 +76,7 @@ import {
   ListFilter,
   ListTree,
   Lock,
+  LogIn,
   LogOut,
   Mail,
   Mailbox,
@@ -102,6 +104,7 @@ import {
   Server,
   Settings,
   Settings2,
+  ShieldAlert,
   Shapes,
   SlidersHorizontal,
   Split,
@@ -121,6 +124,7 @@ import {
   UserRound,
   UserRoundCheck,
   UserRoundMinus,
+  UserRoundPlus,
   UserRoundX,
   UsersRound,
   Video,
@@ -445,11 +449,30 @@ export const SETTINGS_ICON = {
   profile: UserRound,
   account: Lock,
   teams: UsersRound,
+  'sign-ins': LogIn,
   preferences: SlidersHorizontal,
   shortcuts: Keyboard,
   data: Database,
   deleted: Trash2,
 } as const
+
+/** What the admin sees was done: with a way in to the server, and with a team. */
+export const TRACED_ICON = {
+  signed_in: LogIn,
+  sign_in_refused: ShieldAlert,
+  signed_out: LogOut,
+  password_changed: KeyRound,
+  reset_link_made: Link,
+  password_reset: KeyRound,
+  team_made: UsersRound,
+  team_deleted: Trash2,
+  team_restored: Undo2,
+  invited: Link,
+  invitation_withdrawn: Unlink,
+  joined: UserRoundPlus,
+  left: UserRoundMinus,
+  removed: UserRoundMinus,
+} satisfies Record<Traced, IconComponent>
 export const PhotoIcon = Image
 export const UploadIcon = Upload
 export const CameraIcon = Camera
