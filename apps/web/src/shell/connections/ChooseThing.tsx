@@ -2,6 +2,7 @@ import type { FoundThing, LinkCandidate, ObjectType } from '@ctws/contracts'
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { type KeyboardEvent, type ReactNode, useContext, useEffect, useRef, useState } from 'react'
 import { isUnread } from '../../platform/http/gone'
+import { space } from '../../platform/http/space'
 import { useComposing } from '../../platform/keyboard/composition'
 import { useDebouncedValue } from '../../platform/time/useDebouncedValue'
 import { BlockFailed, SkeletonRows } from '../../platform/ui/Block'
@@ -27,7 +28,7 @@ import { usePlural } from './Connections'
 import { Choice, newOf, NewChoice } from './Choice'
 
 /** The kinds in the order a page lists its connections. */
-const KINDS: readonly ObjectType[] = [
+const ALL_KINDS: readonly ObjectType[] = [
   'project',
   'person',
   'organisation',
@@ -38,7 +39,7 @@ const KINDS: readonly ObjectType[] = [
   'note',
 ]
 /** The kinds a new one is offered of, in the order they are likeliest. */
-const MAKES: readonly ObjectType[] = [
+const ALL_MAKES: readonly ObjectType[] = [
   'task',
   'meeting',
   'communication',
@@ -48,6 +49,10 @@ const MAKES: readonly ObjectType[] = [
   'organisation',
   'project',
 ]
+/** What a team has none of: these are of one's own workspace alone. */
+const OWN_ONLY: readonly ObjectType[] = ['person', 'organisation', 'communication', 'reading']
+const here = (kinds: readonly ObjectType[]) =>
+  space.team ? kinds.filter((kind) => !OWN_ONLY.includes(kind)) : kinds
 /** A message is one here, not "communication". */
 const oneOf = (type: ObjectType) => (type === 'communication' ? 'Message' : KIND_WORDS[type].one)
 
@@ -116,7 +121,7 @@ export function ChooseThing({
     ;(next < 0 ? box.current : rows[Math.min(next, rows.length - 1)])?.focus()
   }
 
-  const newOnes = (kind === null ? MAKES : [kind]).map((type) => (
+  const newOnes = (kind === null ? here(ALL_MAKES) : [kind]).map((type) => (
     <NewChoice
       key={type}
       type={type}
@@ -149,7 +154,7 @@ export function ChooseThing({
         onKeyDown={tabKeys}
         className="flex px-4 max-lg:gap-0.5 max-lg:overflow-x-auto max-lg:px-3"
       >
-        {([null, ...KINDS] as const).map((k) => (
+        {([null, ...here(ALL_KINDS)] as const).map((k) => (
           <button
             key={k ?? 'all'}
             type="button"
@@ -200,7 +205,7 @@ export function ChooseThing({
                 Make a new one, connected to {of.title}
               </h3>
               <div className="grid grid-cols-4 gap-2 max-lg:grid-cols-2">
-                {MAKES.map((type) => {
+                {here(ALL_MAKES).map((type) => {
                   const Icon = KIND_ICON[type]
                   return (
                     <button
@@ -383,11 +388,13 @@ function Found({
   useEffect(() => {
     if (!isLooking) onFound()
   })
-  const shown = KINDS.flatMap((type) => {
-    const g = every.data?.groups.find((x) => x.type === type)
-    const items = g?.items.filter((t) => !(t.type === of.type && t.id === of.id)) ?? []
-    return g && items.length > 0 ? [{ ...g, items, read: g.items.length }] : []
-  }).sort((a, b) => Number(isNamed(b.items, q)) - Number(isNamed(a.items, q)))
+  const shown = here(ALL_KINDS)
+    .flatMap((type) => {
+      const g = every.data?.groups.find((x) => x.type === type)
+      const items = g?.items.filter((t) => !(t.type === of.type && t.id === of.id)) ?? []
+      return g && items.length > 0 ? [{ ...g, items, read: g.items.length }] : []
+    })
+    .sort((a, b) => Number(isNamed(b.items, q)) - Number(isNamed(a.items, q)))
   if (isUnread(every)) return <BlockFailed what="results" onRetry={() => void every.refetch()} />
   if (shown.length === 0)
     return isLooking ? (

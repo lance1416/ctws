@@ -7,7 +7,7 @@ import { Block, BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
 import { usePhone } from '../../../platform/ui/phone'
 import { useAccountToday, useMe } from '../../../shell/auth'
 import { standIn } from '../../../platform/ui/formStyles'
-import { MarkdownField } from '../../../shell/links'
+import { MarkdownField, writeHint } from '../../../shell/links'
 import { useNoteDraft, useNoteDrafts, written } from '../../../shell/notes'
 import { dayNoteQuery, putDayNote } from '../api'
 
@@ -59,7 +59,7 @@ function Writer({ day, label, note }: { day: string; label: string; note: NoteRe
         value={state.text.body}
         onChange={(body) => drafts.write(draft, { body })}
         label={label}
-        placeholder="Write, or type @ to mention someone"
+        placeholder={writeHint()}
         className="min-h-24"
         fallback={{ rows: 4, className: `${standIn} min-h-24` }}
       />

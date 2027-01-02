@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { space } from '../../../platform/http/space'
 import type { EditorHandle } from '../../../platform/editor/MarkdownEditor'
 import { NEW_NOTE, savingWords } from '../../../platform/notes/noteDrafts'
 import { useFitText } from '../../../platform/forms/useFitText'
@@ -347,7 +348,7 @@ export function NoteEditor({
             onChange={setBody}
             label={TEXT}
             onBefore={toTitle}
-            placeholder="Start writing. # makes a heading, - [ ] a check box, @ names a person."
+            placeholder={`Start writing. # makes a heading, - [ ] a check box, @ names ${space.team ? 'a task or a meeting' : 'a person'}.`}
             // A note opened to read on a phone waits for a tap: no keyboard, no row over it.
             autoFocus={note !== null && !phone}
             className="min-h-80"
