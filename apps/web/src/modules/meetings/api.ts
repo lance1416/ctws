@@ -21,6 +21,7 @@ import {
 import { addDays } from '@ctws/core/day'
 import { queryOptions, skipToken, type QueryKey } from '@tanstack/react-query'
 import { ApiError, call, type CallOptions, everyPage } from '../../platform/http/api'
+import { keepingReplaced } from '../../platform/http/replaced'
 import { shortDay } from '../../platform/time/dates'
 import type { Repeating } from '../../shell/contract'
 import { listPages } from '../../shell/lists'
@@ -412,7 +413,11 @@ export function createMeeting(body: CreateMeetingBody): Promise<MeetingOccurrenc
   return call(api.meetings.create, { body })
 }
 
-/** Changes the whole series. */
+/** What an Undo in a team knows a series by, and one date of it. */
+export const seriesKey = (id: MeetingId) => `meeting:${id}`
+export const occurrenceKeyOf = (id: MeetingId, recurrenceId: string) =>
+  `meeting:${id}:${recurrenceId}`
+
 /** What the change is known by, to take it back; null where its fields say it all. */
 type Known = { change: string | null }
 
@@ -421,7 +426,13 @@ export function patchSeries(
   body: UpdateSeriesBody,
   options?: CallOptions,
 ): Promise<MeetingSeries & Known> {
-  return call(api.meetings.update, { params: { id }, body }, options)
+  const send = () => call(api.meetings.update, { params: { id }, body }, options)
+  if (body.ifStill) return send()
+  // A time sent is that of the date on the screen, and the series has its own.
+  return keepingReplaced(seriesKey(id), body, send, ({ startsLocal, rrule }) => ({
+    startsLocal,
+    rrule,
+  }))
 }
 
 /** Moves one occurrence or changes its length. */
@@ -430,7 +441,8 @@ export function patchOccurrence(
   recurrenceId: string,
   body: UpdateOccurrenceBody,
 ): Promise<MeetingOccurrence> {
-  return call(api.meetings.updateOccurrence, { params: { id, recurrenceId }, body })
+  const send = () => call(api.meetings.updateOccurrence, { params: { id, recurrenceId }, body })
+  return body.ifStill ? send() : keepingReplaced(occurrenceKeyOf(id, recurrenceId), body, send)
 }
 
 /** Changes a series from one occurrence on: a new series takes over there. */
@@ -439,7 +451,9 @@ export function continueSeries(
   from: string,
   body: UpdateSeriesBody,
 ): Promise<MeetingOccurrence & Known> {
-  return call(api.meetings.continueAs, { params: { id }, body: { from, ...body } })
+  return keepingReplaced(seriesKey(id), body, () =>
+    call(api.meetings.continueAs, { params: { id }, body: { from, ...body } }),
+  )
 }
 
 /** Takes back `continueSeries`, by the series it made: the occurrence, as it was before. */
