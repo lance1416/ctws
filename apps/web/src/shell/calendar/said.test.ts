@@ -18,6 +18,8 @@ const meeting = (startsAt: string, endsAt: string): CalendarEntry => ({
   repeats: false,
   projectId: null,
   projectName: null,
+  assignee: null,
+  members: null,
 })
 
 describe('an entry, said', () => {

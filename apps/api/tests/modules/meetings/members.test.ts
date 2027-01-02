@@ -115,6 +115,26 @@ describe('the members of a team’s meeting', () => {
     expect(await kept(ctx)).toEqual({ [made.meetingId]: only(bea, cy) })
   })
 
+  it('are on the calendar when they are not the whole team', async () => {
+    const { inIt, bea } = await setup()
+    await createMeeting(inIt, { ...weekly, title: 'All', rrule: null })
+    await createMeeting(inIt, {
+      ...weekly,
+      title: 'One',
+      rrule: null,
+      members: [bea.id] as never,
+    })
+    const { entries } = await ok<{ entries: CalendarEntry[] }>(
+      inIt,
+      'GET',
+      '/meetings?view=calendar&from=2026-12-01&to=2026-12-31',
+    )
+    expect(Object.fromEntries(entries.map((e) => [e.title, e.members]))).toEqual({
+      All: null,
+      One: [{ id: bea.id, name: 'Bea', avatarId: null }],
+    })
+  })
+
   it('change from all to some, which the history says once, and not when it is taken back', async () => {
     const { ctx, inIt, bea, cy } = await setup()
     const { meetingId: id } = await createMeeting(inIt, weekly)

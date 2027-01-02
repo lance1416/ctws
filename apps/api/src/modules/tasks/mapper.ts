@@ -72,7 +72,10 @@ export function toSearchResponse(t: SearchTask, reader: ReaderAndNames): SearchT
   }
 }
 
-export function toCalendarEntry(r: CalendarRow): CalendarEntry {
+export function toCalendarEntry(
+  r: CalendarRow,
+  { who }: Pick<ReaderAndNames, 'who'>,
+): CalendarEntry {
   return dayEntry({
     // A task can be both planned and due: two entries, told apart by `kind`.
     type: 'task',
@@ -83,5 +86,6 @@ export function toCalendarEntry(r: CalendarRow): CalendarEntry {
     projectId: r.projectId,
     projectName: r.projectName,
     done: r.done,
+    assignee: (r.assigneeId && who.get(r.assigneeId)) || null,
   })
 }

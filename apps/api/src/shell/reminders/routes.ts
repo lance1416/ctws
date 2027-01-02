@@ -73,6 +73,8 @@ const toCalendarEntry = ({ row, object }: Named): CalendarEntry => ({
   timeZone: null,
   turns: null,
   joinUrl: null,
+  assignee: null,
+  members: null,
   done: false,
   repeats: false,
   projectId: null,

@@ -113,7 +113,11 @@ export const taskRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
         req.query,
         app.clock(),
       )
-      return { entries: rows.map(toCalendarEntry) }
+      const who = await whoAre(
+        app.db,
+        rows.map((t) => t.assigneeId),
+      )
+      return { entries: rows.map((t) => toCalendarEntry(t, { who })) }
     }),
 
     on(api.tasks.today, async (req) => {

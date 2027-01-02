@@ -1,4 +1,4 @@
-import { calendarDate, projectId, taskId, type WorkspaceId } from '@ctws/contracts'
+import { calendarDate, projectId, taskId, userId, type WorkspaceId } from '@ctws/contracts'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Queryable } from '../../../platform/db/client'
@@ -14,6 +14,7 @@ const calendarRow = z.object({
   projectId,
   projectName: z.string(),
   done: z.boolean(),
+  assigneeId: userId.nullable(),
 })
 
 export type CalendarRow = z.output<typeof calendarRow>
@@ -34,7 +35,7 @@ export async function listTaskCalendar(
   const today = localDay(now, timezone)
   const result = await q.execute(sql`
     with visible as (
-      select t.id, t.title, t.scheduled_on, t.due_at, p.id as project_id, p.name as project_name,
+      select t.id, t.title, t.scheduled_on, t.due_at, t.assignee_id, p.id as project_id, p.name as project_name,
              ${taskOpenSql('t')} as open, t.status = 'done' as done
       from tasks t
       join projects p on p.id = t.project_id
@@ -42,13 +43,15 @@ export async function listTaskCalendar(
         and (${taskOpenSql('t')} or t.status = 'done')
     )
     select id, greatest(scheduled_on, ${today}::date) as day, title, 'planned' as kind,
-           project_id as "projectId", project_name as "projectName", false as done
+           project_id as "projectId", project_name as "projectName", false as done,
+           assignee_id as "assigneeId"
     from visible
     where open and scheduled_on is not null
       and greatest(scheduled_on, ${today}::date) between ${range.from}::date and ${range.to}::date
     union all
     select id, (due_at at time zone ${timezone})::date as day, title,
-           'due' as kind, project_id as "projectId", project_name as "projectName", done
+           'due' as kind, project_id as "projectId", project_name as "projectName", done,
+           assignee_id as "assigneeId"
     from visible
     where due_at is not null
       and (due_at at time zone ${timezone})::date

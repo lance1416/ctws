@@ -415,6 +415,8 @@ export async function meetingEntries(
     repeats: m.rrule !== null,
     projectId: m.projectId,
     projectName: m.projectName,
+    assignee: null,
+    members: m.members && !m.members.wholeTeam ? m.members.people : null,
   }))
   return { rows: entries, page }
 }

@@ -193,6 +193,8 @@ export const noteRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
           timeZone: null,
           turns: null,
           joinUrl: null,
+          assignee: null,
+          members: null,
           done: false,
           repeats: false,
           projectId: null,

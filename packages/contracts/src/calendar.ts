@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { objectId, projectId } from './id'
 import { objectType } from './object'
 import { BIRTH_YEARS } from './birthday'
+import { whoResponse } from './team'
 import { calendarDate, DAY_MS, EVENT_YEARS, instant, viewQuery } from './common'
 
 /**
@@ -91,6 +92,10 @@ const calendarEntry = z.object({
   repeats: z.boolean(),
   projectId: projectId.nullable(),
   projectName: z.string().nullable(),
+  /** Whose a task of a team is; null for nobody, and for everything else. */
+  assignee: whoResponse.nullable(),
+  /** Who of a team a meeting is for, when not all of it; null for everything else. */
+  members: z.array(whoResponse).nullable(),
 })
 export type CalendarEntry = z.infer<typeof calendarEntry>
 

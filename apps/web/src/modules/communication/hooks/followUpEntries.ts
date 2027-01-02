@@ -37,6 +37,8 @@ export function useFollowUpEntries(range: { from: string; to: string }) {
             repeats: false,
             projectId: m.projectId,
             projectName: m.projectName,
+            assignee: null,
+            members: null,
           },
         ]
       : [],

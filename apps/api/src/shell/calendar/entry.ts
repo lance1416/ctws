@@ -4,12 +4,23 @@ import type { CalendarEntry } from '@ctws/contracts'
 export function dayEntry(
   e: Omit<
     CalendarEntry,
-    'startsAt' | 'endsAt' | 'timeZone' | 'turns' | 'recurrenceId' | 'joinUrl' | 'done' | 'repeats'
-  > & { done?: boolean },
+    | 'startsAt'
+    | 'endsAt'
+    | 'timeZone'
+    | 'turns'
+    | 'recurrenceId'
+    | 'joinUrl'
+    | 'done'
+    | 'repeats'
+    | 'assignee'
+    | 'members'
+  > & { done?: boolean; assignee?: CalendarEntry['assignee'] },
 ): CalendarEntry {
   return {
     ...e,
     done: e.done ?? false,
+    assignee: e.assignee ?? null,
+    members: null,
     repeats: false,
     recurrenceId: null,
     startsAt: null,

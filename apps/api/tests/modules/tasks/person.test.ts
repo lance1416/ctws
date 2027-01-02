@@ -1,4 +1,4 @@
-import type { ProjectId, TaskId, UserId, WorkspaceId } from '@ctws/contracts'
+import type { CalendarEntry, ProjectId, TaskId, UserId, WorkspaceId } from '@ctws/contracts'
 import { sql } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { updateTask } from '../../../src/modules/tasks/service'
@@ -93,6 +93,25 @@ describe('the person of a task', () => {
     expect(refused.map((r) => r.statusCode)).toEqual([422, 422])
     expect(await taskOf(ada.at, id)).toMatchObject({ title: 'Paint', assignee: null })
     expect((await ok(ada.at, 'GET', `/tasks?projectId=${project}`)).tasks).toHaveLength(1)
+  })
+
+  it('is on the calendar with the task, on its planned day and on its due day', async () => {
+    await make('Paint', {
+      assigneeId: bo.id,
+      scheduledOn: TOMORROW,
+      dueAt: '2026-10-25T09:00:00.000Z',
+    })
+    await make('Draw', { scheduledOn: TOMORROW })
+    const { entries } = await ok<{ entries: CalendarEntry[] }>(
+      ada.at,
+      'GET',
+      `/tasks?view=calendar&from=${TODAY}&to=2026-10-31`,
+    )
+    expect(entries.map((e) => [e.title, e.kind, e.assignee, e.members])).toEqual([
+      ['Draw', 'planned', null, null],
+      ['Paint', 'planned', whoIs(bo), null],
+      ['Paint', 'due', whoIs(bo), null],
+    ])
   })
 
   it('is not that of its parent, nor of its subtasks', async () => {
