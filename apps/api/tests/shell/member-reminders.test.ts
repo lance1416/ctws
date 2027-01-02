@@ -254,6 +254,62 @@ describe('of a series', () => {
     expect(rows).toEqual([])
   })
 
+  describe('of three parts, whose last has those of two members in its copy', () => {
+    /** A has one on the first, B on the second; all three are deleted, the first two days sooner. */
+    async function allGone() {
+      const { first, second } = await twoParts()
+      const { meetingId: third } = await ok(A, 'POST', `/meetings/${second}/successors`, {
+        from: '2027-02-02T10:00',
+        startsLocal: '2027-02-02T11:00',
+      })
+      await remind(A, 'meeting', first, EARLY, 'Slides')
+      await remind(B, 'meeting', second, LATE, 'Minutes')
+      const one = await remove(A, `/meetings/${first}`)
+      now = new Date(now.getTime() + 2 * DAY_MS)
+      const two = await remove(A, `/meetings/${second}`)
+      const three = await remove(A, `/meetings/${third}/occurrences?from=2027-02-02T11:00`)
+      return { second, third, one, two, three }
+    }
+
+    /** With the first gone for good, what it lent is of the last; B's goes back to the second. */
+    async function othersComeBack({
+      second,
+      third,
+      two,
+      three,
+    }: Awaited<ReturnType<typeof allGone>>) {
+      await restore(A, three)
+      expect(await mine(A)).toEqual([[third, EARLY, 'Slides']])
+      expect(await mine(B)).toEqual([[third, LATE, 'Minutes']])
+      await restore(A, two)
+      expect(await mine(A)).toEqual([[third, EARLY, 'Slides']])
+      expect(await mine(B)).toEqual([[second, LATE, 'Minutes']])
+    }
+
+    it('the first is deleted for ever', async () => {
+      const gone = await allGone()
+      await ok(A, 'DELETE', `/deletions/${gone.one}`)
+      await othersComeBack(gone)
+    })
+
+    it('the days of the first are over', async () => {
+      const gone = await allGone()
+      await sweepDeletions(a.db, new Date('2027-01-01T09:00:00Z'))
+      expect((await send(A, 'POST', `/deletions/${gone.one}/restore`)).statusCode).toBe(409)
+      await othersComeBack(gone)
+    })
+  })
+
+  it('a change that is undone gives each theirs on the one series', async () => {
+    const { first, second } = await twoParts()
+    await remind(A, 'meeting', first, LATE, 'Room')
+    await remind(A, 'meeting', second, EARLY, 'Slides')
+    await remind(B, 'meeting', second, LATE, 'Minutes')
+    await ok(A, 'POST', `/meetings/${second}/rejoin`)
+    expect(await mine(A)).toEqual([[first, EARLY, 'Slides']])
+    expect(await mine(B)).toEqual([[first, LATE, 'Minutes']])
+  })
+
   it('what the copy of a gone part held for another is in the copy of that one', async () => {
     const { first, second } = await twoParts()
     await remind(A, 'meeting', first, EARLY, 'Slides')

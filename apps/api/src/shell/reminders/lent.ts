@@ -184,8 +184,10 @@ export async function keepLent(
 ): Promise<void> {
   const gone = new Set(ids)
   await eachHolding(tx, ctx, type, ids, (parts, holder, isDeleted) => {
-    const its = parts.filter((p) => p.object_id === holder)
     const theirs = parts.filter((p) => gone.has(String(p.object_id)))
+    // A copy can have other reminders beside one that holds a part of theirs.
+    if (theirs.length === 0) return parts
+    const its = parts.filter((p) => p.object_id === holder)
     const rest = parts.filter((p) => !its.includes(p) && !theirs.includes(p))
     if (isDeleted && its.length > 0) return [...its, ...rest]
     const { parts: _, ...own } = madeOf([...its, ...theirs], holder)!
