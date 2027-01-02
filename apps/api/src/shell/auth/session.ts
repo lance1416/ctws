@@ -33,8 +33,9 @@ export async function createSession(
 }
 
 /**
- * A session for who gave the password that `passwordHash` is of; null when another was set since.
- * The account's row is held, so that whoever sets one waits, and then ends this session too.
+ * A session for who gave the password that `passwordHash` is of; null when another was set since, or
+ * the account was disabled. Its row is held, so that whoever does either waits, and then ends this
+ * session too.
  */
 export function createSessionIfUnchanged(
   db: Db,
@@ -42,7 +43,11 @@ export function createSessionIfUnchanged(
   window: Window,
 ): Promise<{ token: string; expiresAt: Date } | null> {
   return db.transaction(async (tx) => {
-    const unchanged = and(eq(users.id, userId), eq(users.passwordHash, passwordHash))
+    const unchanged = and(
+      eq(users.id, userId),
+      eq(users.passwordHash, passwordHash),
+      isNull(users.disabledAt),
+    )
     const [user] = await tx.select({ id: users.id }).from(users).where(unchanged).for('share')
     return user ? createSession(tx, userId, window) : null
   })

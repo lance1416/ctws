@@ -63,14 +63,21 @@ async function setup(env: Partial<Env> = {}) {
     signIn,
     cookieOf,
     makeLink,
-    tokenFor: async (id: string): Promise<string> => {
-      const res = await makeLink(id)
+    tokenFor: async (id: string, cookie?: string): Promise<string> => {
+      const res = await makeLink(id, cookie)
       expect(res.statusCode, res.body).toBe(200)
       return res.json().token
     },
     look: (token: string) => post('/auth/reset/look', { token }),
     reset: (token: string, password = NEW) => post('/auth/reset', { token, password }),
     after: (ms: number) => void (now = new Date(START.getTime() + ms)),
+    patch: (id: string, payload: object) =>
+      ctx.app.inject({
+        method: 'PATCH',
+        url: `/api/v1/admin/users/${id}`,
+        headers: { ...headers, cookie: admin.cookie },
+        payload,
+      }),
     disable: (id: string) =>
       ctx.db.execute(sql`update users set disabled_at = ${START.toISOString()} where id = ${id}`),
     isSignedIn: async (cookie: string) =>
@@ -130,7 +137,8 @@ describe('POST /admin/users/:id/reset-link', () => {
 
   it('signs nobody out, and does not end the link of another account', async () => {
     const t = await setup()
-    const [owens] = [await t.tokenFor(t.owen.id), await t.tokenFor(t.mei.id)]
+    const owens = await t.tokenFor(t.owen.id)
+    await t.tokenFor(t.mei.id)
     expect(await t.isSignedIn(t.owen.cookie)).toBe(true)
     expect((await t.look(owens)).statusCode).toBe(204)
   })
@@ -285,23 +293,77 @@ describe('a link that was not used', () => {
     const t = await setup()
     const [owens, meis] = [await t.tokenFor(t.owen.id), await t.tokenFor(t.mei.id)]
     for (const disabled of [true, false]) {
-      const res = await t.app.inject({
-        method: 'PATCH',
-        url: `/api/v1/admin/users/${t.owen.id}`,
-        headers: { ...headers, cookie: t.admin.cookie },
-        payload: { disabled },
-      })
+      const res = await t.patch(t.owen.id, { disabled })
       expect(res.statusCode, res.body).toBe(200)
     }
     expect([await t.look(owens), await t.look(meis)].map((r) => r.statusCode)).toEqual([404, 204])
   })
 })
 
+describe('a link that an admin made', () => {
+  type T = Awaited<ReturnType<typeof setup>>
+  type Admin = Awaited<ReturnType<T['made']>>
+
+  /** What ends his access, and what gives it back: the link stays over. */
+  const ENDS: [string, (t: T, admin: Admin) => Promise<unknown>][] = [
+    [
+      'he is disabled',
+      async (t, { id }) => {
+        expect((await t.patch(id, { disabled: true })).statusCode).toBe(200)
+        expect((await t.patch(id, { disabled: false })).statusCode).toBe(200)
+      },
+    ],
+    [
+      'he is an admin no more',
+      async (t, { id }) => {
+        expect((await t.patch(id, { role: 'member' })).statusCode).toBe(200)
+        expect((await t.patch(id, { role: 'admin' })).statusCode).toBe(200)
+      },
+    ],
+    [
+      'his password is reset',
+      async (t, { id }) => expect((await t.reset(await t.tokenFor(id))).statusCode).toBe(204),
+    ],
+    [
+      'he changes his password',
+      async (t, { cookie }) => {
+        const body = { current: OLD, next: NEW }
+        expect((await t.post('/auth/password', body, cookie)).statusCode).toBe(204)
+      },
+    ],
+  ]
+
+  it.each(ENDS)('ends when %s, and that of another admin does not', async (_when, end) => {
+    const t = await setup()
+    const second = await t.made('second@example.com', 'admin')
+    const his = await t.tokenFor(t.owen.id, second.cookie)
+    const other = await t.tokenFor(t.mei.id)
+    expect((await t.look(his)).statusCode).toBe(204)
+    await end(t, second)
+    expect((await t.look(his)).json()).toEqual(LINK_OVER)
+    expect((await t.reset(his)).json()).toEqual(LINK_OVER)
+    expect((await t.look(other)).statusCode).toBe(204)
+  })
+
+  // As one that was on its way when his access ended, and was not there yet to be deleted.
+  it.each([
+    ['disabled', sql`disabled_at = now()`],
+    ['an admin no more', sql`role = 'member'`],
+  ])('does not work while he is %s', async (_what, set) => {
+    const t = await setup()
+    const second = await t.made('second@example.com', 'admin')
+    const his = await t.tokenFor(t.owen.id, second.cookie)
+    await t.db.execute(sql`update users set ${set} where id = ${second.id}`)
+    expect((await t.look(his)).json()).toEqual(LINK_OVER)
+    expect((await t.reset(his)).json()).toEqual(LINK_OVER)
+  })
+})
+
 /**
- * Each `late` request reads the old password while the new one is being set, and goes on when it
- * is. The first is held at the last thing it does, the end of a session that the test has locked.
+ * Each `late` request reads the account while the first one changes it, and goes on when that is
+ * done. The first is held where it ends a session, which the test has locked.
  */
-describe('what was asked with the old password while a new one is set', () => {
+describe('what was asked with the old password while the account changes', () => {
   async function during<A, B>(
     t: Awaited<ReturnType<typeof setup>>,
     first: () => Promise<A>,
@@ -353,6 +415,17 @@ describe('what was asked with the old password while a new one is set', () => {
     expect([change.statusCode, signIn.statusCode]).toEqual([204, 401])
     expect(await sessionsOf(t)).toBe(1)
     expect(await t.isSignedIn(here)).toBe(true)
+  })
+
+  it('is no sign-in, when the account is disabled', async () => {
+    const t = await setup()
+    const [patch, signIn] = await during(
+      t,
+      () => t.patch(t.owen.id, { disabled: true }),
+      () => t.signIn(t.owen.email, OLD),
+    )
+    expect([patch.statusCode, signIn.statusCode]).toEqual([200, 401])
+    expect(await sessionsOf(t)).toBe(0)
   })
 
   it('does not change the password that a link sets', async () => {

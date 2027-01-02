@@ -1,10 +1,12 @@
 import { DAY_MS, type UserId } from '@ctws/contracts'
 import { and, eq, gt, isNull } from 'drizzle-orm'
-import type { Db, Queryable } from '../../platform/db/client'
+import { alias } from 'drizzle-orm/pg-core'
+import type { Db, Queryable, Tx } from '../../platform/db/client'
 import { NotFound } from '../../platform/errors'
 import { digest, newToken } from '../../platform/token'
 import { LinkOverError } from './errors'
-import { hashPassword } from './password'
+import { hashPassword, verifyPassword } from './password'
+import { revokeOtherSessions } from './session'
 import { passwordResets, sessions, users } from './tables'
 
 /**
@@ -33,20 +35,45 @@ export async function makeResetLink(
   return { token, expiresAt }
 }
 
-/** The account that a link works for. One query for all the reasons why it may not work. */
+const maker = alias(users, 'maker')
+
+/**
+ * The account that a link works for. One query for all the reasons why it may not work. Its maker
+ * must still be an admin: he may have been one only while his request was on its way.
+ */
 const accountOf = (db: Queryable, token: string, now: Date) =>
   db
     .select({ id: users.id })
     .from(passwordResets)
     .innerJoin(users, eq(users.id, passwordResets.userId))
+    .innerJoin(maker, eq(maker.id, passwordResets.madeById))
     .where(
       and(
         eq(passwordResets.tokenHash, digest(token)),
         isNull(passwordResets.usedAt),
         gt(passwordResets.expiresAt, now),
         isNull(users.disabledAt),
+        isNull(maker.disabledAt),
+        eq(maker.role, 'admin'),
       ),
     )
+
+/** Ends the unused links for an account, as where its password is changed. */
+export async function endLinksFor(tx: Tx, userId: UserId): Promise<void> {
+  await tx
+    .delete(passwordResets)
+    .where(and(eq(passwordResets.userId, userId), isNull(passwordResets.usedAt)))
+}
+
+/**
+ * Ends the unused links that an account made, for whomever. Whoever had its session could have
+ * made them, and nothing lists them.
+ */
+export async function endLinksBy(tx: Tx, userId: UserId): Promise<void> {
+  await tx
+    .delete(passwordResets)
+    .where(and(eq(passwordResets.madeById, userId), isNull(passwordResets.usedAt)))
+}
 
 /** Refuses a link that does not work, and uses none. */
 export async function checkResetLink(db: Queryable, token: string, now: Date): Promise<void> {
@@ -54,7 +81,7 @@ export async function checkResetLink(db: Queryable, token: string, now: Date): P
   if (!account) throw new LinkOverError()
 }
 
-/** Sets the new password and ends every session of the account, all or nothing. */
+/** Sets the new password, and ends every session of the account and the links that it made. */
 export async function resetPassword(
   db: Db,
   { token, password }: { token: string; password: string },
@@ -77,5 +104,37 @@ export async function resetPassword(
       .set({ passwordHash, passwordChangedAt: now })
       .where(eq(users.id, account.id))
     await tx.delete(sessions).where(eq(sessions.userId, account.id))
+    await endLinksBy(tx, account.id)
+  })
+}
+
+/**
+ * A new password, given the current one; false, and nothing changed, when that is not it, or is
+ * not any more once it was checked. Whoever is signed in elsewhere with the old one is signed out,
+ * and `session` stays; the links for the account, and those that it made, end.
+ */
+export async function changePassword(
+  db: Db,
+  userId: UserId,
+  { current, next }: { current: string; next: string },
+  { session, now }: { session: string; now: Date },
+): Promise<boolean> {
+  const [row] = await db
+    .select({ passwordHash: users.passwordHash })
+    .from(users)
+    .where(eq(users.id, userId))
+  if (!row || !(await verifyPassword(row.passwordHash, current))) return false
+  const passwordHash = await hashPassword(next)
+  return db.transaction(async (tx) => {
+    const changed = await tx
+      .update(users)
+      .set({ passwordHash, passwordChangedAt: now })
+      .where(and(eq(users.id, userId), eq(users.passwordHash, row.passwordHash)))
+      .returning({ id: users.id })
+    if (changed.length === 0) return false
+    await revokeOtherSessions(tx, userId, session)
+    await endLinksFor(tx, userId)
+    await endLinksBy(tx, userId)
+    return true
   })
 }
