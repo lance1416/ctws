@@ -52,16 +52,15 @@ export async function listReady(
       and (${isForHub} or not p.is_inbox)
       and (t.scheduled_on is null or t.scheduled_on <= ${localDay(now, timezone)})
       and ${isLeafSql('t')}
-      and (${isNew} or (
-        t.status = 'todo'
-        and not exists (
-          select 1 from task_dependencies d
-          join tasks blocker on blocker.id = d.blocker_id
-          where d.blocked_id = t.id
-            and blocker.deleted_at is null
-            and not ${taskFinishedSql('blocker')}
-        )
-      ))
+      and (t.status = 'todo' or ${isNew})
+      and not exists (
+        select 1 from task_dependencies d
+        join tasks blocker on blocker.id = d.blocker_id
+        where d.blocked_id = t.id
+          and blocker.deleted_at is null
+          and not ${taskFinishedSql('blocker')}
+          and not ${isNew}
+      )
     order by t.scheduled_on asc nulls last, t.due_at asc nulls last, p.rank, t.rank, t.id
   `)
   return rowsOf(result, readyRow)

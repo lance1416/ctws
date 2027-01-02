@@ -6,7 +6,7 @@ import * as membership from '../../src/shell/auth/membership'
 import { createProject, createTask } from '../helpers/builders'
 import { listed, ok, restore, send } from '../helpers/deletions'
 import { hubWorld, type HubWorld } from '../helpers/hub'
-import { removeMember } from '../helpers/teams'
+import { makeTeam, removeMember } from '../helpers/teams'
 
 /** The day of a person, joined from his own hub and his teams. */
 const NOW = new Date('2026-10-22T09:00:00Z')
@@ -51,6 +51,18 @@ describe('today of a person', () => {
     expect(await titles(bo, 'today')).toEqual(['private of Bo', 'Bo 0', 'Bo 1'])
     expect(await titles(cy, 'today')).toEqual(['private of Cy'])
     expect(heard.two()).toEqual([])
+  })
+
+  it('has every team of many, in the order in which he joined them', async () => {
+    const { root, ada, teams, task } = await start()
+    const all = [...teams]
+    for (const name of ['Third', 'Fourth', 'Fifth', 'Sixth']) {
+      now = new Date(now.getTime() + MINUTE)
+      all.push(await makeTeam(root, root, name))
+    }
+    for (const team of [...all].reverse())
+      await task(ada, team, 'one', { assigneeId: ada.id, scheduledOn: TODAY })
+    expect((await rows(ada, 'today')).map((t) => t.workspaceId)).toEqual(all)
   })
 
   it('puts each part together by deadline, whichever place it is from', async () => {
@@ -197,10 +209,9 @@ describe('a team that is no more his', () => {
     const reads = vi.spyOn(membership, 'membershipOf')
     expect(await titles(bo, 'today')).toEqual(['mine', 'T1'])
     // His name goes from his tasks too, so the rows alone do not show that it was asked.
-    expect(await Promise.all(reads.mock.results.map((r) => r.value))).toEqual([
-      null,
-      expect.objectContaining({ workspaceId: teams[1] }),
-    ])
+    const said = await Promise.all(reads.mock.results.map((r) => r.value))
+    // They are asked at once, and either may come first.
+    expect(said.map((found) => found?.workspaceId ?? null).sort()).toEqual([teams[1], null].sort())
   })
 
   it('gives no row of one that is deleted after his teams were read', async () => {
