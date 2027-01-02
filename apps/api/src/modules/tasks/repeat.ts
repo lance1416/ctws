@@ -67,7 +67,7 @@ export function repeatsAsMade(row: Task, next: Task, cal: Calendar): boolean {
 
 /**
  * Makes the next one of a repeating task that was just done or cancelled, once: the same title,
- * notes, project, parent and stage, to do, right after it among its siblings. Its plan and its
+ * notes, project, parent, stage and person, to do, right after it among its siblings. Its plan and its
  * deadline move together by the same number of days, so a deadline three days after the plan
  * stays three days after it. Nothing is made when the rule has run out, or the next was made
  * already. Returns the new task's id. The caller holds the tree lock.
@@ -115,6 +115,12 @@ export async function comeRound(
       stageId: row.stageId,
       stageSince: row.stageId ? ctx.now : null,
       repeat: handOn(row.repeat, anchor),
+      // The same person's, who knows of the series. Not logged: nobody was given anything.
+      ...(row.assigneeId && {
+        assigneeId: row.assigneeId,
+        assignedById: row.assignedById,
+        assigneeSeenAt: ctx.now,
+      }),
       rank: rankBetween(row.rank, after?.rank ?? null),
       madeById: ctx.by,
       changedById: ctx.by,

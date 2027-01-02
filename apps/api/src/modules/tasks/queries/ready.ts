@@ -5,7 +5,7 @@ import type { Queryable } from '../../../platform/db/client'
 import { rowsOf } from '../../../platform/db/raw'
 import { localDay } from '../../../platform/db/time'
 import { isLeafSql, pathRow, pathSql, TASK_COLUMNS } from './rows'
-import { taskFinishedSql, visibleTasks } from './scope'
+import { type OfPerson, ofPersonSql, taskFinishedSql, visibleTasks } from './scope'
 
 const readyRow = pathRow.omit({ parentTitle: true })
 export type ReadyTask = z.output<typeof readyRow>
@@ -22,6 +22,7 @@ export async function listReady(
   workspaceId: WorkspaceId,
   timezone: string,
   now: Date,
+  person: OfPerson,
 ): Promise<ReadyTask[]> {
   const result = await q.execute(sql`
     select
@@ -32,6 +33,7 @@ export async function listReady(
     join projects p on p.id = t.project_id
     where ${visibleTasks(workspaceId, { task: 't', project: 'p' })}
       and p.archived_at is null
+      and ${ofPersonSql('t', person)}
       and not p.is_inbox
       and t.status = 'todo'
       and (t.scheduled_on is null or t.scheduled_on <= ${localDay(now, timezone)})

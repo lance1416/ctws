@@ -380,7 +380,8 @@ describe('a reminder is of the workspace of its thing', () => {
 describe('a member is removed at the same time', () => {
   const removal = async (who: Harness) => {
     const id = await idOf(who)
-    return (tx: Tx) => endMembership(tx, team, id)
+    const ctx = { workspaceId: team, isTeam: true, zone: 'UTC', by: id, now }
+    return (tx: Tx) => endMembership(tx, ctx, id)
   }
 
   it('as they set a reminder: there is none, and they are told why', async () => {

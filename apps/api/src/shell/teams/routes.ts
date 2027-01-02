@@ -1,6 +1,7 @@
 import { api } from '@ctws/contracts'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { on, serve } from '../../platform/http/serve'
+import { againOnDeadlock } from '../../platform/db/deadlock'
 import { AdminRequiredError } from '../admin/errors'
 import { actorOf, currentUser } from '../auth/authenticated'
 import { LinkOverError } from '../auth/errors'
@@ -37,11 +38,13 @@ export const teamRoutes: FastifyPluginAsyncZod = async (app) => {
 
     on(api.teams.removeMember, async (req) => {
       const { workspaceId } = currentUser(req)
-      return app.db.transaction(async (tx) => {
-        await endMembership(tx, workspaceId, req.params.userId)
-        // Who was removed may hold another link. The team is locked by now, so no join is under way.
-        return { withdrawn: await withdrawOpen(tx, workspaceId, app.clock()) }
-      })
+      return againOnDeadlock(() =>
+        app.db.transaction(async (tx) => {
+          await endMembership(tx, actorOf(req), req.params.userId)
+          // Who was removed may hold another link. The team is locked by now, so no join is under way.
+          return { withdrawn: await withdrawOpen(tx, workspaceId, app.clock()) }
+        }),
+      )
     }),
 
     on(api.teams.remove, async (req) =>
@@ -49,8 +52,9 @@ export const teamRoutes: FastifyPluginAsyncZod = async (app) => {
     ),
 
     on(api.teams.leave, async (req) => {
-      const { workspaceId, id } = currentUser(req)
-      await app.db.transaction((tx) => endMembership(tx, workspaceId, id))
+      await againOnDeadlock(() =>
+        app.db.transaction((tx) => endMembership(tx, actorOf(req), currentUser(req).id)),
+      )
     }),
 
     on(api.teams.invite, async (req) => {

@@ -15,7 +15,7 @@ type Said = { change: Change; byId: UserId | null }
  * (`standing`): the last of its type still standing, reversed soon after. What it says it took
  * away (when the task was finished, when it reached its stage) is then the task's again, as if
  * neither had happened. Null for a change that stands on its own, as one does that puts back what
- * someone else did.
+ * someone else did, and nothing takes back one that says that it `stands`.
  *
  * Changes taken back since are passed over, so undoing several in turn gives each its own.
  */
@@ -43,6 +43,7 @@ export async function takenBack(
     )
     .orderBy(asc(events.occurredAt), asc(events.id))
   const reverses = (a: Said, b: Said) =>
+    b.change.stands !== true &&
     (b.byId === null || b.byId === a.byId) &&
     isDeepStrictEqual(a.change.from, b.change.to) &&
     isDeepStrictEqual(a.change.to, b.change.from)

@@ -74,6 +74,7 @@ export async function fakeTrash(page: Page, gone: readonly Gone[]) {
         renamedFrom: null,
         repeatsNoMore: false,
         seriesStays: false,
+        personLeft: null,
         leftElsewhere: 0,
         missingConnections: 0,
         ...trash.back,

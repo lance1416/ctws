@@ -9,6 +9,7 @@ import {
   type TaskId,
   type TaskPosition,
   type UpdateTaskBody,
+  userId,
   type WorkspaceId,
   projectId,
 } from '@ctws/contracts'
@@ -46,6 +47,7 @@ import {
   type GoesWithProject,
   stagesOf,
 } from '../../shell/projects'
+import { isPersonLeftSql } from '../../shell/members'
 import { moveLaterLinks, syncMentions } from '../../shell/relations'
 import { isReminded } from '../../shell/reminders'
 import {
@@ -61,25 +63,41 @@ import {
 } from './errors'
 import { type Calendar, comeRound, repeatsAsMade } from './repeat'
 import { taskLog } from './log'
+import { firstPerson, handOver } from './person'
 import { takenBack } from './takenBack'
 import { getTask, lockTask, visibleTasks } from './queries'
 import { type Task, taskDependencies, tasks } from './tables'
 import { childStatuses, depthOf, lockTaskTree } from './tree'
 
-/** When a task that takes `to` was completed: when it was before, if that takes a change back. */
-async function completedAtOf(tx: Tx, ctx: Actor, task: Task, to: Task['status']) {
+/**
+ * When a task that takes `to` was completed, and by whom: as it was before, if that takes a change
+ * back.
+ */
+async function completionOf(
+  tx: Tx,
+  ctx: Actor,
+  task: Task,
+  to: Task['status'],
+): Promise<Pick<Task, 'completedAt' | 'completedById'>> {
   // Set means "currently done", so leaving done clears it.
-  if (to !== 'done') return null
+  if (to !== 'done') return { completedAt: null, completedById: null }
   const back = await takenBack(tx, ctx, task.id, 'status_changed', { from: task.status, to })
-  return instantIn(back?.completedAt) ?? ctx.now
+  const completedAt = instantIn(back?.completedAt)
+  if (!completedAt) return { completedAt: ctx.now, completedById: ctx.by }
+  return { completedAt, completedById: userId.safeParse(back?.completedBy).data ?? ctx.by }
 }
 
 /** An instant a change was logged with; null when it has none, as an older one does. */
 const instantIn = (value: unknown) => (typeof value === 'string' ? new Date(value) : null)
 
-/** What a status change is logged with: when the task had been completed, for one taking it back. */
-const wasCompleted = (task: Task) =>
-  task.completedAt ? { completedAt: task.completedAt.toISOString() } : {}
+/**
+ * What a status change is logged with, for one taking it back: when the task had been completed,
+ * and by whom if that was somebody else.
+ */
+const wasCompleted = (ctx: Actor, { completedAt, completedById }: Task) => ({
+  ...(completedAt && { completedAt: completedAt.toISOString() }),
+  ...(completedById && completedById !== ctx.by && { completedBy: completedById }),
+})
 
 /**
  * A parent's status is worked out from its children and written into its own `status`
@@ -116,7 +134,7 @@ export async function settleAncestors(
         .update(tasks)
         .set({
           status: derived,
-          completedAt: await completedAtOf(tx, ctx, parent, derived),
+          ...(await completionOf(tx, ctx, parent, derived)),
           updatedAt: editedAt(ctx.now, tasks.updatedAt),
         })
         .where(eq(tasks.id, parent.id))
@@ -124,7 +142,7 @@ export async function settleAncestors(
         from: parent.status,
         to: derived,
         derived: true,
-        ...wasCompleted(parent),
+        ...wasCompleted(ctx, parent),
       })
       removed = false
     } else {
@@ -201,6 +219,7 @@ export async function createTask(
     const stage = input.stageId
       ? await getStage(tx, ctx.workspaceId, projectId, input.stageId)
       : null
+    const given = input.assigneeId ? await firstPerson(tx, ctx, input.assigneeId) : null
     const [row] = await tx
       .insert(tasks)
       .values({
@@ -216,6 +235,8 @@ export async function createTask(
         stageId: stage?.id ?? null,
         stageSince: stage ? ctx.now : null,
         completedAt: input.status === 'done' ? ctx.now : null,
+        completedById: input.status === 'done' ? ctx.by : null,
+        ...given?.set,
         repeat: input.repeat ?? null,
         madeById: ctx.by,
         changedById: ctx.by,
@@ -231,6 +252,7 @@ export async function createTask(
     })
     if (stage)
       await taskLog(tx, ctx).append(row!.id, 'stage_changed', { from: null, to: stage.name })
+    if (given) await taskLog(tx, ctx).append(row!.id, 'assignee_changed', given.payload)
     const closed = row!.status === 'done' || row!.status === 'cancelled'
     const next = closed ? await comeRound(tx, ctx, row!, cal) : null
     await settleAncestors(tx, ctx, row!.parentId)
@@ -242,7 +264,15 @@ export async function createTask(
 /** A task's own fields: everything a PATCH carries but its position. */
 type Fields = Pick<
   UpdateTaskBody,
-  'title' | 'notes' | 'status' | 'scheduledOn' | 'dueAt' | 'stageId' | 'repeat' | 'from'
+  | 'title'
+  | 'notes'
+  | 'status'
+  | 'scheduledOn'
+  | 'dueAt'
+  | 'stageId'
+  | 'repeat'
+  | 'assigneeId'
+  | 'from'
 >
 
 /**
@@ -329,10 +359,10 @@ async function editTask(
   if (notes !== undefined && notes !== row.notes) set.notes = notes
   if (patch.status !== undefined && patch.status !== row.status) {
     set.status = patch.status
-    set.completedAt = await completedAtOf(tx, ctx, row, patch.status)
+    Object.assign(set, await completionOf(tx, ctx, row, patch.status))
     events.push({
       type: 'status_changed',
-      payload: { from: row.status, to: patch.status, ...wasCompleted(row) },
+      payload: { from: row.status, to: patch.status, ...wasCompleted(ctx, row) },
     })
   }
   if (patch.scheduledOn !== undefined && patch.scheduledOn !== row.scheduledOn) {
@@ -372,6 +402,15 @@ async function editTask(
       type: 'stage_changed',
       payload: { ...named, ...(row.stageSince ? { since: row.stageSince.toISOString() } : {}) },
     })
+  }
+  if (patch.assigneeId !== undefined && patch.assigneeId !== row.assigneeId) {
+    const given = await handOver(tx, ctx, row, patch.assigneeId)
+    Object.assign(set, given.set)
+    events.push({ type: 'assignee_changed', payload: given.payload })
+  } else if (row.assigneeId !== null && row.assigneeId === ctx.by) {
+    // He plans or starts it, so he knows of it.
+    const isTaken = set.status !== undefined || set.scheduledOn !== undefined
+    if (isTaken && row.assigneeSeenAt === null) set.assigneeSeenAt = ctx.now
   }
   if (events.length === 0 && set.notes === undefined && !repeatChanged) return row
 
@@ -901,13 +940,15 @@ export async function takeBackNext(tx: Tx, ctx: Actor, row: Task, cal: Calendar)
   if (row.nextId === null) return false
   const [next] = await tx.select().from(tasks).where(eq(tasks.id, row.nextId)).for('update')
   if (!next || next.status !== 'todo' || next.deletedAt !== null) return false
-  // What its own notes mention is logged as it is made: that is not somebody working on it.
+  // What its own notes mention is logged as it is made, and that its person left the team is logged
+  // on it too: neither is somebody working on it.
   const [{ n }] = rowsOf(
     await tx.execute(sql`
-      select count(*)::int as n from events
-      where object_type = 'task' and object_id = ${next.id} and type <> 'created'
-        and not (type = 'relation_added' and payload ->> 'origin' = 'mention'
-          and occurred_at = ${next.createdAt.toISOString()}::timestamptz)`),
+      select count(*)::int as n from events ev
+      where ev.object_type = 'task' and ev.object_id = ${next.id} and ev.type <> 'created'
+        and not (ev.type = 'relation_added' and ev.payload ->> 'origin' = 'mention'
+          and ev.occurred_at = ${next.createdAt.toISOString()}::timestamptz)
+        and not ${isPersonLeftSql('ev')}`),
     z.object({ n: z.number() }),
   ) as [{ n: number }]
   if (n !== 0 || (await childStatuses(tx, next.id)).length > 0) return false

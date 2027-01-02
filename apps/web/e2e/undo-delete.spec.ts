@@ -265,6 +265,7 @@ test.describe('a page left by its delete', () => {
               renamedFrom: null,
               repeatsNoMore: false,
               seriesStays: false,
+              personLeft: null,
               leftElsewhere: 0,
               missingConnections: 0,
               ...back,

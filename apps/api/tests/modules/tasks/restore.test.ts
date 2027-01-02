@@ -23,6 +23,7 @@ const NOTHING = {
   repeatsNoMore: false,
   seriesStays: false,
   leftElsewhere: 0,
+  personLeft: null,
   missingConnections: 0,
 }
 

@@ -56,10 +56,10 @@ export const removeTeamBody = z.object({ name: teamName }).strict()
 export const updateTeamBody = patchOf({ name: teamName, color: projectColor })
 
 /** An account as the other members of its teams see it. */
-const who = z.object({ id: userId, name: z.string(), avatarId: fileId.nullable() })
-export type Who = z.infer<typeof who>
+export const whoResponse = z.object({ id: userId, name: z.string(), avatarId: fileId.nullable() })
+export type Who = z.infer<typeof whoResponse>
 
-const teamMember = who.extend({
+const teamMember = whoResponse.extend({
   role: z.enum(TEAM_ROLES),
   timezone: z.string(),
   joinedAt: instant,

@@ -157,6 +157,11 @@ export const restoredResponse = z.object({
   repeatsNoMore: z.boolean(),
   /** The series was changed since: its dates are back, and how it repeats stays as it is now. */
   seriesStays: z.boolean(),
+  /**
+   * For a task only: the name of whose it was, who is not in the team any more, so that it is back
+   * without a person.
+   */
+  personLeft: z.string().nullable(),
   /** Of a folder's notes and folders, how many were moved elsewhere since and stay there. */
   leftElsewhere: count,
   /** Connections to things that are deleted too: each is back when that thing is. */

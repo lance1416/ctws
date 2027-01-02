@@ -8,6 +8,7 @@ import {
   stageId,
   taskId,
   type TaskId,
+  userId,
 } from './id'
 import { WINDOW_REFUSED, windowIsBounded } from './calendar'
 import {
@@ -24,6 +25,7 @@ import { CHANNELS } from './channel'
 import { repeat } from './repeat'
 import { pageInfo } from './page'
 import { stageResponse } from './project'
+import { whoResponse } from './team'
 
 export const TASK_STATUSES = ['backlog', 'todo', 'in_progress', 'done', 'cancelled'] as const
 const taskStatus = z.enum(TASK_STATUSES)
@@ -90,6 +92,8 @@ export const createTaskBody = z
     stageId: stageId.nullish(),
     /** Only a leaf with a planned day or a deadline repeats. */
     repeat: repeat.nullish(),
+    /** A member of the team; refused in a private workspace, whose tasks have no person. */
+    assigneeId: userId.nullish(),
   })
   .strict()
 
@@ -115,6 +119,8 @@ const taskFields = {
   stageId: stageId.nullable(),
   /** Null stops it repeating; this one stays as it is. */
   repeat: repeat.nullable(),
+  /** As when it is made; null leaves it without a person. */
+  assigneeId: userId.nullable(),
 }
 
 /**
@@ -155,6 +161,10 @@ export const taskResponse = z.object({
   repeat: repeat.nullable(),
   /** The one made when this one was done or cancelled. */
   nextId: taskId.nullable(),
+  /** In a team, the member whose task it is; null in a private workspace. */
+  assignee: whoResponse.nullable(),
+  /** Another member gave it to the reader, who has not opened, planned or started it yet. */
+  isNewToMe: z.boolean(),
   createdAt: instant,
   updatedAt: instant,
 })
@@ -208,7 +218,20 @@ export const dependencyLists = z.object({
 
 export const dependencyParams = z.object({ id: taskId, blockerId: taskId }).strict()
 
-export const projectTasksQuery = z.object({ projectId: projectId }).strict()
+/** Only the tasks of the reader, of nobody, or of one member. */
+const person = z.union([z.enum(['me', 'none']), userId]).optional()
+export type TaskPerson = z.infer<typeof person>
+
+/** With `person`, also the tasks above one of his, so that each tree holds together. */
+export const projectTasksQuery = z.object({ projectId: projectId, person }).strict()
+
+/**
+ * With `person`, the numbers of each project and the total are of his tasks only, and the tasks
+ * above one of his are there too. What is counted under a task is counted whoever it is of.
+ */
+export const allTasksQuery = viewQuery('all', { person })
+export const todayQuery = viewQuery('today', { person })
+export const readyQuery = viewQuery('ready', { person })
 
 /**
  * What comes next about a thing, for a card on the board by stage: its next meeting not
@@ -488,6 +511,8 @@ export const TASK_EVENT_TYPES = [
   'stage_changed',
   // The stage it is at was renamed in Edit stages: the same stage, a new name.
   'stage_renamed',
+  // From one member to another, or to or from nobody, by id and name.
+  'assignee_changed',
 ] as const
 export type TaskEventType = (typeof TASK_EVENT_TYPES)[number]
 

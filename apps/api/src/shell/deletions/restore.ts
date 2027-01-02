@@ -4,6 +4,8 @@ import {
   OBJECT_TYPES,
   type ObjectType,
   type RestoredResponse,
+  type UserId,
+  userId,
   type WorkspaceId,
 } from '@ctws/contracts'
 import { eq, sql } from 'drizzle-orm'
@@ -14,6 +16,8 @@ import { rowsOf } from '../../platform/db/raw'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { ident } from '../../platform/db/sql'
 import { NotFound } from '../../platform/errors'
+import { stillIn, whoAre } from '../members'
+import { sayPersonLeft } from '../members/left'
 import { takeRemindersBack } from '../reminders/lent'
 import { reminderTable } from '../reminders/mine'
 import { DeletedAgainError, IsBackError, RestoreExpiredError, TooOldError } from './errors'
@@ -87,6 +91,28 @@ function readKept(row: DeletionRow): Kept {
 }
 
 /**
+ * Says in the history of each task that came back without its person that they left the team.
+ * Answers with the name of whose the thing `id` itself was; null when it is as it was.
+ */
+async function sayWhoLeft(
+  tx: Tx,
+  ctx: Actor,
+  emptied: readonly Waiting[],
+  id: string,
+): Promise<string | null> {
+  const tasksOf = new Map<UserId, string[]>()
+  let whose: UserId | null = null
+  for (const { for: lost, change } of emptied) {
+    if (change.table !== 'tasks' || lost.table !== 'workspace_members') continue
+    const person = userId.parse(lost.id)
+    tasksOf.set(person, [...(tasksOf.get(person) ?? []), change.id])
+    if (change.id === id) whose = person
+  }
+  for (const [person, tasks] of tasksOf) await sayPersonLeft(tx, ctx, person, tasks)
+  return whose && ((await whoAre(tx, [whose])).get(whose)?.name ?? null)
+}
+
+/**
  * Brings back what one delete took, in one transaction: its rows as they were, what it changed in
  * others where nobody has changed that since, its links, and its mentions as the texts are now.
  * What cannot be as it was is said in the answer.
@@ -114,6 +140,7 @@ export async function restoreDeletion(
         renamedFrom: null,
         repeatsNoMore: false,
         seriesStays: false,
+        personLeft: null,
         leftElsewhere: 0,
         ...told,
         missingConnections,
@@ -152,6 +179,11 @@ export async function restoreDeletion(
         and r.object_id = t.object_id`)
     // Those by mention are read again below, from the texts of now.
     const waiting: Waiting[] = []
+    // Nobody leaves between the look at who is still here and the rows that name them.
+    const persons = rowsIn(kept.rows, 'tasks').flatMap(
+      (t) => userId.safeParse(t.assignee_id).data ?? [],
+    )
+    await stillIn(tx, workspaceId, persons)
     const links = rowsIn(kept.rows, 'relations')
     for (const group of kept.rows) {
       const rows =
@@ -179,13 +211,15 @@ export async function restoreDeletion(
       told: placed ?? {},
     })
 
+    const personLeft = await sayWhoLeft(tx, ctx, waiting, row.objectId)
+
     // No name and no text of it stays here; what of a series is back says neither.
     const facts = row.facts?.meeting ? { ...NO_FACTS, meeting: row.facts.meeting } : null
     await tx
       .update(deletions)
       .set({ restoredAt: now, kept: null, title: '', facts })
       .where(eq(deletions.id, row.id))
-    return answer({ ...placed, ...settled }, missing)
+    return answer({ ...placed, ...settled, personLeft }, missing)
   })
 }
 

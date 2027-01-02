@@ -456,5 +456,15 @@ export async function filledTeam(
     insert into member_reminders
       (workspace_id, object_type, object_id, user_id, on_day, why, created_at, parts)
     select workspace_id, object_type, object_id, ${owner}, on_day, why, created_at, parts from had`)
+  // Of its meetings, one that goes on as another is for its owner, and the others for all.
+  const parts = [ids.series, ids.laterPart]
+  for (const meetingId of parts) {
+    await ctx.db.execute(sql`
+      insert into meeting_members (workspace_id, meeting_id, user_id)
+      values (${id}, ${meetingId}, ${owner})`)
+  }
+  await ctx.db.execute(sql`
+    update meetings set whole_team = true
+    where workspace_id = ${id} and id not in (${parts[0]}, ${parts[1]})`)
   return { id, ids }
 }

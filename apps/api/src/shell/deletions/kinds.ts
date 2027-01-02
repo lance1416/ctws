@@ -8,7 +8,7 @@ import type { End } from './things'
 export type Told = Partial<
   Pick<
     RestoredResponse,
-    'elsewhere' | 'renamedFrom' | 'repeatsNoMore' | 'seriesStays' | 'leftElsewhere'
+    'elsewhere' | 'renamedFrom' | 'repeatsNoMore' | 'seriesStays' | 'leftElsewhere' | 'personLeft'
   >
 >
 

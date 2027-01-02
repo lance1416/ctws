@@ -8,7 +8,14 @@ export { listProjectMovement } from './movement'
 export { listAllTasks } from './all'
 export { listReady, type ReadyTask } from './ready'
 export { listReview, listReviewWeeks } from './review'
-export { getTask, lockTask, openTaskCountSql, parentTaskCountSql, visibleTasks } from './scope'
+export {
+  getTask,
+  lockTask,
+  type OfPerson,
+  openTaskCountSql,
+  parentTaskCountSql,
+  visibleTasks,
+} from './scope'
 export { searchTasks, type SearchTask } from './search'
 export { listToday, type TodayTask } from './today'
 export { listUntouchedPlan } from './untouchedPlan'

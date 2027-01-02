@@ -7,6 +7,7 @@ import {
   meetingId,
   personId,
   projectId,
+  userId,
 } from './id'
 import {
   calendarDate,
@@ -21,6 +22,7 @@ import {
 import { calendarEntriesResponse, WINDOW_REFUSED, windowIsBounded } from './calendar'
 import { CHANNELS } from './channel'
 import { pageInfo, pageQuery, LIST_PAGE, listSearch, listTotals } from './page'
+import { whoResponse } from './team'
 
 /**
  * A meeting, after iCalendar's `VEVENT` (RFC 5545): a wall clock plus a zone and a duration, so a
@@ -117,7 +119,13 @@ const meetingFields = {
   joinUrl: joinUrl.nullable(),
   note: note.nullable(),
   projectId: projectId.nullable(),
+  /** Of a private workspace only: a team has `members`. */
   attendeeIds: z.array(personId).max(50),
+  /**
+   * Of a team only: everybody in it, also who joins later, or these. Nothing said: everybody for a
+   * new meeting, as it is for a change, and as the series had it for one that goes on from a date.
+   */
+  members: z.union([z.literal('team'), z.array(userId).max(50)]),
 }
 
 export const createMeetingBody = z
@@ -212,6 +220,12 @@ export const contactsBeforeResponse = z.object({
   contacts: z.array(z.object({ personId, last: contactBefore })),
 })
 
+/**
+ * Who of the team takes part; for the whole team, whoever is in it now. Null in a private
+ * workspace.
+ */
+const members = z.object({ wholeTeam: z.boolean(), people: z.array(whoResponse) }).nullable()
+
 /** A series as it is stored: the rule and what every occurrence shares. */
 export const meetingSeries = z.object({
   id: meetingId,
@@ -227,6 +241,7 @@ export const meetingSeries = z.object({
   projectId: projectId.nullable(),
   projectName: z.string().nullable(),
   attendees: z.array(z.object({ id: personId, name: z.string(), avatarId: fileId.nullable() })),
+  members,
   /**
    * A series changed "from this one on" goes on as another: the ids of all of its parts, earliest
    * first, this one among them. One never changed so is its only part.
@@ -261,6 +276,7 @@ export const meetingOccurrence = z.object({
   projectId: projectId.nullable(),
   projectName: z.string().nullable(),
   attendees: z.array(z.object({ id: personId, name: z.string(), avatarId: fileId.nullable() })),
+  members,
   /** Who was at a date already held and has been deleted since: a name, and no page. */
   deletedAttendees: z.array(z.object({ id: personId, name: z.string() })),
 })

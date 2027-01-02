@@ -16,6 +16,20 @@ export class OnceOnlyError extends DomainError {
   }
 }
 
+/** People of the address book for a team's meeting; a team has none. */
+export class MembersOnlyError extends DomainError {
+  constructor() {
+    super('unprocessable', { detail: 'A team’s meeting has members of the team, not people' })
+  }
+}
+
+/** Members for a meeting of a private workspace, which has none. */
+export class PeopleOnlyError extends DomainError {
+  constructor() {
+    super('unprocessable', { detail: 'Only a team’s meeting has members' })
+  }
+}
+
 /** Meetings that took place would be cancelled, and nobody said they know. */
 export class AlreadyHeldError extends DomainError {
   constructor(held: number) {

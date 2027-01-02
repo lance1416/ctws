@@ -56,6 +56,8 @@ const task: TaskResponse = {
   completedAt: '2026-10-10T09:00:00Z',
   repeat: null,
   nextId: null,
+  assignee: null,
+  isNewToMe: false,
   createdAt: '2026-10-01T00:00:00Z',
   updatedAt: '2026-10-10T09:00:00Z',
 }

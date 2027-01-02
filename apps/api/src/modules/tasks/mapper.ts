@@ -6,13 +6,18 @@ import type {
   TaskId,
   TaskResponse,
   TodayTaskResponse,
+  UserId,
+  Who,
 } from '@ctws/contracts'
 import { isoOrNull } from '../../platform/values'
 import { dayEntry } from '../../shell/calendar'
 import type { CalendarRow, ReadyTask, SearchTask, TodayTask } from './queries'
 import type { Task } from './tables'
 
-export function toTaskResponse(t: Task): TaskResponse {
+/** Who reads the tasks, and the people that they name. */
+export type ReaderAndNames = { by: UserId; who: ReadonlyMap<UserId, Who> }
+
+export function toTaskResponse(t: Task, { by, who }: ReaderAndNames): TaskResponse {
   return {
     id: t.id,
     projectId: t.projectId,
@@ -28,6 +33,8 @@ export function toTaskResponse(t: Task): TaskResponse {
     completedAt: isoOrNull(t.completedAt),
     repeat: t.repeat,
     nextId: t.nextId,
+    assignee: (t.assigneeId && who.get(t.assigneeId)) || null,
+    isNewToMe: t.assigneeId === by && t.assignedById !== by && t.assigneeSeenAt === null,
     createdAt: t.createdAt.toISOString(),
     updatedAt: t.updatedAt.toISOString(),
   }
@@ -36,9 +43,10 @@ export function toTaskResponse(t: Task): TaskResponse {
 export function toTodayResponse(
   t: TodayTask,
   blockers: Map<TaskId, DependencyRef[]>,
+  reader: ReaderAndNames,
 ): TodayTaskResponse {
   return {
-    ...toTaskResponse(t),
+    ...toTaskResponse(t, reader),
     projectName: t.projectName,
     parentTitle: t.parentTitle,
     path: t.path,
@@ -48,12 +56,12 @@ export function toTodayResponse(
   }
 }
 
-export function toReadyResponse(t: ReadyTask): ReadyTaskResponse {
-  return { ...toTaskResponse(t), projectName: t.projectName, path: t.path }
+export function toReadyResponse(t: ReadyTask, reader: ReaderAndNames): ReadyTaskResponse {
+  return { ...toTaskResponse(t, reader), projectName: t.projectName, path: t.path }
 }
 
-export function toSearchResponse(t: SearchTask): SearchTaskResponse {
-  const { notes: _, ...summary } = toTaskResponse(t)
+export function toSearchResponse(t: SearchTask, reader: ReaderAndNames): SearchTaskResponse {
+  const { notes: _, ...summary } = toTaskResponse(t, reader)
   return {
     ...summary,
     projectName: t.projectName,
