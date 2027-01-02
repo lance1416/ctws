@@ -12,6 +12,7 @@ import {
   sent,
   token,
 } from '../../../tests/helpers/access'
+import { slowToLeave } from '../../../tests/helpers/leaving'
 import { cloudflareKeys, requireAccess } from './access'
 import { handleError } from './errors'
 
@@ -73,7 +74,7 @@ describe('a refusal that is slow to leave', () => {
     const app = Fastify()
     app.decorate('clock', () => NOW)
     app.setErrorHandler(handleError)
-    app.addHook('onSend', () => new Promise<void>((done) => setTimeout(done, 20)))
+    const leave = slowToLeave(app)
     requireAccess(app, { teamDomain: DOMAIN, audience: AUDIENCE }, () => async () => {
       throw new TypeError('fetch failed')
     })
@@ -81,8 +82,13 @@ describe('a refusal that is slow to leave', () => {
     app.route({ method, url: '/', handler: async () => `${(ran += 1)}` })
     const unread = await app.inject({ method, url: '/', headers: sent(await token(first)) })
     const without = await app.inject({ method, url: '/' })
-    await new Promise((done) => setTimeout(done, 40))
+    // The client may also go away before its answer.
+    await leave(method, sent(await token(first)))
+    await leave(method)
     expect([unread.statusCode, without.statusCode, ran]).toEqual([503, 403, 0])
+    expect(unread.headers).toMatchObject({ 'retry-after': '5', 'cache-control': 'no-store' })
+    // One line for the check that failed, not one for each request.
+    expect(erred).toHaveBeenCalledTimes(1)
     await app.close()
   })
 })
@@ -222,9 +228,18 @@ describe('the keys of Cloudflare', () => {
     const come = open()
     expect(await come(first)).toBe(200)
     answer = () => new Promise(() => {})
-    later(3600)
+    later(3599)
     for (let i = 0; i < 3; i++) expect(await come(first)).toBe(200)
     expect(asked).toHaveLength(2)
+  })
+
+  it('are read before the next answer once they are an hour old', async () => {
+    const come = open()
+    expect(await come(first)).toBe(200)
+    publish(second)
+    later(3600)
+    expect(await come(first)).toBe(403)
+    expect(await come(second)).toBe(200)
   })
 
   it('go on for seven days after the last reading, and no longer', async () => {

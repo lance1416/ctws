@@ -11,7 +11,7 @@ import {
 import type { Env } from '../config'
 import { AccessRequiredError } from '../errors'
 import { workLog } from './log'
-import { plainProblem, sendProblem } from './problem'
+import { plainProblem, RefusedError } from './problem'
 
 type Clock = () => Date
 
@@ -39,6 +39,8 @@ const CLOCKS_APART_S = 30
 const SECOND = 1000
 /** How old the keys may be before they are read again, so one that was withdrawn stops counting. */
 const KEYS_FRESH_MS = 600 * SECOND
+/** How old they may be to serve while that reading still runs. Older, who comes waits for it. */
+const KEYS_SERVE_MS = 3600 * SECOND
 /**
  * How long they go on when no new reading succeeds: as long as Cloudflare itself still accepts a key
  * that it has replaced.
@@ -106,8 +108,8 @@ async function readKeys(domain: string, ask: typeof fetch): Promise<JWTVerifyGet
 /**
  * The keys as Cloudflare publishes them, read at the start and kept. jose's own remote set is not
  * used: it refuses every token once its keys are old and a new reading fails, and it asks again for
- * each request while readings fail. Here keys that are old serve on while they are read again, so
- * only a token signed with a key that is not known waits for Cloudflare.
+ * each request while readings fail. Here keys not much older serve on while they are read
+ * again, and after a longer rest they serve only when that reading fails.
  */
 export function cloudflareKeys(clock: Clock, ask: typeof fetch = fetch): KeysOf {
   return (domain) => {
@@ -139,8 +141,10 @@ export function cloudflareKeys(clock: Clock, ask: typeof fetch = fetch): KeysOf 
     void renew(0)
 
     return async (header, token) => {
-      if (since(readAt) >= KEYS_LAST_MS) await renew(RETRY_MS)
-      else if (since(readAt) >= KEYS_FRESH_MS) void renew(READ_AGAIN_MS)
+      const age = since(readAt)
+      if (age >= KEYS_LAST_MS) await renew(RETRY_MS)
+      else if (age >= KEYS_SERVE_MS) await renew(READ_AGAIN_MS)
+      else if (age >= KEYS_FRESH_MS) void renew(READ_AGAIN_MS)
       if (!kept || since(readAt) >= KEYS_LAST_MS) throw new KeysUnreadError('NONE_KEPT')
       try {
         return await kept(header, token)
@@ -248,11 +252,9 @@ export function requireAccess(
       // `cloudflareKeys` has said already why it could not read them.
       if (!(error instanceof KeysUnreadError)) failed('access check', error)
       reply.headers({ 'cache-control': 'no-store', 'retry-after': RETRY_MS / SECOND })
-      sendProblem(
-        reply,
+      throw new RefusedError(
         plainProblem(503, 'Can’t check your Cloudflare Access sign-in. Try again in a moment.'),
       )
-      return reply
     }
   })
 }
