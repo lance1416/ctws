@@ -44,6 +44,11 @@ const mentions = await connectOldMentions(unhurried)
 if (mentions > 0) console.log(`repair: connected ${mentions} mentions in people and organisations`)
 await closeDb(unhurried)
 
+console.log(
+  env.access
+    ? `access: on, only tokens of ${env.access.teamDomain} are let in`
+    : 'access: off, requests need no token of Cloudflare Access',
+)
 await app.listen({ port: env.port, host: '0.0.0.0' })
 
 // Told to stop, finish what is in hand and close. Docker kills after ten seconds, and a request
