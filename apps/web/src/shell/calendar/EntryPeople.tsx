@@ -1,7 +1,6 @@
 import { space } from '../../platform/http/space'
 
-import { useMe } from '../auth/useMe'
-import { PersonMark, personShort } from '../teams'
+import { PersonMark, usePersonShort } from '../teams'
 import type { Placed } from './dayParts'
 
 /** A meeting's marks before the rest are only counted. */
@@ -18,7 +17,7 @@ export const EntryPeople = (props: { entry: Placed; className: string }) =>
   hasPeople(props.entry) ? <People {...props} /> : null
 
 function People({ entry, className }: { entry: Placed; className: string }) {
-  const me = useMe().data?.id
+  const short = usePersonShort()
   const members = entry.members ?? []
   return (
     <span data-entry-people className={`flex max-w-full min-w-0 ${className}`}>
@@ -29,7 +28,7 @@ function People({ entry, className }: { entry: Placed; className: string }) {
           <>
             <PersonMark person={entry.assignee} />
             <span className={`truncate ${entry.assignee ? '' : 'text-muted'}`}>
-              {personShort(entry.assignee, me)}
+              {short(entry.assignee)}
             </span>
           </>
         ) : (
@@ -39,7 +38,7 @@ function People({ entry, className }: { entry: Placed; className: string }) {
                 <PersonMark person={m} />
               </span>
             ))}
-            <span className="sr-only">{members.map((m) => personShort(m, me)).join(', ')}</span>
+            <span className="sr-only">{members.map(short).join(', ')}</span>
             {members.length > MARKS && (
               <span
                 aria-hidden="true"

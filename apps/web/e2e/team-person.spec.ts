@@ -312,8 +312,126 @@ test.describe('whose a task is', () => {
     await personIn(row(page, 'Draw the boss room')).click()
     await expect(page.getByRole('menu').getByRole('alert')).toBeVisible()
     await page.unroute('**/api/v1/teams/this/members')
-    await page.getByRole('menu').getByRole('button').click()
+    await page.getByRole('menu').getByRole('menuitem', { name: 'Try again' }).click()
     await expect(page.getByRole('menuitemradio')).toHaveCount(5)
+  })
+
+  test('the members that cannot be read are read again with the keyboard alone', async ({
+    page,
+    newContext,
+  }) => {
+    const h = await harbour(page, async () => (await newContext()).newPage())
+    const id = await h.task('Draw the boss room')
+    await page.route('**/api/v1/teams/this/members', (route) => route.abort())
+    await openTeamTree(page, h, 'Draw the boss room')
+    await openRow(page, 'Draw the boss room')
+    await field(page).focus()
+    await page.keyboard.press('Enter')
+    const list = page.getByRole('menu')
+    await expect(list.getByRole('alert')).toHaveText('Couldn’t load the members.')
+    const again = list.getByRole('menuitem', { name: 'Try again' })
+    await arrowTo(page, again)
+    // It fails once more, and the list stays open for the next.
+    await page.keyboard.press('Enter')
+    await expect(again).toHaveCount(0)
+    await expect(again).toBeVisible({ timeout: 15_000 })
+    await page.unroute('**/api/v1/teams/this/members')
+    await arrowTo(page, again)
+    await page.keyboard.press('Enter')
+    await expect(list.getByRole('menuitemradio')).toHaveCount(5)
+    await arrowTo(page, list.getByRole('menuitemradio', { name: /Maya/ }))
+    await page.keyboard.press('Enter')
+    await expect.poll(() => h.personOf(id)).toBe('Maya Lindqvist')
+  })
+
+  test('two with one given name go by the whole of it', async ({ page, newContext }) => {
+    const h = await harbour(page, async () => (await newContext()).newPage())
+    await h.asOwen('PATCH', '/auth/me', { givenName: 'Maya', familyName: 'Okafor' })
+    for (const [title, name] of [
+      ['Draw the boss room', 'Maya Okafor'],
+      ['Write the script', '苏晴'],
+    ] as const)
+      await h.task(title, { assigneeId: h.idOf(name === '苏晴' ? name : 'Owen') })
+    await h.task('Record the bell', { assigneeId: h.idOf('Maya') })
+    await openTeamTree(page, h, 'Draw the boss room')
+    await expect(personIn(row(page, 'Draw the boss room'))).toHaveText(/Maya Okafor$/)
+    await expect(personIn(row(page, 'Record the bell'))).toHaveText(/Maya Lindqvist$/)
+    await page.goto(`/t/${h.team}/projects/${h.projectId}?view=board`)
+    const tag = page
+      .locator('[data-board-card]')
+      .filter({ hasText: 'Draw the boss room' })
+      .locator('[data-task-person]')
+    await expect(tag.getByText('Maya Okafor', { exact: true })).toBeVisible()
+  })
+
+  test('a name that is cut to one still says all of it', async ({ page, newContext }) => {
+    const h = await harbour(page, async () => (await newContext()).newPage())
+    await h.task('Draw the boss room', { assigneeId: h.idOf('Maya') })
+    await page.goto(`/t/${h.team}/projects/${h.projectId}?view=board`)
+    const card = page.locator('[data-board-card]').filter({ hasText: 'Draw the boss room' })
+    const tag = card.locator('[data-task-person]')
+    await expect(tag.getByText('Maya', { exact: true })).toBeVisible()
+    await expect(tag).toHaveAttribute('title', 'Maya Lindqvist')
+    await expect(tag).toMatchAriaSnapshot('- text: "Person: Maya Lindqvist"')
+  })
+
+  test('the Undo of one leaves what another made of it, and says who', async ({
+    page,
+    newContext,
+  }) => {
+    const h = await harbour(page, async () => (await newContext()).newPage())
+    const id = await h.task('Draw the boss room')
+    await openTeamTree(page, h, 'Draw the boss room')
+    const own = personIn(row(page, 'Draw the boss room'))
+    await own.click()
+    await choose(page, /Maya Lindqvist/)
+    await expect(foot(page)).toContainText('Assigned to Maya Lindqvist')
+    await h.asOwen('PATCH', `/tasks/${id}`, { assigneeId: h.idOf('苏晴') })
+    await foot(page).getByRole('button', { name: 'Undo' }).click()
+    await expect(foot(page)).toContainText('Owen Park changed this after you. Nothing was undone.')
+    await expect(own).toHaveText(/苏晴$/)
+    expect(await h.personOf(id)).toBe('苏晴')
+  })
+
+  test('who has left is not asked for by a new one that was put away', async ({
+    page,
+    newContext,
+  }) => {
+    const h = await harbour(page, async () => (await newContext()).newPage())
+    await h.task('Draw the boss room')
+    await openTeamTree(page, h, 'Draw the boss room')
+    await openNewTask(page)
+    const form = page.getByRole('dialog', { name: 'New task' })
+    const person = form.getByRole('button', { name: /^Person: / })
+    await form.getByLabel('Title').fill('Record the bell')
+    await person.click()
+    await choose(page, /Owen Park/)
+    await expect(person).toHaveAccessibleName('Person: Owen Park')
+    await h.asOwen('POST', '/teams/this/leave')
+    await page.reload()
+    await expect(row(page, 'Draw the boss room')).toBeVisible()
+    if (!(await form.isVisible())) await openNewTask(page)
+    await expect(form.getByLabel('Title')).toHaveValue('Record the bell')
+    await expect(person).toHaveAccessibleName('Person: No person')
+    await form.getByRole('button', { name: 'Create', exact: true }).click()
+    await expect(personIn(row(page, 'Record the bell'))).toHaveText('No person')
+  })
+
+  test('an address with who has left finds nothing, and can be cleared', async ({
+    page,
+    newContext,
+  }) => {
+    const h = await harbour(page, async () => (await newContext()).newPage())
+    await h.task('Draw the boss room', { assigneeId: h.idOf('Owen') })
+    await h.asOwen('POST', '/teams/this/leave')
+    await page.goto(`/t/${h.team}/tasks?person=${h.idOf('Owen')}`)
+    const main = page.getByRole('main')
+    await expect(main.getByRole('button', { name: 'Person A member' })).toBeVisible()
+    const titles = main.locator('[data-found-tasks] [data-row-title]')
+    await expect(titles).toHaveCount(0)
+    await main.getByRole('button', { name: 'Remove the Person filter' }).click()
+    await expect(page).not.toHaveURL(/person/)
+    await expect(main).toContainText('Draw the boss room')
   })
 
   test('says it in words, and can be read and pressed', async ({ page, newContext }) => {
@@ -497,6 +615,71 @@ test.describe('who is at a meeting', () => {
     await expect(field).toHaveAccessibleName('Attending: You')
     await form.getByRole('button', { name: 'Create', exact: true }).click()
     await expect(attends(page)).toContainText('You')
+  })
+
+  test('a new one whose members have all left is not made for nobody', async ({
+    page,
+    newContext,
+  }) => {
+    const h = await harbour(page, async () => (await newContext()).newPage())
+    const sent: string[] = []
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && r.url().endsWith('/api/v1/meetings')) sent.push(r.url())
+    })
+    const form = page.getByRole('dialog', { name: 'New meeting' })
+    const field = form.getByRole('button', { name: /^Attending: / })
+    await meetingsOf(page, h)
+    await page.getByRole('button', { name: 'New meeting' }).first().click()
+    await form.getByLabel('Title').fill('Font review')
+    await field.click()
+    await window_(page).getByRole('radio', { name: 'Selected members' }).click()
+    await window_(page).getByRole('checkbox', { name: 'Owen Park' }).check()
+    await window_(page)
+      .getByRole('checkbox', { name: /^Robin/ })
+      .uncheck()
+    await window_(page).getByRole('button', { name: 'Set' }).click()
+    await expect(field).toHaveAccessibleName('Attending: Owen Park')
+    await h.asOwen('POST', '/teams/this/leave')
+    await page.reload()
+    if (!(await form.isVisible()))
+      await page.getByRole('button', { name: 'New meeting' }).first().click()
+    await expect(field).toHaveAccessibleName('Attending: nobody')
+    const create = form.getByRole('button', { name: 'Create', exact: true })
+    await create.click()
+    await expect(field).toBeFocused()
+    await expect(field).toHaveAttribute('aria-invalid', 'true')
+    await expect(form.getByRole('alert').getByRole('button', { name: 'Attending' })).toBeVisible()
+    expect(sent).toEqual([])
+
+    await page.keyboard.press('Enter')
+    await window_(page).getByRole('checkbox', { name: 'Maya Lindqvist' }).check()
+    await window_(page).getByRole('button', { name: 'Set' }).click()
+    await expect(field).not.toHaveAttribute('aria-invalid', 'true')
+    await create.click()
+    await expect(attends(page)).toContainText('Maya Lindqvist')
+    expect(sent).toHaveLength(1)
+  })
+
+  test('selected members who cannot be read are not said to be nobody', async ({
+    page,
+    newContext,
+  }) => {
+    const h = await harbour(page, async () => (await newContext()).newPage())
+    const form = page.getByRole('dialog', { name: 'New meeting' })
+    const field = form.getByRole('button', { name: /^Attending: / })
+    await meetingsOf(page, h)
+    await page.getByRole('button', { name: 'New meeting' }).first().click()
+    await form.getByLabel('Title').fill('Font review')
+    await field.click()
+    await window_(page).getByRole('radio', { name: 'Selected members' }).click()
+    await window_(page).getByRole('button', { name: 'Set' }).click()
+    await expect(field).toHaveAccessibleName('Attending: You')
+    await page.route('**/api/v1/teams/this/members', (route) => route.abort())
+    await page.reload()
+    if (!(await form.isVisible()))
+      await page.getByRole('button', { name: 'New meeting' }).first().click()
+    await expect(field).toHaveAccessibleName('Attending: Selected members')
+    await expect(field).toHaveText('Selected members')
   })
 
   test('with the keyboard alone', async ({ page, newContext }) => {

@@ -42,6 +42,7 @@ import { DayField, TimeField } from '../../../shell/dates'
 
 const TITLE_ID = 'meeting-title'
 const START_ID = 'meeting-start'
+const ATTENDING_ID = 'meeting-attending'
 
 /**
  * A new meeting in one act: it needs a time, a zone and usually people, so unlike the rest of the
@@ -85,11 +86,13 @@ export function NewMeetingDialog({
   const { form, values } = useMeetingForm(kept.values)
   const dirty = { shouldDirty: true }
   const title = form.register('title')
-  // The dialog's two boxes are the halves of one start.
   const team = useMembers(Array.isArray(values.members) ? space.team : null).data
   /** Who has left since this was begun is not in its field, and is not asked for. */
   const stillIn = (members: typeof values.members) =>
     Array.isArray(members) && team ? members.filter((id) => team.some((m) => m.id === id)) : members
+  const attending = stillIn(values.members)
+  const isForNobody = Array.isArray(attending) && attending.length === 0
+  // The dialog's two boxes are the halves of one start.
   const [day = '', clock = ''] = values.startsLocal.split('T')
   const setStart = (nextDay: string, nextClock: string) =>
     form.setValue('startsLocal', `${nextDay}T${nextClock}`, dirty)
@@ -141,6 +144,7 @@ export function NewMeetingDialog({
     ...(values.rule && endsEarly(values.until, day)
       ? [{ label: 'Ends', at: 'meeting-until' }]
       : []),
+    ...(isForNobody ? [{ label: 'Attending', at: ATTENDING_ID }] : []),
   ])
   const problem = asked && untitled
   const submit = async () => {
@@ -291,11 +295,12 @@ export function NewMeetingDialog({
 
         <div>
           <span className={label}>Attending</span>
-          <div className="mt-1.5" data-attending>
+          <div id={ATTENDING_ID} className="mt-1.5" data-attending>
             {space.team ? (
               <MembersField
                 team={space.team}
                 start={values.members ?? 'team'}
+                isWrong={asked && isForNobody}
                 onSet={(members) => form.setValue('members', members, dirty)}
               />
             ) : (

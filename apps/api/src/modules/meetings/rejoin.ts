@@ -187,7 +187,7 @@ export async function takeBackChange(
 ): Promise<SeriesRow> {
   const { workspaceId } = ctx
   return db.transaction(async (tx) => {
-    const series = await lockMeeting(tx, workspaceId, id)
+    const series = await lockMeeting(tx, ctx, id)
     const [event] = rowsOf(
       await tx.execute(sql`
         select payload, occurred_at as at from events
@@ -219,7 +219,7 @@ export async function takeBackChange(
         and object_id = ${id} and type = 'field_changed'
         and occurred_at = ${event.at.toISOString()}::timestamptz`)
     await recomputeBounds(tx, id)
-    return getMeeting(tx, workspaceId, id)
+    return getMeeting(tx, ctx, id)
   })
 }
 
@@ -232,7 +232,7 @@ export async function rejoinSeries(db: Db, ctx: Actor, id: MeetingId): Promise<O
   const { workspaceId } = ctx
   return db.transaction(async (tx) => {
     await lockDeletions(tx, workspaceId)
-    const made = await lockMeeting(tx, workspaceId, id)
+    const made = await lockMeeting(tx, ctx, id)
     const [event] = rowsOf(
       await tx.execute(sql`
         select payload from events
@@ -243,7 +243,7 @@ export async function rejoinSeries(db: Db, ctx: Actor, id: MeetingId): Promise<O
     const split = madeBySplit.safeParse(event?.payload)
     if (!split.success) throw new NotFound('Change')
     const { to, before } = split.data
-    const earlier = await lockMeeting(tx, workspaceId, idFrom(meetingId, to.continuedFrom)).catch(
+    const earlier = await lockMeeting(tx, ctx, idFrom(meetingId, to.continuedFrom)).catch(
       async (error: unknown) => {
         throw error instanceof NotFound ? await changedSince(tx, ctx, null) : error
       },
@@ -280,6 +280,6 @@ export async function rejoinSeries(db: Db, ctx: Actor, id: MeetingId): Promise<O
         .values(before.exceptions.map((e) => ({ ...e, meetingId: earlier.id })))
     }
     await recomputeBounds(tx, earlier.id)
-    return getOccurrence(tx, workspaceId, earlier.id, to.from)
+    return getOccurrence(tx, ctx, earlier.id, to.from)
   })
 }

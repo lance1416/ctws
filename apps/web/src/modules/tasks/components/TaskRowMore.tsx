@@ -19,7 +19,7 @@ import { usePhone } from '../../../platform/ui/phone'
 import { StatusMark } from '../../../platform/ui/StatusMark'
 import { RemindItem } from '../../../shell/reminders'
 import { StatusItems } from './StatusPicker'
-import { PersonOfMenu, usePersonActs } from './TaskPerson'
+import { type Assign, PersonOfMenu, usePersonActs } from './TaskPerson'
 
 /** A row's "…": what its hover controls and keys do, for a press. */
 export function TaskRowMore({
@@ -31,6 +31,7 @@ export function TaskRowMore({
   onDue,
   onDelete,
   held,
+  assign,
 }: {
   task: TaskResponse
   onOpen: () => void
@@ -42,11 +43,11 @@ export function TaskRowMore({
   onDelete?: (() => void) | undefined
   /** Opened by a press held on the row or a right click too. */
   held?: HeldMenu | undefined
-}) {
+} & Assign) {
   const phone = usePhone()
   const trigger = useRef<HTMLButtonElement>(null)
   const [choosing, setChoosing] = useState(false)
-  const personActs = usePersonActs({ task }, () => setChoosing(true))
+  const personActs = usePersonActs({ task, assign }, () => setChoosing(true))
   const menu = (
     <DropdownMenu.Root
       modal={false}

@@ -78,6 +78,9 @@ export async function assertStill(
     isDeepStrictEqual(is[field], (fields as Record<string, unknown>)[field])
   const fields = Object.keys(ifStill)
   const changed = fields.filter((field) => !isAs(ifStill)(field))
+  // Only the values are compared. The last event of a field can be from before the action, which is
+  // not always in the log: asking whose it is would refuse an Undo that takes nothing from anybody.
+  // So what another person has changed and changed back is not seen.
   if (changed.length === 0) return
   const by = new Set<UserId | null>()
   for (const field of changed) by.add(await whose(field))

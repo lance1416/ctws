@@ -48,10 +48,10 @@ export function TreeRowMore({
   const box = useRef<HTMLSpanElement>(null)
   const [planning, setPlanning] = useState(false)
   const [choosing, setChoosing] = useState(false)
-  const personActs = usePersonActs({ task: t }, () => setChoosing(true))
+  const actions = useTaskActions()
+  const personActs = usePersonActs({ task: t, assign: actions.assign }, () => setChoosing(true))
   const remind = useRemind()
   const copyLink = useCopyLink()
-  const actions = useTaskActions()
   const when = (is: unknown, action: Action): Action[] => (is ? [action] : [])
   return (
     <span

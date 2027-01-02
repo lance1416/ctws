@@ -1,6 +1,8 @@
 import { fileId, idFrom, type UserId, type Who } from '@ctws/contracts'
 import { CJK, splitName } from '@ctws/core'
+import { space } from '../../platform/http/space'
 import { useMe } from '../auth'
+import { useMembers } from './api'
 
 export const NO_PERSON = 'No person'
 
@@ -12,10 +14,29 @@ export const personName = (person: Who | null, me: UserId | undefined): string =
 export const personInside = (person: Who, me: UserId | undefined): string =>
   person.id === me ? 'you' : person.name
 
-/** The same where a row has little room: the given name, and a Chinese name whole. */
-export function personShort(person: Who | null, me: UserId | undefined): string {
+const givenName = (name: string) => (CJK.test(name) ? name : splitName(name).givenName)
+
+/**
+ * The same where a row has little room: the given name, and a Chinese name whole. Where another of
+ * the `team` has that given name too, it would not say who, and the name is whole.
+ */
+export function personShort(
+  person: Who | null,
+  me: UserId | undefined,
+  team: readonly Pick<Who, 'id' | 'name'>[],
+): string {
   const name = personName(person, me)
-  return person === null || person.id === me || CJK.test(name) ? name : splitName(name).givenName
+  if (person === null || person.id === me) return name
+  const short = givenName(name)
+  const isShort = (other: string) => givenName(other).toLowerCase() === short.toLowerCase()
+  return team.some((m) => m.id !== person.id && isShort(m.name)) ? name : short
+}
+
+/** `personShort` among the members of the team of this page. */
+export function usePersonShort(): (person: Who | null) => string {
+  const me = useMe().data?.id
+  const team = useMembers(space.team).data ?? []
+  return (person) => personShort(person, me, team)
 }
 
 /** Who reads the page, as the other members see them; null until the account is there. */

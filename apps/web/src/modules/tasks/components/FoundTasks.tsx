@@ -155,6 +155,7 @@ function DeskRows({
               more={
                 <TaskRowMore
                   task={task}
+                  assign={actions.assign}
                   onOpen={() => setOpenId(task.id)}
                   onMove={() => onMove(task)}
                   held={menu.held(task.id)}
@@ -200,7 +201,14 @@ function PhoneRows({
             today={today}
             onDone={() => actions.setStatus(task.id, toggleDoneTarget(task.status))}
             onOpen={open}
-            more={<TaskRowMore task={task} onOpen={open} onMove={() => onMove(task)} />}
+            more={
+              <TaskRowMore
+                task={task}
+                assign={actions.assign}
+                onOpen={open}
+                onMove={() => onMove(task)}
+              />
+            }
           />
         )
       })}

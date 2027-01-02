@@ -195,7 +195,7 @@ const attending: ConnectionFieldSource = {
       .innerJoin(meetings, sql`${meetings.id} = ${meetingAttendees.meetingId}`)
       .where(within(scoped(meetings, workspaceId), inArray(meetings.id, [...ids] as MeetingId[]))),
   async put(tx, { ctx }, holder, value) {
-    const { id, attendees } = await lockMeeting(tx, ctx.workspaceId, holder as MeetingId)
+    const { id, attendees } = await lockMeeting(tx, ctx, holder as MeetingId)
     if (attendees.length >= MAX_ATTENDEES) {
       throw new DomainError('unprocessable', {
         detail: `a meeting has at most ${MAX_ATTENDEES} people`,
@@ -205,7 +205,7 @@ const attending: ConnectionFieldSource = {
     await updateSeries(tx, ctx, id, { attendeeIds })
   },
   async take(tx, { ctx }, holder, value) {
-    const { id, attendees } = await lockMeeting(tx, ctx.workspaceId, holder as MeetingId)
+    const { id, attendees } = await lockMeeting(tx, ctx, holder as MeetingId)
     const attendeeIds = attendees.flatMap((a) => (a.id === value.id ? [] : [a.id]))
     await updateSeries(tx, ctx, id, { attendeeIds })
     return {}
@@ -286,7 +286,7 @@ export const meetingConnections: ConnectionSource = {
     const { workspaceId, now } = reader
     const [things, read] = await Promise.all([
       named(registry, q, reader, 'meeting', ids),
-      seriesOf(q, workspaceId, ids),
+      seriesOf(q, reader, ids),
     ])
     const byId = new Map(read.map((s) => [String(s.id), s]))
     const dates = new Map(read.map((s) => [String(s.id), dateOf(s, now)]))

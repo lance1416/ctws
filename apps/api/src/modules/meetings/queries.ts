@@ -12,10 +12,10 @@ import { z } from 'zod'
 import type { Queryable, Tx } from '../../platform/db/client'
 import { type LocalTime, localOf } from '../../platform/zone'
 import { rowsOf } from '../../platform/db/raw'
-import { scoped, within } from '../../platform/db/scope'
+import { type Reader, scoped, within } from '../../platform/db/scope'
 import { anyOf } from '../../platform/db/sql'
 import { groupBy } from '../../platform/values'
-import { isTeamSql, signed, signersOf, whoAre } from '../../shell/members'
+import { signed, signersOf, whoAre } from '../../shell/members'
 import { projectNameSql } from '../../shell/projects'
 import { type Members, membersIn } from './members'
 import { type Exception, type Occurrence, occurrencesIn } from './occurrences'
@@ -128,30 +128,25 @@ export type OccurrenceRow = Occurrence & {
 const SELECTED = {
   meeting: meetings,
   projectName: projectNameSql(meetings.projectId),
-  isTeam: isTeamSql(meetings.workspaceId),
 }
 type Selected = {
   meeting: typeof meetings.$inferSelect
   projectName: string | null
-  isTeam: boolean
 }
 
+/** Whose meetings are read, and whether they have members. */
+type Whose = Pick<Reader, 'workspaceId' | 'isTeam'>
+
 /** Attaches who attends and the exceptions to a page of series, a query or two for each. */
-async function hydrate(
-  q: Queryable,
-  workspaceId: WorkspaceId,
-  rows: Selected[],
-): Promise<SeriesRow[]> {
+async function hydrate(q: Queryable, whose: Whose, rows: Selected[]): Promise<SeriesRow[]> {
   if (rows.length === 0) return []
   const ids = rows.map((r) => r.meeting.id)
-  // All of one workspace, and only a team has members.
-  const { isTeam } = rows[0]!
   const series = rows.map((r) => r.meeting)
   const [attending, deleted, membersOf, who, found] = await Promise.all([
     attendeesOf(q, ids),
     deletedAttendeesOf(q, ids),
-    isTeam ? membersIn(q, workspaceId, ids) : null,
-    whoAre(q, signersOf({ isTeam }, series)),
+    whose.isTeam ? membersIn(q, whose.workspaceId, ids) : null,
+    whoAre(q, signersOf(whose, series)),
     q.select().from(meetingExceptions).where(inArray(meetingExceptions.meetingId, ids)),
   ])
   const exceptionsOf = groupBy(
@@ -231,62 +226,56 @@ const selectSeries = (q: Queryable, workspaceId: WorkspaceId, which: MeetingId |
     .orderBy(asc(meetings.startsLocal), asc(meetings.id))
 
 /** Every live series in this workspace, however long ago it ran. */
-export async function allSeries(q: Queryable, workspaceId: WorkspaceId): Promise<SeriesRow[]> {
-  const rows = await q.select(SELECTED).from(meetings).where(scoped(meetings, workspaceId))
-  return hydrate(q, workspaceId, rows)
+export async function allSeries(q: Queryable, whose: Whose): Promise<SeriesRow[]> {
+  const rows = await q.select(SELECTED).from(meetings).where(scoped(meetings, whose.workspaceId))
+  return hydrate(q, whose, rows)
 }
 
 /** These series, in any order, with what each needs to be expanded. */
 export async function seriesOf(
   q: Queryable,
-  workspaceId: WorkspaceId,
+  whose: Whose,
   ids: readonly string[],
 ): Promise<SeriesRow[]> {
   if (ids.length === 0) return []
   const rows = await q
     .select(SELECTED)
     .from(meetings)
-    .where(within(scoped(meetings, workspaceId), sql`${meetings.id} = ${anyOf(ids)}`))
-  return hydrate(q, workspaceId, rows)
+    .where(within(scoped(meetings, whose.workspaceId), sql`${meetings.id} = ${anyOf(ids)}`))
+  return hydrate(q, whose, rows)
 }
 
 /** A page of the series that meet a window, each to be expanded over it whole. */
 async function seriesPage(
   q: Queryable,
-  workspaceId: WorkspaceId,
+  whose: Whose,
   window: Window,
   asked: PageAsked,
 ): Promise<Page<SeriesRow>> {
   const span = spanOf(asked)
-  const rows = await selectSeries(q, workspaceId, window).limit(span.limit).offset(span.offset)
+  const rows = await selectSeries(q, whose.workspaceId, window)
+    .limit(span.limit)
+    .offset(span.offset)
   const { rows: page, ...info } = pageOf(rows, asked)
-  return { rows: await hydrate(q, workspaceId, page), ...info }
+  return { rows: await hydrate(q, whose, page), ...info }
 }
 
 /** One live series in this workspace. Missing, deleted and foreign ids all read as not found. */
-export async function getMeeting(
-  q: Queryable,
-  workspaceId: WorkspaceId,
-  id: MeetingId,
-): Promise<SeriesRow> {
-  const [series] = await hydrate(q, workspaceId, await selectSeries(q, workspaceId, id))
+export async function getMeeting(q: Queryable, whose: Whose, id: MeetingId): Promise<SeriesRow> {
+  const [series] = await hydrate(q, whose, await selectSeries(q, whose.workspaceId, id))
   if (!series) throw new NotFound('Meeting')
   return series
 }
 
 /** `getMeeting`, with the row locked first, so an edit reads the series only once it is held. */
-export async function lockMeeting(
-  tx: Tx,
-  workspaceId: WorkspaceId,
-  id: MeetingId,
-): Promise<SeriesRow> {
+export async function lockMeeting(tx: Tx, whose: Whose, id: MeetingId): Promise<SeriesRow> {
   const [row] = await tx
     .select({ id: meetings.id })
     .from(meetings)
-    .where(within(scoped(meetings, workspaceId), eq(meetings.id, id)))
+    .where(within(scoped(meetings, whose.workspaceId), eq(meetings.id, id)))
     .for('update')
   if (!row) throw new NotFound('Meeting')
-  return getMeeting(tx, workspaceId, id)
+  return getMeeting(tx, whose, id)
 }
 
 /**
@@ -295,11 +284,11 @@ export async function lockMeeting(
  */
 export async function listOccurrences(
   q: Queryable,
-  workspaceId: WorkspaceId,
+  whose: Whose,
   window: Window,
   asked: PageAsked,
 ): Promise<Page<OccurrenceRow>> {
-  const { rows, page } = await seriesPage(q, workspaceId, window, asked)
+  const { rows, page } = await seriesPage(q, whose, window, asked)
   const occurrences = rows
     .flatMap((s) => expand(s, window))
     .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
@@ -312,7 +301,7 @@ export async function listOccurrences(
  */
 export async function seriesOccurrences(
   q: Queryable,
-  workspaceId: WorkspaceId,
+  whose: Whose,
   id: MeetingId,
   window: Window,
   order: 'asc' | 'desc',
@@ -322,10 +311,10 @@ export async function seriesOccurrences(
   /** No first day was asked: the whole series is read from where it starts. */
   fromStart = false,
 ): Promise<Page<OccurrenceRow>> {
-  const named = await getMeeting(q, workspaceId, id)
-  const parts = whole ? await partsOf(q, workspaceId, id) : [id]
+  const named = await getMeeting(q, whose, id)
+  const parts = whole ? await partsOf(q, whose.workspaceId, id) : [id]
   const series = await Promise.all(
-    parts.map((part) => (part === id ? named : getMeeting(q, workspaceId, part))),
+    parts.map((part) => (part === id ? named : getMeeting(q, whose, part))),
   )
   // A day before the first, which the earliest part's own times say.
   const reach = fromStart
@@ -361,11 +350,11 @@ export function occurrenceIn(
 /** One occurrence by its series and recurrence id. */
 export async function getOccurrence(
   q: Queryable,
-  workspaceId: WorkspaceId,
+  whose: Whose,
   id: MeetingId,
   recurrenceId: LocalTime,
 ): Promise<OccurrenceRow> {
-  const series = await getMeeting(q, workspaceId, id)
+  const series = await getMeeting(q, whose, id)
   const one = occurrenceIn(series, recurrenceId)
   if (one) return one
   const cancelled = series.exceptions.some((e) => e.recurrenceId === recurrenceId && e.cancelled)
@@ -388,17 +377,13 @@ export function assertOccurs(series: SeriesRow, recurrenceId: LocalTime): void {
 /** Occurrences for the shell's calendar, each on the day it falls on in the account's zone. */
 export async function meetingEntries(
   q: Queryable,
-  workspaceId: WorkspaceId,
+  reader: Reader,
   range: { from: string; to: string },
-  zone: string,
   asked: PageAsked,
 ): Promise<Page<CalendarEntry>> {
-  const { rows, page } = await listOccurrences(
-    q,
-    workspaceId,
-    windowOf(range.from, range.to, zone),
-    asked,
-  )
+  const { zone } = reader
+  const window = windowOf(range.from, range.to, zone)
+  const { rows, page } = await listOccurrences(q, reader, window, asked)
   const entries = rows.map((m): CalendarEntry => ({
     type: 'meeting',
     id: m.meetingId,
@@ -424,10 +409,10 @@ export async function meetingEntries(
 /** How many occurrences began in a window, cancelled ones not: the review's "Meetings held". */
 export async function occurrencesBegun(
   q: Queryable,
-  workspaceId: WorkspaceId,
+  whose: Whose,
   window: Window,
 ): Promise<number> {
-  const series = await hydrate(q, workspaceId, await selectSeries(q, workspaceId, window))
+  const series = await hydrate(q, whose, await selectSeries(q, whose.workspaceId, window))
   return series
     .flatMap((s) => expand(s, window))
     .filter((o) => o.startsAt >= window.from && o.startsAt < window.to).length

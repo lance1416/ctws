@@ -203,6 +203,7 @@ export function PhoneProjectTree({
                 menu={({ onDue, ...held }) => (
                   <TaskRowMore
                     task={t}
+                    assign={actions.assign}
                     onOpen={onOpen}
                     onStatus={
                       row.hasChildren

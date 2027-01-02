@@ -10,6 +10,7 @@ import { z } from 'zod'
 import type { Queryable } from '../../platform/db/client'
 import { pageOf, type PageAsked, spanOf } from '../../platform/db/page'
 import { rowsOf } from '../../platform/db/raw'
+import type { Reader } from '../../platform/db/scope'
 import { groupBy } from '../../platform/values'
 import { localOf } from '../../platform/zone'
 import { toOccurrenceResponse } from './mapper'
@@ -76,13 +77,13 @@ const earliestFirst = (a: OccurrenceRow, b: OccurrenceRow) =>
  */
 export async function everyMeeting(
   q: Queryable,
-  workspaceId: WorkspaceId,
+  reader: Reader,
   asked: Omit<MeetingListQuery, 'view' | 'limit' | 'cursor'> & PageAsked,
   now: Date,
-  timezone: string,
 ): Promise<MeetingListResponse> {
+  const { workspaceId, zone: timezone } = reader
   const [series, written, wholeOf] = await Promise.all([
-    allSeries(q, workspaceId),
+    allSeries(q, reader),
     notesWritten(q, workspaceId),
     wholes(q, workspaceId),
   ])

@@ -17,10 +17,23 @@ describe('a member by name', () => {
   })
 
   it('in a row is the given name, and a Chinese name stays whole', () => {
-    expect(personShort(who('Robin Hale', '1'), ME)).toBe('You')
-    expect(personShort(who('Maya Lindqvist'), ME)).toBe('Maya')
-    expect(personShort(who('苏晴'), ME)).toBe('苏晴')
-    expect(personShort(who('Cher'), ME)).toBe('Cher')
-    expect(personShort(null, ME)).toBe('No person')
+    expect(personShort(who('Robin Hale', '1'), ME, [])).toBe('You')
+    expect(personShort(who('Maya Lindqvist'), ME, [])).toBe('Maya')
+    expect(personShort(who('苏晴'), ME, [])).toBe('苏晴')
+    expect(personShort(who('Cher'), ME, [])).toBe('Cher')
+    expect(personShort(null, ME, [])).toBe('No person')
+  })
+
+  it('in a row is the whole name where another member has the same given name', () => {
+    const maya = who('Maya Lindqvist')
+    const team = [who('Robin Hale', '1'), maya, who('maya Okafor', '3'), who('Robin Moss', '4')]
+    expect(team.map((one) => personShort(one, ME, team))).toEqual([
+      'You',
+      'Maya Lindqvist',
+      'maya Okafor',
+      // The reader has that name too, though a page calls them "You".
+      'Robin Moss',
+    ])
+    expect(personShort(maya, ME, [maya, who('Owen Park', '3')])).toBe('Maya')
   })
 })
