@@ -5,10 +5,13 @@
  * new one again. Each run leaves another task deleted, and the next one brings it back.
  *
  *   node tools/step-back/smoke.mjs --base http://localhost:3000 \
- *     --account someone@example.com --password '...' [--register]
+ *     --account someone@example.com --password '...' [--register] [--teams]
  *
  * With `--register` it makes the account and the things. Without, it signs in, finds those that a
- * run before made, whichever version that was, and reads what that run wrote. It stops with exit
+ * run before made, whichever version that was, and reads what that run wrote. With `--teams` it
+ * makes two teams too and deletes one, or brings back the one that a run before deleted. That takes
+ * an admin, and a version that knows teams: to one before, the list of what this account deleted
+ * has an entry of a kind that it cannot read, so it is given another account. It stops with exit
  * code 1 at the first answer that is not a 2xx, or that does not say what was written.
  */
 import assert from 'node:assert/strict'
@@ -20,6 +23,7 @@ const { values: opt } = parseArgs({
     account: { type: 'string' },
     password: { type: 'string' },
     register: { type: 'boolean', default: false },
+    teams: { type: 'boolean', default: false },
   },
 })
 if (!opt.base || !opt.account || !opt.password) {
@@ -28,13 +32,17 @@ if (!opt.base || !opt.account || !opt.password) {
 
 let cookie = ''
 
-/** Every failure says which request it was, and how its answer began. */
-async function call(method, path, body) {
+/**
+ * Every failure says which request it was, and how its answer began. `team` is the workspace that it
+ * is for, when it is not the account's own.
+ */
+async function call(method, path, body, team) {
   const asked = `${method} ${path}`
   const headers = {
     'x-ctws-client': 'web',
     ...(body ? { 'content-type': 'application/json' } : {}),
     ...(cookie ? { cookie } : {}),
+    ...(team ? { 'x-ctws-workspace': team } : {}),
   }
   let res
   let text
@@ -101,6 +109,14 @@ async function find() {
   return pathsOf(project, task, away, one(notes, 'title'), one(meetings, 'title'))
 }
 
+/** In the order in which they were made. */
+const teamNames = async () => (await call('GET', '/auth/me')).teams.map((x) => x.name)
+
+async function inboxOf(team) {
+  const { projects } = await call('GET', '/projects', undefined, team)
+  return projects.find((x) => x.isInbox).id
+}
+
 const pathsOf = (project, task, away, note, meeting) => ({
   project: `/projects/${project.id}`,
   task: `/tasks/${task.id}`,
@@ -160,6 +176,34 @@ await call('POST', `/deletions/${undo.deletionId}/restore`)
 await holds(changes)
 // Last, for the next run to bring back.
 await call('DELETE', paths.away)
+
+if (opt.teams) {
+  if (opt.register) {
+    for (const name of [NAME, AWAY]) {
+      const team = await call('POST', '/teams', { name, color: 'teal', yourName: 'Step Back' })
+      await call('POST', '/tasks', { projectId: await inboxOf(team.id), title: name }, team.id)
+    }
+  } else {
+    const { deletions } = await call('GET', '/deletions?type=team')
+    const deleted = deletions.find((x) => x.title === AWAY)
+    assert(deleted, `the team "${AWAY}" is not in the list of what was deleted`)
+    assert.deepEqual(await teamNames(), [NAME], 'the deleted team is not closed')
+    await call('POST', `/deletions/${deleted.id}/restore`)
+  }
+  assert.deepEqual(await teamNames(), [NAME, AWAY], 'not both teams are there')
+  const { teams } = await call('GET', '/auth/me')
+  for (const { id, name } of teams) {
+    const { tasks } = await call('GET', `/tasks?projectId=${await inboxOf(id)}`, undefined, id)
+    assert.deepEqual(
+      tasks.map((x) => x.title),
+      [name],
+      `the team "${name}" does not have its task`,
+    )
+  }
+  const away = teams.find((x) => x.name === AWAY)
+  await call('POST', '/teams/this/remove', { name: AWAY }, away.id)
+  assert.deepEqual(await teamNames(), [NAME], 'the deleted team is not closed')
+}
 
 const { version } = await call('GET', '/health')
 console.log(`${version} works for ${opt.account}`)

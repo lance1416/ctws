@@ -7,8 +7,10 @@ import {
   type WorkspaceId,
 } from '@ctws/contracts'
 import { eq, sql } from 'drizzle-orm'
+import { Query } from 'pg'
 import sharp from 'sharp'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { buildApp } from '../../src/app'
 import type { Db, Tx } from '../../src/platform/db/client'
 import { lockDeletions } from '../../src/platform/db/locks'
 import { readPage } from '../../src/platform/outbound/page'
@@ -451,18 +453,70 @@ describe('at the same moment', () => {
     expect(await closedUntil()).toBeUndefined()
   })
 
-  it('the clean-up that waits for a restore leaves the team', async () => {
+  it('the clean-up passes over a team that a restore has, and takes the others', async () => {
     const before = await everything(a)
-    const id = await removed()
-    await expectBlockedWhile(
-      a,
+    const second = await makeTeam(a, a, 'Mill Road')
+    const ids = [await removed(), await removed(second, 'Mill Road')]
+    await a.db.transaction(async (tx) => {
       // As the restore does it, which is not finished.
-      (tx) => tx.update(workspaces).set({ deletedUntil: null }).where(eq(workspaces.id, team)),
-      () => sweepTeams(a.db, LATER),
-    )
+      await tx.update(workspaces).set({ deletedUntil: null }).where(eq(workspaces.id, team))
+      await sweepTeams(a.db, LATER)
+      expect(await tablesWith(second)).toEqual(['deletions'])
+    })
+    await sweepTeams(a.db, LATER)
     expect(await closedUntil()).toBeNull()
-    await a.db.execute(sql`delete from deletions where id = ${id}`)
+    for (const id of ids) await a.db.execute(sql`delete from deletions where id = ${id}`)
     expect(await everything(a)).toEqual(before)
+  })
+
+  it('the clean-up waits for no change for long, and looks again at who came back', async () => {
+    const held = await makeTeam(a, a, 'Mill Road')
+    await a.db.execute(sql`update workspaces set deleted_until = ${START} where id = ${held}`)
+    const id = await removed()
+    await a.db.transaction(async (tx) => {
+      await tx.execute(sql`update projects set name = 'Later' where workspace_id = ${held}`)
+      const sweeping = expect(sweepTeams(a.db, LATER)).rejects.toThrow('1 of 2')
+      // It has found both teams by now, and is at the first, whose project is held.
+      await vi.waitFor(async () => {
+        const { rows } = await a.db.execute(sql`
+          select 1 from pg_stat_activity
+          where datname = current_database() and wait_event_type = 'Lock'`)
+        expect(rows).toHaveLength(1)
+      })
+      await restore(a, id)
+      await sweeping
+    })
+    expect(await closedUntil()).toBeNull()
+    await sweepTeams(a.db, LATER)
+    expect(await tablesWith(held)).toEqual([])
+  })
+
+  it('the server does not clean up twice at once', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval'] })
+    const app = await buildApp({ env: a.env, db: a.db, modules: a.modules, clock: () => LATER })
+    try {
+      await removed()
+      const sent = vi.spyOn(Query.prototype, 'submit')
+      const times = () =>
+        (sent.mock.contexts as { text: string }[]).filter(({ text }) =>
+          /"deleted_until" <.* order by/.test(text),
+        ).length
+      await a.db.transaction(async (tx) => {
+        await tx.execute(sql`update projects set name = 'Later' where workspace_id = ${team}`)
+        for (let minute = 0; minute < 3; minute += 1) vi.advanceTimersByTime(60_000)
+        await vi.waitFor(() => expect(times()).toBe(1))
+      })
+      await vi.waitFor(async () => expect(await closedUntil()).toBeUndefined())
+      // And it goes on afterwards.
+      await vi.waitFor(() => {
+        vi.advanceTimersByTime(60_000)
+        expect(times()).toBeGreaterThan(1)
+      })
+    } finally {
+      await app.close()
+      vi.restoreAllMocks()
+      vi.useRealTimers()
+    }
   })
 
   it('a delete waits for what is done to the list of its owner', async () => {

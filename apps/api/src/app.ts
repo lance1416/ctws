@@ -56,8 +56,8 @@ import { handleError } from './platform/http/errors'
 import { serveWeb } from './platform/http/web'
 import type { ObjectStore } from './platform/storage'
 
-/** How often files on their way out are removed from the store. */
-const SWEEP_EVERY_MS = 60_000
+/** How often the server cleans up, and fetches what waits for it. */
+const EVERY_MS = 60_000
 
 /**
  * The app's clock: the wall clock, or, when the environment pins one (`CLOCK_PINNED_AT`), a clock
@@ -234,45 +234,43 @@ export async function buildApp(opts: {
 
   await serveWeb(app, opts.env.webDist, opts.env.publicOrigin)
 
-  // Cards still waiting are fetched a few a minute: what a fetch started at once missed, and
-  // the resources from before cards existed.
-  const { previews } = app
-  if (previews) {
-    let fetching = false
+  /** Does `work` each minute until the app closes, and never twice at once. */
+  const eachMinute = (work: () => Promise<unknown>, failed: (err: unknown) => void) => {
+    let isWorking = false
     const timer = setInterval(() => {
-      if (fetching) return
-      fetching = true
-      previewPending(app.db, app.storage, previews, app.clock)
-        .catch(() => undefined)
-        .finally(() => (fetching = false))
-    }, SWEEP_EVERY_MS)
+      if (isWorking) return
+      isWorking = true
+      void work()
+        .catch(failed)
+        .finally(() => (isWorking = false))
+    }, EVERY_MS)
     timer.unref()
     app.addHook('onClose', async () => clearInterval(timer))
+  }
+  const log = (err: unknown) => app.log.error(err)
+
+  // Cards still waiting are fetched a few a minute: what a fetch started at once missed, and
+  // the resources from before cards existed.
+  const { previews, storage } = app
+  if (previews) {
+    eachMinute(
+      () => previewPending(app.db, app.storage, previews, app.clock),
+      () => undefined,
+    )
   }
 
   // What can no longer be brought back loses its copy and its names a minute at most after that,
   // and a team is removed.
-  const purge = setInterval(() => {
-    sweepDeletions(app.db, app.clock()).catch((err: unknown) => app.log.error(err))
-    sweepTeams(app.db, app.clock()).catch((err: unknown) => app.log.error(err))
-  }, SWEEP_EVERY_MS)
-  purge.unref()
-  app.addHook('onClose', async () => clearInterval(purge))
+  eachMinute(() => sweepDeletions(app.db, app.clock()), log)
+  eachMinute(() => sweepTeams(app.db, app.clock()), log)
 
   // Files let go of are removed a minute at a time. A sweep that fails (the store down) leaves
-  // them for the next; one still running when the next is due is not started twice.
-  const { storage } = app
+  // them for the next.
   if (storage) {
-    let sweeping = false
-    const timer = setInterval(() => {
-      if (sweeping) return
-      sweeping = true
-      sweepFiles(app.db, storage, app.clock())
-        .catch(() => undefined)
-        .finally(() => (sweeping = false))
-    }, SWEEP_EVERY_MS)
-    timer.unref()
-    app.addHook('onClose', async () => clearInterval(timer))
+    eachMinute(
+      () => sweepFiles(app.db, storage, app.clock()),
+      () => undefined,
+    )
   }
 
   return app

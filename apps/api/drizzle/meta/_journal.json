@@ -540,6 +540,13 @@
       "when": 1798849915206,
       "tag": "0076_invitations",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1798853569492,
+      "tag": "0077_task_next",
+      "breakpoints": true
     }
   ]
 }

@@ -24,7 +24,13 @@ const TEMPLATE_DATABASE = 'tmpl'
 export default async function setup(project: TestProject) {
   // Nothing here outlives the run, so nothing waits for the disk.
   const container = await new PostgreSqlContainer('postgres:18-alpine')
-    .withCommand(['postgres', '-c', 'fsync=off', '-c', 'full_page_writes=off'])
+    .withCommand([
+      'postgres',
+      ...['-c', 'fsync=off', '-c', 'full_page_writes=off'],
+      // Each test has pools of its own, and a machine with many cores runs more of them at once than
+      // the usual 100 can hold: any test was then refused now and then, with a 503.
+      ...['-c', 'max_connections=500'],
+    ])
     .start()
   try {
     const adminConnectionString = container.getConnectionUri()

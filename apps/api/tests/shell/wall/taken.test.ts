@@ -35,6 +35,11 @@ describe('the questions', () => {
         .map((a) => `${name} ${JSON.stringify(a)}`)
     })
     expect(refused).toEqual([])
+    // One with no question would pass everywhere.
+    const silent = (Object.keys(ASKS) as Name[]).filter(
+      (name) => ASKS[name](theirs, mine).length === 0,
+    )
+    expect(silent).toEqual([])
   })
 })
 
