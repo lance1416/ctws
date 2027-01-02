@@ -1,13 +1,15 @@
 import { WORKSPACE_HEADER } from '@ctws/contracts'
-import { expect, type Page } from '@playwright/test'
+import { expect, type Page, type Route } from '@playwright/test'
 import {
   apiPost,
   gate,
+  headMore,
   joinTeam,
   makeProject,
   makeTeam,
   navLink,
   openTaskPane,
+  pressSignOut,
   registerFreshUser,
   sidewaysScroll,
   test,
@@ -287,6 +289,190 @@ test('a form that is open asks first', async ({ page }) => {
   await goTo(page, 'Private')
   await page.getByRole('button', { name: 'Discard changes' }).click()
   await expect(theSwitch(page)).toHaveText('Private')
+})
+
+const webLink = (page: Page) => page.getByRole('form', { name: 'Add a web link' })
+
+/** A project of the private workspace, open, in an account that has a team too. */
+async function openProject(page: Page) {
+  await registerFreshUser(page, '/')
+  await makeTeam(page, NAME)
+  const project = await makeProject(page, 'The drowned city')
+  await page.goto(`/projects/${project}`)
+  await theSwitch(page).waitFor()
+  return project
+}
+
+/** The switch asks; the answer is to stay, and then to go. */
+async function asksThenGoes(page: Page, stays: () => Promise<void>) {
+  await goTo(page, NAME)
+  await expect(question(page)).toContainText('Something you wrote isn’t saved.')
+  await question(page).getByRole('button', { name: 'Keep writing' }).click()
+  await stays()
+  await goTo(page, NAME)
+  await question(page).getByRole('button', { name: 'Go anyway' }).click()
+  await expect(theSwitch(page)).toHaveText(NAME)
+}
+
+for (const how of ['half written', 'refused'] as const)
+  test(`a web link that is ${how} asks first`, async ({ page }) => {
+    await openProject(page)
+    await page.route(/\/resources$/, (route) =>
+      route.request().method() === 'POST' ? route.fulfill({ status: 500 }) : route.fallback(),
+    )
+    await page.getByRole('button', { name: 'Add a web link' }).click()
+    const address = webLink(page).getByRole('textbox', { name: 'Address' })
+    await address.fill('example.com/bell')
+    if (how === 'refused') {
+      await webLink(page).getByRole('button', { name: 'Add' }).click()
+      await expect(webLink(page).getByRole('alert')).toBeVisible()
+    }
+    await asksThenGoes(page, () => expect(address).toHaveValue('example.com/bell'))
+  })
+
+test('a link to pin is kept where the press on the switch closes its box', async ({ page }) => {
+  await openProject(page)
+  const pin = page.getByRole('button', { name: 'Pin a link' }).first()
+  const address = page
+    .getByRole('form', { name: 'Pin a link' })
+    .getByRole('textbox', { name: 'Address' })
+  await pin.click()
+  await address.fill('example.com/bell')
+  await asksThenGoes(page, async () => {
+    await pin.click()
+    await expect(address).toHaveValue('example.com/bell')
+  })
+})
+
+test('a stage’s name that was refused asks first', async ({ page }) => {
+  const project = await openProject(page)
+  await apiPost(page, '/tasks', { title: 'Find the lamp', projectId: project })
+  await page.goto(`/projects/${project}`)
+  await page.route('**/stages', (route) =>
+    route.request().method() === 'PUT' ? route.fulfill({ status: 500 }) : route.fallback(),
+  )
+  await headMore(page, 'Edit stages')
+  const sheet = page.getByRole('dialog', { name: 'Stages in The drowned city' })
+  const box = sheet.getByRole('textbox', { name: 'New stage' })
+  await sheet.getByRole('button', { name: 'Add a stage' }).click()
+  await box.fill('Under water')
+  await box.press('Enter')
+  await expect(sheet.getByRole('alert')).toBeVisible()
+  await asksThenGoes(page, () => expect(sheet).toBeVisible())
+})
+
+/** A new project of the private workspace, its Create answered as `answer` says. */
+async function createProject(page: Page, answer: (route: Route) => Promise<void>) {
+  await registerFreshUser(page, '/')
+  await makeTeam(page, NAME)
+  const sent = gate()
+  await page.route('**/api/v1/projects', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    sent.open()
+    await answer(route)
+  })
+  await page.goto('/projects/new')
+  await page.getByRole('textbox', { name: 'Name' }).fill('The drowned city')
+  await page.getByRole('button', { name: /^Create/ }).click()
+  await sent.wait
+}
+
+test('a form on its way for too long asks, and goes by itself once it is saved', async ({
+  page,
+}) => {
+  const answer = gate()
+  await createProject(page, async (route) => {
+    await answer.wait
+    await route.fallback()
+  })
+  await goTo(page, NAME)
+  await expect(question(page)).toContainText('Something you wrote isn’t saved.')
+  expect(pathOf(page)).toBe('/projects/new')
+  answer.open()
+  await expect(theSwitch(page)).toHaveText(NAME)
+  const res = await page.request.get('/api/v1/projects', { headers: WEB })
+  expect(await res.text()).toContain('The drowned city')
+})
+
+test('a form that is refused as the person goes asks first', async ({ page }) => {
+  const answer = gate()
+  await createProject(page, async (route) => {
+    await answer.wait
+    await route.fulfill({ status: 500 })
+  })
+  await goTo(page, NAME)
+  answer.open()
+  await expect(page.getByText('You have unsaved changes.')).toBeVisible()
+  await page.getByRole('button', { name: 'Keep editing' }).click()
+  await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('The drowned city')
+  await goTo(page, NAME)
+  await page.getByRole('button', { name: 'Discard changes' }).click()
+  await expect(theSwitch(page)).toHaveText(NAME)
+})
+
+test('what was said not to be saved, and closed, is not asked about; it is there on return', async ({
+  page,
+}) => {
+  const project = await openProject(page)
+  await apiPost(page, '/tasks', { title: 'Find the lamp', projectId: project })
+  await openTaskPane(page, project, 'Find the lamp')
+  await page.route('**/api/v1/tasks/*', (route) =>
+    route.request().method() === 'PATCH' ? route.fulfill({ status: 500 }) : route.fallback(),
+  )
+  const pane = page.getByRole('dialog', { name: 'Task details' })
+  await pane.getByRole('textbox', { name: 'Title' }).fill('Find the lamp room')
+  await pane.getByRole('textbox', { name: 'Title' }).press('Enter')
+  await expect(pane).toContainText('Not saved: Find the lamp room')
+  await pane.press('Escape')
+  await expect(pane).toHaveCount(0)
+  const foot = page.locator('[data-toast]')
+  await expect(foot).toContainText('Couldn’t save')
+  await foot.getByRole('button', { name: 'Close' }).click()
+  await goTo(page, NAME)
+  await expect(theSwitch(page)).toHaveText(NAME)
+  await openTaskPane(page, project, 'Find the lamp')
+  await expect(pane).toContainText('Not saved: Find the lamp room')
+})
+
+test('a form that is saved and stays asks nothing', async ({ page }) => {
+  await registerFreshUser(page, '/')
+  await makeTeam(page, NAME)
+  await page.goto('/settings/profile')
+  const form = page.getByRole('form', { name: 'Name and username' })
+  await form.getByRole('textbox', { name: 'First' }).fill('Wren')
+  const saved = page.waitForResponse((r) => r.request().method() === 'PATCH')
+  await form.getByRole('button', { name: /^Save/ }).click()
+  expect((await saved).ok()).toBe(true)
+  await goTo(page, NAME)
+  await expect(theSwitch(page)).toHaveText(NAME)
+})
+
+test('an account without a team signs out past a web link that is half written', async ({
+  page,
+}) => {
+  await registerFreshUser(page, '/')
+  const project = await makeProject(page, 'The drowned city')
+  await page.goto(`/projects/${project}`)
+  await page.getByRole('button', { name: 'Add a web link' }).click()
+  await webLink(page).getByRole('textbox', { name: 'Address' }).fill('example.com/bell')
+  page.on('dialog', () => expect(false, 'the browser asked').toBe(true))
+  await pressSignOut(page)
+  await expect(page).toHaveURL(/\/login$/)
+})
+
+test('Back after a switch is the page that was left, in its own workspace', async ({ page }) => {
+  await registerFreshUser(page, '/')
+  const team = await makeTeam(page, NAME)
+  await page.goto('/tasks')
+  await goTo(page, NAME)
+  await expect(theSwitch(page)).toHaveText(NAME)
+  await page.goBack()
+  await expect(theSwitch(page)).toHaveText('Private')
+  expect(pathOf(page)).toBe('/tasks')
+  await expect(page).toHaveTitle('Tasks, CTWS')
+  await page.goForward()
+  await expect(theSwitch(page)).toHaveText(NAME)
+  expect(pathOf(page)).toBe(`/t/${team}/`)
 })
 
 test.describe('on a phone', () => {

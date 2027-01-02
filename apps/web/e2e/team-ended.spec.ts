@@ -13,6 +13,7 @@ import {
   comeBack,
   freshEmail,
   gate,
+  headMore,
   makeTeam,
   navLink,
   openNewTask,
@@ -526,6 +527,78 @@ test('a colour that was refused is no text, and does not keep the page', async (
   await remove()
   await member.getByRole('button', { name: 'Set', exact: true }).click()
   await expect(foot(member)).toHaveText(OUT)
+})
+
+/** A project of the team with a task in it, open. */
+async function openProject(member: Page, team: string) {
+  const headers = { ...WEB, [WORKSPACE_HEADER]: team }
+  const post = async (path: string, data: object) => {
+    const res = await member.request.post(`/api/v1/${path}`, { headers, data })
+    expect(res.status(), await res.text()).toBe(201)
+    return ((await res.json()) as { id: string }).id
+  }
+  const projectId = await post('projects', { name: 'The drowned city' })
+  await post('tasks', { title: 'Find the lamp', projectId })
+  await member.goto(`/t/${team}/projects/${projectId}`)
+  await expect(member.getByText('Find the lamp').first()).toBeVisible()
+  await member.waitForLoadState('networkidle')
+}
+
+test('a title that is refused after its panel closed keeps the page', async ({
+  page,
+  newContext,
+  baseURL,
+}) => {
+  const member = await secondPage(newContext, baseURL)
+  const { team, remove } = await teamOfTwo(page, member)
+  await openProject(member, team)
+  await openRow(member, 'Find the lamp')
+  const pane = member.getByRole('dialog', { name: 'Task details' })
+  const answer = gate()
+  await member.route('**/api/v1/tasks/*', async (route) => {
+    if (route.request().method() === 'PATCH') await answer.wait
+    await route.fallback()
+  })
+  await pane.getByRole('textbox', { name: 'Title' }).fill('Find the lamp room')
+  await pane.getByRole('textbox', { name: 'Title' }).press('Enter')
+  await pane.press('Escape')
+  await expect(pane).toHaveCount(0)
+  await remove()
+  answer.open()
+  await expect(line(member)).toContainText(UNSAVED)
+  expect(await copied(member)).toBe('Find the lamp room')
+  await asksBeforeGoing(member)
+  await expect(line(member)).toBeVisible()
+})
+
+test('a web link that is refused keeps the page', async ({ page, newContext, baseURL }) => {
+  const member = await secondPage(newContext, baseURL)
+  const { team, remove } = await teamOfTwo(page, member)
+  await openProject(member, team)
+  await member.getByRole('button', { name: 'Add a web link' }).click()
+  const form = member.getByRole('form', { name: 'Add a web link' })
+  await form.getByRole('textbox', { name: 'Address' }).fill('example.com/bell')
+  await form.getByRole('textbox', { name: 'Name' }).fill('The bell')
+  await remove()
+  await form.getByRole('button', { name: 'Add' }).click()
+  await expect(line(member)).toContainText(UNSAVED)
+  await expect(form.getByRole('textbox', { name: 'Name' })).toHaveValue('The bell')
+  expect(await copied(member)).toBe('example.com/bell\n\nThe bell')
+})
+
+test('a stage’s name that is refused keeps the page', async ({ page, newContext, baseURL }) => {
+  const member = await secondPage(newContext, baseURL)
+  const { team, remove } = await teamOfTwo(page, member)
+  await openProject(member, team)
+  await headMore(member, 'Edit stages')
+  const sheet = member.getByRole('dialog', { name: 'Stages in The drowned city' })
+  const box = sheet.getByRole('textbox', { name: 'New stage' })
+  await sheet.getByRole('button', { name: 'Add a stage' }).click()
+  await box.fill('Under water')
+  await remove()
+  await box.press('Enter')
+  await expect(line(member)).toContainText(UNSAVED)
+  expect(await copied(member)).toBe('Under water')
 })
 
 test.describe('on a phone', () => {
