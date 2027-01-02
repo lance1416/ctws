@@ -2,5 +2,5 @@
 export { NotInThisTeamError } from './errors'
 export { isPersonLeftSql } from './left'
 export { assertStill, inTheLog, isOfField, nameOfOther } from './since'
-export { isTeamSql, stillIn, teamIds } from './team'
+export { stillIn, teamIds } from './team'
 export { teamMember, whoAre } from './who'

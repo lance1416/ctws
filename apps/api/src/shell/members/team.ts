@@ -1,12 +1,7 @@
 import type { UserId, WorkspaceId } from '@ctws/contracts'
-import { and, asc, eq, inArray, type SQL, sql } from 'drizzle-orm'
-import type { AnyPgColumn } from 'drizzle-orm/pg-core'
+import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import type { Queryable, Tx } from '../../platform/db/client'
 import { workspaceMembers, workspaces } from '../auth/tables'
-
-/** Whether a row is of a team, by its own `workspace_id`: one more column of a module's row. */
-export const isTeamSql = (workspaceId: AnyPgColumn): SQL<boolean> =>
-  sql<boolean>`(select w.kind = 'team' from workspaces w where w.id = ${workspaceId})`
 
 /**
  * Everybody in the team: the owner first, then in the order in which they joined. Null for a

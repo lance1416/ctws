@@ -3,10 +3,7 @@ import { sql } from 'drizzle-orm'
 import { Query } from 'pg'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Tx } from '../../../src/platform/db/client'
-import { scoped, within } from '../../../src/platform/db/scope'
-import { takesPart } from '../../../src/modules/meetings/members'
 import { getMeeting } from '../../../src/modules/meetings/queries'
-import { meetings } from '../../../src/modules/meetings/tables'
 import { createMeeting, createPerson } from '../../helpers/builders'
 import { ok, remove, restore, send } from '../../helpers/deletions'
 import { expectBlockedWhile, type Harness, secondUser, setupWith } from '../../helpers/harness'
@@ -148,34 +145,22 @@ describe('the members of a team’s meeting', () => {
     const { ctx, team, inIt } = await setup()
     const { workspaceId: home } = await ok<{ workspaceId: WorkspaceId }>(ctx, 'GET', '/auth/me')
     const sent = vi.spyOn(Query.prototype, 'submit')
-    const asksWho = async (who: Harness, workspaceId: WorkspaceId) => {
+    const asksWho = async (who: Harness, workspaceId: WorkspaceId, isTeam: boolean) => {
       const { meetingId } = await createMeeting(who, weekly)
       sent.mockClear()
-      await getMeeting(ctx.db, workspaceId, meetingId)
+      await getMeeting(ctx.db, { workspaceId, isTeam }, meetingId)
       const texts = sent.mock.contexts.map((query) => (query as unknown as { text: string }).text)
       expect(texts.length).toBeGreaterThan(0)
-      return texts.some((text) => text.includes('workspace_members'))
+      return texts.some((text) => /workspace_members|from workspaces/.test(text))
     }
     try {
-      expect([await asksWho(ctx, home), await asksWho(inIt, team)]).toEqual([false, true])
+      expect([await asksWho(ctx, home, false), await asksWho(inIt, team, true)]).toEqual([
+        false,
+        true,
+      ])
     } finally {
       sent.mockRestore()
     }
-  })
-
-  it('are what a joined list asks for', async () => {
-    const { ctx, team, inIt, bea, cy } = await setup()
-    await createMeeting(inIt, { ...weekly, title: 'All' })
-    await createMeeting(inIt, { ...weekly, title: 'Bea’s', members: [bea.id] as never })
-    const of = async (who: Person) =>
-      (
-        await ctx.db
-          .select({ title: meetings.title })
-          .from(meetings)
-          .where(within(scoped(meetings, team), takesPart(who.id as never)))
-          .orderBy(meetings.title)
-      ).map((m) => m.title)
-    expect([await of(bea), await of(cy)]).toEqual([['All', 'Bea’s'], ['All']])
   })
 })
 

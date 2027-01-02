@@ -1,11 +1,5 @@
-import type {
-  CreateMeetingBody,
-  MeetingId,
-  MeetingSeries,
-  UserId,
-  WorkspaceId,
-} from '@ctws/contracts'
-import { eq, type SQL, sql } from 'drizzle-orm'
+import type { CreateMeetingBody, MeetingId, MeetingSeries, WorkspaceId } from '@ctws/contracts'
+import { eq, sql } from 'drizzle-orm'
 import type { Queryable, Tx } from '../../platform/db/client'
 import { replaceRows } from '../../platform/db/replace'
 import { scoped, within } from '../../platform/db/scope'
@@ -20,14 +14,6 @@ export type Chosen = NonNullable<CreateMeetingBody['members']>
 
 /** Who takes part, as it is read; null in a private workspace. */
 export type Members = MeetingSeries['members']
-
-/**
- * Whether the person takes part: the condition for joined lists and "mine". Only for somebody who
- * is in the workspace of the meetings, as the whole team is whoever is in it.
- */
-export const takesPart = (userId: UserId): SQL => sql`(${meetings.wholeTeam} or exists (
-  select 1 from ${meetingMembers}
-  where ${meetingMembers.meetingId} = ${meetings.id} and ${meetingMembers.userId} = ${userId}))`
 
 /** Says who takes part in each of these meetings of a team. */
 export async function membersIn(

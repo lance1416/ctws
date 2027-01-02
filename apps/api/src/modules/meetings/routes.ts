@@ -1,7 +1,7 @@
 import { api } from '@ctws/contracts'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { on, serve } from '../../platform/http/serve'
-import { actorOf, currentUser } from '../../shell/auth'
+import { actorOf, currentUser, readerOf } from '../../shell/auth'
 import type { LinkRegistry } from '../../shell/links'
 import { contactsBefore } from './contacts'
 import { everyMeeting } from './list'
@@ -31,16 +31,13 @@ export const meetingRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = 
   { registry },
 ) => {
   serve(app, [
-    on(api.meetings.all, async (req) => {
-      const user = currentUser(req)
-      return everyMeeting(app.db, user.workspaceId, req.query, app.clock(), user.timezone)
-    }),
+    on(api.meetings.all, (req) => everyMeeting(app.db, readerOf(req), req.query, app.clock())),
 
     on(api.meetings.list, async (req) => {
       const user = currentUser(req)
       const { rows, page } = await listOccurrences(
         app.db,
-        user.workspaceId,
+        readerOf(req),
         windowOf(req.query.from, req.query.to, user.timezone),
         req.query,
       )
@@ -48,20 +45,13 @@ export const meetingRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = 
     }),
 
     on(api.meetings.calendar, async (req) => {
-      const user = currentUser(req)
-      const { rows, page } = await meetingEntries(
-        app.db,
-        user.workspaceId,
-        req.query,
-        user.timezone,
-        req.query,
-      )
+      const { rows, page } = await meetingEntries(app.db, readerOf(req), req.query, req.query)
       return { entries: rows, page }
     }),
 
     on(api.meetings.series, async (req) => {
       const { workspaceId } = currentUser(req)
-      const series = await getMeeting(app.db, workspaceId, req.params.id)
+      const series = await getMeeting(app.db, readerOf(req), req.params.id)
       return toSeriesResponse(series, await partsOf(app.db, workspaceId, req.params.id))
     }),
 
@@ -69,7 +59,7 @@ export const meetingRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = 
       const user = currentUser(req)
       const { rows, page } = await seriesOccurrences(
         app.db,
-        user.workspaceId,
+        readerOf(req),
         req.params.id,
         windowFrom(req.query, user.timezone),
         req.query.order,
@@ -82,15 +72,13 @@ export const meetingRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = 
 
     on(api.meetings.occurrence, async (req) => {
       const { id, recurrenceId } = req.params
-      return toOccurrenceResponse(
-        await getOccurrence(app.db, currentUser(req).workspaceId, id, recurrenceId),
-      )
+      return toOccurrenceResponse(await getOccurrence(app.db, readerOf(req), id, recurrenceId))
     }),
 
     on(api.meetings.contactsBefore, async (req) => {
       const { workspaceId, timezone } = currentUser(req)
       const { id, recurrenceId } = req.params
-      const one = await getOccurrence(app.db, workspaceId, id, recurrenceId)
+      const one = await getOccurrence(app.db, readerOf(req), id, recurrenceId)
       const at = { now: app.clock(), timezone }
       return { contacts: await contactsBefore(registry, app.db, workspaceId, one, at) }
     }),
@@ -117,9 +105,7 @@ export const meetingRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = 
       return { ...toOccurrenceResponse(first), change: first.change }
     }),
 
-    on(api.meetings.lost, (req) =>
-      lostBy(app.db, currentUser(req).workspaceId, req.params.id, req.body),
-    ),
+    on(api.meetings.lost, (req) => lostBy(app.db, readerOf(req), req.params.id, req.body)),
 
     on(api.meetings.rejoin, async (req) =>
       toOccurrenceResponse(await rejoinSeries(app.db, actorOf(req), req.params.id)),
@@ -148,9 +134,8 @@ export const meetingRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = 
 
     on(api.meetings.restoreOccurrence, async (req) => {
       const { id, recurrenceId } = req.params
-      const { workspaceId } = currentUser(req)
       await restoreOccurrence(app.db, actorOf(req), id, recurrenceId)
-      return toOccurrenceResponse(await getOccurrence(app.db, workspaceId, id, recurrenceId))
+      return toOccurrenceResponse(await getOccurrence(app.db, readerOf(req), id, recurrenceId))
     }),
 
     on(api.meetings.cancelFrom, async (req) => {
