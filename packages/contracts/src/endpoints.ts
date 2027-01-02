@@ -878,7 +878,7 @@ export const api = {
       path: '/teams/this/members/:userId',
       summary:
         'Take somebody out of the team; what they wrote stays. Somebody who is not in it is out ' +
-        'already. The owner stays. Every open invitation of the team ends.',
+        'already. The owner stays. When somebody went, every open invitation of the team ends.',
       params: teamMemberParams,
       ok: 200,
       response: memberRemovedResponse,

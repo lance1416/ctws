@@ -172,6 +172,21 @@ describe('a member who kept a second link', () => {
     expect((await join(b, second.token)).statusCode).toBe(200)
   })
 
+  it('ends no link when the one to remove is not in the team, or not any more', async () => {
+    const used = await invite()
+    await join(b, used.token, 'Bo')
+    const first = await invite()
+    const bo = (await meOf(b)).id
+    expect((await remove(bo)).json()).toEqual({ withdrawn: 1 })
+    expect((await look(first.token)).statusCode).toBe(404)
+    const { token } = await invite()
+    for (const id of [bo, (await meOf(c)).id]) {
+      const res = await remove(id)
+      expect([res.statusCode, res.json()]).toEqual([200, { withdrawn: 0 }])
+    }
+    expect((await look(token)).statusCode).toBe(200)
+  })
+
   it('ends no link when the removal is refused', async () => {
     const { token } = await invite()
     expect((await remove((await meOf(a)).id)).statusCode).toBe(409)

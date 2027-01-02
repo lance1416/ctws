@@ -93,8 +93,11 @@ export async function join(tx: Tx, team: WorkspaceId, userId: UserId, now: Date)
   await addMember(tx, { workspaceId: team, userId, role: 'member' }, now)
 }
 
-/** Takes the person out of the team; refused for its owner. Who is not in it is out already. */
-export async function endMembership(tx: Tx, team: WorkspaceId, userId: UserId): Promise<void> {
+/**
+ * Takes the person out of the team, and says whether they were in it; refused for its owner. Who is
+ * not in it is out already.
+ */
+export async function endMembership(tx: Tx, team: WorkspaceId, userId: UserId): Promise<boolean> {
   const [open] = await tx
     .select({ id: workspaces.id })
     .from(workspaces)
@@ -108,7 +111,8 @@ export async function endMembership(tx: Tx, team: WorkspaceId, userId: UserId): 
     .from(workspaceMembers)
     .where(isThis)
   if (member?.role === 'owner') throw new OwnerStaysError()
-  await tx.delete(workspaceMembers).where(isThis)
+  const { rowCount } = await tx.delete(workspaceMembers).where(isThis)
+  return rowCount === 1
 }
 
 /** Changes the name or the colour of a team, for its owner. */
