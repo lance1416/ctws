@@ -1,8 +1,12 @@
 import { QueryCache, QueryClient } from '@tanstack/react-query'
+import type { MeResponse } from '@ctws/contracts'
 import { isSignedOut } from '../platform/forms/saves'
+import { readAgainEvery } from '../platform/http/everySoOften'
+import { isClosed } from '../platform/http/outOfTeam'
 import { refreshAfterWrites } from '../platform/http/refresh'
 import { retryOnce } from '../platform/http/retry'
 import { readAgainOnReturn } from '../platform/http/returned'
+import { inPlace, watchHands } from '../platform/ui/undisturbed'
 import { meKey } from '../shell/auth'
 import { registry } from './registry'
 
@@ -66,3 +70,29 @@ export const queryClient: QueryClient = new QueryClient({
   mutationCache: refreshAfterWrites(() => queryClient, registry.staleFor, meKey),
 })
 readAgainOnReturn(queryClient)
+
+/** How soon a change that another member made shows. */
+const SHOWN_WITHIN_MS = 20_000
+
+/**
+ * Somebody else can change what this page shows: the account is in a team. Its private pages are
+ * read again too, as they show what it has to do in its teams.
+ */
+const isInATeam = () =>
+  !isClosed() && (queryClient.getQueryData<MeResponse | null>(meKey)?.teams?.length ?? 0) > 0
+
+/** Keeps what the page shows up to date with the other members, until what is returned is called. */
+export function keepUpWithTeams(): () => void {
+  const hands = watchHands()
+  const stop = readAgainEvery(queryClient, SHOWN_WITHIN_MS, isInATeam, {
+    // Who is signed in is asked at addresses that the edge lets through only so many times a minute.
+    never: meKey,
+    isBusy: hands.areBusy,
+    writtenIn: hands.writtenIn,
+    put: inPlace,
+  })
+  return () => {
+    stop()
+    hands.stop()
+  }
+}
