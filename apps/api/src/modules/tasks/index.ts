@@ -10,6 +10,8 @@ import { taskRestorable } from './restorable'
 import { taskRoutes } from './routes'
 import { goesWithProject } from './service'
 
+export { taskHub } from './hub'
+
 export const tasksModule = fixedModule({
   id: 'tasks',
   routes: taskRoutes,

@@ -3,6 +3,7 @@ import { textChange } from '@ctws/core'
 import { sql } from 'drizzle-orm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildApp } from '../../../src/app'
+import { hubSource } from '../../../src/modules'
 import { createProject, createTask } from '../../helpers/builders'
 import { setupWith, type Harness } from '../../helpers/harness'
 
@@ -40,7 +41,7 @@ const bodyOf = async (ctx: Harness, id: string) =>
 
 /** The same database, and nothing remembered: as after a restart or an upgrade. */
 async function restarted(ctx: Harness): Promise<Harness> {
-  const app = await buildApp({ env: ctx.env, db: ctx.db, modules: ctx.modules })
+  const app = await buildApp({ env: ctx.env, db: ctx.db, modules: ctx.modules, hub: hubSource })
   await app.ready()
   cleanups.unshift(() => app.close())
   return { ...ctx, app }

@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { buildApp } from '../../src/app'
+import { hubSource } from '../../src/modules'
 import { on, serve } from '../../src/platform/http/serve'
 import { withApp } from '../helpers/app'
 
@@ -65,7 +66,12 @@ describe('app', () => {
   it('returns a problem-details 400 for a Zod validation failure', async () => {
     // Fresh instance: routes cannot be added to ctx.app after it is ready/listening, and
     // this throwaway route must never ship in production code.
-    const validationApp = await buildApp({ env: ctx.env, db: ctx.db, modules: ctx.modules })
+    const validationApp = await buildApp({
+      env: ctx.env,
+      db: ctx.db,
+      modules: ctx.modules,
+      hub: hubSource,
+    })
     validationApp.withTypeProvider().route({
       method: 'POST',
       url: '/api/v1/__test-validation',
@@ -89,7 +95,12 @@ describe('app', () => {
   })
 
   it("writes a view's answer by that view's schema, not by the first view of its path", async () => {
-    const viewsApp = await buildApp({ env: ctx.env, db: ctx.db, modules: ctx.modules })
+    const viewsApp = await buildApp({
+      env: ctx.env,
+      db: ctx.db,
+      modules: ctx.modules,
+      hub: hubSource,
+    })
     const view = (name: string, response: z.ZodType) =>
       endpoint({
         method: 'GET',
@@ -118,7 +129,12 @@ describe('app', () => {
   })
 
   it('refuses a write a database check rejects as 422 problem details, not a 500', async () => {
-    const checkedApp = await buildApp({ env: ctx.env, db: ctx.db, modules: ctx.modules })
+    const checkedApp = await buildApp({
+      env: ctx.env,
+      db: ctx.db,
+      modules: ctx.modules,
+      hub: hubSource,
+    })
     checkedApp.post('/api/v1/__test-check', async (req) => {
       // The real error the driver raises when a row breaks a CHECK constraint (SQLSTATE 23514).
       await req.server.db.execute(

@@ -87,6 +87,16 @@ import {
 } from './communication'
 import { citiesResponse, citySearchQuery } from './city'
 import { endpoint, href } from './endpoint'
+import {
+  hubCalendarResponse,
+  hubFinishedResponse,
+  hubReadyResponse,
+  hubRemindersResponse,
+  hubReviewResponse,
+  hubTodayResponse,
+  hubWeeksResponse,
+  hubWindowQuery,
+} from './hub'
 import { candidatesQuery, candidatesResponse } from './link'
 import {
   createMeetingBody,
@@ -1160,6 +1170,62 @@ export const api = {
       query: weekCountsQuery,
       ok: 200,
       response: weekCountsResponse,
+    }),
+  },
+
+  /** A private workspace joined with the person’s part of each of their teams. */
+  hub: {
+    today: endpoint({
+      method: 'GET',
+      path: '/hub/today',
+      summary: 'My tasks of today, from my private workspace and my teams.',
+      ok: 200,
+      response: hubTodayResponse,
+    }),
+    ready: endpoint({
+      method: 'GET',
+      path: '/hub/ready',
+      summary: 'My tasks that could be started now, from all my workspaces; new ones first.',
+      ok: 200,
+      response: hubReadyResponse,
+    }),
+    calendar: endpoint({
+      method: 'GET',
+      path: '/hub/calendar',
+      summary: 'My tasks and meetings of all my workspaces on their days.',
+      query: hubWindowQuery,
+      ok: 200,
+      response: hubCalendarResponse,
+    }),
+    reminders: endpoint({
+      method: 'GET',
+      path: '/hub/reminders',
+      summary: 'My reminders of all my workspaces.',
+      ok: 200,
+      response: hubRemindersResponse,
+    }),
+    finished: endpoint({
+      method: 'GET',
+      path: '/hub/finished',
+      summary: 'What I finished, started, dropped and moved on in my teams.',
+      query: hubWindowQuery,
+      ok: 200,
+      response: hubFinishedResponse,
+    }),
+    review: endpoint({
+      method: 'GET',
+      path: '/hub/review',
+      summary: 'A week of my teams: which projects moved, my stages and my meetings.',
+      query: hubWindowQuery,
+      ok: 200,
+      response: hubReviewResponse,
+    }),
+    weeks: endpoint({
+      method: 'GET',
+      path: '/hub/weeks',
+      summary: 'How many leaves I finished each week, in each of my workspaces.',
+      ok: 200,
+      response: hubWeeksResponse,
     }),
   },
 

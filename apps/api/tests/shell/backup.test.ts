@@ -5,6 +5,7 @@ import { sql } from 'drizzle-orm'
 import sharp from 'sharp'
 import { afterEach, describe, expect, inject, it } from 'vitest'
 import { buildApp } from '../../src/app'
+import { hubSource } from '../../src/modules'
 import { closeDb, createDb } from '../../src/platform/db/client'
 import { runMigrations } from '../../src/platform/db/migrate'
 import { holdInUse } from '../../src/platform/db/inUse'
@@ -89,7 +90,7 @@ async function appOn(
 ) {
   const db = createDb(connectionString)
   const env = { ...ctx.env, databaseUrl: connectionString }
-  const app = await buildApp({ env, db, modules: ctx.modules, ...opts })
+  const app = await buildApp({ env, db, modules: ctx.modules, hub: hubSource, ...opts })
   cleanups.push(async () => {
     await app.close()
     await closeDb(db)

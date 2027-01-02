@@ -1,10 +1,11 @@
 import { communicationModule } from './modules/communication'
-import { meetingsModule } from './modules/meetings'
-import { notesModule } from './modules/notes'
+import { meetingHub, meetingsModule } from './modules/meetings'
+import { noteHub, notesModule } from './modules/notes'
 import { organisationsModule } from './modules/organisations'
 import { peopleModule } from './modules/people'
 import { readingModule } from './modules/reading'
-import { tasksModule } from './modules/tasks'
+import { taskHub, tasksModule } from './modules/tasks'
+import type { HubSource } from './shell/hub'
 import type { ApiModule, EnvSource, ModuleDefinition } from './shell/module'
 
 /** In object-page order: an object page groups linked things in this order. */
@@ -30,3 +31,6 @@ export type ModuleDeps = Partial<Both<DepsOf<(typeof MODULES)[number]>>>
 export function apiModules(env: EnvSource, deps: ModuleDeps = {}): ApiModule[] {
   return MODULES.map((m) => m.build(env, deps))
 }
+
+/** What a person's own day is made from: each of its parts is some module's. */
+export const hubSource: HubSource = { ...taskHub, ...meetingHub, ...noteHub }

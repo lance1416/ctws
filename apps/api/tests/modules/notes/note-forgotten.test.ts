@@ -3,6 +3,7 @@ import { textChange } from '@ctws/core'
 import { sql } from 'drizzle-orm'
 import { afterEach, describe, expect, it } from 'vitest'
 import { buildApp } from '../../../src/app'
+import { hubSource } from '../../../src/modules'
 import { createMeeting } from '../../helpers/builders'
 import { setupWith, type Harness } from '../../helpers/harness'
 
@@ -27,7 +28,13 @@ async function setup() {
   const { meetingId } = await createMeeting(ctx, { title: 'Atlas weekly', startsLocal: AT })
   /** The same database, and nothing remembered: as after a restart or an upgrade. */
   async function restart() {
-    const app = await buildApp({ env: ctx.env, db: ctx.db, modules: ctx.modules, clock })
+    const app = await buildApp({
+      env: ctx.env,
+      db: ctx.db,
+      modules: ctx.modules,
+      hub: hubSource,
+      clock,
+    })
     await app.ready()
     cleanups.unshift(() => app.close())
     ctx = { ...ctx, app }

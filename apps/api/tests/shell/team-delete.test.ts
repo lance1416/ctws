@@ -11,6 +11,7 @@ import { Query } from 'pg'
 import sharp from 'sharp'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildApp } from '../../src/app'
+import { hubSource } from '../../src/modules'
 import type { Db, Tx } from '../../src/platform/db/client'
 import { lockDeletions } from '../../src/platform/db/locks'
 import { readPage } from '../../src/platform/outbound/page'
@@ -518,7 +519,13 @@ describe('at the same moment', () => {
 
   it('the server does not clean up twice at once', async () => {
     vi.useFakeTimers({ toFake: ['setInterval'] })
-    const app = await buildApp({ env: a.env, db: a.db, modules: a.modules, clock: () => LATER })
+    const app = await buildApp({
+      env: a.env,
+      db: a.db,
+      modules: a.modules,
+      hub: hubSource,
+      clock: () => LATER,
+    })
     try {
       await removed()
       const sent = vi.spyOn(Query.prototype, 'submit')
