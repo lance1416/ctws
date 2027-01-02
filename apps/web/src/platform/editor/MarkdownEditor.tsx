@@ -35,6 +35,8 @@ import {
   pasteLink,
   readToCursor,
   linesToMark,
+  toggleBold,
+  toggleItalic,
   toggleLineMark,
 } from './commands'
 import { type AskedLink, canLink, linkPlace, putLink } from './askedLink'
@@ -48,7 +50,7 @@ import { LineGrip } from './LineGrip'
 import { followLinks } from './links'
 import { lineToTask, makeLineTask, type MakeTask, taskOfLine, tintLine } from './lineToTask'
 import { livePreview, stepIntoBlock } from './livePreview'
-import { isBeforeKey, isNoteKey, isOpenKey, isTaskKey } from './noteKeys'
+import { isBeforeKey, isNoteKey, isOpenKey, isTaskKey, type WritingKey } from './noteKeys'
 import { ownText } from './ownText'
 import { scrollerOf, sightOf } from './sight'
 import { sourceView } from './sourceView'
@@ -103,12 +105,15 @@ export type Selected = { anchor: number; head: number }
  */
 export type Held = { at: number; top: number } | { bottom: number }
 
+/** What is done as the editor arrives: where the cursor is, or a task of the line at `line`. */
+export type EarlyKey = { key: Exclude<WritingKey, 'task'> } | { key: 'task'; line: number }
+
 /** What an editor takes over from the box it replaces. */
 export type TakenOver = {
   selected: Selected | null
   held: Held | null
-  /** A link was asked for there, which only the editor can put in. */
-  asksLink: boolean
+  /** A key pressed there that only the editor can do. */
+  early: EarlyKey | null
 }
 
 /** What a page may do to the editor it holds: the outline's jump to a heading. */
@@ -399,12 +404,18 @@ export default function MarkdownEditor({
       : null
   const latest = useRef(value)
   latest.current = value
-  const lineIsTask = (v: EditorView) =>
+  const taskAt = (v: EditorView, place: number) =>
     !!makes.current &&
-    makeLineTask(v, makes.current, (was, text) => {
-      // Written in since, in another box, that is what counts.
-      if (latest.current === was) changed.current(text)
-    })
+    makeLineTask(
+      v,
+      makes.current,
+      (was, text) => {
+        // Written in since, in another box, that is what counts.
+        if (latest.current === was) changed.current(text)
+      },
+      place,
+    )
+  const lineIsTask = (v: EditorView) => taskAt(v, v.state.selection.main.head)
   /** The line the cursor is on, for the grip beside it: its top in the box, and how tall it is. */
   const [line, setLine] = useState<{ top: number; height: number } | null>(null)
 
@@ -568,7 +579,7 @@ export default function MarkdownEditor({
     // What the stand-in left, taken once: let go a moment later, as a remount in React's strict
     // mode comes straight after and takes it too.
     const given = takeOver?.current?.selected ?? null
-    const asksLink = takeOver?.current?.asksLink ?? false
+    const early = takeOver?.current?.early ?? null
     const held = startLine === undefined ? (takeOver?.current?.held ?? null) : null
     arriving.current = given !== null
     const arrived = setTimeout(() => (arriving.current = false), ARRIVING_MS)
@@ -625,7 +636,17 @@ export default function MarkdownEditor({
       // Taken over in the middle of an `@`: the box's list went with the box; this one asks again.
       const caret = given !== null && given.anchor === given.head
       if (caret && mentions && completionStatus(created.state) === null) startCompletion(created)
-      if (given !== null && asksLink) linkHere(created)
+      if (given !== null && early?.key === 'link') linkHere(created)
+      // Vim's own, on its Ctrl.
+      if (given !== null && (isMac || !vimOn)) {
+        if (early?.key === 'bold') toggleBold(created)
+        if (early?.key === 'italic') toggleItalic(created)
+      }
+    }
+    if (takeOver?.current && early?.key === 'task') {
+      // Once: made again for a remount, it would be a second task.
+      takeOver.current.early = null
+      taskAt(created, Math.min(early.line, created.state.doc.length))
     }
     return () => {
       clearTimeout(arrived)

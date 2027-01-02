@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent } from 'react'
 import { useShortcutsEnabled } from '../keyboard/enabled'
-import { isTypingTarget } from '../keyboard/keys'
+import { isMac, isTypingTarget } from '../keyboard/keys'
 import { isOverlayOpen } from '../keyboard/overlayState'
 import { keyDone } from './focused'
 
@@ -26,9 +26,17 @@ export const isOpenKey = (e: KeyboardEvent) =>
 export const isTaskKey = (e: KeyboardEvent): boolean =>
   (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key === 'Enter'
 
-/** Asks for a link where the cursor is. */
-export const isLinkKey = (e: KeyboardEvent): boolean =>
-  (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k'
+/** What a key of the editor's does to the text that a plain text box cannot. */
+export type WritingKey = 'link' | 'task' | 'bold' | 'italic'
+
+const WRITING_KEYS: Readonly<Record<string, WritingKey>> = { b: 'bold', i: 'italic' }
+const WRITING_SHIFT_KEYS: Readonly<Record<string, WritingKey>> = { k: 'link', enter: 'task' }
+
+export function writingKey(e: KeyboardEvent): WritingKey | null {
+  // Not either of the two: a Mac's Ctrl B goes back a letter.
+  if (!(isMac ? e.metaKey : e.ctrlKey) || e.altKey) return null
+  return (e.shiftKey ? WRITING_SHIFT_KEYS : WRITING_KEYS)[e.key.toLowerCase()] ?? null
+}
 
 /** Whether a press is one of the page's own, which the editor and its vim pass on untouched. */
 export const isNoteKey = (e: KeyboardEvent): boolean => isOutlineKey(e) || isSourceKey(e)

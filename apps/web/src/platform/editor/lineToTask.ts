@@ -67,40 +67,43 @@ export function tintLine(view: EditorView, at: number) {
   }, TINT_MS)
 }
 
-/** The title of the task the cursor's line would become; null where it would become none. */
-export function taskOfLine(state: EditorState): string | null {
-  const { ranges, main } = state.selection
-  if (ranges.length > 1 || inLiteralBlock(state, main.head)) return null
-  return lineTask(state.doc.lineAt(main.head).text)
+/**
+ * The title of the task the cursor's line would become, or the line of `place`; null where it would
+ * become none.
+ */
+export function taskOfLine(state: EditorState, place = state.selection.main.head): string | null {
+  if (state.selection.ranges.length > 1 || inLiteralBlock(state, place)) return null
+  return lineTask(state.doc.lineAt(place).text)
 }
 
 /** The tasks being made just now. */
 const busy = new Set<string>()
 
 /**
- * Makes the cursor's line a task: its words stay as they are, the task's mention after them.
+ * Makes the line of `place` a task: its words stay as they are, the task's mention after them.
  * `closed` has the text with it when the editor has gone by then.
  */
 export function makeLineTask(
   view: EditorView,
   make: MakeTask,
   closed: (was: string, text: string) => void,
+  place = view.state.selection.main.head,
 ): boolean {
-  const title = taskOfLine(view.state)
+  const title = taskOfLine(view.state, place)
   if (title === null) return false
-  const at = view.state.doc.lineAt(view.state.selection.main.head).to
+  const at = view.state.doc.lineAt(place).to
   // Asked again after it failed, it is the same task.
-  const before = [...view.state.field(waiting)].find(([, place]) => place === at)?.[0]
+  const before = [...view.state.field(waiting)].find(([, its]) => its === at)?.[0]
   const id = before ?? newUuid()
   if (busy.has(id)) return true
   if (!before) view.dispatch({ effects: wait.of({ id, at }) })
   busy.add(id)
   make({ id, title }, (isMade) => {
     busy.delete(id)
-    const place = view.state.field(waiting).get(id)
+    const now = view.state.field(waiting).get(id)
     // Gone into code while the task was made: nothing is written there.
-    if (!isMade || place === undefined || inLiteralBlock(view.state, place)) return
-    const { text, to } = view.state.doc.lineAt(place)
+    if (!isMade || now === undefined || inLiteralBlock(view.state, now)) return
+    const { text, to } = view.state.doc.lineAt(now)
     const insert = `${/\s$/.test(text) ? '' : ' '}${mentionLink('task', id, title)}`
     if (!view.dom.isConnected) {
       const was = view.state.doc.toString()
