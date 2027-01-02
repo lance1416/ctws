@@ -19,9 +19,14 @@ export const changedBy = <At extends Date | SQL<Date>>({ by }: Actor, at: At) =>
 
 /**
  * Who changed it last; null when nobody has since it was made, and when that is not known: then
- * `changedById` is of a change before the last one.
+ * `changedById` is of a change before the last one. A version before this and the server itself write
+ * without saying who.
  */
-const lastChangedBy = ({ changedById, changedByAt, updatedAt }: Signed): UserId | null =>
+export const lastChangedBy = ({
+  changedById,
+  changedByAt,
+  updatedAt,
+}: Omit<Signed, 'madeById'>): UserId | null =>
   changedByAt?.getTime() === updatedAt.getTime() ? changedById : null
 
 /** The people these rows name as their makers and changers, for `whoAre`; none in a private one. */

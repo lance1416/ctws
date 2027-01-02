@@ -131,6 +131,15 @@ describe('the answers of a team', () => {
     ])
   })
 
+  it('say it of a task in Today and in a search', async () => {
+    const at = await KINDS.task(asAda)
+    await ok(asBea, 'PATCH', at, { scheduledOn: '2026-10-22' })
+    for (const asked of ['view=today', 'q=Paint']) {
+      const { tasks } = await ok<{ tasks: Said[] }>(asAda, 'GET', `/tasks?${asked}`)
+      expect([asked, tasks.map(said)]).toEqual([asked, [{ madeBy: ada, changedBy: bea }]])
+    }
+  })
+
   it('name the person of each step in the history of a task', async () => {
     const at = await KINDS.task(asAda)
     await ok(asBea, 'PATCH', at, { status: 'in_progress' })

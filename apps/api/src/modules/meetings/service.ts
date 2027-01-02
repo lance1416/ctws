@@ -22,7 +22,14 @@ import { replaceRows } from '../../platform/db/replace'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { eventLog } from '../../shell/events'
 import { madeBefore } from '../../shell/made'
-import { assertStill, changedBy, inTheLog, isOfField, teamIds } from '../../shell/members'
+import {
+  assertStill,
+  changedBy,
+  inTheLog,
+  isOfField,
+  lastChangedBy,
+  teamIds,
+} from '../../shell/members'
 import { assertProjectsVisible } from '../../shell/projects'
 import { assertPeopleVisible } from '../people'
 import { recomputeBounds } from './bounds'
@@ -632,7 +639,7 @@ const whoseIn = (tx: Tx, ctx: Actor, series: SeriesRow) =>
       series.rrule && (field === 'startsLocal' || field === 'durationMinutes')
         ? undefined
         : isOfField(field),
-    series.changedById,
+    lastChangedBy(series),
   )
 
 /** Throws when one of these fields of the series is not so any more; `at` as in the patch. */

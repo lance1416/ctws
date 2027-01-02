@@ -51,7 +51,14 @@ import {
   type GoesWithProject,
   stagesOf,
 } from '../../shell/projects'
-import { assertStill, changedBy, inTheLog, isPersonLeftSql, nameOfOther } from '../../shell/members'
+import {
+  assertStill,
+  changedBy,
+  inTheLog,
+  isPersonLeftSql,
+  lastChangedBy,
+  nameOfOther,
+} from '../../shell/members'
 import { moveLaterLinks, syncMentions } from '../../shell/relations'
 import { isReminded } from '../../shell/reminders'
 import {
@@ -320,7 +327,7 @@ const assertTaskStill = (
     tx,
     ctx,
     { ifStill: withDueDate(ifStill), next: withDueDate(next), now: task },
-    inTheLog(tx, ctx, { type: 'task', id: task.id }, eventsOfField, task.changedById),
+    inTheLog(tx, ctx, { type: 'task', id: task.id }, eventsOfField, lastChangedBy(task)),
   )
 
 /**

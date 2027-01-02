@@ -1,5 +1,5 @@
 import type { ProjectId, TaskId, UserId, WorkspaceId } from '@ctws/contracts'
-import { sql } from 'drizzle-orm'
+import { type SQL, sql } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { updateTask } from '../../src/modules/tasks/service'
 import type { Db } from '../../src/platform/db/client'
@@ -431,6 +431,52 @@ describe('the Undo of a change to a meeting', () => {
     await patch(bo, url(), { location: 'Room 1' })
     expect((await undo(ada)).json()).toEqual(refusal('Bo'))
     expect((await send(ada.at, 'GET', `/meetings/${part.meetingId}`)).statusCode).toBe(200)
+  })
+})
+
+describe('after a version before has written, which says nobody', () => {
+  /** As that version writes: who changed it before stays there. */
+  const before = async (table: 'tasks' | 'meetings', id: string, set: SQL) => {
+    later()
+    await root.db.execute(sql`
+      update ${sql.identifier(table)} set ${set}, updated_at = ${now.toISOString()}
+      where id = ${id}`)
+  }
+
+  it('its change is not taken for the Undo sent again', async () => {
+    const id = await createTask(ada.at, project, 'Paint', undefined, { scheduledOn: TODAY })
+    await patch(ada, task(id), { repeat: weekly })
+    await before('tasks', id, sql`repeat = null`)
+    const undo = { repeat: null, ifStill: { repeat: weekly } }
+    expect((await tryTo(ada, task(id), undo)).json()).toEqual(refusal(null))
+  })
+
+  it.each(['moved whole', 'split'])('a series %s is not said to be changed by Bo', async (how) => {
+    const body = {
+      title: 'Standup',
+      startsLocal: '2026-10-26T09:00',
+      timeZone: 'Europe/London',
+      durationMinutes: 30,
+      rrule: 'FREQ=WEEKLY',
+    }
+    const { meetingId } = await ok(ada.at, 'POST', '/meetings', body)
+    const url = `/meetings/${meetingId}`
+    later()
+    const undo = async () => {
+      if (how === 'split') {
+        const from = '2026-11-09T09:00'
+        const part = await ok(ada.at, 'POST', `${url}/successors`, { from, title: 'Two' })
+        return () => send(ada.at, 'POST', `/meetings/${part.meetingId}/rejoin`)
+      }
+      const { change } = await ok(ada.at, 'PATCH', url, { startsLocal: '2026-10-26T10:00' })
+      return () => send(ada.at, 'POST', `${url}/undo`, { change })
+    }
+    const back = await undo()
+    await patch(bo, url, { durationMinutes: 60 })
+    expect((await back()).json()).toEqual(refusal('Bo'))
+    await before('meetings', meetingId, sql`duration_minutes = 45`)
+    const refused = await back()
+    expect([refused.statusCode, refused.json().by]).toEqual([409, undefined])
   })
 })
 

@@ -8,7 +8,7 @@ import { rowsOf } from '../../platform/db/raw'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { NotFound } from '../../platform/errors'
 import type { LocalTime } from '../../platform/zone'
-import { changedBy } from '../../shell/members'
+import { changedBy, lastChangedBy } from '../../shell/members'
 import { fold } from '../../shell/tombstones'
 import { recomputeBounds } from './bounds'
 import { changedSince } from './errors'
@@ -201,7 +201,7 @@ export async function takeBackChange(
     const { before, after } = event.payload
     const { fields, exceptions, notes } = before
     if (!isDeepStrictEqual(wholeAsItIs(series, Object.keys(fields)), after)) {
-      throw await changedSince(tx, ctx, series.changedById)
+      throw await changedSince(tx, ctx, lastChangedBy(series))
     }
 
     await notesBack(tx, ctx, id, notes, { ...series, ...fields } as Series)
@@ -251,7 +251,7 @@ export async function rejoinSeries(db: Db, ctx: Actor, id: MeetingId): Promise<O
     // Every write to a series stamps it, and the split stamped both with one moment.
     const then = made.createdAt.getTime()
     const changed = [made, earlier].find((part) => part.updatedAt.getTime() !== then)
-    if (changed) throw await changedSince(tx, ctx, changed.changedById)
+    if (changed) throw await changedSince(tx, ctx, lastChangedBy(changed))
 
     await notesBack(tx, ctx, id, before.notes, { ...earlier, rrule: before.rrule })
     await fold(tx, ctx, 'meeting', id, earlier.id)
