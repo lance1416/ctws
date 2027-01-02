@@ -96,7 +96,14 @@ async function sweep(at = now): Promise<void> {
 }
 const actorOf = async (who: Harness) => {
   const { id, workspaceId } = await meOf(who)
-  return { workspaceId: team, homeId: workspaceId, zone: 'Pacific/Auckland', by: id, now }
+  return {
+    workspaceId: team,
+    isTeam: true,
+    homeId: workspaceId,
+    zone: 'Pacific/Auckland',
+    by: id,
+    now,
+  }
 }
 /** Where a command takes a database, and the test holds its transaction. */
 const within = (tx: Tx) => tx as unknown as Db
@@ -368,10 +375,8 @@ describe('the files of a team', () => {
       insert into meeting_members (workspace_id, meeting_id, user_id)
       select workspace_id, id, ${owner} from meetings where workspace_id = ${gone}`)
     await a.db.execute(sql`
-      insert into member_reminders
-        (workspace_id, object_type, object_id, user_id, on_day, created_at)
-      select workspace_id, 'meeting', id, ${owner}, '2026-12-30', ${START}
-      from meetings where workspace_id = ${gone}`)
+      insert into reminders (workspace_id, object_type, object_id, on_day, created_at)
+      values (${gone}, 'task', ${FILE}, '2026-12-30', ${START})`)
     await a.db.execute(sql`
       insert into links (id, workspace_id, from_type, from_id, to_type, to_id, kind)
       values (${FILE}, ${gone}, 'task', ${FILE}, 'note', ${FILE}, 'belongs')`)

@@ -450,5 +450,11 @@ export async function filledTeam(
     .update(workspaceMembers)
     .set({ userId: owner as never })
     .where(eq(workspaceMembers.workspaceId, id))
+  // In a team a reminder is of a member.
+  await ctx.db.execute(sql`
+    with had as (delete from reminders where workspace_id = ${id} returning *)
+    insert into member_reminders
+      (workspace_id, object_type, object_id, user_id, on_day, why, created_at, parts)
+    select workspace_id, object_type, object_id, ${owner}, on_day, why, created_at, parts from had`)
   return { id, ids }
 }

@@ -9,10 +9,11 @@ import { mentionAddress } from '@ctws/core'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import type { Queryable, Tx } from '../../platform/db/client'
 import type { Actor } from '../../platform/db/scope'
-import { textMatches } from '../../platform/db/sql'
+import { ident, textMatches } from '../../platform/db/sql'
 import { type Entry, filesDue, keep } from '../deletions/keep'
 import { foldRelations, moveByHand } from '../relations'
 import { keepLent, lendReminder } from '../reminders/lent'
+import { reminderTable } from '../reminders/mine'
 import { moveResources } from '../resources/store'
 import { forgetMarks } from '../saves'
 import { tombstones } from './tables'
@@ -53,10 +54,12 @@ export async function bury(
   if (graves.length === 0) return null
   const them = sql`(select * from unnest(
     ${sql.param(graves.map((g) => g.type))}::text[], ${sql.param(graves.map((g) => g.id))}::uuid[]))`
+  // In a team, those of every member.
+  const kept = reminderTable(ctx)
   const has = {
     events: sql`(t.object_type, t.object_id) in ${them}`,
     resources: sql`(t.owner_type, t.owner_id) in ${them}`,
-    reminders: sql`(t.object_type, t.object_id) in ${them}`,
+    [kept]: sql`(t.object_type, t.object_id) in ${them}`,
     save_marks: sql`t.workspace_id = ${ctx.workspaceId} and t.wrote = any(${sql.param(
       graves.map((g) => g.id),
     )}::uuid[])`,
@@ -120,7 +123,7 @@ export async function bury(
     ctx.workspaceId,
     graves.filter((g) => g.type === 'task' || g.type === 'organisation').map((g) => g.id),
   )
-  await tx.execute(sql`delete from reminders t where ${has.reminders}`)
+  await tx.execute(sql`delete from ${ident(kept)} t where ${has[kept]}`)
   await tx.execute(sql`delete from unlinked_dismissed t where ${has.unlinked_dismissed}`)
   // Where they are kept, not what they say: no edit, so their edited time stays.
   await tx.execute(sql`
@@ -175,7 +178,7 @@ export async function handOver(
   ]
   await moveByHand(tx, ctx, gone, kept)
   await moveResources(tx, ctx, gone, kept)
-  await lendReminder(tx, type, goneId, keptId)
+  await lendReminder(tx, ctx, type, goneId, keptId)
 }
 
 /**
@@ -194,7 +197,7 @@ export async function fold(
   await tx.execute(sql`
     update resources set owner_id = ${keptId}
     where owner_type = ${type} and owner_id = ${goneId}`)
-  await lendReminder(tx, type, goneId, keptId)
+  await lendReminder(tx, ctx, type, goneId, keptId)
   await keepLent(tx, ctx, type, [goneId])
   // Where the thing goes, the text is not: nothing here stamps a note or a task as edited.
   await tx.execute(sql`

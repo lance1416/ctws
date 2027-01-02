@@ -75,7 +75,7 @@ export const taskRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
             await relatedAmong(registry, tx, readerOf(req), { type: 'task', ids }, 'organisation'),
           ),
           total: all.total,
-          reminders: Object.fromEntries(await reminderDays(tx, workspaceId, 'task', ids)),
+          reminders: Object.fromEntries(await reminderDays(tx, actorOf(req), 'task', ids)),
         }
       }, BOARD_TX)
     }),

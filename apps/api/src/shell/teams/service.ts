@@ -10,6 +10,7 @@ import {
 import { and, asc, eq, sql } from 'drizzle-orm'
 import type { Queryable, Tx } from '../../platform/db/client'
 import { newId } from '../../platform/db/ids'
+import { lockDeletions } from '../../platform/db/locks'
 import { NotFound } from '../../platform/errors'
 import { NotAMemberError } from '../auth/errors'
 import { isOpenTeam } from '../auth/membership'
@@ -23,7 +24,9 @@ import { OwnerStaysError } from './errors'
  * Whatever changes who is in a team takes its locks in one order: the account, then the workspace,
  * then an invitation, then the membership. Only a registration makes its account after it holds the
  * link. A join shares the workspace with other joins; the end of a membership does not share it, so
- * it waits for a join of the same person, and sees it.
+ * it waits for a join of the same person, and sees it. Before the workspace it waits for whatever
+ * deletes, restores or reminds in the team: none of those then writes a reminder of somebody who has
+ * just left.
  */
 
 /**
@@ -88,6 +91,7 @@ export async function join(tx: Tx, team: WorkspaceId, userId: UserId, now: Date)
 
 /** Takes the person out of the team; refused for its owner. Who is not in it is out already. */
 export async function endMembership(tx: Tx, team: WorkspaceId, userId: UserId): Promise<void> {
+  await lockDeletions(tx, team)
   const [open] = await tx
     .select({ id: workspaces.id })
     .from(workspaces)

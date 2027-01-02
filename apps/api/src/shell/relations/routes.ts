@@ -48,7 +48,7 @@ export const relationRoutes: FastifyPluginAsyncZod<{
         }
         gone.push(...((await registry.of(of.type).takes?.(tx, workspaceId, of.id)) ?? []))
         const thing = { type: of.type, ids }
-        return { ...related, goes: await goesWith(registry, tx, reader, thing, gone) }
+        return { ...related, goes: await goesWith(registry, tx, actorOf(req), thing, gone) }
       })
     }),
 

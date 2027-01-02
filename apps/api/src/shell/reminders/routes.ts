@@ -5,7 +5,7 @@ import type { Actor, Reader } from '../../platform/db/scope'
 import { lockDeletions } from '../../platform/db/locks'
 import { DomainError, NotFound } from '../../platform/errors'
 import { on, serve } from '../../platform/http/serve'
-import { actorOf, currentUser, readerOf, todayOf } from '../auth/authenticated'
+import { actorOf, todayOf } from '../auth/authenticated'
 import { exists, idsOf } from '../links/read'
 import type { LinkRegistry } from '../links/registry'
 import { partWithHidden } from './lent'
@@ -101,29 +101,29 @@ export const reminderRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> =
 
   serve(app, [
     on(api.reminders.list, async (req) => {
-      const { workspaceId } = currentUser(req)
-      const rows = await allReminders(app.db, workspaceId)
-      return { reminders: (await named(registry, app.db, readerOf(req), rows)).map(toResponse) }
+      const ctx = actorOf(req)
+      const rows = await allReminders(app.db, ctx)
+      return { reminders: (await named(registry, app.db, ctx, rows)).map(toResponse) }
     }),
 
     on(api.reminders.due, async (req) => {
-      const { workspaceId } = currentUser(req)
-      const rows = await remindersDue(app.db, workspaceId, todayOf(req))
-      return { reminders: (await named(registry, app.db, readerOf(req), rows)).map(toResponse) }
+      const ctx = actorOf(req)
+      const rows = await remindersDue(app.db, ctx, todayOf(req))
+      return { reminders: (await named(registry, app.db, ctx, rows)).map(toResponse) }
     }),
 
     on(api.reminders.calendar, async (req) => {
-      const { workspaceId } = currentUser(req)
-      const rows = await remindersBetween(app.db, workspaceId, req.query.from, req.query.to)
-      return { entries: (await named(registry, app.db, readerOf(req), rows)).map(toCalendarEntry) }
+      const ctx = actorOf(req)
+      const rows = await remindersBetween(app.db, ctx, req.query.from, req.query.to)
+      return { entries: (await named(registry, app.db, ctx, rows)).map(toCalendarEntry) }
     }),
 
     on(api.reminders.of, async (req) => {
-      const { workspaceId } = currentUser(req)
-      if (!(await exists(registry, app.db, readerOf(req), req.params))) throw new NotFound('Object')
-      const ids = await idsOf(registry, app.db, workspaceId, req.params)
-      const row = await reminderOf(app.db, workspaceId, req.params, ids)
-      const [one] = row ? await named(registry, app.db, readerOf(req), [row]) : []
+      const ctx = actorOf(req)
+      if (!(await exists(registry, app.db, ctx, req.params))) throw new NotFound('Object')
+      const ids = await idsOf(registry, app.db, ctx.workspaceId, req.params)
+      const row = await reminderOf(app.db, ctx, req.params, ids)
+      const [one] = row ? await named(registry, app.db, ctx, [row]) : []
       return { reminder: one ? toResponse(one) : null }
     }),
 
@@ -145,7 +145,7 @@ export const reminderRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> =
       const ctx = actorOf(req)
       await app.db.transaction(async (tx) => {
         await partWithHidden(tx, ctx, req.params, null)
-        await dismissReminder(tx, ctx.workspaceId, req.params)
+        await dismissReminder(tx, ctx, req.params)
       })
     }),
   ])

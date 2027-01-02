@@ -620,6 +620,7 @@ describe('a write refuses a foreign workspace without going through a route', ()
     // A workspace that exists nowhere.
     const stranger = {
       workspaceId: workspaceId.parse('99999999-9999-4999-8999-999999999999'),
+      isTeam: false,
       zone: 'UTC',
       by: null,
       now: new Date(),

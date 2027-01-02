@@ -5,6 +5,7 @@ import { rowsOf } from '../../platform/db/raw'
 import type { Actor, Moment } from '../../platform/db/scope'
 import { ident } from '../../platform/db/sql'
 import { sendHome } from '../reminders/lent'
+import { type Everybody, reminderTable } from '../reminders/mine'
 import { canComeBack, ofWorkspace } from './keep'
 import {
   type Change,
@@ -119,7 +120,7 @@ const LENDS = sql`('communication', 'meeting')`
  * Before these copies are gone for good: what they hold for things of other deletes goes to the
  * copies of those, to come back with them.
  */
-export async function handOnHeld(tx: Tx, ctx: Moment, going: readonly string[]): Promise<void> {
+export async function handOnHeld(tx: Tx, ctx: Everybody, going: readonly string[]): Promise<void> {
   const ids = sql`any(${sql.param([...going])}::uuid[])`
   const stays = sql`${ofWorkspace(ctx.workspaceId)} and ${canComeBack(ctx.now)} and d.id <> all(
     ${sql.param([...going])}::uuid[])`
@@ -156,7 +157,7 @@ export async function handOnHeld(tx: Tx, ctx: Moment, going: readonly string[]):
         jsonb_array_elements(t -> 'rows') r,
         jsonb_array_elements(
           case jsonb_typeof(r -> 'parts') when 'array' then r -> 'parts' else '[]' end) p
-      where g.id = ${ids} and t ->> 'table' = 'reminders'`),
+      where g.id = ${ids} and t ->> 'table' = ${reminderTable(ctx)}`),
     z.object({ schema: z.number(), part: z.record(z.string(), z.unknown()) }),
   )
   for (const { schema, part } of parts) await sendHome(tx, ctx, part, { schema, but: going })

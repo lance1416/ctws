@@ -190,8 +190,8 @@ export async function mergeOrganisation(
       .set({ organisationId: kept.id })
       .where(eq(personRoles.organisationId, gone.id))
     const leftOut = reminderLeftOut(
-      await reminderOf(tx, ctx.workspaceId, subject(kept.id)),
-      await reminderOf(tx, ctx.workspaceId, subject(gone.id)),
+      await reminderOf(tx, ctx, subject(kept.id)),
+      await reminderOf(tx, ctx, subject(gone.id)),
     )
     await fold(tx, ctx, 'organisation', gone.id, kept.id)
     await bringDetails(tx, ctx, gone.id, kept.id, leftOut)
