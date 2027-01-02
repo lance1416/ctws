@@ -7,7 +7,7 @@ import type { FastifyRequest } from 'fastify'
  */
 function causeOf(error: unknown, depth = 0): Record<string, unknown> | undefined {
   if (typeof error !== 'object' || error === null || depth > 3) return undefined
-  const { name, code, constraint, table, column, routine, stack, message, cause } =
+  const { name, code, constraint, table, column, routine, stack, message, cause, errors } =
     error as Partial<Record<string, unknown>>
   // The stack opens with the message, lines of it and all: only what follows is frames.
   const trace = typeof stack === 'string' ? stack : ''
@@ -25,6 +25,8 @@ function causeOf(error: unknown, depth = 0): Record<string, unknown> | undefined
     ...(column !== undefined && { column }),
     ...(routine !== undefined && { routine }),
     ...(Array.isArray(cause) && { issues: cause.map(issueOf) }),
+    // Several at once, as a clean-up tells them: one stands for all.
+    ...(Array.isArray(errors) && { first: causeOf(errors[0], depth + 1) }),
     ...(frames.length > 0 && { at: frames.slice(0, 8) }),
     ...(!Array.isArray(cause) && cause !== undefined && { cause: causeOf(cause, depth + 1) }),
   }
@@ -49,4 +51,23 @@ export function logFailure(req: FastifyRequest, status: number, error: unknown):
       cause: causeOf(error),
     }),
   )
+}
+
+const HOUR = 60 * 60_000
+
+/**
+ * One line for work of the server's own that failed. It is tried again each minute, so the same
+ * failure of the same work is said once an hour.
+ */
+export function workLog(clock: () => Date): (work: string, error: unknown) => void {
+  const saidAt = new Map<string, number>()
+  return (work, error) => {
+    const cause = causeOf(error)
+    const now = clock()
+    // The way through the code can differ between two tries.
+    const same = JSON.stringify([work, cause], (key, value) => (key === 'at' ? undefined : value))
+    if (now.getTime() - (saidAt.get(same) ?? -Infinity) < HOUR) return
+    saidAt.set(same, now.getTime())
+    console.error(JSON.stringify({ time: now.toISOString(), level: 'error', work, cause }))
+  }
 }
