@@ -3,7 +3,7 @@ import { and, desc, eq, inArray, sql, type SQL } from 'drizzle-orm'
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 import type { Queryable } from '../../platform/db/client'
 import { DomainError } from '../../platform/errors'
-import { scoped, within } from '../../platform/db/scope'
+import { type Reader, scoped, within } from '../../platform/db/scope'
 import type { Subject } from './log'
 import { tombstones } from '../tombstones/tables'
 import { events } from './tables'
@@ -16,13 +16,13 @@ type TimelineCursor = { at: Date; key: string }
 
 /**
  * How much of a timeline a read wants: at most `limit` entries, all after `cursor` when set.
- * `timezone` is the account's, for what is counted by its calendar.
+ * `reader` is who asks, for what is counted by his calendar and what names other things.
  */
 export type TimelineSpan = {
   limit: number
   cursor: TimelineCursor | null
   now: Date
-  timezone: string
+  reader: Reader
   /** The kinds of entry asked for; every kind when undefined. */
   kinds: readonly TimelineKind[] | undefined
 }
@@ -185,14 +185,14 @@ export async function readTimeline(
   workspaceId: WorkspaceId,
   subject: Subject,
   kinds: readonly TimelineKind[] | undefined,
-  asked: { limit: number; cursor?: string | undefined; now: Date; timezone: string },
+  asked: { limit: number; cursor?: string | undefined; now: Date; reader: Reader },
 ): Promise<TimelinePage> {
   // One more than the page, so whether there is a next page is known without counting.
   const span: TimelineSpan = {
     limit: asked.limit + 1,
     cursor: parseCursor(asked.cursor),
     now: asked.now,
-    timezone: asked.timezone,
+    reader: asked.reader,
     kinds,
   }
   const wanted = [CHANGES, ...sources].filter((s) => !kinds || kinds.includes(s.kind))

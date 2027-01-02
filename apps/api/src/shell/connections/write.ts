@@ -20,15 +20,12 @@ import {
   restoreRelation,
 } from '../relations/store'
 import { forgetAddresses } from '../resources'
-import { fieldBetween, isTaken, pairOf, type Reader, wholesOf } from './read'
-import { type ConnectionFieldSource, named, type Whole, type Writer } from './source'
-
-/** Who writes, with all that a read needs: every answer says how the two stand afterwards. */
-export type Writing = Reader & Writer
+import { type Asking, fieldBetween, isTaken, pairOf, wholesOf } from './read'
+import { type ConnectionFieldSource, named, type Whole } from './source'
 
 const refused = (detail: string) => new DomainError('unprocessable', { detail })
 
-async function bothThere(w: Writing, tx: Tx, a: Endpoint, b: Endpoint): Promise<void> {
+async function bothThere(w: Asking, tx: Tx, a: Endpoint, b: Endpoint): Promise<void> {
   for (const end of [a, b]) {
     if (!(await exists(w.registry, tx, w.ctx, end))) throw new NotFound('Object')
   }
@@ -40,14 +37,14 @@ const sides = (field: ConnectionFieldSource, a: Whole, b: Whole) =>
 
 /** Puts `value` in a field of every row of the holder that has not got it. */
 async function fill(
-  w: Writing,
+  w: Asking,
   tx: Tx,
   field: ConnectionFieldSource,
   holder: Whole,
   value: Endpoint,
   jobTitle: string | null,
 ): Promise<UndoStep[]> {
-  const held = await field.held(tx, w.workspaceId, holder.ids)
+  const held = await field.held(tx, w.ctx.workspaceId, holder.ids)
   const steps: UndoStep[] = []
   for (const id of holder.ids) {
     const mine = held.filter((h) => h.holder === id)
@@ -68,14 +65,14 @@ async function fill(
 
 /** Empties a field of every row of the holder of what is in it of `value`. */
 async function empty(
-  w: Writing,
+  w: Asking,
   tx: Tx,
   field: ConnectionFieldSource,
   holder: Whole,
   value: Whole,
 ): Promise<UndoStep[]> {
   const steps: UndoStep[] = []
-  for (const h of await field.held(tx, w.workspaceId, holder.ids)) {
+  for (const h of await field.held(tx, w.ctx.workspaceId, holder.ids)) {
     if (!value.ids.includes(h.value)) continue
     const what = { type: value.type, id: h.value }
     const kept = await field.take(tx, w, h.holder, what)
@@ -91,7 +88,7 @@ async function empty(
   return steps
 }
 
-export async function connect(w: Writing, tx: Tx, body: ConnectBody): Promise<ConnectResponse> {
+export async function connect(w: Asking, tx: Tx, body: ConnectBody): Promise<ConnectResponse> {
   const { from, to, as, move, why, jobTitle } = body
   await bothThere(w, tx, from, to)
   const [own, far] = await wholesOf(w, tx, from, to)
@@ -138,7 +135,7 @@ const endOf = (whole: Whole, a: Endpoint, b: Endpoint) =>
   whole.type === a.type && whole.ids.includes(a.id) ? a : b
 
 export async function disconnect(
-  w: Writing,
+  w: Asking,
   tx: Tx,
   from: Endpoint,
   to: Endpoint,
@@ -164,9 +161,9 @@ export async function disconnect(
         : await empty(w, tx, source, holder!, value!)),
     )
   }
-  for (const { id, reason, type } of await relationsAmong(tx, w.workspaceId, own)) {
+  for (const { id, reason, type } of await relationsAmong(tx, w.ctx.workspaceId, own)) {
     if (reason.how !== 'linked' || type !== to.type || !far.ids.includes(id)) continue
-    const row = await getRelation(tx, w.workspaceId, reason.relationId)
+    const row = await getRelation(tx, w.ctx.workspaceId, reason.relationId)
     await removeRelation(tx, w.ctx, row.id)
     undo.push({
       do: 'link',
@@ -193,17 +190,17 @@ function standsBy({ reasons }: ConnectionPairResponse): string {
  * of its own: only fields that Connect and Disconnect write, only things this workspace has. One
  * whose end is reached already is done.
  */
-export async function undo(w: Writing, tx: Tx, steps: readonly UndoStep[]): Promise<void> {
+export async function undo(w: Asking, tx: Tx, steps: readonly UndoStep[]): Promise<void> {
   for (const step of steps) await undoOne(w, tx, step)
 }
 
-async function undoOne(w: Writing, tx: Tx, step: UndoStep): Promise<void> {
+async function undoOne(w: Asking, tx: Tx, step: UndoStep): Promise<void> {
   switch (step.do) {
     case 'why':
       await noteRelation(tx, w.ctx, step.relationId, step.note)
       return
     case 'unlink':
-      if (await findRelation(tx, w.workspaceId, step.relationId)) {
+      if (await findRelation(tx, w.ctx.workspaceId, step.relationId)) {
         await removeRelation(tx, w.ctx, step.relationId)
       }
       return
@@ -224,7 +221,7 @@ async function undoOne(w: Writing, tx: Tx, step: UndoStep): Promise<void> {
         ?.fields?.find((f) => f.field === step.field && f.values.includes(value.type))
       if (!field) throw refused(`${step.field} is not a field that connects these`)
       await bothThere(w, tx, holder, value)
-      const mine = await field.held(tx, w.workspaceId, [holder.id])
+      const mine = await field.held(tx, w.ctx.workspaceId, [holder.id])
       const has = mine.some((h) => h.value === value.id)
       if (step.do === 'take') {
         if (has) await field.take(tx, w, holder.id, value)

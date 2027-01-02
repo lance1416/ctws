@@ -13,7 +13,7 @@ import type { Endpoint } from '../links/read'
 import type { LinkRegistry } from '../links/registry'
 
 /** When a connection is read, and in whose zone. */
-export type ReadAt = { now: Date; timezone: string }
+type ReadAt = Pick<Actor, 'now' | 'zone'>
 
 /** A thing by every row it is: a meeting changed from a date on is several. */
 export type Whole = { type: ObjectType; ids: readonly string[] }
@@ -56,8 +56,8 @@ type Put = Extract<UndoStep, { do: 'put' }>
 /** What a field said besides which thing: kept when it is emptied, and put back with it. */
 type Kept = Pick<Put, 'jobs' | 'occurrenceId'>
 
-/** Who writes, in whose zone, with every module's things to look up. */
-export type Writer = { registry: LinkRegistry; ctx: Actor; timezone: string }
+/** Who writes, with every module's things to look up. */
+export type Writer = { registry: LinkRegistry; ctx: Actor }
 
 /** A field of one kind that holds things of another, which Connect or Disconnect writes. */
 export type ConnectionFieldSource = {
@@ -100,9 +100,8 @@ export type ConnectionSource = {
   rows(
     registry: LinkRegistry,
     q: Queryable,
-    reader: Reader,
+    ctx: Actor,
     ids: readonly string[],
-    at: ReadAt,
   ): Promise<ConnectionRow[]>
   fields?: readonly ConnectionFieldSource[]
 }

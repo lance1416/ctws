@@ -3,22 +3,18 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import type { FastifyRequest } from 'fastify'
 import { NotFound } from '../../platform/errors'
 import { on, serve } from '../../platform/http/serve'
-import { actorOf, currentUser } from '../auth/authenticated'
+import { actorOf } from '../auth/authenticated'
 import { exists } from '../links/read'
 import type { LinkRegistry } from '../links/registry'
-import { connectionsOf, type ConnectionSources, pairOf } from './read'
-import { connect, disconnect, undo, type Writing } from './write'
+import { type Asking, connectionsOf, type ConnectionSources, pairOf } from './read'
+import { connect, disconnect, undo } from './write'
 
 /** What joins two things is spread over the modules' fields and the shell's relations. */
 export const connectionRoutes: FastifyPluginAsyncZod<{
   registry: LinkRegistry
   sources: ConnectionSources
 }> = async (app, { registry, sources }) => {
-  const by = (req: FastifyRequest): Writing => {
-    const ctx = actorOf(req)
-    const { workspaceId, timezone } = currentUser(req)
-    return { registry, sources, workspaceId, ctx, timezone, at: { now: ctx.now, timezone } }
-  }
+  const by = (req: FastifyRequest): Asking => ({ registry, sources, ctx: actorOf(req) })
   serve(app, [
     on(api.connections.of, async (req) => {
       const w = by(req)
