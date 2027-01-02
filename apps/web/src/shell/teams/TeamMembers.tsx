@@ -15,6 +15,7 @@ import { useAccountToday, useDayOf } from '../auth'
 import { invitationsQuery, makeResetLink, removeMember, teamKeys, useMembers } from './api'
 import { LinkOnce } from './LinkOnce'
 import { useMakeLink } from './useMakeLink'
+import { useTeamOver } from './useTeamOver'
 import { removeQuestion, ROLE, timeThere, untilWords } from './words'
 
 /**
@@ -26,6 +27,7 @@ export function TeamMembers({ team, me }: { team: Team; me: MeResponse }) {
   const qc = useQueryClient()
   const now = useNow()
   const say = useUndo()
+  const { isOver } = useTeamOver(team)
   const [asking, setAsking] = useState<TeamMember | null>(null)
   const list = useRef<HTMLUListElement>(null)
   const isOwner = team.role === 'owner'
@@ -41,8 +43,10 @@ export function TeamMembers({ team, me }: { team: Team; me: MeResponse }) {
       // After the closed question has given the focus back.
       setTimeout(then)
     },
-    onError: (e, how) => {
+    onError: async (e, how) => {
+      const isGone = await isOver(e)
       setAsking(null)
+      if (isGone) return
       say.failed(() => remove.mutate(how), refusalText(e), `Couldn’t remove ${how.member.name}.`)
     },
   })

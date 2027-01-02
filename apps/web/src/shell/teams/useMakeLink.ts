@@ -11,7 +11,14 @@ const FAILED = 'Couldn’t make a link.'
  */
 export function useMakeLink<Of>(
   make: (of: Of) => Promise<{ token: string; expiresAt: string }>,
-  readAgain: () => void = () => {},
+  {
+    readAgain = () => {},
+    isOver = () => Promise.resolve(false),
+  }: {
+    readAgain?: () => void
+    /** Whether what the link is to is gone, which is then told. */
+    isOver?: (error: unknown) => Promise<boolean>
+  } = {},
 ) {
   const say = useUndo()
   const isHere = useRef(false)
@@ -29,7 +36,8 @@ export function useMakeLink<Of>(
     mutationFn: make,
     gcTime: 0,
     meta: { refresh: false, ownsError: true },
-    onError: (e, of) => {
+    onError: async (e, of) => {
+      if (await isOver(e)) return
       if (!isHere.current) return say.note(FAILED)
       unsay.current = say.failed(() => ask(of), refusalText(e), FAILED)
     },

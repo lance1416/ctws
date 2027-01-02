@@ -1,36 +1,33 @@
 import type { Team } from '@ctws/contracts'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { refusalText } from '../../platform/http/retry'
 import { Block } from '../../platform/ui/Block'
 import { Button } from '../../platform/ui/Button'
 import { DeleteConfirm } from '../../platform/ui/DeleteConfirm'
-import { pageTitle } from '../../platform/ui/focusAfter'
 import { DeleteIcon } from '../../platform/ui/icons'
 import { useUndo } from '../../platform/ui/undo'
-import { useSayDeleted } from '../deletions'
-import { deleteTeam, dropTeam, teamKeys, useMembers } from './api'
+import { deleteTeam, teamKeys, useMembers } from './api'
+import { useTeamOver } from './useTeamOver'
 import { deleteQuestion } from './words'
 
 /** Deletes the team for everyone in it, once its name is typed. */
 export function DeleteTeam({ team }: { team: Team }) {
-  const qc = useQueryClient()
   const members = useMembers(team.id)
   const say = useUndo()
-  const sayDeleted = useSayDeleted()
+  const over = useTeamOver(team)
   const [asking, setAsking] = useState(false)
   const drop = useMutation({
     mutationFn: () => deleteTeam(team.id, team.name),
     meta: { changes: [], gone: [teamKeys.of(team.id)], ownsError: true },
     onSuccess: (answer) => {
       setAsking(false)
-      sayDeleted({ id: team.id, name: team.name, answers: [answer] })
-      dropTeam(qc, team.id)
-      // The list is there in place of this page, and the button that asked is not.
-      setTimeout(() => pageTitle()?.focus())
+      over.leave(answer)
     },
-    onError: (e) => {
+    onError: async (e) => {
+      const isOver = await over.isOver(e, { isDelete: true })
       setAsking(false)
+      if (isOver) return
       say.failed(() => drop.mutate(), refusalText(e), `Couldn’t delete ${team.name}.`)
     },
   })

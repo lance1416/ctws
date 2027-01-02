@@ -466,6 +466,122 @@ test('a team that could not be deleted stays', async ({ page }) => {
   await expect(page).toHaveURL(/\/settings\/teams$/)
 })
 
+/** The team, deleted from somewhere else than the page. Answers what brings it back. */
+async function deleteElsewhere(page: Page, team: string): Promise<string> {
+  const res = await page.request.post('/api/v1/teams/this/remove', {
+    headers: { ...WEB, [WORKSPACE_HEADER]: team },
+    data: { name: NAME },
+  })
+  expect(res.status()).toBe(200)
+  return ((await res.json()) as { undo: { deletionId: string } }).undo.deletionId
+}
+
+async function confirmDelete(page: Page) {
+  await deleteTeam(page).click()
+  await nameBox(page).fill(NAME)
+  await question(page).getByRole('button', { name: 'Delete' }).click()
+}
+
+async function expectGoneWithUndo(page: Page, team: string) {
+  await expect(page).toHaveURL(/\/settings\/teams$/)
+  await expect(foot(page)).toContainText(`Deleted ${NAME}`)
+  await expect(title(page)).toBeFocused()
+  await expect(page.locator('[data-team]')).toHaveCount(0)
+  await foot(page).getByRole('button', { name: 'Undo' }).click()
+  await expect(page).toHaveURL(new RegExp(`/settings/teams/${team}$`))
+  await expect(title(page)).toHaveText(NAME)
+}
+
+const REMOVE = '**/api/v1/teams/this/remove'
+for (const how of ['reset', '502'] as const)
+  test(`a team whose delete got no answer is deleted all the same: ${how}`, async ({ page }) => {
+    const team = await ownerOf(page)
+    await page.goto(`/settings/teams/${team}`)
+    await page.route(REMOVE, async (route) => {
+      expect((await route.fetch()).status()).toBe(200)
+      await (how === '502' ? route.fulfill({ status: 502, body: '' }) : route.abort())
+    })
+    await confirmDelete(page)
+    await expectGoneWithUndo(page, team)
+  })
+
+test('a delete that got no answer, nor what came of it, is found by trying again', async ({
+  page,
+}) => {
+  const team = await ownerOf(page)
+  await page.goto(`/settings/teams/${team}`)
+  const lists = '**/api/v1/deletions?*'
+  await page.route(lists, (route) => route.abort())
+  await page.route(REMOVE, async (route) => {
+    await route.fetch()
+    await route.abort()
+  })
+  await confirmDelete(page)
+  await expect(foot(page)).toContainText(`Couldn’t delete ${NAME}.`)
+  await expect(title(page)).toHaveText(NAME)
+  await page.unroute(lists)
+  await page.unroute(REMOVE)
+  await foot(page).getByRole('button', { name: 'Try again' }).click()
+  await expectGoneWithUndo(page, team)
+})
+
+const onTeam: [string, (page: Page) => Promise<void>][] = [
+  ['Delete team…', confirmDelete],
+  ['Make a link', (page) => makeLink(page).click()],
+  ['Withdraw', (page) => row(page, 'Open').getByRole('button').click()],
+  [
+    'Remove…',
+    async (page) => {
+      await moreFor(page, 'Owen Park').click()
+      await page.getByRole('menuitem', { name: 'Remove…' }).click()
+      await question(page).getByRole('button', { name: 'Remove' }).click()
+    },
+  ],
+  [
+    'a new name',
+    async (page) => {
+      const details = block(page, 'Team')
+      await details.locator('[data-change]').click()
+      await details.getByRole('textbox').fill('Northside')
+      await details.getByRole('textbox').press('Enter')
+    },
+  ],
+  [
+    'a new colour',
+    (page) => block(page, 'Team').getByRole('radio', { name: 'Pink' }).click({ force: true }),
+  ],
+]
+for (const [what, act] of onTeam)
+  test(`a team deleted elsewhere sends its open page to the list: ${what}`, async ({
+    page,
+    newContext,
+  }) => {
+    const { team } = await aTeam(page, async () => (await newContext()).newPage())
+    // Who has no team, and can make none, has no list of them.
+    const me = await page.request.get('/api/v1/auth/me', { headers: WEB })
+    makeAdmin(((await me.json()) as { email: string }).email)
+    await invite(page, team)
+    await page.goto(`/settings/teams/${team}`)
+    await expect(row(page, 'Open')).toBeVisible()
+    await expect(moreFor(page, 'Owen Park')).toBeVisible()
+    await deleteElsewhere(page, team)
+    await act(page)
+    await expectGoneWithUndo(page, team)
+  })
+
+test('a team deleted for ever elsewhere sends its open page to the list too', async ({ page }) => {
+  const team = await ownerOf(page)
+  await page.goto(`/settings/teams/${team}`)
+  await expect(links(page)).toContainText('None yet')
+  const id = await deleteElsewhere(page, team)
+  const res = await page.request.delete(`/api/v1/deletions/${id}`, { headers: WEB })
+  expect(res.ok()).toBe(true)
+  await makeLink(page).click()
+  await expect(page).toHaveURL(/\/settings\/teams$/)
+  await expect(foot(page)).toHaveText(`You are not in ${NAME} any more.`)
+  await expect(title(page)).toBeFocused()
+})
+
 test('a deleted team is found in Recently deleted, and restored from there', async ({
   page,
   newContext,

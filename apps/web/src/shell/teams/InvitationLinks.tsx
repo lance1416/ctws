@@ -14,6 +14,7 @@ import { useAccountToday, useTimeZone } from '../auth'
 import { invitationsQuery, invite, teamKeys, withdrawInvitation } from './api'
 import { LinkOnce } from './LinkOnce'
 import { useMakeLink } from './useMakeLink'
+import { useTeamOver } from './useTeamOver'
 import { untilWords } from './words'
 
 /** The links into a team, open and used. One is made here, shown once, and can be withdrawn. */
@@ -22,13 +23,14 @@ export function InvitationLinks({ team }: { team: Team }) {
   const zone = useTimeZone()
   const today = useAccountToday()
   const say = useUndo()
+  const { isOver } = useTeamOver(team)
   const qc = useQueryClient()
   const list = useRef<HTMLUListElement>(null)
 
-  const making = useMakeLink(
-    () => invite(team.id),
-    () => void qc.invalidateQueries({ queryKey: teamKeys.invitations(team.id) }),
-  )
+  const making = useMakeLink(() => invite(team.id), {
+    readAgain: () => void qc.invalidateQueries({ queryKey: teamKeys.invitations(team.id) }),
+    isOver,
+  })
   const withdraw = useMutation({
     mutationFn: ({ id }: { id: InvitationId; then: () => void }) => withdrawInvitation(team.id, id),
     // The members too: one that is not open any more may have let somebody in.
@@ -38,9 +40,10 @@ export function InvitationLinks({ team }: { team: Team }) {
       // Once the row is gone.
       setTimeout(then)
     },
-    onError: (e, asked) => {
+    onError: async (e, asked) => {
       if (e instanceof ApiError && e.status === 404)
         return say.note('The link was not open any more.')
+      if (await isOver(e)) return
       say.failed(() => withdraw.mutate(asked), refusalText(e), 'Couldn’t withdraw the link.')
     },
   })

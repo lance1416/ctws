@@ -13,6 +13,7 @@ import { ColourSwatches, colorName } from '../projects/ColourSwatches'
 import { Saving } from '../thing'
 import { ValueRow } from '../thing/Values'
 import { updateTeam } from './api'
+import { useTeamOver } from './useTeamOver'
 
 /** What a team is called, and its colour, each changed where it is read and saved at once. */
 export function TeamDetails({ team }: { team: Team }) {
@@ -133,9 +134,19 @@ function useRestingChoice<T>(save: (choice: T, going: boolean) => void) {
 function useTeamValue<K extends 'name' | 'color'>(team: Team, key: K, said: string) {
   const qc = useQueryClient()
   const say = useUndo()
-  const patch = (value: Team[K]) => ({ [key]: value }) as Pick<Team, K>
+  const { isOver } = useTeamOver(team)
+  /** Answers whether it was saved: not when the team is over, and nothing of it is left to save. */
+  const send = async (value: Team[K], init?: { keepalive: true }): Promise<boolean> => {
+    try {
+      await updateTeam(qc, team.id, { [key]: value } as Pick<Team, K>, init)
+      return true
+    } catch (e) {
+      if (await isOver(e)) return false
+      throw e
+    }
+  }
   const takeBack = useMutation({
-    mutationFn: (was: Team[K]) => updateTeam(qc, team.id, patch(was)),
+    mutationFn: (was: Team[K]) => send(was),
     meta: { changes: [], awaits: [meKey], ownsError: true },
   })
   return useValueInPlace<Team[K]>({
@@ -143,8 +154,8 @@ function useTeamValue<K extends 'name' | 'color'>(team: Team, key: K, said: stri
     name: team.name,
     is: team[key],
     write: async (next, going, was) => {
-      await updateTeam(qc, team.id, patch(next), going ? { keepalive: true } : {})
-      say.offer({ said, undo: () => takeBack.mutateAsync(was) })
+      const isSaved = await send(next, going ? { keepalive: true } : undefined)
+      if (isSaved) say.offer({ said, undo: () => takeBack.mutateAsync(was) })
     },
     meta: { changes: [], awaits: [meKey] },
   })
