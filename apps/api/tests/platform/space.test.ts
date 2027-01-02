@@ -368,11 +368,14 @@ describe('the endpoints that answer for a team', () => {
   it('and for nothing but a team are these', () => {
     const names = (Object.keys(BY_NAME) as Name[]).filter((name) => BY_NAME[name].space === 'team')
     expect(names.sort()).toEqual([
+      'teams.invitations',
+      'teams.invite',
       'teams.leave',
       'teams.members',
       'teams.remove',
       'teams.removeMember',
       'teams.update',
+      'teams.withdraw',
     ])
   })
 
@@ -381,9 +384,12 @@ describe('the endpoints that answer for a team', () => {
     expect(names.sort()).toEqual([
       'deletions.empty',
       'deletions.remove',
+      'teams.invitations',
+      'teams.invite',
       'teams.remove',
       'teams.removeMember',
       'teams.update',
+      'teams.withdraw',
     ])
   })
 
@@ -539,6 +545,9 @@ describe('the table of endpoints', () => {
     api.auth.register,
     api.auth.login,
     api.auth.logout,
+    api.auth.resetLook,
+    api.auth.reset,
+    api.invitations.look,
   ]
   const ENDPOINTS = Object.values(api)
     .flatMap((group) => Object.values(group) as Endpoint[])

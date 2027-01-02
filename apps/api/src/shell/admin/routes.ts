@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { on, serve } from '../../platform/http/serve'
 import { currentUser } from '../auth/authenticated'
+import { makeResetLink } from '../auth/reset'
 import { registerUser } from '../auth/service'
 import { AdminRequiredError } from './errors'
 import { getAdminUser, listUsers, updateUser } from './service'
@@ -39,5 +40,11 @@ export const adminRoutes: FastifyPluginAsyncZod = async (app) => {
     on(api.admin.updateUser, async (req) =>
       updateUser(app.db, req.params.id, req.body, app.clock()),
     ),
+
+    on(api.admin.resetLink, async (req) => {
+      const made = { madeBy: currentUser(req).id, now: app.clock() }
+      const { token, expiresAt } = await makeResetLink(app.db, req.params.id, made)
+      return { token, expiresAt: expiresAt.toISOString() }
+    }),
   ])
 }

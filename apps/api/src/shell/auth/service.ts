@@ -9,7 +9,7 @@ import {
 } from '@ctws/contracts'
 import { newId } from '../../platform/db/ids'
 import { and, asc, eq, isNull, sql } from 'drizzle-orm'
-import type { Db, Queryable } from '../../platform/db/client'
+import type { Db, Queryable, Tx } from '../../platform/db/client'
 import { LOCKS, lockFor } from '../../platform/db/locks'
 import { isUniqueViolation } from '../../platform/db/sql'
 import { createInbox } from '../projects/service'
@@ -31,50 +31,50 @@ export async function registrationOpen(db: Queryable, mode: 'open' | 'closed'): 
  */
 export async function registerUser(
   db: Db,
-  input: { email: string; password: string; timezone: string },
+  { password, ...input }: { email: string; password: string; timezone: string },
   opts: { now: Date; explicitRole?: Role; onlyIfFirst?: boolean },
-): Promise<{ userId: UserId; workspaceId: WorkspaceId; role: Role }> {
+): Promise<NewAccount> {
+  // Hashed before the "is registration open" check: one path, and the limits bound the cost.
+  const passwordHash = await hashPassword(password)
+  return db.transaction(async (tx) => {
+    if (!opts.explicitRole) {
+      // Two concurrent first registrations would both see an empty table without it.
+      await lockFor(tx, LOCKS.firstUser)
+      if (opts.onlyIfFirst) {
+        const existing = await tx.select({ id: users.id }).from(users).limit(1)
+        if (existing.length > 0) throw new RegistrationClosedError()
+      }
+    }
+    return addAccount(tx, { ...input, passwordHash }, { now: opts.now, role: opts.explicitRole })
+  })
+}
+
+type NewAccount = { userId: UserId; workspaceId: WorkspaceId; role: Role }
+
+/** The rows of a new account. Without a `role` it is an admin if it is the first, else a member. */
+export async function addAccount(
+  tx: Tx,
+  input: { email: string; passwordHash: string; timezone: string },
+  { now, role }: { now: Date; role: Role | undefined },
+): Promise<NewAccount> {
   const userId = newId(userIdSchema)
   const workspaceId = newId(workspaceIdSchema)
-  // Hashed before the "is registration open" check: one path, and the limits bound the cost.
-  const passwordHash = await hashPassword(input.password)
-
-  try {
-    return await db.transaction(async (tx) => {
-      if (!opts.explicitRole) {
-        // Two concurrent first registrations would both see an empty table without it.
-        await lockFor(tx, LOCKS.firstUser)
-        if (opts.onlyIfFirst) {
-          const existing = await tx.select({ id: users.id }).from(users).limit(1)
-          if (existing.length > 0) throw new RegistrationClosedError()
-        }
-      }
-      const [user] = await tx
-        .insert(users)
-        .values({
-          id: userId,
-          email: input.email,
-          passwordHash,
-          timezone: input.timezone,
-          createdAt: opts.now,
-          role:
-            opts.explicitRole ??
-            sql`case when not exists (select 1 from users) then 'admin' else 'member' end`,
-        })
-        .returning({ role: users.role })
-      await tx
-        .insert(workspaces)
-        .values({ id: workspaceId, createdAt: opts.now, movedAt: opts.now })
-      await tx
-        .insert(workspaceMembers)
-        .values({ workspaceId, userId, role: 'owner', joinedAt: opts.now })
-      await createInbox(tx, { workspaceId, now: opts.now })
-      return { userId, workspaceId, role: user!.role }
+  const [user] = await tx
+    .insert(users)
+    .values({
+      id: userId,
+      ...input,
+      createdAt: now,
+      role: role ?? sql`case when not exists (select 1 from users) then 'admin' else 'member' end`,
     })
-  } catch (error) {
-    if (isUniqueViolation(error)) throw new EmailTakenError()
-    throw error
-  }
+    .returning({ role: users.role })
+    .catch((error: unknown) => {
+      throw isUniqueViolation(error) ? new EmailTakenError() : error
+    })
+  await tx.insert(workspaces).values({ id: workspaceId, createdAt: now, movedAt: now })
+  await tx.insert(workspaceMembers).values({ workspaceId, userId, role: 'owner', joinedAt: now })
+  await createInbox(tx, { workspaceId, now })
+  return { userId, workspaceId, role: user!.role }
 }
 
 /**
@@ -93,7 +93,7 @@ export async function authenticate(
   db: Queryable,
   email: string,
   password: string,
-): Promise<{ userId: UserId } | null> {
+): Promise<{ userId: UserId; passwordHash: string } | null> {
   const [row] = await db
     .select({ id: users.id, passwordHash: users.passwordHash })
     .from(users)
@@ -103,7 +103,8 @@ export async function authenticate(
     await verifyPassword(await getDummyHash(), password)
     return null
   }
-  return (await verifyPassword(row.passwordHash, password)) ? { userId: row.id } : null
+  const { id: userId, passwordHash } = row
+  return (await verifyPassword(passwordHash, password)) ? { userId, passwordHash } : null
 }
 
 /** An account as a request acts for it: who, in which workspace, with which roles. */
@@ -225,24 +226,4 @@ export async function passwordChangedAt(db: Queryable, userId: UserId): Promise<
     .where(eq(users.id, userId))
     .limit(1)
   return row?.at ?? null
-}
-
-/** A new password, given the current one; false, and nothing changed, when that is not it. */
-export async function changePassword(
-  db: Queryable,
-  userId: UserId,
-  { current, next }: { current: string; next: string },
-  now: Date,
-): Promise<boolean> {
-  const [row] = await db
-    .select({ passwordHash: users.passwordHash })
-    .from(users)
-    .where(eq(users.id, userId))
-    .limit(1)
-  if (!row || !(await verifyPassword(row.passwordHash, current))) return false
-  await db
-    .update(users)
-    .set({ passwordHash: await hashPassword(next), passwordChangedAt: now })
-    .where(eq(users.id, userId))
-  return true
 }

@@ -47,6 +47,16 @@ export class SessionRequiredError extends DomainError {
   }
 }
 
+/** One answer for a link that was used, is over or never was, so that nothing is told of it. */
+export class LinkOverError extends DomainError {
+  constructor() {
+    super('not-found', {
+      type: 'urn:ctws:problem:link-over',
+      title: 'This link does not work any more',
+    })
+  }
+}
+
 /** The page writes for one account, and its browser has since signed in as another. */
 export class OtherAccountError extends DomainError {
   constructor() {

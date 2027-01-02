@@ -29,4 +29,7 @@ export const adminCreateUserBody = z
 
 export const adminUpdateUserBody = patchOf({ role: roleSchema, disabled: z.boolean() })
 
+/** The token is in this answer only: the server keeps a hash of it. */
+export const resetLinkResponse = z.object({ token: z.string(), expiresAt: instant })
+
 export type AdminUser = z.infer<typeof adminUser>

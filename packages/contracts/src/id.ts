@@ -67,6 +67,9 @@ export type DeletionId = z.infer<typeof deletionId>
 export const workspaceId = idOf<'WorkspaceId'>()
 export type WorkspaceId = z.infer<typeof workspaceId>
 
+export const invitationId = idOf<'InvitationId'>()
+export type InvitationId = z.infer<typeof invitationId>
+
 export const userId = idOf<'UserId'>()
 export type UserId = z.infer<typeof userId>
 

@@ -46,6 +46,8 @@ const KINDS = [
   'resourceDeletion',
   /** Where a task goes that has no project to go back to. */
   'inbox',
+  /** Of a team only. */
+  'invitation',
 ] as const
 
 /**
@@ -131,6 +133,8 @@ export const ASKS: Record<Name, (theirs: Ids, mine: Ids) => readonly Ask[]> = {
   'auth.me': () => [{}],
   'auth.updateMe': () => [{ body: { givenName: 'Robin' } }],
   'auth.changePassword': () => [{ body: { current: PASSWORD, next: PASSWORD } }],
+  'auth.resetLook': () => [{ body: { token: 'guess' } }],
+  'auth.reset': () => [{ body: { token: 'guess', password: PASSWORD } }],
 
   'admin.listUsers': () => [{}],
   'admin.createUser': () => [
@@ -138,6 +142,7 @@ export const ASKS: Record<Name, (theirs: Ids, mine: Ids) => readonly Ask[]> = {
   ],
   'admin.getUser': (t) => [{ params: { id: t.user } }],
   'admin.updateUser': (t) => [{ params: { id: t.user }, body: { disabled: true } }],
+  'admin.resetLink': (t) => [{ params: { id: t.user } }],
 
   'projects.list': () => [{}, { query: { archived: 'true' } }, { query: { limit: 1 } }],
   'projects.get': (t) => [{ params: { id: t.project } }],
@@ -253,6 +258,12 @@ export const ASKS: Record<Name, (theirs: Ids, mine: Ids) => readonly Ask[]> = {
   'teams.leave': () => [{}],
   // By its name, which the ask above has changed; about the things of others, by another.
   'teams.remove': (t, mine) => [{ body: { name: t.mark === mine.mark ? 'Changed' : t.mark } }],
+  'teams.invite': () => [{}],
+  'teams.invitations': () => [{}],
+  'teams.withdraw': (t) => [{ params: { id: t.invitation } }],
+
+  'invitations.look': () => [{ body: { token: 'guess' } }],
+  'invitations.join': () => [{ body: { token: 'guess', yourName: 'Robin' } }],
 
   'tombstones.get': (t) => [
     ...ofEach(t, (params) => ({ params })),

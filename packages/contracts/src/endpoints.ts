@@ -4,6 +4,7 @@ import {
   adminUser,
   adminUserListQuery,
   adminUserListResponse,
+  resetLinkResponse,
   userParams,
 } from './admin'
 import {
@@ -12,6 +13,7 @@ import {
   meResponse,
   registerBody,
   registrationResponse,
+  resetBody,
   updateMeBody,
   userResponse,
 } from './auth'
@@ -25,7 +27,7 @@ import {
   lunarDaysQuery,
   MAX_CALENDAR_SPAN_DAYS,
 } from './calendar'
-import { viewQuery } from './common'
+import { linkBody, viewQuery } from './common'
 import { outsidePictureQuery } from './outside'
 import {
   avatarParams,
@@ -196,6 +198,13 @@ import {
 } from './resource'
 import {
   createTeamBody,
+  invitationLookResponse,
+  invitationParams,
+  invitationsResponse,
+  inviteResponse,
+  joinBody,
+  joinResponse,
+  memberRemovedResponse,
   teamMemberParams,
   teamMembersResponse,
   teamResponse,
@@ -299,12 +308,12 @@ export const api = {
     register: endpoint({
       method: 'POST',
       path: '/auth/register',
-      summary: 'Create an account and sign in to it.',
+      summary: 'Create an account, by an invitation a member of its team too, and sign in to it.',
       body: registerBody,
       ok: 201,
       response: userResponse,
       location: () => '/auth/me',
-      refusals: [403, 409],
+      refusals: [403, 404, 409, 422],
     }),
     login: endpoint({
       method: 'POST',
@@ -349,6 +358,22 @@ export const api = {
       refusals: [403],
       space: 'account',
     }),
+    resetLook: endpoint({
+      method: 'POST',
+      path: '/auth/reset/look',
+      summary: 'Whether a link to set a new password works; it is not used.',
+      body: linkBody,
+      ok: 204,
+      refusals: [404],
+    }),
+    reset: endpoint({
+      method: 'POST',
+      path: '/auth/reset',
+      summary: 'Set a new password with a link; every session of the account ends.',
+      body: resetBody,
+      ok: 204,
+      refusals: [404],
+    }),
   },
 
   admin: {
@@ -392,6 +417,16 @@ export const api = {
       ok: 200,
       response: adminUser,
       refusals: [403, 404, 409],
+      space: 'account',
+    }),
+    resetLink: endpoint({
+      method: 'POST',
+      path: '/admin/users/:id/reset-link',
+      summary: 'Make a link to set a new password, once, within 24 hours. It ends the one before.',
+      params: userParams,
+      ok: 200,
+      response: resetLinkResponse,
+      refusals: [403, 404],
       space: 'account',
     }),
   },
@@ -843,9 +878,10 @@ export const api = {
       path: '/teams/this/members/:userId',
       summary:
         'Take somebody out of the team; what they wrote stays. Somebody who is not in it is out ' +
-        'already. The owner stays.',
+        'already. The owner stays. Every open invitation of the team ends.',
       params: teamMemberParams,
-      ok: 204,
+      ok: 200,
+      response: memberRemovedResponse,
       refusals: [409],
       space: 'team',
       owner: true,
@@ -871,7 +907,58 @@ export const api = {
       space: 'team',
       owner: true,
     }),
+    invite: endpoint({
+      method: 'POST',
+      path: '/teams/this/invitations',
+      summary: 'Make a link that lets one person into the team, within seven days.',
+      ok: 201,
+      response: inviteResponse,
+      space: 'team',
+      owner: true,
+    }),
+    invitations: endpoint({
+      method: 'GET',
+      path: '/teams/this/invitations',
+      summary: 'The links that are open and those that were used, the newest first.',
+      ok: 200,
+      response: invitationsResponse,
+      space: 'team',
+      owner: true,
+    }),
+    withdraw: endpoint({
+      method: 'DELETE',
+      path: '/teams/this/invitations/:id',
+      summary: 'Withdraw a link that was not used; it lets nobody in then.',
+      params: invitationParams,
+      ok: 204,
+      refusals: [404],
+      space: 'team',
+      owner: true,
+    }),
   },
+
+  invitations: {
+    look: endpoint({
+      method: 'POST',
+      path: '/invitations/look',
+      summary: 'Who invites to which team by a link; it is not used.',
+      body: linkBody,
+      ok: 200,
+      response: invitationLookResponse,
+      refusals: [404],
+    }),
+    join: endpoint({
+      method: 'POST',
+      path: '/invitations/join',
+      summary: 'Join a team by a link. Somebody who is in it already does not use the link.',
+      body: joinBody,
+      ok: 200,
+      response: joinResponse,
+      refusals: [404, 422],
+      space: 'account',
+    }),
+  },
+
   tombstones: {
     get: endpoint({
       method: 'GET',

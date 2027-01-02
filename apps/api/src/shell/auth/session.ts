@@ -1,20 +1,10 @@
 import { DAY_MS, type UserId } from '@ctws/contracts'
-import { createHash, randomBytes } from 'node:crypto'
 import { and, eq, gt, isNull, lt, ne } from 'drizzle-orm'
 import { v4 as uuidv4 } from 'uuid'
-import type { Queryable } from '../../platform/db/client'
+import type { Db, Queryable } from '../../platform/db/client'
+import { digest, newToken } from '../../platform/token'
 import { type Account, ACCOUNT, atHome, HOME_FIRST, IS_HOME } from './service'
 import { sessions, users, workspaceMembers, workspaces } from './tables'
-
-/**
- * The cookie carries a token; the database keeps only its SHA-256, so a leaked table or backup
- * holds no working session. A fast digest suffices: the token is random, with nothing to guess.
- */
-
-/** 32 random bytes, base64url. */
-const newToken = (): string => randomBytes(32).toString('base64url')
-
-const digest = (token: string): string => createHash('sha256').update(token).digest('hex')
 
 /** A live session is written back at most this often, not on every request. */
 const TOUCH_AFTER_MS = 3_600_000
@@ -40,6 +30,27 @@ export async function createSession(
     lastSeenAt: now,
   })
   return { token, expiresAt }
+}
+
+/**
+ * A session for who gave the password that `passwordHash` is of; null when another was set since, or
+ * the account was disabled. Its row is held, so that whoever does either waits, and then ends this
+ * session too.
+ */
+export function createSessionIfUnchanged(
+  db: Db,
+  { userId, passwordHash }: { userId: UserId; passwordHash: string },
+  window: Window,
+): Promise<{ token: string; expiresAt: Date } | null> {
+  return db.transaction(async (tx) => {
+    const unchanged = and(
+      eq(users.id, userId),
+      eq(users.passwordHash, passwordHash),
+      isNull(users.disabledAt),
+    )
+    const [user] = await tx.select({ id: users.id }).from(users).where(unchanged).for('share')
+    return user ? createSession(tx, userId, window) : null
+  })
 }
 
 /**

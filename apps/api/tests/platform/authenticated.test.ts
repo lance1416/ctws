@@ -2,7 +2,14 @@ import { api, API_BASE, type Endpoint, TEAM_REFUSALS, WORKSPACE_HEADER } from '@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { withApp } from '../helpers/app'
 
-const PUBLIC = new Set(['/api/v1/auth/registration', '/api/v1/auth/register', '/api/v1/auth/login'])
+const PUBLIC = new Set([
+  '/api/v1/auth/registration',
+  '/api/v1/auth/register',
+  '/api/v1/auth/login',
+  '/api/v1/auth/reset/look',
+  '/api/v1/auth/reset',
+  '/api/v1/invitations/look',
+])
 let ctx: Awaited<ReturnType<typeof withApp>>
 type Operation = {
   security?: unknown[]

@@ -3,11 +3,10 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { on, serve } from '../../platform/http/serve'
 import { currentUser } from './authenticated'
 import { clearSessionCookie, SESSION_COOKIE, setSessionCookie } from './cookie'
-import { InvalidCredentialsError, WrongPasswordError } from './errors'
+import { InvalidCredentialsError, LinkOverError, WrongPasswordError } from './errors'
 import { signInLimits } from './limits'
 import {
   authenticate,
-  changePassword,
   loadAccount,
   passwordChangedAt,
   setChoices,
@@ -18,11 +17,13 @@ import {
 } from './service'
 import { teamsOf } from './membership'
 import { profileOf, setProfile } from './profile'
-import { createSession, revokeOtherSessions, revokeSession } from './session'
+import { changePassword, checkResetLink, resetPassword } from './reset'
+import { createSession, createSessionIfUnchanged, revokeSession } from './session'
 import { migrationPending } from '../migration'
+import { lookAt, registerByInvitation } from '../teams/invitations'
 import type { Account } from './service'
 
-/** Registration, sign-in and sign-out: reachable without a session. */
+/** Registration, sign-in and sign-out, and what a link opens: reachable without a session. */
 export const publicAuthRoutes: FastifyPluginAsyncZod = async (app) => {
   const authLimit = signInLimits(app)
 
@@ -35,11 +36,16 @@ export const publicAuthRoutes: FastifyPluginAsyncZod = async (app) => {
       api.auth.register,
       async (req, reply) => {
         const { env, db } = app
-        // Closed: only the first account gets through.
-        const { userId, workspaceId, role } = await registerUser(db, req.body, {
-          now: app.clock(),
-          onlyIfFirst: env.authRegistration === 'closed',
-        })
+        const { invitation: token, name, ...account } = req.body
+        if (token !== undefined && !env.teams) throw new LinkOverError()
+        // Closed: only the first account gets through, and who is invited.
+        const { userId, workspaceId, role } =
+          token !== undefined && name !== undefined
+            ? await registerByInvitation(db, account, { token, name }, app.clock())
+            : await registerUser(db, account, {
+                now: app.clock(),
+                onlyIfFirst: env.authRegistration === 'closed',
+              })
         const session = await createSession(db, userId, {
           ttlDays: env.sessionTtlDays,
           now: app.clock(),
@@ -67,10 +73,11 @@ export const publicAuthRoutes: FastifyPluginAsyncZod = async (app) => {
         const user = await loadAccount(db, result.userId)
         if (!user) throw new InvalidCredentialsError()
 
-        const session = await createSession(db, result.userId, {
+        const session = await createSessionIfUnchanged(db, result, {
           ttlDays: env.sessionTtlDays,
           now: app.clock(),
         })
+        if (!session) throw new InvalidCredentialsError()
         setSessionCookie(reply, env, session.token, session.expiresAt)
         return user
       },
@@ -82,6 +89,23 @@ export const publicAuthRoutes: FastifyPluginAsyncZod = async (app) => {
       if (token) await revokeSession(app.db, token)
       clearSessionCookie(reply, app.env)
     }),
+
+    on(
+      api.auth.resetLook,
+      async (req) => checkResetLink(app.db, req.body.token, app.clock()),
+      authLimit,
+    ),
+
+    on(api.auth.reset, async (req) => resetPassword(app.db, req.body, app.clock()), authLimit),
+
+    on(
+      api.invitations.look,
+      async (req) => {
+        if (!app.env.teams) throw new LinkOverError()
+        return lookAt(app.db, req.body.token, app.clock())
+      },
+      authLimit,
+    ),
   ])
 }
 
@@ -120,11 +144,11 @@ export const sessionRoutes: FastifyPluginAsyncZod = async (app) => {
       api.auth.changePassword,
       async (req) => {
         const account = currentUser(req)
-        if (!(await changePassword(app.db, account.id, req.body, app.clock())))
+        // Signed in, so there is one.
+        const session = req.cookies[SESSION_COOKIE]!
+        const at = { session, now: app.clock() }
+        if (!(await changePassword(app.db, account.id, req.body, at)))
           throw new WrongPasswordError()
-        // Anyone signed in elsewhere with the old one is signed out; this session stays.
-        const token = req.cookies[SESSION_COOKIE]
-        if (token) await revokeOtherSessions(app.db, account.id, token)
       },
       passwordLimit,
     ),

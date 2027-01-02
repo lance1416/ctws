@@ -18,6 +18,13 @@ export const titleText = z.string().trim().min(1).max(500)
 export const nameText = z.string().trim().min(1).max(200)
 
 /**
+ * What a link carries. Any text is taken, so that a link cut short in a message is answered as one
+ * that does not work.
+ */
+export const linkToken = z.string().min(1).max(200)
+export const linkBody = z.object({ token: linkToken }).strict()
+
+/**
  * A task's notes are its working document (checklists, tables, diagrams), so they get room for
  * one. A note on a person or a meeting is a few paragraphs beside the facts, and gets a tenth.
  */

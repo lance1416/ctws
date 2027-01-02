@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { userId, workspaceId } from './id'
-import { canonicalTimeZone, instant } from './common'
+import { canonicalTimeZone, instant, linkBody, linkToken, nameText } from './common'
 import { teamResponse } from './team'
 
 /** Instance roles: an admin manages accounts, a member does not. */
@@ -45,8 +45,14 @@ export const registerBody = z
     email,
     password: newPassword,
     timezone: canonicalTimeZone,
+    /** The token of an invitation to a team, whose members see the name. */
+    invitation: linkToken.optional(),
+    name: nameText.optional(),
   })
   .strict()
+  .refine((b) => (b.invitation === undefined) === (b.name === undefined), {
+    message: 'an invitation and a name go together',
+  })
 
 export const loginBody = z
   .object({
@@ -89,6 +95,8 @@ export const changePasswordBody = z
     next: newPassword,
   })
   .strict()
+
+export const resetBody = linkBody.extend({ password: newPassword })
 
 /** Whether this server takes a new account: a closed one still takes its very first. */
 export const registrationResponse = z.object({ open: z.boolean() })
