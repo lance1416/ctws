@@ -6,6 +6,7 @@ import { getProject } from '../../../shell/projects'
 import { tasks, type Task } from '../tables'
 import { blockersFor } from './dependencies'
 import { projectRollups } from './rollup'
+import { isOfPerson, type OfPerson } from './scope'
 
 /** Every live task of a project in sibling order, flat; the client builds the tree. */
 export async function listProjectTasks(
@@ -33,16 +34,34 @@ type ProjectBoard = {
   blockers: Map<TaskId, DependencyRef[]>
 }
 
+/** The tasks that are asked for and every one above them, in the order they are in. */
+function withAncestors(all: readonly Task[], isAsked: (task: Task) => boolean): Task[] {
+  const byId = new Map(all.map((t) => [t.id, t]))
+  const kept = new Set<TaskId>()
+  for (const task of all) {
+    for (let t = isAsked(task) ? task : undefined; t && !kept.has(t.id);) {
+      kept.add(t.id)
+      t = t.parentId ? byId.get(t.parentId) : undefined
+    }
+  }
+  return all.filter((t) => kept.has(t.id))
+}
+
+/** With `person`, the tasks of his and what is above them. */
 export async function projectBoard(
   db: Db,
   workspaceId: WorkspaceId,
   projectId: ProjectId,
   timezone: string,
   now: Date,
+  person: OfPerson,
 ): Promise<ProjectBoard> {
   return db.transaction(async (tx) => {
-    const tasks = await listProjectTasks(tx, workspaceId, projectId)
-    const rollups = await projectRollups(tx, workspaceId, projectId, timezone, now)
+    const all = await listProjectTasks(tx, workspaceId, projectId)
+    const tasks = person === undefined ? all : withAncestors(all, (t) => isOfPerson(t, person))
+    const shown = new Set(tasks.map((t) => t.id))
+    const every = await projectRollups(tx, workspaceId, projectId, timezone, now)
+    const rollups = new Map([...every].filter(([id]) => shown.has(id)))
     const blockers = await blockersFor(
       tx,
       workspaceId,

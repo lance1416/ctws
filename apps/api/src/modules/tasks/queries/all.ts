@@ -10,8 +10,9 @@ import { and, asc, inArray, isNull } from 'drizzle-orm'
 import type { Queryable } from '../../../platform/db/client'
 import { unarchivedProjects } from '../../../shell/projects'
 import { tasks, type Task } from '../tables'
+import { isOfPerson, type OfPerson } from './scope'
 
-type Node = { id: TaskId; parentId: TaskId | null; projectId: ProjectId; status: TaskStatus }
+type Node = Pick<Task, 'id' | 'parentId' | 'projectId' | 'status' | 'assigneeId'>
 
 const FINISHED: readonly TaskStatus[] = FINISHED_TASK_STATUSES
 
@@ -26,18 +27,24 @@ export type AllTasks = {
 
 /**
  * Every open task of the projects not archived, with the closed ones above an open one so that
- * each tree holds together. Projects in list order, siblings in theirs.
+ * each tree holds together. Projects in list order, siblings in theirs. With `person`, those of his
+ * and what is above them, and only his are counted but for `children`.
  */
-export async function listAllTasks(q: Queryable, workspaceId: WorkspaceId): Promise<AllTasks> {
+export async function listAllTasks(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  person: OfPerson,
+): Promise<AllTasks> {
   const projectIds = (await unarchivedProjects(q, workspaceId)).map((p) => p.id)
   const live = and(inArray(tasks.projectId, projectIds), isNull(tasks.deletedAt))
-  // The whole forest, four columns of it: what is kept and counted is read off it.
+  // The whole forest, five columns of it: what is kept and counted is read off it.
   const nodes: Node[] = await q
     .select({
       id: tasks.id,
       parentId: tasks.parentId,
       projectId: tasks.projectId,
       status: tasks.status,
+      assigneeId: tasks.assigneeId,
     })
     .from(tasks)
     .where(live)
@@ -52,12 +59,15 @@ export async function listAllTasks(q: Queryable, workspaceId: WorkspaceId): Prom
   let total = 0
   for (const node of nodes) {
     const open = !FINISHED.includes(node.status)
-    for (let n: Node | undefined = open ? node : undefined; n && !kept.has(n.id);) {
+    const isAsked = isOfPerson(node, person)
+    for (let n: Node | undefined = open && isAsked ? node : undefined; n && !kept.has(n.id);) {
       kept.add(n.id)
       n = n.parentId ? byId.get(n.parentId) : undefined
     }
     if (parents.has(node.id)) continue
-    if (open) total += 1
+    if (!isAsked) {
+      // Counted under its parents only.
+    } else if (open) total += 1
     else projects.get(node.projectId)![node.status === 'done' ? 'done' : 'cancelled'] += 1
     for (let up = node.parentId; up; up = byId.get(up)?.parentId ?? null) {
       const c = counts.get(up) ?? { done: 0, counted: 0, backlog: 0 }

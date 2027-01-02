@@ -368,6 +368,7 @@ describe('the endpoints that answer for a team', () => {
   it('and for nothing but a team are these', () => {
     const names = (Object.keys(BY_NAME) as Name[]).filter((name) => BY_NAME[name].space === 'team')
     expect(names.sort()).toEqual([
+      'tasks.seen',
       'teams.invitations',
       'teams.invite',
       'teams.leave',

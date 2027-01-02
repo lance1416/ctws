@@ -1,11 +1,13 @@
-import { api, type ObjectType } from '@ctws/contracts'
+import { api, type ObjectType, type TaskPerson } from '@ctws/contracts'
 import type { FastifyRequest } from 'fastify'
 import { stagesOf } from '../../shell/projects'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
+import type { Queryable } from '../../platform/db/client'
 import { SAVE_HEADER, saveOf } from '../../platform/http/saveOrder'
 import { LONG_SAVE, on, serve } from '../../platform/http/serve'
 import { actorOf, currentUser, readerOf, todayOf } from '../../shell/auth'
 import { nextAbout, type LinkRegistry } from '../../shell/links'
+import { whoAre } from '../../shell/members'
 import { relatedAmong } from '../../shell/relations'
 import { reminderDays } from '../../shell/reminders'
 import { pullRequestsOf } from '../../shell/resources'
@@ -18,12 +20,15 @@ import {
   updateTask,
 } from './service'
 import {
+  type Seen,
   toCalendarEntry,
   toReadyResponse,
   toSearchResponse,
   toTaskResponse,
   toTodayResponse,
 } from './mapper'
+import { seeTask } from './person'
+import type { Task } from './tables'
 import {
   blockersFor,
   getTask,
@@ -42,6 +47,7 @@ import {
   listDay,
   BOARD_TX,
   listAllTasks,
+  type OfPerson,
 } from './queries'
 
 /** The account's day and zone, which a repeat counts from. */
@@ -49,6 +55,26 @@ const calendarOf = (req: FastifyRequest) => ({
   today: todayOf(req),
   zone: currentUser(req).timezone,
 })
+
+/** The tasks of `person`, as the one who asks means it. */
+const ofPerson = (req: FastifyRequest, person: TaskPerson): OfPerson =>
+  person === 'me' ? currentUser(req).id : person
+
+/** Who reads these tasks, and the people they name: a second read, and none where there are none. */
+const seenBy = async (
+  q: Queryable,
+  req: FastifyRequest,
+  rows: readonly Pick<Task, 'assigneeId'>[],
+): Promise<Seen> => ({
+  by: currentUser(req).id,
+  who: await whoAre(
+    q,
+    rows.map((t) => t.assigneeId),
+  ),
+})
+
+const taskFor = async (q: Queryable, req: FastifyRequest, task: Task) =>
+  toTaskResponse(task, await seenBy(q, req, [task]))
 
 export const taskRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = async (
   app,
@@ -59,8 +85,9 @@ export const taskRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
       const { workspaceId } = currentUser(req)
       // One snapshot, or a task finished meanwhile would be listed open beside counts without it.
       return app.db.transaction(async (tx) => {
-        const all = await listAllTasks(tx, workspaceId)
+        const all = await listAllTasks(tx, workspaceId, ofPerson(req, req.query.person))
         const ids = all.tasks.map((t) => t.id)
+        const seen = await seenBy(tx, req, all.tasks)
         const stages = await stagesOf(
           tx,
           workspaceId,
@@ -68,7 +95,7 @@ export const taskRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
         )
         return {
           projects: all.projects.map((p) => ({ ...p, stages: stages.get(p.projectId) ?? [] })),
-          tasks: all.tasks.map(toTaskResponse),
+          tasks: all.tasks.map((t) => toTaskResponse(t, seen)),
           children: Object.fromEntries(all.children),
           blockers: Object.fromEntries(await blockersFor(tx, workspaceId, ids)),
           organisations: Object.fromEntries(
@@ -94,19 +121,33 @@ export const taskRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
 
     on(api.tasks.today, async (req) => {
       const user = currentUser(req)
-      const rows = await listToday(app.db, user.workspaceId, user.timezone, app.clock())
+      const rows = await listToday(
+        app.db,
+        user.workspaceId,
+        user.timezone,
+        app.clock(),
+        ofPerson(req, req.query.person),
+      )
+      const seen = await seenBy(app.db, req, rows)
       const blockers = await blockersFor(
         app.db,
         user.workspaceId,
         rows.map((t) => t.id),
       )
-      return { tasks: rows.map((t) => toTodayResponse(t, blockers)) }
+      return { tasks: rows.map((t) => toTodayResponse(t, blockers, seen)) }
     }),
 
     on(api.tasks.ready, async (req) => {
       const user = currentUser(req)
-      const rows = await listReady(app.db, user.workspaceId, user.timezone, app.clock())
-      return { tasks: rows.map(toReadyResponse) }
+      const rows = await listReady(
+        app.db,
+        user.workspaceId,
+        user.timezone,
+        app.clock(),
+        ofPerson(req, req.query.person),
+      )
+      const seen = await seenBy(app.db, req, rows)
+      return { tasks: rows.map((t) => toReadyResponse(t, seen)) }
     }),
 
     on(api.tasks.reviewWeeks, async (req) => {
@@ -127,7 +168,8 @@ export const taskRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
     on(api.tasks.untouchedPlan, async (req) => {
       const user = currentUser(req)
       const rows = await listUntouchedPlan(app.db, user.workspaceId, user.timezone, req.query.day)
-      return { tasks: rows.map(toTaskResponse) }
+      const seen = await seenBy(app.db, req, rows)
+      return { tasks: rows.map((t) => toTaskResponse(t, seen)) }
     }),
 
     on(api.tasks.pushed, async (req) => {
@@ -142,11 +184,16 @@ export const taskRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
         app.clock(),
         req.query.all !== undefined,
       )
-      return { tasks: rows.map(toTaskResponse), total }
+      const seen = await seenBy(app.db, req, rows)
+      return { tasks: rows.map((t) => toTaskResponse(t, seen)), total }
     }),
 
     on(api.tasks.keep, async (req) => {
       await keepTask(app.db, actorOf(req), req.params.id)
+    }),
+
+    on(api.tasks.seen, async (req) => {
+      await seeTask(app.db, actorOf(req), req.params.id)
     }),
 
     on(api.tasks.movement, async (req) => {
@@ -167,7 +214,8 @@ export const taskRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
         req.query.q,
         req.query,
       )
-      return { tasks: rows.map(toSearchResponse), page }
+      const seen = await seenBy(app.db, req, rows)
+      return { tasks: rows.map((t) => toSearchResponse(t, seen)), page }
     }),
 
     // A project's tasks: the project is a filter on this collection, not a path segment.
@@ -179,7 +227,9 @@ export const taskRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
         req.query.projectId,
         user.timezone,
         app.clock(),
+        ofPerson(req, req.query.person),
       )
+      const seen = await seenBy(app.db, req, board.tasks)
       const organisations = await relatedAmong(
         registry,
         app.db,
@@ -210,7 +260,7 @@ export const taskRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
           (await stagesOf(app.db, user.workspaceId, [req.query.projectId])).get(
             req.query.projectId,
           ) ?? [],
-        tasks: board.tasks.map(toTaskResponse),
+        tasks: board.tasks.map((t) => toTaskResponse(t, seen)),
         rollups: Object.fromEntries(board.rollups),
         blockers: Object.fromEntries(board.blockers),
         organisations: Object.fromEntries(organisations),
@@ -227,11 +277,11 @@ export const taskRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
     }),
 
     on(api.tasks.create, async (req) =>
-      toTaskResponse(await createTask(app.db, actorOf(req), req.body, calendarOf(req))),
+      taskFor(app.db, req, await createTask(app.db, actorOf(req), req.body, calendarOf(req))),
     ),
 
     on(api.tasks.get, async (req) =>
-      toTaskResponse(await getTask(app.db, currentUser(req).workspaceId, req.params.id)),
+      taskFor(app.db, req, await getTask(app.db, currentUser(req).workspaceId, req.params.id)),
     ),
 
     on(
@@ -245,7 +295,7 @@ export const taskRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
           calendarOf(req),
           saveOf(req.headers[SAVE_HEADER]),
         )
-        return toTaskResponse(task)
+        return taskFor(app.db, req, task)
       },
       LONG_SAVE,
     ),

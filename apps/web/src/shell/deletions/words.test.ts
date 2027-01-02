@@ -52,6 +52,7 @@ const back = (of: Record<string, unknown> & { in?: Held | null }): RestoredRespo
     renamedFrom: null,
     repeatsNoMore: false,
     seriesStays: false,
+    personLeft: null,
     leftElsewhere: 0,
     missingConnections: 0,
     ...of,

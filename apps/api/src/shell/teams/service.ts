@@ -10,12 +10,14 @@ import {
 import { and, asc, eq, sql } from 'drizzle-orm'
 import type { Queryable, Tx } from '../../platform/db/client'
 import { newId } from '../../platform/db/ids'
+import type { Actor } from '../../platform/db/scope'
 import { NotFound } from '../../platform/errors'
 import { NotAMemberError } from '../auth/errors'
 import { isOpenTeam } from '../auth/membership'
 import { nameForOthers, needName } from '../auth/profile'
 import { HOME_FIRST, IS_HOME } from '../auth/service'
 import { users, workspaceMembers, workspaces } from '../auth/tables'
+import { lockTasksOf, sayPersonLeft } from '../members/left'
 import { createInbox } from '../projects/service'
 import { OwnerStaysError } from './errors'
 
@@ -86,8 +88,12 @@ export async function join(tx: Tx, team: WorkspaceId, userId: UserId, now: Date)
   await addMember(tx, { workspaceId: team, userId, role: 'member' }, now)
 }
 
-/** Takes the person out of the team; refused for its owner. Who is not in it is out already. */
-export async function endMembership(tx: Tx, team: WorkspaceId, userId: UserId): Promise<void> {
+/**
+ * Takes the person out of the team of `ctx`; refused for its owner. Who is not in it is out
+ * already. The database takes them off their tasks, and the history of each says so.
+ */
+export async function endMembership(tx: Tx, ctx: Actor, userId: UserId): Promise<void> {
+  const team = ctx.workspaceId
   const [open] = await tx
     .select({ id: workspaces.id })
     .from(workspaces)
@@ -96,11 +102,17 @@ export async function endMembership(tx: Tx, team: WorkspaceId, userId: UserId): 
   // It was deleted while this waited, and is to come back as it was.
   if (!open) throw new NotAMemberError()
   const isThis = and(eq(workspaceMembers.workspaceId, team), eq(workspaceMembers.userId, userId))
+  // Their tasks before the membership: whoever finishes a repeating one holds it, and then asks for
+  // the membership, to give them the next. From here on they are given nothing, so the second read
+  // has all.
+  await lockTasksOf(tx, team, userId)
   const [member] = await tx
     .select({ role: workspaceMembers.role })
     .from(workspaceMembers)
     .where(isThis)
+    .for('update')
   if (member?.role === 'owner') throw new OwnerStaysError()
+  await sayPersonLeft(tx, ctx, userId, await lockTasksOf(tx, team, userId))
   await tx.delete(workspaceMembers).where(isThis)
 }
 

@@ -411,7 +411,7 @@ describe('listToday timezone and DST', () => {
     const id = await createTask(shared, projectId, name)
     await schedule(shared, id, cols)
 
-    const rows = await listToday(shared.db, workspaceId, tz, new Date(now))
+    const rows = await listToday(shared.db, workspaceId, tz, new Date(now), undefined)
     expect(rows.find((r) => r.id === id)?.segment ?? 'absent').toBe(expected)
   })
 })

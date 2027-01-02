@@ -416,7 +416,7 @@ describe('two at the same time', () => {
     const id = await joins(b, team)
     await expectBlockedWhile(
       a,
-      (tx) => endMembership(tx, team, id),
+      (tx) => endMembership(tx, { workspaceId: team, zone: 'UTC', by: id, now }, id),
       () => a.db.transaction((tx) => join(tx, team, id, now)),
     )
     expect(await membersOf(team)).toContainEqual([id, 'member'])

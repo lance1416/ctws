@@ -1,4 +1,4 @@
-import { FINISHED_TASK_STATUSES, type WorkspaceId, type TaskId } from '@ctws/contracts'
+import { FINISHED_TASK_STATUSES, type TaskId, type UserId, type WorkspaceId } from '@ctws/contracts'
 import { eq, sql, type SQL } from 'drizzle-orm'
 import type { Queryable, Tx } from '../../../platform/db/client'
 import { liveUnder, type Scope, within } from '../../../platform/db/scope'
@@ -29,6 +29,19 @@ export const taskFinishedSql = (task: string): SQL => sql`${ident(task)}.status 
 
 /** The task under the alias is still open. */
 export const taskOpenSql = (task: string): SQL => sql`${ident(task)}.status not in (${FINISHED})`
+
+/** Whose tasks are asked for: one member's, nobody's, or everybody's. */
+export type OfPerson = UserId | 'none' | undefined
+
+export const isOfPerson = (task: Pick<Task, 'assigneeId'>, person: OfPerson): boolean =>
+  person === undefined || task.assigneeId === (person === 'none' ? null : person)
+
+/** `isOfPerson`, of the task under the alias. */
+export const ofPersonSql = (task: string, person: OfPerson): SQL => {
+  if (person === undefined) return sql`true`
+  const assignee = sql`${ident(task)}.assignee_id`
+  return person === 'none' ? sql`${assignee} is null` : sql`${assignee} = ${person}`
+}
 
 /**
  * The task under the alias is late: open, and its deadline before the day that starts at

@@ -5,7 +5,7 @@ import type { Queryable } from '../../../platform/db/client'
 import { rowsOf } from '../../../platform/db/raw'
 import { dayStart, localDay } from '../../../platform/db/time'
 import { pathRow, pathSql, TASK_COLUMNS } from './rows'
-import { lateSql, taskOpenSql, visibleTasks } from './scope'
+import { lateSql, type OfPerson, ofPersonSql, taskOpenSql, visibleTasks } from './scope'
 
 const todayRow = pathRow.extend({
   segment: todayTaskResponse.shape.segment,
@@ -30,6 +30,7 @@ export async function listToday(
   workspaceId: WorkspaceId,
   timezone: string,
   now: Date,
+  person: OfPerson,
 ): Promise<TodayTask[]> {
   const result = await q.execute(sql`
     with bounds as (
@@ -61,6 +62,7 @@ export async function listToday(
       ) kids
       where ${visibleTasks(workspaceId, { task: 't', project: 'p' })}
         and p.archived_at is null
+        and ${ofPersonSql('t', person)}
         and ${taskOpenSql('t')}
         and (
           (

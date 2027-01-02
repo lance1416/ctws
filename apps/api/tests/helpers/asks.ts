@@ -102,6 +102,9 @@ const forWords = (ids: Ids, query: object = {}): Ask[] =>
 const view = (name: string, more: object = {}): Ask => ({ query: { view: name, ...more } })
 const at = (recurrenceId: string, ids: Ids) => ({ params: { id: ids.meeting, recurrenceId } })
 
+/** Whose tasks a list can be asked for. */
+const ofPersons = (ids: Ids) => ['me', 'none', ids.user].map((person) => ({ person }))
+
 /** Where the note of `ids` names `person` of `of`. */
 const placeIn = (ids: Ids, of: Ids) => {
   const excerpt = sentenceOf(ids.mark)
@@ -308,17 +311,21 @@ export const ASKS: Record<Name, (theirs: Ids, mine: Ids) => readonly Ask[]> = {
   'review.counts': () => [{ query: WINDOW }],
   'cities.search': () => [{ query: { q: 'Oxford' } }],
 
-  'tasks.board': (t) => [{ query: { projectId: t.project } }],
-  'tasks.all': () => [view('all')],
+  'tasks.board': (t, m) => [
+    { query: { projectId: t.project } },
+    ...ofPersons(t).map((query) => ({ query: { projectId: m.project, ...query } })),
+  ],
+  'tasks.all': (t) => [view('all'), ...ofPersons(t).map((query) => view('all', query))],
   'tasks.calendar': () => [CALENDAR],
-  'tasks.today': () => [view('today')],
-  'tasks.ready': () => [view('ready')],
+  'tasks.today': (t) => [view('today'), ...ofPersons(t).map((query) => view('today', query))],
+  'tasks.ready': (t) => [view('ready'), ...ofPersons(t).map((query) => view('ready', query))],
   'tasks.reviewWeeks': () => [view('review-weeks')],
   'tasks.review': () => [view('review', WINDOW)],
   'tasks.untouchedPlan': () => [view('untouched-plan', { day: YESTERDAY })],
   'tasks.pushed': () => [view('pushed', WINDOW)],
   'tasks.untouched': () => [view('untouched'), view('untouched', { all: 'true' })],
   'tasks.day': () => [view('day', { day: TODAY })],
+  'tasks.seen': (t) => [{ params: { id: t.task } }],
   'tasks.keep': (t) => [{ params: { id: t.task } }],
   'tasks.movement': () => [view('movement')],
   'tasks.search': (t) => forWords(t),
@@ -326,6 +333,7 @@ export const ASKS: Record<Name, (theirs: Ids, mine: Ids) => readonly Ask[]> = {
     { body: { projectId: t.project, title: 'New' } },
     { body: { projectId: m.project, title: 'New', parentId: t.task } },
     { body: { projectId: m.project, title: 'New', stageId: t.stage } },
+    { body: { projectId: m.project, title: 'New', assigneeId: t.user } },
   ],
   'tasks.get': (t) => [{ params: { id: t.task } }],
   'tasks.update': (t, m) => [
@@ -336,6 +344,7 @@ export const ASKS: Record<Name, (theirs: Ids, mine: Ids) => readonly Ask[]> = {
       { projectId: m.project, parentId: t.blocker },
       { projectId: m.project, parentId: null, beforeId: t.blocker },
       { projectId: m.project, parentId: null, afterId: t.blocker },
+      { assigneeId: t.user },
     ].map((body) => ({ params: { id: m.task }, body })),
   ],
   'tasks.remove': (t) => [{ params: { id: t.task } }],

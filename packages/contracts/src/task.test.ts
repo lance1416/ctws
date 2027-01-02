@@ -128,6 +128,7 @@ describe('task event types', () => {
   it('are exactly these', () => {
     expect([...TASK_EVENT_TYPES].sort()).toEqual(
       [
+        'assignee_changed',
         'became_leaf',
         'became_parent',
         'created',
@@ -178,6 +179,8 @@ describe('searchTaskResponse', () => {
     completedAt: null,
     repeat: null,
     nextId: null,
+    assignee: null,
+    isNewToMe: false,
     createdAt: '2026-10-04T00:00:00Z',
     updatedAt: '2026-10-04T00:00:00Z',
   }

@@ -142,6 +142,8 @@ export async function personOf(
   }
   if (team) {
     const to = inTeam(own, team.id)
+    // A task of their team is theirs, and another is nobody's.
+    await ok(to, 'PATCH', `/tasks/${team.ids.task}`, { assigneeId: me.id })
     team.ids.invitation = (await ok<{ id: string }>(to, 'POST', '/teams/this/invitations')).id
   }
   clock.set(start + 1500)
@@ -193,11 +195,24 @@ async function askersIn(
 }
 
 /** Puts C and E in both of their teams. */
-async function joinMates(ctx: Harness, { c, e }: World['askers']): Promise<void> {
+async function joinMates(
+  { ctx, clock }: Pick<World, 'ctx' | 'clock'>,
+  { c, e }: World['askers'],
+): Promise<void> {
   await addMember(ctx, c['own team'].id, e.ctx)
   await removeMember(ctx, e['own team'].id, e.ctx)
   await addMember(ctx, e['own team'].id, e.ctx)
   await addMember(ctx, e['own team'].id, c.ctx, 'owner')
+  // After all that was made, and at the same time in both instances.
+  clock.set(19_000)
+  // Each has a task from the other in the team that he asks in.
+  for (const [from, to] of [
+    [c, e],
+    [e, c],
+  ] as const) {
+    const { id, ids } = to['own team']
+    await ok(inTeam(from.ctx, id), 'PATCH', `/tasks/${ids.task}`, { assigneeId: to.user })
+  }
 }
 
 /** Lets him in by a link, as anybody gets into a team. */
@@ -365,7 +380,7 @@ async function makeWorlds(names: readonly Asker[]): Promise<void> {
     a: { private: nothing('private'), 'own team': nothing('own team') },
     askers: far,
   }
-  if (near.c && near.e) await Promise.all([joinMates(ctx, near), joinMates(bare.ctx, far)])
+  if (near.c && near.e) await Promise.all([joinMates(besideAt, near), joinMates(bare, far)])
   if (near.d) await comeAndGo(near.d, 'leaves', false)
   if (near.e) await comeAndGo(near.e, 'is removed', false)
   if (near.g) await comeAndGo(near.g, 'leaves', true)
@@ -620,6 +635,9 @@ const REFUSED: Record<string, number> = {
   'organisations.merge 1': 400,
 }
 
+/** The same, in a private workspace only: no task has a person there, not even its owner. */
+const REFUSED_IN_PRIVATE: Record<string, number> = { 'tasks.create 3': 422, 'tasks.update 6': 422 }
+
 /** What an answer about one's own things says, where two worlds could be wrong in the same way. */
 const SAYS: Record<string, (where: Where) => object> = {
   // Its project is gone, and the inbox that it goes to is his own.
@@ -675,7 +693,8 @@ function checkOwn(
     return
   }
   const status = answer.status < 300 ? 200 : answer.status
-  expect(status, question).toBe(REFUSED[`${name} ${n}`] ?? 200)
+  const inPrivate = ASKERS[asker] === 'private' ? REFUSED_IN_PRIVATE[`${name} ${n}`] : undefined
+  expect(status, question).toBe(inPrivate ?? REFUSED[`${name} ${n}`] ?? 200)
   const says = SAYS[`${name} ${n}`]
   if (says) expect(answer.body, question).toMatchObject(says(ASKERS[asker]))
   // The inbox is no thing to connect, which both worlds could get wrong in the same way too.
