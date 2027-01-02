@@ -32,6 +32,9 @@ const isTextBox = (el: unknown): el is TextBox =>
   el instanceof HTMLTextAreaElement ||
   (el instanceof HTMLInputElement && TEXT_TYPES.includes(el.type))
 
+const editorOf = (at: EventTarget | null): Element | null =>
+  (at as Partial<Element> | null)?.closest?.('.cm-editor') ?? null
+
 /** A text is selected, to be copied or replaced. What is selected in a box only the box knows. */
 function isSelected(): boolean {
   const at = document.activeElement
@@ -44,7 +47,7 @@ function isSelected(): boolean {
  * a finger is down, an IME composes, something is open over the page, a text is selected, or a box
  * has words that they typed and have not sent, or had a name as they came to it. An editor of long
  * text is not such a box, as it takes in others' words: `writtenIn` has the ids that the address
- * names while the focus is in one.
+ * names while one is written in: from the first key or press in it until the focus leaves it.
  */
 export function watchHands(): {
   areBusy: () => boolean
@@ -61,6 +64,8 @@ export function watchHands(): {
   let typedIn: TextBox | null = null
   /** A box that had words as it was come to: they are being changed, also once it is empty. */
   let named: TextBox | null = null
+  /** The editor that has had a key or a press since the focus came to it: one can take it itself. */
+  let written: Element | null = null
 
   for (const type of MOVES) on(type, () => (movedAt = performance.now()))
   on('pointerdown', () => (isDown = true))
@@ -89,6 +94,19 @@ export function watchHands(): {
     if (!isComposing && (key === 'Enter' || key === 'Escape')) typedIn = named = null
   })
 
+  // The press that brings the focus is heard before it.
+  for (const type of ['keydown', 'input', 'pointerdown'])
+    on(type, ({ target }) => (written = editorOf(target) ?? written))
+  on('focusin', ({ target }) => {
+    if (editorOf(target) !== written) written = null
+  })
+  on('focusout', (e) => {
+    const { target, relatedTarget } = e as FocusEvent
+    // With the window gone the caret is still there, and so it is in the editor's own search.
+    const isStill = target === document.activeElement || editorOf(relatedTarget) === written
+    if (!isStill && editorOf(target) === written) written = null
+  })
+
   const isTyped = () => {
     if (!typedIn?.isConnected || typedIn.value === '') return false
     const at = document.activeElement
@@ -104,7 +122,9 @@ export function watchHands(): {
       isSelected() ||
       document.querySelector(OPEN) !== null,
     writtenIn: () =>
-      document.activeElement?.closest('.cm-editor') ? (window.location.href.match(IDS) ?? []) : [],
+      written !== null && editorOf(document.activeElement) === written
+        ? (window.location.href.match(IDS) ?? [])
+        : [],
     stop: () => stopping.abort(),
   }
 }

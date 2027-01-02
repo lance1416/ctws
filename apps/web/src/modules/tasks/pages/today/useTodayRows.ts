@@ -8,6 +8,7 @@ import { useRowPane, useRowRefs } from '../../components/useRowPane'
 import { useTaskActions } from '../../hooks/useTaskActions'
 import { TASKS_ID } from '../../logic/id'
 import { statusActions, TODAY_KEYS } from '../../logic/keys'
+import { TODAY } from '../../logic/ownWrites'
 import { remindOf, statusToDo } from '../../logic/toDo'
 import { useActions } from '../../../../shell/actions'
 import { useRemind } from '../../../../shell/reminders'
@@ -79,6 +80,7 @@ export function useTodayRows({
     openId,
     setOpenId,
     heading: () => document.getElementById('today-heading'),
+    leavesBy: TODAY,
   })
   const { focus } = pane
   // Rows finished here, as they were, with where they stood: the list reads again without them

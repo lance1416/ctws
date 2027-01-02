@@ -8,6 +8,7 @@ import {
   joinTeam,
   makeTeam,
   nameAccount,
+  pickDay,
   registerFreshUser,
   signInElsewhere,
   taskNotes,
@@ -373,10 +374,6 @@ test('a note that is open says that it was deleted', async ({ page, newContext, 
   await opened(page, `/t/${team}/notes/${id}`)
   await owen('DELETE', `/notes/${id}`)
   await aTurn(page)
-  // It opens with the caret in its text, which is not taken away while that is so.
-  await expect(page.getByText('Bring them')).toBeVisible()
-  await page.getByRole('link', { name: 'Skip to content' }).focus()
-  await aTurn(page)
   await expect(page.locator('[data-deleted-notice]')).toContainText('This note was deleted')
 })
 
@@ -432,6 +429,95 @@ test('a task that is read stays open as another moves it, until it is closed', a
   await expect(pane(page)).toHaveCount(0)
   await aTurn(page)
   await expect(pane(page)).toHaveCount(0)
+})
+
+test('a task that another moved stays open to who sets a day on it, or writes to another task', async ({
+  page,
+  newContext,
+  baseURL,
+}) => {
+  const { team, owen } = await twoMembers(page, newContext, baseURL)
+  const { id, tasks } = await project(owen, ['Paint', 'Book the van'])
+  const garden = await owen('POST', '/projects', { name: 'Garden' })
+  const toGarden = (title: string) =>
+    owen('PATCH', `/tasks/${tasks[title]}`, { projectId: garden.id, parentId: null })
+  await opened(page, `/t/${team}/projects/${id}?task=${tasks['Paint']}`)
+  await toGarden('Paint')
+  await pickDay(page, 'Planned', 'tomorrow')
+  await answered(page)
+  await expect(row(page, 'Paint')).toHaveCount(0)
+  await expect(pane(page).locator('[data-detail-path]')).toHaveText('Garden')
+
+  // The status of another task, changed here just before the read that misses the open one.
+  await row(page, 'Book the van').locator('[data-row-title]').click()
+  await expect(pane(page).locator('[data-detail-title]')).toHaveValue('Book the van')
+  const order = await owen('POST', '/tasks', { projectId: id, title: 'Order' })
+  await aTurn(page)
+  await expect(row(page, 'Order')).toBeVisible()
+  await toGarden('Book the van')
+  await page.getByRole('button', { name: /^Status of “Order”/ }).click()
+  await page.getByRole('menuitem', { name: 'Done', exact: true }).click()
+  await answered(page)
+  await expect(row(page, 'Book the van')).toHaveCount(0)
+  await expect(pane(page).locator('[data-detail-path]')).toHaveText('Garden')
+  expect((await owen<{ status: string }>('GET', `/tasks/${order.id}`)).status).toBe('done')
+})
+
+test('on the page with all tasks, one that another moves is open once, and said once as it goes', async ({
+  page,
+  newContext,
+  baseURL,
+}) => {
+  const { team, owen } = await twoMembers(page, newContext, baseURL)
+  const { tasks } = await project(owen, ['Paint', 'Book the van'])
+  const garden = await owen('POST', '/projects', { name: 'Garden' })
+  await owen('POST', '/tasks', { projectId: garden.id, title: 'Mow' })
+  await opened(page, `/t/${team}/tasks`)
+  await row(page, 'Paint').locator('[data-row-title]').click()
+  await expect(pane(page)).toBeVisible()
+  await owen('PATCH', `/tasks/${tasks['Paint']}`, { projectId: garden.id, parentId: null })
+  await aTurn(page)
+  await expect(pane(page).locator('[data-detail-path]')).toHaveText('Garden')
+  // None under it either, which its role does not show.
+  await expect(page.locator('[role="dialog"][aria-label="Task details"]')).toHaveCount(1)
+  expect(await withinPane(page)).toBe(true)
+
+  const said: string[] = []
+  await page.exposeFunction('heard', (text: string) => void said.push(text))
+  await page.evaluate(() => {
+    const foot = () => document.querySelector('[data-toast]')?.textContent ?? ''
+    let last = foot()
+    new MutationObserver(() => {
+      const now = foot()
+      if (now !== last && now) (window as unknown as { heard: (t: string) => void }).heard(now)
+      last = now
+    }).observe(document.body, { childList: true, subtree: true, characterData: true })
+  })
+  await owen('DELETE', `/tasks/${tasks['Paint']}`)
+  await aTurn(page)
+  await expect(pane(page)).toHaveCount(0)
+  await expect(page.locator('[data-toast]')).toHaveText('“Paint” was deleted.')
+  await page.clock.runFor(30_000)
+  await expect(page.locator('[data-toast]')).toHaveCount(0)
+  expect(said).toEqual(['“Paint” was deleted.'])
+})
+
+test('a filter of the person’s own that leaves the open task out closes it', async ({
+  page,
+  newContext,
+  baseURL,
+}) => {
+  const { team, owen } = await twoMembers(page, newContext, baseURL)
+  const { tasks } = await project(owen, ['Paint', 'Paint the fence'])
+  await owen('PATCH', `/tasks/${tasks['Paint the fence']}`, { status: 'in_progress' })
+  await opened(page, `/t/${team}/tasks?q=paint`)
+  const list = page.locator('[data-found-tasks]')
+  await list.getByText('Paint', { exact: true }).click()
+  await expect(pane(page).locator('[data-detail-title]')).toHaveValue('Paint')
+  await page.getByRole('searchbox', { name: 'Find a task' }).fill('paint the')
+  await expect(list.getByRole('listitem')).toHaveCount(1)
+  await expect(pane(page)).toHaveCount(0)
+  await expect(page).not.toHaveURL(/task=/)
 })
 
 test('a task that the person moves or deletes themselves closes', async ({
