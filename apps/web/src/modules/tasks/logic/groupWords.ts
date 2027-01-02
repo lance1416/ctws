@@ -21,6 +21,9 @@ const TITLE_MAX = 60
 const quoted = (title: string) =>
   `“${title.length > TITLE_MAX ? `${title.slice(0, TITLE_MAX).trimEnd()}…` : title}”`
 
+/** What the foot says as the task that is open was deleted by somebody else. */
+export const deletedByOther = (title: string) => `${quoted(title)} was deleted.`
+
 /** That, of one task. */
 export function leftOne(left: LeftAsIs): string {
   const title = quoted(left.title)

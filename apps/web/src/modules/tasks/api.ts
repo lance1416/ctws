@@ -14,6 +14,7 @@ import { call, type CallOptions } from '../../platform/http/api'
 import { ifStill } from '../../platform/http/ifStill'
 import { space } from '../../platform/http/space'
 import type { CreateTaskForm } from './logic/taskForm'
+import { takesOff } from './logic/ownWrites'
 
 type Range = { from: string; to: string }
 
@@ -206,16 +207,16 @@ export const dependenciesQuery = (id: TaskId) =>
 
 /** `id` is the task that waits; `blockerId` is what it waits for. */
 export function addDependency(id: TaskId, blockerId: TaskId): Promise<void> {
-  return call(api.tasks.addDependency, { params: { id, blockerId } })
+  return takesOff(call(api.tasks.addDependency, { params: { id, blockerId } }))
 }
 
 export function removeDependency(id: TaskId, blockerId: TaskId): Promise<void> {
-  return call(api.tasks.removeDependency, { params: { id, blockerId } })
+  return takesOff(call(api.tasks.removeDependency, { params: { id, blockerId } }))
 }
 
 /** Without a `status` the server files the task under `todo`. */
 export function createTask(body: CreateTaskForm): Promise<TaskResponse> {
-  return call(api.tasks.create, { body })
+  return takesOff(call(api.tasks.create, { body }))
 }
 
 /** Relates a new task to the thing it was made from: a person, an organisation, a meeting. */
@@ -224,12 +225,16 @@ export function relateTask(id: TaskId, to: { type: ObjectType; id: string }): Pr
   return call(api.relations.create, { body: { from: { type: 'task', id }, to, note } })
 }
 
+/** What can change without a task leaving any list. */
+const STAYS = ['title', 'notes', 'from']
+
 export function patchTask(
   id: TaskId,
   body: UpdateTaskBody,
   how?: CallOptions,
 ): Promise<TaskResponse> {
-  return call(api.tasks.update, { params: { id }, body }, how)
+  const write = call(api.tasks.update, { params: { id }, body }, how)
+  return Object.keys(body).every((key) => STAYS.includes(key)) ? write : takesOff(write)
 }
 
 /** Where a move left a task, as its Undo says it: the place among others is not of it. */
@@ -240,20 +245,20 @@ export type Left = Pick<TaskResponse, 'projectId' | 'parentId' | 'stageId'>
  * the Undo of one.
  */
 export function moveTask(id: TaskId, position: TaskPosition, left?: Left): Promise<TaskResponse> {
-  return call(api.tasks.update, {
-    params: { id },
-    body: { ...position, ...(left && ifStill(left)) },
-  })
+  const body = { ...position, ...(left && ifStill(left)) }
+  return takesOff(call(api.tasks.update, { params: { id }, body }))
 }
 
 /** A repeating one with `keep` is skipped and its series goes on; `stop` makes it the last. */
 export function deleteTask(id: TaskId, series: 'keep' | 'stop' = 'stop'): Promise<DeletedResponse> {
-  return call(api.tasks.remove, { params: { id }, query: { series } })
+  return takesOff(call(api.tasks.remove, { params: { id }, query: { series } }))
 }
 
 /** The Undo of making one: in a team, only while nobody else has done anything to it. */
 export const unmakeTask = (id: TaskId): Promise<DeletedResponse> =>
-  call(api.tasks.remove, {
-    params: { id },
-    query: { series: 'stop', ...(space.team ? { untouched: 'true' as const } : {}) },
-  })
+  takesOff(
+    call(api.tasks.remove, {
+      params: { id },
+      query: { series: 'stop', ...(space.team ? { untouched: 'true' as const } : {}) },
+    }),
+  )
