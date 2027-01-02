@@ -12,7 +12,7 @@ import {
   timestamp,
   uuid,
 } from 'drizzle-orm/pg-core'
-import { userKeys, workspaceKeys } from '../../shell/auth'
+import { memberKeys, userKeys, workspaceKeys } from '../../shell/auth'
 import { projectKeys } from '../../shell/projects'
 import { personKeys } from '../people'
 
@@ -50,6 +50,8 @@ export const meetings = pgTable(
      */
     firstStartsAt: timestamp('first_starts_at', { withTimezone: true }).notNull(),
     lastEndsAt: timestamp('last_ends_at', { withTimezone: true }),
+    /** In a team: everybody takes part, also who joins later. Else those in `meeting_members`. */
+    wholeTeam: boolean('whole_team').notNull().default(false),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
     /** Who made it and who last changed it; empty from before teams, or when the account is gone. */
     madeById: uuid('made_by_id')
@@ -95,6 +97,28 @@ export const meetingAttendees = pgTable(
   (t) => [
     primaryKey({ columns: [t.meetingId, t.personId] }),
     index('meeting_attendees_person_idx').on(t.personId),
+  ],
+)
+
+/** Which members of the team take part, where it is not all of them. */
+export const meetingMembers = pgTable(
+  'meeting_members',
+  {
+    workspaceId: uuid('workspace_id').$type<WorkspaceId>().notNull(),
+    meetingId: uuid('meeting_id')
+      .$type<MeetingId>()
+      .notNull()
+      .references(() => meetings.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id').$type<UserId>().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.meetingId, t.userId] }),
+    foreignKey({
+      name: 'meeting_members_member_fk',
+      columns: [t.workspaceId, t.userId],
+      foreignColumns: [memberKeys.workspaceId, memberKeys.userId],
+    }).onDelete('cascade'),
+    index('meeting_members_member_idx').on(t.workspaceId, t.userId),
   ],
 )
 

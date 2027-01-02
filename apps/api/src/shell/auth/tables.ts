@@ -179,3 +179,8 @@ export const workspaceMembers = pgTable(
 export const workspaceKeys = { id: workspaces.id }
 /** The same, for who made, changed or deleted something: an account. */
 export const userKeys = { id: users.id }
+/** The same, for a person in a workspace: what is his there goes, or is nobody's, when he leaves. */
+export const memberKeys = {
+  workspaceId: workspaceMembers.workspaceId,
+  userId: workspaceMembers.userId,
+}

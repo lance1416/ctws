@@ -73,6 +73,7 @@ export async function remove({
     rows: [
       { table: 'meetings', where: amongst('id', ids) },
       { table: 'meeting_attendees', where: amongst('meeting_id', ids) },
+      { table: 'meeting_members', where: amongst('meeting_id', ids) },
       { table: 'meeting_deleted_attendees', where: amongst('meeting_id', ids) },
       {
         table: 'meeting_exceptions',

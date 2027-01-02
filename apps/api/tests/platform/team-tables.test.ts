@@ -247,6 +247,105 @@ describe('the migration for invitations and reset links', () => {
   })
 })
 
+describe('the migration for the things of a team', () => {
+  /** A team of two, each with a task, a place in the meeting and a reminder on the same task. */
+  async function teamOfTwo() {
+    const at = await migratedTo('0077_task_next')
+    cleanups.push(at.stop)
+    const { db } = at
+    const [team, other] = [await writeAsBefore(db), await writeAsBefore(db)]
+    await at.migrateRest()
+    const both = { stays: team.user, goes: other.user }
+    await db.execute(sql`
+      update workspaces set kind = 'team', name = 'Flat', color = 'blue'
+      where id = ${team.workspace}`)
+    await db.execute(sql`
+      insert into workspace_members (workspace_id, user_id, role)
+      values (${team.workspace}, ${both.goes}, 'member')`)
+    const meeting = await row(
+      db,
+      sql`select id from meetings where workspace_id = ${team.workspace}`,
+    )
+    const project = await row(
+      db,
+      sql`select id from projects where workspace_id = ${team.workspace}`,
+    )
+    for (const [title, user] of Object.entries(both)) {
+      await db.execute(sql`
+        insert into tasks (id, workspace_id, project_id, title, status, rank,
+          assignee_id, assigned_by_id, assignee_seen_at, completed_by_id)
+        values (${randomUUID()}, ${team.workspace}, ${project!.id}, ${title}, 'done', 'a1',
+          ${user}, ${user}, ${AT}, ${user})`)
+      await db.execute(sql`
+        insert into meeting_members (workspace_id, meeting_id, user_id)
+        values (${team.workspace}, ${meeting!.id}, ${user})`)
+      await db.execute(sql`
+        insert into member_reminders
+          (workspace_id, object_type, object_id, user_id, on_day, created_at)
+        values (${team.workspace}, 'meeting', ${meeting!.id}, ${user}, '2026-12-29', ${AT})`)
+    }
+    return { db, ...both, team: team.workspace, other: other.workspace, meeting: meeting!.id }
+  }
+
+  it('takes a member who leaves out of what is his, and out of nothing else', async () => {
+    const { db, team, stays, goes } = await teamOfTwo()
+    const tasks = () =>
+      rowsOf(db, sql`select * from tasks where workspace_id = ${team} order by title`)
+    const before = await tasks()
+
+    await db.execute(
+      sql`delete from workspace_members where workspace_id = ${team} and user_id = ${goes}`,
+    )
+    expect(before.map((t) => t.assignee_id)).toEqual([null, goes, stays])
+    expect(await tasks()).toEqual(
+      before.map((t) => (t.title === 'goes' ? { ...t, assignee_id: null } : t)),
+    )
+    for (const table of ['meeting_members', 'member_reminders']) {
+      const left = await rowsOf(db, sql`select user_id from ${sql.identifier(table)}`)
+      expect(left, table).toEqual([{ user_id: stays }])
+    }
+  })
+
+  it('names nobody who is not in the workspace', async () => {
+    const { db, team, other, stays, meeting } = await teamOfTwo()
+    await db.execute(sql`delete from workspace_members where workspace_id = ${team}`)
+    const refused = (constraint: string) => ({ cause: { constraint } })
+    await expect(
+      db.execute(sql`update tasks set assignee_id = ${stays} where workspace_id = ${other}`),
+    ).rejects.toMatchObject(refused('tasks_assignee_fk'))
+    await expect(
+      db.execute(sql`
+        insert into meeting_members (workspace_id, meeting_id, user_id)
+        values (${team}, ${meeting}, ${stays})`),
+    ).rejects.toMatchObject(refused('meeting_members_member_fk'))
+    await expect(
+      db.execute(sql`
+        insert into member_reminders
+          (workspace_id, object_type, object_id, user_id, on_day, created_at)
+        values (${team}, 'meeting', ${meeting}, ${stays}, '2026-12-29', ${AT})`),
+    ).rejects.toMatchObject(refused('member_reminders_member_fk'))
+  })
+
+  it('gives what was there nobody', async () => {
+    const { db, other } = await teamOfTwo()
+    expect(
+      await row(
+        db,
+        sql`select assignee_id, assigned_by_id, assignee_seen_at, completed_by_id
+            from tasks where workspace_id = ${other}`,
+      ),
+    ).toEqual({
+      assignee_id: null,
+      assigned_by_id: null,
+      assignee_seen_at: null,
+      completed_by_id: null,
+    })
+    expect(
+      await row(db, sql`select whole_team from meetings where workspace_id = ${other}`),
+    ).toEqual({ whole_team: false })
+  })
+})
+
 describe('a team made for a test', () => {
   it('has a name, a colour, an inbox and its members', async () => {
     const owner = await setupWith(cleanups)

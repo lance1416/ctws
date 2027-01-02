@@ -362,6 +362,16 @@ describe('the files of a team', () => {
       values (${FILE}, ${gone}, 'x', ${START}, ${START})`)
     await a.db.execute(sql`
       insert into save_marks (workspace_id, editor, save) values (${gone}, 'editor-1', 7)`)
+    const { id: owner } = await meOf(a)
+    await a.db.execute(sql`update tasks set assignee_id = ${owner} where workspace_id = ${gone}`)
+    await a.db.execute(sql`
+      insert into meeting_members (workspace_id, meeting_id, user_id)
+      select workspace_id, id, ${owner} from meetings where workspace_id = ${gone}`)
+    await a.db.execute(sql`
+      insert into member_reminders
+        (workspace_id, object_type, object_id, user_id, on_day, created_at)
+      select workspace_id, 'meeting', id, ${owner}, '2026-12-30', ${START}
+      from meetings where workspace_id = ${gone}`)
     await a.db.execute(sql`
       insert into links (id, workspace_id, from_type, from_id, to_type, to_id, kind)
       values (${FILE}, ${gone}, 'task', ${FILE}, 'note', ${FILE}, 'belongs')`)

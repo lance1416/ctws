@@ -24,7 +24,7 @@ import {
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core'
 import { inList } from '../../platform/db/sql'
-import { userKeys, workspaceKeys } from '../../shell/auth'
+import { memberKeys, userKeys, workspaceKeys } from '../../shell/auth'
 import { projectKeys, stageKeys } from '../../shell/projects'
 
 export const tasks = pgTable(
@@ -68,6 +68,19 @@ export const tasks = pgTable(
     changedById: uuid('changed_by_id')
       .$type<UserId>()
       .references(() => userKeys.id, { onDelete: 'set null' }),
+    /** In a team, the member whose task it is; empty when he leaves the team. */
+    assigneeId: uuid('assignee_id').$type<UserId>(),
+    /**
+     * Who gave it to him, and when he first opened it. Both mean nothing without an assignee: when
+     * he leaves, only his own column is emptied.
+     */
+    assignedById: uuid('assigned_by_id')
+      .$type<UserId>()
+      .references(() => userKeys.id, { onDelete: 'set null' }),
+    assigneeSeenAt: timestamp('assignee_seen_at', { withTimezone: true }),
+    completedById: uuid('completed_by_id')
+      .$type<UserId>()
+      .references(() => userKeys.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -98,6 +111,22 @@ export const tasks = pgTable(
       foreignColumns: [stageKeys.workspaceId, stageKeys.id],
     }).onDelete('set null'),
     index('tasks_stage_idx').on(t.stageId),
+    // Only a member of the task's workspace. The migration says which column to empty, which
+    // cannot be said here: `workspace_id` stays.
+    foreignKey({
+      name: 'tasks_assignee_fk',
+      columns: [t.workspaceId, t.assigneeId],
+      foreignColumns: [memberKeys.workspaceId, memberKeys.userId],
+    }).onDelete('set null'),
+    index('tasks_assignee_idx')
+      .on(t.workspaceId, t.assigneeId)
+      .where(sql`${t.assigneeId} is not null`),
+    index('tasks_assigned_by_idx')
+      .on(t.assignedById)
+      .where(sql`${t.assignedById} is not null`),
+    index('tasks_completed_by_idx')
+      .on(t.completedById)
+      .where(sql`${t.completedById} is not null`),
   ],
 )
 

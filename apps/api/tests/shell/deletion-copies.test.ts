@@ -128,6 +128,10 @@ const MAKE: Partial<Record<Exclude<DeletedKind, 'team'>, (ctx: Harness) => Promi
       rrule: 'FREQ=WEEKLY;BYDAY=TU',
       attendeeIds: [gone.id, lena.id],
     })
+    await ctx.db.execute(sql`
+      insert into meeting_members (workspace_id, meeting_id, user_id)
+      select m.workspace_id, m.id, w.user_id
+      from meetings m join workspace_members w on w.workspace_id = m.workspace_id`)
     await ok(ctx, 'DELETE', `/meetings/${meetingId}/occurrences/2027-01-05T09:00`)
     await ok(ctx, 'DELETE', `/people/${gone.id}`)
     return `/meetings/${meetingId}`
