@@ -1,4 +1,4 @@
-import { OBJECT_TYPES, type ObjectType } from '@ctws/contracts'
+import { idFrom, OBJECT_TYPES, type ObjectType, type UserId, userId } from '@ctws/contracts'
 import { codeIn } from './code'
 
 /**
@@ -41,9 +41,12 @@ const SENTENCE_END =
 const LINK = new RegExp(String.raw`${OPEN}(${WORDS})\]\(${ADDRESS}\)`, 'g')
 const CUT_LINK = new RegExp(String.raw`${OPEN}(${WORDS})\]\((?:${ADDRESS})?$`)
 
-/** A name as a link's words, a `\` before each bracket in it; and those words as the name reads. */
-export const asLinkWords = (name: string): string => name.replace(/[\\[\]]/g, '\\$&')
-export const fromLinkWords = (words: string): string => words.replace(/\\([\\[\]])/g, '$1')
+/**
+ * A name as a mention's words, a `\` before each bracket in it, and before what two of in a
+ * paragraph make code or a formula of; and those words as the name reads.
+ */
+export const asLinkWords = (name: string): string => name.replace(/[\\[\]`$]/g, '\\$&')
+export const fromLinkWords = (words: string): string => words.replace(/\\([\\[\]`$])/g, '$1')
 
 /**
  * Text with Markdown links in it as it reads: each link, a mention included, as its words. An
@@ -60,6 +63,23 @@ export const mentionAddress = (type: ObjectType, id: string): string => `ctws://
 /** A mention of `thing` by `name`, as text stores it. */
 export const mentionLink = (type: ObjectType, id: string, name: string): string =>
   `[@${asLinkWords(name)}](${mentionAddress(type, id)})`
+
+const MEMBER = /^ctws:\/\/member\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i
+
+/**
+ * A member of a team by `name`, as text stores them. A member is no thing with a page, so this is
+ * no mention: nothing is related by it and nobody is told. The name stays when the person leaves.
+ */
+export const memberMention = (name: string, id: UserId): string =>
+  `[@${asLinkWords(name)}](${memberAddress(id)})`
+
+export const memberAddress = (id: UserId): string => `ctws://member/${id}`
+
+/** Whose address `href` is, if it is a member's. */
+export function memberIn(href: string | undefined): UserId | null {
+  const id = MEMBER.exec(href ?? '')?.[1]
+  return id === undefined ? null : idFrom(userId, id)
+}
 
 /** The sentences of `text`, as mentions are excerpted: a full stop in either script, or a line. */
 export const sentencesOf = (text: string): string[] => text.split(SENTENCE_END)

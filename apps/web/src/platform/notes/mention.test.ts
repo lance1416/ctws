@@ -56,6 +56,16 @@ describe('mentions while notes are typed', () => {
     const at = words(stored).indexOf('Chen')
     expect(stored.slice(...storedRange(stored, at, at + 4))).toBe('Chen')
   })
+
+  it('has the backticks and dollars of a name in its words, stored with a `\\` or without', () => {
+    const stored = String.raw`[@Mira \`x\` \$5 Chen](${MIRA})`
+    for (const text of [stored, stored.replaceAll('\\', '')]) {
+      expect(words(text)).toBe('@Mira `x` $5 Chen')
+      expect(typed(text, '@Mira `x` $5 Chen now')).toBe(`${text} now`)
+      const at = words(text).indexOf('Chen')
+      expect(text.slice(...storedRange(text, at, at + 4))).toBe('Chen')
+    }
+  })
 })
 
 describe('a place in the words as a place in the stored text', () => {

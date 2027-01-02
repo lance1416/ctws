@@ -1,7 +1,8 @@
 import type { LinkCandidate } from '@ctws/contracts'
-import { mentionAddress } from '@ctws/core'
+import { memberAddress, mentionAddress } from '@ctws/core'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import {
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -12,6 +13,7 @@ import {
 import { mentionsAsLinks, mentionsAsWords } from '../../platform/notes/mention'
 import { useComposing } from '../../platform/keyboard/composition'
 import { useDebouncedValue } from '../../platform/time/useDebouncedValue'
+import { space } from '../../platform/http/space'
 import { caretPoint } from '../../platform/ui/caretPoint'
 import { KIND_ICON } from '../../platform/ui/icons'
 import { KIND_TEXT } from '../../platform/ui/kinds'
@@ -23,6 +25,9 @@ import { useMe } from '../auth/useMe'
 import { everythingQuery } from '../search/api'
 import { recentList } from '../search/recent'
 import { KIND_ORDER, KIND_WORDS } from '../search/view'
+import { useMembers } from '../teams/api'
+import { PersonMark } from '../teams/PersonMark'
+import { MEMBERS, MEMBERS_WAIT_MS, membersNamed, type OfferedMember } from './members'
 
 /** How many of each kind the list offers. */
 const PER_KIND = 4
@@ -77,15 +82,33 @@ export function MentionArea({
     enabled: words !== '',
     placeholderData: keepPreviousData,
   })
-  const open = asked !== null && asked.from !== dismissed && words !== ''
-  const groups = open
-    ? KIND_ORDER.flatMap((type) => {
-        const items = hits.data?.groups.find((g) => g.type === type)?.items.slice(0, PER_KIND)
-        return items?.length ? [{ type, items }] : []
-      })
+  // Asked for with the first letter after an `@`, as the things are. Their rows are first and would
+  // push the others down under a press: the things wait a moment for them, and where they come
+  // later than that, they are offered from the next letter on.
+  const all = useMembers(words === '' ? null : space.team)
+  const isLate = useLate(all.isLoading, MEMBERS_WAIT_MS)
+  const open =
+    asked !== null && asked.from !== dismissed && words !== '' && (!all.isLoading || isLate)
+  const hasThings = hits.data?.groups.some((g) => g.items.length > 0) ?? false
+  const [without, setWithout] = useState<string | null>(null)
+  const nowWithout =
+    open && all.isLoading && hasThings ? words : without === words && open ? without : null
+  if (nowWithout !== without) setWithout(nowWithout)
+  const members =
+    open && hits.data && !(nowWithout === words && hasThings)
+      ? membersNamed(words, all.data ?? [], userId)
+      : []
+  const groups: { heading: string; items: (LinkCandidate | OfferedMember)[] }[] = open
+    ? [
+        { heading: MEMBERS, items: members.slice(0, PER_KIND) },
+        ...KIND_ORDER.map((type) => ({
+          heading: KIND_WORDS[type].many,
+          items: hits.data?.groups.find((g) => g.type === type)?.items.slice(0, PER_KIND) ?? [],
+        })),
+      ].filter((g) => g.items.length > 0)
     : []
-  const rows: LinkCandidate[] = groups.flatMap((g) => g.items)
-  const fitting = hits.data?.groups.reduce((n, g) => n + g.total, 0) ?? 0
+  const rows = groups.flatMap((g) => g.items)
+  const fitting = hits.data?.groups.reduce((n, g) => n + g.total, members.length) ?? 0
   const active = Math.min(pointed, Math.max(rows.length - 1, 0))
   const shown = open && rows.length > 0
 
@@ -109,11 +132,14 @@ export function MentionArea({
     }
   }
 
-  const choose = (thing: LinkCandidate) => {
+  const choose = (thing: LinkCandidate | OfferedMember) => {
     if (!asked) return
     const said = `@${thing.title}`
     const caret = area.current?.selectionStart ?? asked.from + asked.words.length + 1
-    onMention(said, mentionAddress(thing.type, thing.id))
+    onMention(
+      said,
+      thing.type === 'member' ? memberAddress(thing.id) : mentionAddress(thing.type, thing.id),
+    )
     onText(`${value.slice(0, asked.from)}${said} ${value.slice(caret)}`)
     caretAfter.current = asked.from + said.length + 1
     setAsked(null)
@@ -190,10 +216,8 @@ export function MentionArea({
           className={`fixed top-0 left-0 ${LAYER.menu} max-h-(--free) w-72 max-w-full overflow-y-auto rounded-container bg-float py-1 shadow-float`}
         >
           {groups.map((g) => (
-            <li key={g.type} role="presentation">
-              <div className="px-3 pt-1.5 pb-0.5 text-meta text-muted">
-                {KIND_WORDS[g.type].many}
-              </div>
+            <li key={g.heading} role="presentation">
+              <div className="px-3 pt-1.5 pb-0.5 text-meta text-muted">{g.heading}</div>
               <ul role="presentation">
                 {g.items.map((thing) => {
                   const i = rows.indexOf(thing)
@@ -218,6 +242,20 @@ export function MentionArea({
   )
 }
 
+/** Whether `waiting` has been so for `ms`. */
+function useLate(waiting: boolean, ms: number): boolean {
+  const [late, setLate] = useState(false)
+  useEffect(() => {
+    if (!waiting) return
+    const timer = setTimeout(() => setLate(true), ms)
+    return () => {
+      clearTimeout(timer)
+      setLate(false)
+    }
+  }, [waiting, ms])
+  return waiting && late
+}
+
 function MentionRow({
   id,
   thing,
@@ -226,14 +264,11 @@ function MentionRow({
   onChoose,
 }: {
   id: string
-  thing: LinkCandidate
+  thing: LinkCandidate | OfferedMember
   active: boolean
   onPoint: () => void
   onChoose: () => void
 }) {
-  // Each kind's own mark, as search draws it: a person's initials, a project's square.
-  const { Mark } = useRegistry().relationFor(thing.type)
-  const Icon = KIND_ICON[thing.type]
   return (
     <li
       id={id}
@@ -249,14 +284,23 @@ function MentionRow({
         active ? 'bg-select' : ''
       }`}
     >
-      {Mark ? (
-        <Mark thing={thing} />
-      ) : (
-        <Icon size={14} aria-hidden="true" className={`shrink-0 ${KIND_TEXT[thing.type]}`} />
-      )}
+      {thing.type === 'member' ? <PersonMark person={memberOf(thing)} /> : <ThingMark of={thing} />}
       <span className="truncate">{thing.title}</span>
+      {thing.type === 'member' && thing.detail !== undefined && (
+        <span className="ml-auto shrink-0 text-muted">{thing.detail}</span>
+      )}
     </li>
   )
+}
+
+const memberOf = ({ title, avatarId }: OfferedMember) => ({ name: title, avatarId })
+
+/** Each kind's own mark, as search draws it: a person's initials, a project's square. */
+function ThingMark({ of: thing }: { of: LinkCandidate }) {
+  const { Mark } = useRegistry().relationFor(thing.type)
+  const Icon = KIND_ICON[thing.type]
+  if (Mark) return <Mark thing={thing} />
+  return <Icon size={14} aria-hidden="true" className={`shrink-0 ${KIND_TEXT[thing.type]}`} />
 }
 
 /**

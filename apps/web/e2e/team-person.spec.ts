@@ -706,7 +706,9 @@ test.describe('who is at a meeting', () => {
     await h.task('Draw the boss room')
     await openTeamTree(page, h, 'Draw the boss room')
     await openRow(page, 'Draw the boss room')
-    await expect(pane(page)).toContainText('Write, or type @ to mention a task or a meeting')
+    await expect(pane(page)).toContainText(
+      'Write, or type @ to mention a member, a task or a meeting',
+    )
     await pane(page)
       .getByRole('button', { name: /^Connect/ })
       .click()

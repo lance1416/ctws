@@ -35,7 +35,7 @@ export function taggedLine(text: string, end: number): string | undefined {
   return after.trim() === '' ? taskTag(text.slice(from, end))?.line : undefined
 }
 
-/** A mention as notes store it: `[@words](ctws://kind/id)`, a `\` before a bracket in the words. */
+/** A mention as notes store it: `[@words](ctws://kind/id)`, as `asLinkWords` writes the words. */
 const STORED = /\[(@(?:\\.|[^[\]\\\n])+)\]\((ctws:\/\/[a-z]+\/[0-9a-f-]{36})\)/gi
 
 /** A mention in a stored text, and where its words are in the text as it is typed. */
@@ -68,7 +68,7 @@ export function mentionsAsWords(source: string): { text: string; mentions: reado
 /** How far into a link's words, as they are stored, the first `n` letters of them reach. */
 function storedLength(stored: string, n: number): number {
   let at = 0
-  for (; n > 0; n--) at += /^\\[\\[\]]/.test(stored.slice(at, at + 2)) ? 2 : 1
+  for (; n > 0; n--) at += /^\\[\\[\]`$]/.test(stored.slice(at, at + 2)) ? 2 : 1
   return at
 }
 

@@ -1,5 +1,5 @@
-import type { ObjectType } from '@ctws/contracts'
-import { mentionLink } from '@ctws/core'
+import type { ObjectType, UserId } from '@ctws/contracts'
+import { memberMention, mentionLink } from '@ctws/core'
 import {
   autocompletion,
   closeCompletion,
@@ -74,25 +74,32 @@ import {
   vimHoldsEscape,
   wholeLetters,
 } from './vim'
+import { space } from '../http/space'
 import { isMac } from '../keyboard/keys'
 import { isFocusFree } from '../ui/focusFree'
 import { usePhone } from '../ui/phone'
 import { mentionDisplay, type MentionDisplay } from './widgets'
 import './editor.css'
 
-/** One thing `@` offers: what it is, the words it is written with, and its kind's heading. */
-export type MentionOption = { type: ObjectType; id: string; title: string; section: string }
+/**
+ * One thing or member `@` offers: what it is, the words it is written with, its kind's heading, and
+ * what tells it from another of its name.
+ */
+export type MentionOption = { title: string; section: string; detail?: string } & (
+  { type: ObjectType; id: string } | { type: 'member'; id: UserId }
+)
 
 export type EditorMentions = MentionDisplay & {
   /**
    * What `@query` finds, in the order the app ranks it, and what the list says last where it
-   * offers only some of it.
+   * offers only some of it. `later` is when more is known: a list with no rows is asked for anew.
    */
   search: (query: string) => Promise<{
     options: readonly MentionOption[]
     lastLine: string | null
+    later?: Promise<unknown>
   }>
-  /** A row's mark in the list: the kind's icon, a person's initials. */
+  /** A row's mark in the list: the kind's icon, a person's photo or initials. */
   mark: (option: MentionOption) => HTMLElement
 }
 
@@ -240,10 +247,19 @@ async function offered(
   context: CompletionContext,
   from: number,
 ): Promise<CompletionResult | null> {
-  const { options: found, lastLine } = await mentions.search(
-    context.state.sliceDoc(from + 1, context.pos),
-  )
+  const {
+    options: found,
+    lastLine,
+    later,
+  } = await mentions.search(context.state.sliceDoc(from + 1, context.pos))
   if (context.aborted) return null
+  const { view } = context
+  if (found.length === 0 && view)
+    void later?.then(() => {
+      const { doc, selection } = view.state
+      if (view.hasFocus && doc === context.state.doc && selection.main.head === context.pos)
+        startCompletion(view)
+    })
   // Each kind's heading ranked where search puts it: by name alone, CodeMirror would sort them by
   // their letters, Communications before People.
   const sections = new Map<string, { name: string; rank: number }>()
@@ -254,9 +270,10 @@ async function offered(
       label: o.title,
       section: sections.get(o.section)!,
       type: o.type,
+      ...(o.detail !== undefined && { detail: o.detail }),
       // Stored as notes store a mention, a space after it as the text box gave one; drawn as
-      // its chip once the cursor leaves the line.
-      apply: `${mentionLink(o.type, o.id, o.title)} `,
+      // its chip once the cursor leaves the line, a member as the name alone.
+      apply: `${o.type === 'member' ? memberMention(o.title, o.id) : mentionLink(o.type, o.id, o.title)} `,
     }
     optionOf.set(completion, o)
     return completion
@@ -565,6 +582,7 @@ export default function MarkdownEditor({
         autocompletion({
           override: [mentionSource(mentions)],
           icons: false,
+          tooltipClass: () => (space.team ? 'cm-at-team' : ''),
           addToOptions: [
             {
               render: (completion) => {

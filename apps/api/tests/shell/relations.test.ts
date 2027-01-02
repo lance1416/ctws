@@ -194,6 +194,23 @@ describe('relations made by a mention', () => {
     expect(itemsOf(await related(ctx, 'person', mira.id), 'task')).toEqual([])
   })
 
+  it('is not made by a member of a team in the text, who is only a name there', async () => {
+    const { ctx, task, mira } = await setup()
+    const write = (notes: string) =>
+      ctx.app.inject({
+        method: 'PATCH',
+        url: `/api/v1/tasks/${task}`,
+        headers: ctx.authed,
+        payload: { notes },
+      })
+    // The same id as a thing's: the kind in the address decides.
+    const name = `[@Mira Chen](ctws://member/${mira.id})`
+    expect((await write(`${name} brings it.`)).statusCode).toBe(200)
+    expect(await related(ctx, 'task', task)).toEqual([])
+    expect((await write(`${name} asks ${mention(mira.id)}.`)).statusCode).toBe(200)
+    expect(itemsOf(await related(ctx, 'task', task), 'person')).toHaveLength(1)
+  })
+
   it("drops a mention of another account's thing, or of nothing, when read", async () => {
     const { ctx, task, mira } = await setup()
     const theirs = await secondUser(ctx, 'theirs@example.com')
