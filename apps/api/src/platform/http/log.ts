@@ -31,9 +31,12 @@ function causeOf(error: unknown, depth = 0): Record<string, unknown> | undefined
   }
 }
 
-/** A cause without its way through the code, which can differ between two tries. */
+/** Of the way to a failure, the place in this code: a query of anybody's fails in the library. */
+const placeOf = (at: string[]) => at.find((frame) => !/node_modules|node:/.test(frame)) ?? at[0]
+
+/** A cause by its place alone, as the rest of its way through the code can differ each time. */
 const kindOf = (said: unknown) =>
-  JSON.stringify(said, (key, value: unknown) => (key === 'at' ? undefined : value))
+  JSON.stringify(said, (key, value: unknown) => (key === 'at' ? placeOf(value as string[]) : value))
 
 /** Several failures at once, as a clean-up tells them: each cause once, and a few at most. */
 function causesOf(errors: unknown[], depth: number) {

@@ -52,12 +52,40 @@ it('says another failure, and the same one of other work, at once', () => {
 it('says each cause of several failures once, and is the same with more of them', () => {
   const failed = workLog(() => now)
   const [busy, gone] = [() => failure('55P03'), () => failure('42P01', 'Owen Park')]
-  failed('teams', new AggregateError([busy(), gone(), busy()], 'Marsh Lane'))
-  failed('teams', new AggregateError([busy(), busy(), gone(), gone()], 'Marsh Lane'))
+  const several = (...errors: Error[]) => new AggregateError(errors, 'Marsh Lane')
+  failed('teams', several(busy(), gone(), busy()))
+  failed('teams', several(busy(), busy(), gone(), gone()))
   expect(lines).toMatchObject([
     { cause: { name: 'AggregateError', errors: [{ code: '55P03' }, { code: '42P01' }] } },
   ])
   expect(JSON.stringify(lines)).not.toMatch(/Marsh Lane|Owen Park/)
-  failed('teams', new AggregateError([busy()], 'Marsh Lane'))
+  failed('teams', several(busy()))
+  expect(lines).toHaveLength(2)
+})
+
+it('says two failures apart that differ only in where they come from', () => {
+  const failed = workLog(() => now)
+  const [one, other] = [() => new Error('Marsh Lane'), () => new Error('Marsh Lane')]
+  for (const error of [one, other, one, other]) failed('teams', error())
+  expect(lines).toHaveLength(2)
+  failed('files', new AggregateError([one(), other(), one()], 'Marsh Lane'))
+  expect(lines[2]).toMatchObject({ cause: { errors: [{}, {}] } })
+})
+
+it('tells two queries that fail apart by who asked, as all fail in the same library', () => {
+  const failed = workLog(() => now)
+  const query = (asker: string, line: number) => {
+    const error = failure('42601')
+    error.stack = [
+      'Error: Marsh Lane',
+      '    at Query.run (file:///app/node_modules/drizzle-orm/session.js:73:11)',
+      `    at process.processTicksAndRejections (node:internal/process/task_queues:${line}:5)`,
+      `    at async ${asker} (file:///app/dist/server.js:${line}:3)`,
+    ].join('\n')
+    return error
+  }
+  failed('teams', query('homeOfOwner', 10))
+  failed('teams', query('removeForEver', 20))
+  failed('teams', query('homeOfOwner', 10))
   expect(lines).toHaveLength(2)
 })
