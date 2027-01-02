@@ -4,6 +4,9 @@ import { cityOf } from '@ctws/core/clock'
 /** The heading over the members `@` offers, before the kinds of things. */
 export const MEMBERS = 'Members'
 
+/** How long the things wait for the members, whose rows come before theirs. */
+export const MEMBERS_WAIT_MS = 1000
+
 /** A member `@` offers; `detail` says which one where the name alone does not. */
 export type OfferedMember = {
   type: 'member'

@@ -2,6 +2,7 @@ import type { LinkCandidate } from '@ctws/contracts'
 import { memberAddress, mentionAddress } from '@ctws/core'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import {
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -26,7 +27,7 @@ import { recentList } from '../search/recent'
 import { KIND_ORDER, KIND_WORDS } from '../search/view'
 import { useMembers } from '../teams/api'
 import { PersonMark } from '../teams/PersonMark'
-import { MEMBERS, membersNamed, type OfferedMember } from './members'
+import { MEMBERS, MEMBERS_WAIT_MS, membersNamed, type OfferedMember } from './members'
 
 /** How many of each kind the list offers. */
 const PER_KIND = 4
@@ -81,11 +82,22 @@ export function MentionArea({
     enabled: words !== '',
     placeholderData: keepPreviousData,
   })
-  // Asked for with the first letter after an `@`, as the things are; no row comes before they have
-  // been read, as theirs are first and would push the others down under a press.
+  // Asked for with the first letter after an `@`, as the things are. Their rows are first and would
+  // push the others down under a press: the things wait a moment for them, and where they come
+  // later than that, they are offered from the next letter on.
   const all = useMembers(words === '' ? null : space.team)
-  const open = asked !== null && asked.from !== dismissed && words !== '' && !all.isLoading
-  const members = open && hits.data ? membersNamed(words, all.data ?? [], userId) : []
+  const isLate = useLate(all.isLoading, MEMBERS_WAIT_MS)
+  const open =
+    asked !== null && asked.from !== dismissed && words !== '' && (!all.isLoading || isLate)
+  const hasThings = hits.data?.groups.some((g) => g.items.length > 0) ?? false
+  const [without, setWithout] = useState<string | null>(null)
+  const nowWithout =
+    open && all.isLoading && hasThings ? words : without === words && open ? without : null
+  if (nowWithout !== without) setWithout(nowWithout)
+  const members =
+    open && hits.data && !(nowWithout === words && hasThings)
+      ? membersNamed(words, all.data ?? [], userId)
+      : []
   const groups: { heading: string; items: (LinkCandidate | OfferedMember)[] }[] = open
     ? [
         { heading: MEMBERS, items: members.slice(0, PER_KIND) },
@@ -228,6 +240,20 @@ export function MentionArea({
       )}
     </div>
   )
+}
+
+/** Whether `waiting` has been so for `ms`. */
+function useLate(waiting: boolean, ms: number): boolean {
+  const [late, setLate] = useState(false)
+  useEffect(() => {
+    if (!waiting) return
+    const timer = setTimeout(() => setLate(true), ms)
+    return () => {
+      clearTimeout(timer)
+      setLate(false)
+    }
+  }, [waiting, ms])
+  return waiting && late
 }
 
 function MentionRow({

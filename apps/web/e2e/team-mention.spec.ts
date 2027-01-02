@@ -279,6 +279,150 @@ test('with vim’s keys: chosen in INSERT, and dw takes none of the address', as
   await expect(named(page)).toHaveText('@Maya Lindqvist')
 })
 
+test('Backspace, Delete and the keys for a word take a name whole, and Undo has it back', async ({
+  page,
+  newContext,
+}) => {
+  const { team, robin, idOf } = await harbour(page, async () => (await newContext()).newPage())
+  const maya = `[@Maya Lindqvist](ctws://member/${idOf('Maya')})`
+  const { stored } = await openNote(page, robin, `/t/${team}`, `${maya} and`)
+  const keys = async (...all: string[]) => {
+    for (const key of all) await page.keyboard.press(key)
+  }
+  // At the start of the line and of the text, then at the end of both, chosen from the list.
+  await lines(page).last().click()
+  await keys('Home', 'Delete')
+  await expect(lines(page).first()).toHaveText(' and')
+  await keys('ControlOrMeta+z')
+  await expect(lines(page).first()).toHaveText('@Maya Lindqvist and')
+  await keys('End')
+  await page.keyboard.type(' @ma')
+  await expect(options(page).first()).toHaveText(/Maya Lindqvist$/)
+  await enter(page)
+  await expect(lines(page).first()).toHaveText('@Maya Lindqvist and @Maya Lindqvist ')
+  await keys('Backspace', 'Backspace')
+  await expect(lines(page).first()).toHaveText('@Maya Lindqvist and ')
+  await keys('ControlOrMeta+z')
+  await expect(named(page)).toHaveCount(2)
+  await expect.poll(stored).toBe(`${maya} and ${maya}`)
+  await keys('ControlOrMeta+Backspace')
+  await expect.poll(stored).toBe(`${maya} and `)
+
+  // Out of its words by an arrow, the cursor looks to be before or after it, and is taken to be.
+  await keys('Home', 'ArrowRight', 'ArrowLeft', 'Backspace', 'End')
+  await page.keyboard.type('so')
+  await expect.poll(stored).toBe(`${maya} and so`)
+  for (let i = 0; i <= ' and so'.length; i++) await keys('ArrowLeft')
+  await keys('Backspace')
+  await expect.poll(stored).toBe(' and so')
+})
+
+test('one Undo after choosing a name has the letters typed back', async ({ page, newContext }) => {
+  const { team, robin } = await harbour(page, async () => (await newContext()).newPage())
+  const { stored } = await openNote(page, robin, `/t/${team}`, 'Ask ')
+  await write(page, '@ma')
+  await expect(options(page).first()).toHaveText(/Maya Lindqvist$/)
+  await enter(page)
+  await expect(named(page)).toHaveCount(1)
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(named(page)).toHaveCount(0)
+  await expect.poll(stored).toBe('Ask @ma')
+})
+
+test('with vim’s keys: Backspace in INSERT takes a name whole, x only a letter', async ({
+  page,
+  newContext,
+}) => {
+  const { team, robin, idOf } = await harbour(page, async () => (await newContext()).newPage())
+  await asking(page, null)('PATCH', '/auth/me', { vimKeys: true })
+  const maya = `[@Maya Lindqvist](ctws://member/${idOf('Maya')})`
+  const { stored } = await openNote(page, robin, `/t/${team}`, `Ask ${maya}`)
+  const mode = page.locator('footer[aria-label="Status"] [data-vim-mode]')
+  await lines(page).last().click()
+  await expect(mode).toContainText('NORMAL')
+  await page.keyboard.press('0')
+  for (const key of ['w', 'l', 'x']) await page.keyboard.press(key)
+  const less = await expect.poll(stored).not.toBe(`Ask ${maya}`).then(stored)
+  expect(less.length).toBe(`Ask ${maya}`.length - 1)
+  await page.keyboard.press('A')
+  await expect(mode).toContainText('INSERT')
+  await page.keyboard.press('Backspace')
+  await expect.poll(stored).toBe('Ask ')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('u')
+  await expect.poll(stored).toBe(less)
+})
+
+const MEMBERS = '**/api/v1/teams/this/members'
+/** The editor, and the text box where the editor could not be had. */
+for (const where of ['editor', 'text box'] as const) {
+  const begin = async (page: Page, newContext: () => Promise<Page>, body = 'Ask ') => {
+    const { team, robin } = await harbour(page, newContext)
+    if (where === 'text box') await page.route(/MarkdownEditor/, (r) => r.abort())
+    const { id } = await robin('POST', '/notes', { title: 'Playtest', body })
+    await page.goto(`/t/${team}/notes/${id}`)
+    const box =
+      where === 'editor'
+        ? page.locator('[data-markdown-editor] .cm-content')
+        : page.locator('textarea').and(page.getByRole('textbox', { name: 'Note' }))
+    await box.click()
+    await box.press('End')
+  }
+
+  test(`the things are offered where the members cannot be read, in the ${where}`, async ({
+    page,
+    newContext,
+  }) => {
+    await page.route(MEMBERS, (r) => r.fulfill({ status: 500, body: '{}' }))
+    await begin(page, async () => (await newContext()).newPage())
+    await page.keyboard.type('@ma')
+    await expect(options(page)).toHaveText([/Sketch the map$/, /How to make a build$/])
+  })
+
+  test(`members that are long in coming hold no list up, in the ${where}`, async ({
+    page,
+    newContext,
+  }) => {
+    let answer = () => {}
+    const held = new Promise<void>((done) => (answer = done))
+    await page.route(MEMBERS, async (r) => {
+      await held
+      await r.continue()
+    })
+    await begin(page, async () => (await newContext()).newPage())
+    await page.keyboard.type('@m')
+    await expect(options(page)).toHaveText([/Sketch the map$/, /How to make a build$/])
+    // There at last: no row moves under a press, and the next letter has them.
+    const there = page.waitForResponse(MEMBERS)
+    answer()
+    await there
+    await page.waitForTimeout(300)
+    await expect(options(page)).toHaveCount(2)
+    await page.keyboard.type('a')
+    await expect(options(page).first()).toHaveText(/Maya Lindqvist$/)
+    await expect(options(page)).toHaveCount(3)
+  })
+
+  test(`members that are long in coming open a list of their own, in the ${where}`, async ({
+    page,
+    newContext,
+  }) => {
+    let answer = () => {}
+    const held = new Promise<void>((done) => (answer = done))
+    await page.route(MEMBERS, async (r) => {
+      await held
+      await r.continue()
+    })
+    await begin(page, async () => (await newContext()).newPage())
+    await page.keyboard.type('@lindq')
+    await page.waitForTimeout(1500)
+    await expect(options(page)).toHaveCount(0)
+    answer()
+    // The note itself may be a second row by now, saved with these letters in it.
+    await expect(options(page).first()).toHaveText(/Maya Lindqvist$/)
+  })
+}
+
 test.describe('on a phone', () => {
   test.use({ viewport: PHONE, hasTouch: true })
 

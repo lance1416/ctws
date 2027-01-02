@@ -92,11 +92,12 @@ export type MentionOption = { title: string; section: string; detail?: string } 
 export type EditorMentions = MentionDisplay & {
   /**
    * What `@query` finds, in the order the app ranks it, and what the list says last where it
-   * offers only some of it.
+   * offers only some of it. `later` is when more is known: a list with no rows is asked for anew.
    */
   search: (query: string) => Promise<{
     options: readonly MentionOption[]
     lastLine: string | null
+    later?: Promise<unknown>
   }>
   /** A row's mark in the list: the kind's icon, a person's photo or initials. */
   mark: (option: MentionOption) => HTMLElement
@@ -246,10 +247,19 @@ async function offered(
   context: CompletionContext,
   from: number,
 ): Promise<CompletionResult | null> {
-  const { options: found, lastLine } = await mentions.search(
-    context.state.sliceDoc(from + 1, context.pos),
-  )
+  const {
+    options: found,
+    lastLine,
+    later,
+  } = await mentions.search(context.state.sliceDoc(from + 1, context.pos))
   if (context.aborted) return null
+  const { view } = context
+  if (found.length === 0 && view)
+    void later?.then(() => {
+      const { doc, selection } = view.state
+      if (view.hasFocus && doc === context.state.doc && selection.main.head === context.pos)
+        startCompletion(view)
+    })
   // Each kind's heading ranked where search puts it: by name alone, CodeMirror would sort them by
   // their letters, Communications before People.
   const sections = new Map<string, { name: string; rank: number }>()

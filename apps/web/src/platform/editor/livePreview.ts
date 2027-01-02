@@ -29,6 +29,7 @@ import {
   TableWidget,
 } from './widgets'
 import { BLOCK_MATH, INLINE_MATH } from './literal'
+import { wholeMention } from './wholeMention'
 
 /**
  * Markdown drawn as it will read, except where the cursor is: on the lines the selection touches
@@ -341,19 +342,20 @@ function link(
       )
       return true
     }
-    // On the cursor's line the words alone, as they were typed: its address is nobody's to read.
+    // On the cursor's line the words alone: its address is nobody's to read.
     const at = words.startsWith('@') ? 1 : 0
     out.push(hide.range(node.from, open.to))
     if (at) out.push(mark.range(open.to, open.to + at))
     if (open.to + at < close.from) out.push(style('cm-md-mention').range(open.to + at, close.from))
     out.push(hide.range(close.from, node.to))
+    escapes(node, out)
     return true
   }
   if (memberIn(address)) {
     out.push(hide.range(node.from, open.to), hide.range(close.from, node.to))
     if (open.to < close.from) out.push(style('cm-md-member').range(open.to, close.from))
+    escapes(node, out)
     if (active) return true
-    for (const { from } of node.getChildren('Escape')) out.push(hide.range(from, from + 1))
     tail(state, close.from, node.to, out)
     return true
   }
@@ -372,6 +374,11 @@ function link(
   if (!cursorIn && address.length - scheme > 1)
     out.push(Decoration.replace({ widget: new EllipsisWidget() }).range(url.from + scheme, url.to))
   return true
+}
+
+/** The `\` before a bracket, a backtick or a `$` of a mention's name: never read, so never shown. */
+function escapes(link: SyntaxNode, out: Range<Decoration>[]) {
+  for (const { from } of link.getChildren('Escape')) out.push(hide.range(from, from + 1))
 }
 
 /** An address on its own, as the reader links it: its `<` and `>` marks, on the cursor's line. */
@@ -628,6 +635,7 @@ export const livePreview = StateField.define<Preview>({
     EditorView.outerDecorations.from(field, (p) => p.outer),
     // A chip or a box is one thing to the cursor: it steps over it and deletes it whole.
     EditorView.atomicRanges.of((view) => view.state.field(field).atomic),
+    wholeMention((state) => state.field(field, false)?.atomic ?? null),
     // Up and down step over a drawn block, as CodeMirror moves by what is on screen: into it
     // instead, which shows its source.
     Prec.high(
