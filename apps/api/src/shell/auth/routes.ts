@@ -17,11 +17,12 @@ import {
   setTimezone,
 } from './service'
 import { profileOf, setProfile } from './profile'
+import { checkResetLink, resetPassword } from './reset'
 import { createSession, revokeOtherSessions, revokeSession } from './session'
 import { migrationPending } from '../migration'
 import type { Account } from './service'
 
-/** Registration, sign-in and sign-out: reachable without a session. */
+/** Registration, sign-in, sign-out and a new password by a link: reachable without a session. */
 export const publicAuthRoutes: FastifyPluginAsyncZod = async (app) => {
   const authLimit = signInLimits(app)
 
@@ -81,6 +82,14 @@ export const publicAuthRoutes: FastifyPluginAsyncZod = async (app) => {
       if (token) await revokeSession(app.db, token)
       clearSessionCookie(reply, app.env)
     }),
+
+    on(
+      api.auth.resetLook,
+      async (req) => checkResetLink(app.db, req.body.token, app.clock()),
+      authLimit,
+    ),
+
+    on(api.auth.reset, async (req) => resetPassword(app.db, req.body, app.clock()), authLimit),
   ])
 }
 

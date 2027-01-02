@@ -222,6 +222,9 @@ describe('call', () => {
       await said(() => call(api.auth.register, { body: { ...body, timezone: 'UTC' } })),
     ).toBeNull()
     expect(await said(() => call(api.auth.logout))).toBeNull()
+    const link = { token: 'x' }
+    expect(await said(() => call(api.auth.resetLook, { body: link }))).toBeNull()
+    expect(await said(() => call(api.auth.reset, { body: { ...link, password: 'x' } }))).toBeNull()
     accountIsShown(null)
     expect(await said(save)).toBeNull()
   })

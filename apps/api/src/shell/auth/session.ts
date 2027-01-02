@@ -1,20 +1,10 @@
 import { DAY_MS, type UserId } from '@ctws/contracts'
-import { createHash, randomBytes } from 'node:crypto'
 import { and, eq, gt, isNull, lt, ne } from 'drizzle-orm'
 import { v4 as uuidv4 } from 'uuid'
 import type { Queryable } from '../../platform/db/client'
+import { digest, newToken } from '../../platform/token'
 import { type Account, ACCOUNT, atHome, HOME_FIRST, IS_HOME } from './service'
 import { sessions, users, workspaceMembers, workspaces } from './tables'
-
-/**
- * The cookie carries a token; the database keeps only its SHA-256, so a leaked table or backup
- * holds no working session. A fast digest suffices: the token is random, with nothing to guess.
- */
-
-/** 32 random bytes, base64url. */
-const newToken = (): string => randomBytes(32).toString('base64url')
-
-const digest = (token: string): string => createHash('sha256').update(token).digest('hex')
 
 /** A live session is written back at most this often, not on every request. */
 const TOUCH_AFTER_MS = 3_600_000

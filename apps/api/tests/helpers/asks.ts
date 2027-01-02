@@ -131,6 +131,8 @@ export const ASKS: Record<Name, (theirs: Ids, mine: Ids) => readonly Ask[]> = {
   'auth.me': () => [{}],
   'auth.updateMe': () => [{ body: { givenName: 'Robin' } }],
   'auth.changePassword': () => [{ body: { current: PASSWORD, next: PASSWORD } }],
+  'auth.resetLook': () => [{ body: { token: 'guess' } }],
+  'auth.reset': () => [{ body: { token: 'guess', password: PASSWORD } }],
 
   'admin.listUsers': () => [{}],
   'admin.createUser': () => [
@@ -138,6 +140,7 @@ export const ASKS: Record<Name, (theirs: Ids, mine: Ids) => readonly Ask[]> = {
   ],
   'admin.getUser': (t) => [{ params: { id: t.user } }],
   'admin.updateUser': (t) => [{ params: { id: t.user }, body: { disabled: true } }],
+  'admin.resetLink': (t) => [{ params: { id: t.user } }],
 
   'projects.list': () => [{}, { query: { archived: 'true' } }, { query: { limit: 1 } }],
   'projects.get': (t) => [{ params: { id: t.project } }],

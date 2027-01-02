@@ -8,7 +8,7 @@ const STAMP = 'updated_at'
  * Every row of every table but the copies themselves, without the edit stamps: what a delete and
  * its restore must leave as it was. A mention is made again from its text, under a new id.
  */
-export async function everything(ctx: Harness) {
+export async function everything(ctx: Pick<Harness, 'db'>) {
   const { rows: tables } = await ctx.db.execute(sql`
     select tablename from pg_tables
     where schemaname = 'public' and tablename <> 'deletions' order by 1`)

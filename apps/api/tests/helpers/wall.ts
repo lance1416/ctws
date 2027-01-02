@@ -476,6 +476,7 @@ const REFUSED: Record<string, number> = {
   'admin.getUser 0': 403,
   'admin.createUser 0': 403,
   'admin.updateUser 0': 403,
+  'admin.resetLink 0': 403,
   // What is there was not deleted; the note that was is the last ask.
   'tombstones.get 0': 404,
   'tombstones.get 1': 404,
@@ -490,6 +491,9 @@ const REFUSED: Record<string, number> = {
   // A wrong password, an address that the question before took, and a token of someone's photo.
   'auth.login 0': 401,
   'auth.register 0': 409,
+  // A link that never was.
+  'auth.resetLook 0': 404,
+  'auth.reset 0': 404,
   'photos.restoreMine 1': 409,
   // Done by a question before: the account, and a name, are the same whatever it is about.
   'photos.restoreMine 0': 409,

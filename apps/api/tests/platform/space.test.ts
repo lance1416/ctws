@@ -514,6 +514,8 @@ describe('the table of endpoints', () => {
     api.auth.register,
     api.auth.login,
     api.auth.logout,
+    api.auth.resetLook,
+    api.auth.reset,
   ]
   const ENDPOINTS = Object.values(api)
     .flatMap((group) => Object.values(group) as Endpoint[])

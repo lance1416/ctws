@@ -101,8 +101,14 @@ export function accountIsShown(account: string | null): void {
   shown = account
 }
 
-/** These say who is signed in, whoever was. */
-const OF_NO_ACCOUNT: readonly Endpoint[] = [api.auth.register, api.auth.login, api.auth.logout]
+/** These say who is signed in, whoever was, or are for whoever has a link. */
+const OF_NO_ACCOUNT: readonly Endpoint[] = [
+  api.auth.register,
+  api.auth.login,
+  api.auth.logout,
+  api.auth.resetLook,
+  api.auth.reset,
+]
 
 /** Whose a write is: refused if the browser has signed in as another since. A read is anyone's. */
 const accountOf = (endpoint: Endpoint, options: CallOptions | undefined) =>

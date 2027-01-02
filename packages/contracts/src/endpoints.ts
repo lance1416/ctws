@@ -4,6 +4,7 @@ import {
   adminUser,
   adminUserListQuery,
   adminUserListResponse,
+  resetLinkResponse,
   userParams,
 } from './admin'
 import {
@@ -12,6 +13,8 @@ import {
   meResponse,
   registerBody,
   registrationResponse,
+  resetBody,
+  resetLookBody,
   updateMeBody,
   userResponse,
 } from './auth'
@@ -341,6 +344,22 @@ export const api = {
       refusals: [403],
       space: 'account',
     }),
+    resetLook: endpoint({
+      method: 'POST',
+      path: '/auth/reset/look',
+      summary: 'Whether a link to set a new password works; it is not used.',
+      body: resetLookBody,
+      ok: 204,
+      refusals: [404],
+    }),
+    reset: endpoint({
+      method: 'POST',
+      path: '/auth/reset',
+      summary: 'Set a new password with a link; every session of the account ends.',
+      body: resetBody,
+      ok: 204,
+      refusals: [404],
+    }),
   },
 
   admin: {
@@ -384,6 +403,16 @@ export const api = {
       ok: 200,
       response: adminUser,
       refusals: [403, 404, 409],
+      space: 'account',
+    }),
+    resetLink: endpoint({
+      method: 'POST',
+      path: '/admin/users/:id/reset-link',
+      summary: 'Make a link to set a new password, once, within 24 hours. It ends the one before.',
+      params: userParams,
+      ok: 200,
+      response: resetLinkResponse,
+      refusals: [403, 404],
       space: 'account',
     }),
   },

@@ -89,6 +89,16 @@ export const changePasswordBody = z
   })
   .strict()
 
+/**
+ * What a link carries. Any text is taken, so that a link cut short in a message is answered as one
+ * that does not work.
+ */
+const linkToken = z.string().min(1).max(200)
+
+export const resetLookBody = z.object({ token: linkToken }).strict()
+
+export const resetBody = z.object({ token: linkToken, password: newPassword }).strict()
+
 /** Whether this server takes a new account: a closed one still takes its very first. */
 export const registrationResponse = z.object({ open: z.boolean() })
 
