@@ -16,6 +16,7 @@ import { scoped, within } from '../../platform/db/scope'
 import { anyOf } from '../../platform/db/sql'
 import { groupBy } from '../../platform/values'
 import { projectNameSql } from '../../shell/projects'
+import { type Members, membersIn } from './members'
 import { type Exception, type Occurrence, occurrencesIn } from './occurrences'
 import { partsOf } from './parts'
 import { meetingExceptions, meetings } from './tables'
@@ -31,6 +32,7 @@ export type SeriesRow = typeof meetings.$inferSelect & {
   projectName: string | null
   attendees: Attendee[]
   deletedAttendees: DeletedAttendee[]
+  members: Members
   exceptions: Exception[]
 }
 
@@ -114,17 +116,23 @@ export type OccurrenceRow = Occurrence & {
   attendees: Attendee[]
   /** Of a date already held, who was there and has been deleted since. */
   deletedAttendees: { id: PersonId; name: string }[]
+  members: Members
 }
 
 type Selected = { meeting: typeof meetings.$inferSelect; projectName: string | null }
 
-/** Attaches attendees and exceptions to a page of series, one query each. */
-async function hydrate(q: Queryable, rows: Selected[]): Promise<SeriesRow[]> {
+/** Attaches who attends and the exceptions to a page of series, a query or two for each. */
+async function hydrate(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  rows: Selected[],
+): Promise<SeriesRow[]> {
   if (rows.length === 0) return []
   const ids = rows.map((r) => r.meeting.id)
-  const [attending, deleted, found] = await Promise.all([
+  const [attending, deleted, membersOf, found] = await Promise.all([
     attendeesOf(q, ids),
     deletedAttendeesOf(q, ids),
+    membersIn(q, workspaceId, ids),
     q.select().from(meetingExceptions).where(inArray(meetingExceptions.meetingId, ids)),
   ])
   const exceptionsOf = groupBy(
@@ -144,6 +152,7 @@ async function hydrate(q: Queryable, rows: Selected[]): Promise<SeriesRow[]> {
     projectName,
     attendees: attending.get(meeting.id) ?? [],
     deletedAttendees: deleted.get(meeting.id) ?? [],
+    members: membersOf(meeting),
     exceptions: exceptionsOf.get(meeting.id) ?? [],
   }))
 }
@@ -172,6 +181,7 @@ export function expand(series: SeriesRow, window: Window): OccurrenceRow[] {
     projectName: series.projectName,
     attendees: series.attendees,
     deletedAttendees: wereAt(series.deletedAttendees, o.startsAt),
+    members: series.members,
   }))
 }
 
@@ -202,7 +212,7 @@ export async function allSeries(q: Queryable, workspaceId: WorkspaceId): Promise
     .select({ meeting: meetings, projectName: projectNameSql(meetings.projectId) })
     .from(meetings)
     .where(scoped(meetings, workspaceId))
-  return hydrate(q, rows)
+  return hydrate(q, workspaceId, rows)
 }
 
 /** These series, in any order, with what each needs to be expanded. */
@@ -216,7 +226,7 @@ export async function seriesOf(
     .select({ meeting: meetings, projectName: projectNameSql(meetings.projectId) })
     .from(meetings)
     .where(within(scoped(meetings, workspaceId), sql`${meetings.id} = ${anyOf(ids)}`))
-  return hydrate(q, rows)
+  return hydrate(q, workspaceId, rows)
 }
 
 /** A page of the series that meet a window, each to be expanded over it whole. */
@@ -229,7 +239,7 @@ async function seriesPage(
   const span = spanOf(asked)
   const rows = await selectSeries(q, workspaceId, window).limit(span.limit).offset(span.offset)
   const { rows: page, ...info } = pageOf(rows, asked)
-  return { rows: await hydrate(q, page), ...info }
+  return { rows: await hydrate(q, workspaceId, page), ...info }
 }
 
 /** One live series in this workspace. Missing, deleted and foreign ids all read as not found. */
@@ -238,7 +248,7 @@ export async function getMeeting(
   workspaceId: WorkspaceId,
   id: MeetingId,
 ): Promise<SeriesRow> {
-  const [series] = await hydrate(q, await selectSeries(q, workspaceId, id))
+  const [series] = await hydrate(q, workspaceId, await selectSeries(q, workspaceId, id))
   if (!series) throw new NotFound('Meeting')
   return series
 }
@@ -386,7 +396,7 @@ export async function occurrencesBegun(
   workspaceId: WorkspaceId,
   window: Window,
 ): Promise<number> {
-  const series = await hydrate(q, await selectSeries(q, workspaceId, window))
+  const series = await hydrate(q, workspaceId, await selectSeries(q, workspaceId, window))
   return series
     .flatMap((s) => expand(s, window))
     .filter((o) => o.startsAt >= window.from && o.startsAt < window.to).length

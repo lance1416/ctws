@@ -563,8 +563,12 @@ export async function both(
   return { question, beside: near.answer, alone: far.answer }
 }
 
+/** A team's meeting takes its members and no people, and a private one the other way round. */
+const NO_PEOPLE: Record<Where, number> = { private: 200, 'own team': 422 }
+const NO_MEMBERS: Record<Where, number> = { private: 422, 'own team': 200 }
+
 /** What is refused about one's own things, by the endpoint and the number of the ask. */
-const REFUSED: Record<string, number> = {
+const REFUSED: Record<string, number | Record<Where, number>> = {
   // He is no admin.
   'admin.listUsers 0': 403,
   'admin.getUser 0': 403,
@@ -606,7 +610,12 @@ const REFUSED: Record<string, number> = {
   'unlinked.unlink 1': 409,
   'meetings.takeBack 1': 404,
   'meetings.continueAs 1': 404,
-  'meetings.continueAs 2': 404,
+  'meetings.continueAs 2': { private: 404, 'own team': 422 },
+  'meetings.continueAs 3': { private: 422, 'own team': 404 },
+  'meetings.create 2': NO_PEOPLE,
+  'meetings.create 3': NO_MEMBERS,
+  'meetings.update 2': NO_PEOPLE,
+  'meetings.update 3': NO_MEMBERS,
   'meetings.cancel 0': 404,
   'people.restorePhoto 1': 409,
   'people.removeAlias 1': 404,
@@ -675,7 +684,8 @@ function checkOwn(
     return
   }
   const status = answer.status < 300 ? 200 : answer.status
-  expect(status, question).toBe(REFUSED[`${name} ${n}`] ?? 200)
+  const refused = REFUSED[`${name} ${n}`] ?? 200
+  expect(status, question).toBe(typeof refused === 'number' ? refused : refused[ASKERS[asker]])
   const says = SAYS[`${name} ${n}`]
   if (says) expect(answer.body, question).toMatchObject(says(ASKERS[asker]))
   // The inbox is no thing to connect, which both worlds could get wrong in the same way too.

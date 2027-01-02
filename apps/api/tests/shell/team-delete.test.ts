@@ -365,9 +365,6 @@ describe('the files of a team', () => {
     const { id: owner } = await meOf(a)
     await a.db.execute(sql`update tasks set assignee_id = ${owner} where workspace_id = ${gone}`)
     await a.db.execute(sql`
-      insert into meeting_members (workspace_id, meeting_id, user_id)
-      select workspace_id, id, ${owner} from meetings where workspace_id = ${gone}`)
-    await a.db.execute(sql`
       insert into member_reminders
         (workspace_id, object_type, object_id, user_id, on_day, created_at)
       select workspace_id, 'meeting', id, ${owner}, '2026-12-30', ${START}
