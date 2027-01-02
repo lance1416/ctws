@@ -34,9 +34,12 @@ export type Endpoint = {
   refusals?: readonly Refusal[]
   /**
    * For whom it answers. Nothing said: a private workspace only. 'any': the workspace that the
-   * request names. 'account': the person, whatever workspace the page shows.
+   * request names. 'team': the team that the request names, and no private workspace. 'account':
+   * the person, whatever workspace the page shows.
    */
-  space?: 'any' | 'account'
+  space?: 'any' | 'account' | 'team'
+  /** Only for the owner of the workspace; a private one is its person's. */
+  owner?: true
   /** Left out of the published document. */
   hidden?: true
 }

@@ -249,6 +249,12 @@ export const ASKS: Record<Name, (theirs: Ids, mine: Ids) => readonly Ask[]> = {
   'photos.setMine': () => [{ query: WHOLE_PHOTO, body: PHOTO }],
   'photos.removeMine': () => [{}],
 
+  'teams.create': () => [{ body: { name: 'New', color: 'red' } }],
+  'teams.update': () => [{ body: { name: 'Changed' } }],
+  'teams.members': () => [{}],
+  'teams.removeMember': (t) => [{ params: { userId: t.user } }],
+  'teams.leave': () => [{}],
+
   'tombstones.get': (t) => [
     ...ofEach(t, (params) => ({ params })),
     { params: { type: 'note', id: t.deletedNote } },

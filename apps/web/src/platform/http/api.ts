@@ -126,7 +126,7 @@ const OF_NO_WORKSPACE: readonly Endpoint[] = [...OF_NO_ACCOUNT, api.auth.registr
 function workspaceFor(endpoint: Endpoint, options: CallOptions | undefined): WorkspaceId | null {
   if (endpoint.space === 'account' || OF_NO_WORKSPACE.includes(endpoint)) return null
   const workspace = options?.workspace ?? space.team
-  if (workspace && endpoint.space !== 'any') {
+  if (workspace && !endpoint.space) {
     // The page should not have asked: whoever wrote it reads which request it was.
     console.error(`Not sent: ${endpoint.method} ${endpoint.path} does not answer for a team`)
     throw new ApiError(403, 'A team does not have this.', undefined, TEAM_REFUSALS.privateOnly)
@@ -232,7 +232,7 @@ async function ask<E extends Endpoint, T>(
       headers,
       // The browser knows an answer by its address, which is the same in every workspace: going
       // back to a page, it would take the other workspace's for this one's.
-      ...(endpoint.space === 'any' ? { cache: 'no-store' } : {}),
+      ...(endpoint.space && endpoint.space !== 'account' ? { cache: 'no-store' } : {}),
       ...(sent !== undefined ? { body: sent } : file ? { body: file } : {}),
       ...(keepalive ? { keepalive } : {}),
       ...(options?.signal ? { signal: options.signal } : {}),

@@ -44,6 +44,8 @@ const ME = {
   outlineShown: true,
   readableLines: false,
   sourceView: false,
+  teams: [],
+  teamsOffered: false,
 }
 
 const json = (body: unknown, status = 200) =>

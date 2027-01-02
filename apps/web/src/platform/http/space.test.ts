@@ -75,8 +75,9 @@ describe('a page', () => {
 })
 
 type Pick = (table: typeof api) => Endpoint
-/** One that answers for a team, and one that does not. */
+/** One that answers for a team too, one for nothing else, and one that does not. */
 const OPEN: Pick = (table) => ({ ...table.projects.list, space: 'any' })
+const OF_A_TEAM: Pick = (table) => table.teams.members
 const CLOSED: Pick = (table) => {
   const { space: _, ...closed }: Endpoint = table.projects.list
   return closed
@@ -122,6 +123,16 @@ describe('a request', () => {
     )
   })
 
+  it('names the team to an endpoint that is for nothing else', async () => {
+    const members = (pathname: string, options?: CallOptions) =>
+      callFrom(pathname, OF_A_TEAM, { answer: json([]), ...options })
+    expect(await members(`/t/${T}/settings`)).toMatchObject({
+      sent: { [WORKSPACE_HEADER]: T },
+      error: null,
+    })
+    expect((await members('/', { workspace: T })).sent).toHaveProperty(WORKSPACE_HEADER, T)
+  })
+
   it('names none to an endpoint that is for the account, or for nobody yet', async () => {
     for (const name of ['me', 'registration', 'register', 'login', 'logout'] as const) {
       const { sent } = await callFrom(`/t/${T}/tasks`, (table) => table.auth[name])
@@ -153,7 +164,8 @@ describe('the browser’s own store of answers', () => {
   // By the address alone, one workspace's answer stands for the other's on the way back.
   it('is not used for what a workspace holds, on a private page too', async () => {
     for (const pathname of ['/', `/t/${T}/tasks`])
-      expect((await callFrom(pathname, OPEN)).cache).toBe('no-store')
+      for (const pick of [OPEN, OF_A_TEAM])
+        expect((await callFrom(pathname, pick)).cache).toBe('no-store')
   })
 
   it('is used for what is the same in every workspace', async () => {

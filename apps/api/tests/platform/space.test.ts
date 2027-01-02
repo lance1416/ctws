@@ -172,7 +172,7 @@ describe('the workspace of a request', () => {
     ) as [WorkspaceId, WorkspaceId]
     for (const workspaceId of [high, low]) {
       await a.db.insert(workspaces).values({ id: workspaceId, movedAt: joinedAt })
-      await a.db.insert(workspaceMembers).values({ workspaceId, userId, joinedAt })
+      await a.db.insert(workspaceMembers).values({ workspaceId, userId, role: 'owner', joinedAt })
     }
     const read = await ok(c, 'GET', '/auth/me')
     const signedIn = await ok(c, 'POST', '/auth/login', signIn('more@example.com'))
@@ -305,6 +305,8 @@ describe('the endpoints that answer for a team', () => {
     'tombstones.get',
     'deletions.list',
     'deletions.restore',
+    'deletions.remove',
+    'deletions.empty',
     'resources.of',
     'resources.pinned',
     'resources.create',
@@ -363,6 +365,22 @@ describe('the endpoints that answer for a team', () => {
     expect(names.sort()).toEqual([...OPEN].sort())
   })
 
+  it('and for nothing but a team are these', () => {
+    const names = (Object.keys(BY_NAME) as Name[]).filter((name) => BY_NAME[name].space === 'team')
+    const ofTeams = ['teams.leave', 'teams.members', 'teams.removeMember', 'teams.update']
+    expect(names.sort()).toEqual(ofTeams)
+  })
+
+  it('and for its owner alone are these', () => {
+    const names = (Object.keys(BY_NAME) as Name[]).filter((name) => BY_NAME[name].owner)
+    expect(names.sort()).toEqual([
+      'deletions.empty',
+      'deletions.remove',
+      'teams.removeMember',
+      'teams.update',
+    ])
+  })
+
   /**
    * What the team of `own` can hold, so that every open write has something of its own, and what to
    * ask where the questions for everybody are about things that only a person has.
@@ -402,13 +420,14 @@ describe('the endpoints that answer for a team', () => {
     const link = (name: string) => post('/resources', { owner, url: `https://example.com/${name}` })
     const resource = (await link('a')).id
     const otherResource = (await link('b')).id
-    const deletion = await remove(own, `/notes/${(await post('/notes', { body: 'Gone' })).id}`)
+    const deleted = async () => remove(own, `/notes/${(await post('/notes', { body: 'Gone' })).id}`)
+    const [deletion, otherDeletion] = [await deleted(), await deleted()]
     const ids = {
       ...idsOfNothing(mark),
       // The person's own, whom the team does not have.
       person,
       ...{ project, stage: stages[0].id, task, blocker, meeting, change, series, laterPart },
-      ...{ folder, note, relation, resource, otherResource, deletion },
+      ...{ folder, note, relation, resource, otherResource, deletion, otherDeletion },
     }
     const other = (await post('/relations', { from, to: { type: 'task', id: task } })).id
     const excerpt = sentenceOf(mark)

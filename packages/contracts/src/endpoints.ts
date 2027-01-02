@@ -197,6 +197,13 @@ import {
   resourcesResponse,
   updateResourceBody,
 } from './resource'
+import {
+  createTeamBody,
+  teamMemberParams,
+  teamMembersResponse,
+  teamResponse,
+  updateTeamBody,
+} from './team'
 import { tombstoneParams, tombstoneResponse } from './tombstone'
 import {
   deletedResponse,
@@ -830,6 +837,56 @@ export const api = {
       space: 'account',
     }),
   },
+  teams: {
+    create: endpoint({
+      method: 'POST',
+      path: '/teams',
+      summary: 'Make a team, with the account as its owner. For an admin, where teams are on.',
+      body: createTeamBody,
+      ok: 201,
+      response: teamResponse,
+      refusals: [403, 422],
+      space: 'account',
+    }),
+    update: endpoint({
+      method: 'PATCH',
+      path: '/teams/this',
+      summary: 'Rename the team of this request, or change its colour.',
+      body: updateTeamBody,
+      ok: 200,
+      response: teamResponse,
+      space: 'team',
+      owner: true,
+    }),
+    members: endpoint({
+      method: 'GET',
+      path: '/teams/this/members',
+      summary: 'Who is in the team: the owner, then the others in the order in which they joined.',
+      ok: 200,
+      response: teamMembersResponse,
+      space: 'team',
+    }),
+    removeMember: endpoint({
+      method: 'DELETE',
+      path: '/teams/this/members/:userId',
+      summary:
+        'Take somebody out of the team; what they wrote stays. Somebody who is not in it is out ' +
+        'already. The owner stays.',
+      params: teamMemberParams,
+      ok: 204,
+      refusals: [409],
+      space: 'team',
+      owner: true,
+    }),
+    leave: endpoint({
+      method: 'POST',
+      path: '/teams/this/leave',
+      summary: 'Leave the team; what the account wrote stays. The owner stays.',
+      ok: 204,
+      refusals: [409],
+      space: 'team',
+    }),
+  },
   tombstones: {
     get: endpoint({
       method: 'GET',
@@ -874,6 +931,8 @@ export const api = {
       params: deletionParams,
       ok: 204,
       refusals: [404, 409],
+      space: 'any',
+      owner: true,
     }),
     empty: endpoint({
       method: 'DELETE',
@@ -885,6 +944,8 @@ export const api = {
       ok: 200,
       response: emptiedResponse,
       refusals: [409],
+      space: 'any',
+      owner: true,
     }),
   },
   resources: {

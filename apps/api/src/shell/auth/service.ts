@@ -65,7 +65,9 @@ export async function registerUser(
       await tx
         .insert(workspaces)
         .values({ id: workspaceId, createdAt: opts.now, movedAt: opts.now })
-      await tx.insert(workspaceMembers).values({ workspaceId, userId, joinedAt: opts.now })
+      await tx
+        .insert(workspaceMembers)
+        .values({ workspaceId, userId, role: 'owner', joinedAt: opts.now })
       await createInbox(tx, { workspaceId, now: opts.now })
       return { userId, workspaceId, role: user!.role }
     })

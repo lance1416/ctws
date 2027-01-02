@@ -1,0 +1,146 @@
+import {
+  type ProjectColor,
+  type Team,
+  type TeamMember,
+  type TeamRole,
+  type UserId,
+  workspaceId as workspaceIdSchema,
+  type WorkspaceId,
+} from '@ctws/contracts'
+import { and, asc, eq, isNull, sql } from 'drizzle-orm'
+import type { Queryable, Tx } from '../../platform/db/client'
+import { newId } from '../../platform/db/ids'
+import { NotFound } from '../../platform/errors'
+import { nameForOthers, needName } from '../auth/profile'
+import { HOME_FIRST, IS_HOME } from '../auth/service'
+import { users, workspaceMembers, workspaces } from '../auth/tables'
+import { createInbox } from '../projects/service'
+import { OwnerStaysError } from './errors'
+
+/*
+ * Whatever changes who is in a team takes its locks in one order: the account, then the workspace,
+ * then the membership. A join shares the workspace with other joins; the end of a membership does
+ * not share it, so it waits for a join of the same person, and sees it.
+ */
+
+/**
+ * Puts the person in the workspace, unless they are in it. The release before takes the oldest
+ * membership for the person's own workspace, so this one is always later than that, whatever the
+ * clock says.
+ */
+async function addMember(
+  tx: Tx,
+  { workspaceId, userId, role }: { workspaceId: WorkspaceId; userId: UserId; role: TeamRole },
+  now: Date,
+): Promise<void> {
+  const [home] = await tx
+    .select({ joinedAt: workspaceMembers.joinedAt })
+    .from(workspaceMembers)
+    .innerJoin(workspaces, IS_HOME)
+    .where(eq(workspaceMembers.userId, userId))
+    .orderBy(...HOME_FIRST)
+    .limit(1)
+  const joinedAt = new Date(Math.max(now.getTime(), home ? home.joinedAt.getTime() + 1 : 0))
+  await tx
+    .insert(workspaceMembers)
+    .values({ workspaceId, userId, role, joinedAt })
+    .onConflictDoNothing({ target: [workspaceMembers.workspaceId, workspaceMembers.userId] })
+}
+
+/** Makes a team with its Inbox; who makes it is its owner, and needs a name. */
+export async function createTeam(
+  tx: Tx,
+  { by, now }: { by: UserId; now: Date },
+  input: { name: string; color: ProjectColor },
+): Promise<WorkspaceId> {
+  await needName(tx, by, undefined)
+  const workspaceId = newId(workspaceIdSchema)
+  await tx.insert(workspaces).values({
+    id: workspaceId,
+    kind: 'team',
+    name: input.name,
+    color: input.color,
+    createdAt: now,
+    movedAt: now,
+  })
+  await addMember(tx, { workspaceId, userId: by, role: 'owner' }, now)
+  await createInbox(tx, { workspaceId, now })
+  return workspaceId
+}
+
+/**
+ * Makes the person a member, who needs a name; nothing changes for one who is in the team already.
+ * Throws for a workspace that is not an open team.
+ */
+export async function join(tx: Tx, team: WorkspaceId, userId: UserId, now: Date): Promise<void> {
+  await needName(tx, userId, undefined)
+  const [open] = await tx
+    .select({ id: workspaces.id })
+    .from(workspaces)
+    .where(
+      and(eq(workspaces.id, team), eq(workspaces.kind, 'team'), isNull(workspaces.deletedUntil)),
+    )
+    .for('share')
+  if (!open) throw new NotFound('Team')
+  await addMember(tx, { workspaceId: team, userId, role: 'member' }, now)
+}
+
+/** Takes the person out of the team; refused for its owner. Who is not in it is out already. */
+export async function endMembership(tx: Tx, team: WorkspaceId, userId: UserId): Promise<void> {
+  await tx
+    .select({ id: workspaces.id })
+    .from(workspaces)
+    .where(eq(workspaces.id, team))
+    .for('no key update')
+  const isThis = and(eq(workspaceMembers.workspaceId, team), eq(workspaceMembers.userId, userId))
+  const [member] = await tx
+    .select({ role: workspaceMembers.role })
+    .from(workspaceMembers)
+    .where(isThis)
+  if (member?.role === 'owner') throw new OwnerStaysError()
+  await tx.delete(workspaceMembers).where(isThis)
+}
+
+/** Changes the name or the colour of a team, for its owner. */
+export async function updateTeam(
+  db: Queryable,
+  team: WorkspaceId,
+  patch: { name?: string | undefined; color?: ProjectColor | undefined },
+): Promise<Team> {
+  const [row] = await db
+    .update(workspaces)
+    .set(patch)
+    .where(eq(workspaces.id, team))
+    .returning({ name: workspaces.name, color: workspaces.color })
+  // The database holds a team to a name and a colour.
+  return { id: team, name: row!.name!, color: row!.color!, role: 'owner' }
+}
+
+/** The owner first, then in the order in which they joined. */
+export async function membersOf(db: Queryable, team: WorkspaceId): Promise<TeamMember[]> {
+  const rows = await db
+    .select({
+      id: users.id,
+      givenName: users.givenName,
+      middleName: users.middleName,
+      familyName: users.familyName,
+      avatarId: users.avatarId,
+      timezone: users.timezone,
+      role: workspaceMembers.role,
+      joinedAt: workspaceMembers.joinedAt,
+    })
+    .from(workspaceMembers)
+    .innerJoin(users, eq(users.id, workspaceMembers.userId))
+    .where(eq(workspaceMembers.workspaceId, team))
+    .orderBy(
+      sql`${workspaceMembers.role} = 'owner' desc`,
+      asc(workspaceMembers.joinedAt),
+      asc(users.id),
+    )
+  return rows.map(({ givenName, middleName, familyName, joinedAt, ...row }) => ({
+    ...row,
+    // Nobody gets in without one, and a name cannot be emptied.
+    name: nameForOthers({ givenName, middleName, familyName })!,
+    joinedAt: joinedAt.toISOString(),
+  }))
+}

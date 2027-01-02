@@ -34,6 +34,7 @@ import {
 } from './shell/resources'
 import { type OutsidePictures, outsideRoutes } from './shell/outside'
 import { migrationRoutes } from './shell/migration'
+import { teamRoutes } from './shell/teams'
 import { tombstoneRoutes } from './shell/tombstones'
 import { deletionRoutes, sweepDeletions } from './shell/deletions'
 import { acceptFileBodies, photoRoutes, sweepFiles } from './shell/files'
@@ -127,6 +128,8 @@ export async function buildApp(opts: {
           ...(config?.refusals ? { 'x-refusals': config.refusals } : {}),
           ...(config?.forAccount ? { 'x-for-account': true } : {}),
           ...(config?.privateOnly ? { 'x-private-only': true } : {}),
+          ...(config?.teamOnly ? { 'x-team-only': true } : {}),
+          ...(config?.ownerOnly ? { 'x-owner-only': true } : {}),
         },
       }
     },
@@ -200,6 +203,7 @@ export async function buildApp(opts: {
         })
         await authed.register(outsideRoutes)
         await authed.register(adminRoutes)
+        await authed.register(teamRoutes)
         await authed.register(projectRoutes, { columns, goesWith })
         await authed.register(linkRoutes, { registry, sources: connections })
         await authed.register(timelineRoutes, { registry, sources })

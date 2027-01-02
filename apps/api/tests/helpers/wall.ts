@@ -44,22 +44,23 @@ export const NOW = new Date(`${TODAY}T10:00:00Z`)
 const COMMON = 'zzmine'
 export const A_NAME = 'zzaprivate'
 const NEVER = '00000000-0000-7000-8000-000000000000' as WorkspaceId
-const { notAMember: NOT_A_MEMBER, privateOnly: PRIVATE_ONLY } = TEAM_REFUSALS
+const NOT_A_MEMBER = TEAM_REFUSALS.notAMember
 const UUID = /[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/g
 
 /**
  * Reads first, then writes, the reads again for what the writes left, and deletes from the last
- * kind to the first: a project goes last.
+ * kind to the first: a project goes last. Then he leaves his team, and signs out.
  */
 const STEPS = (() => {
   const all = Object.keys(ASKS) as Name[]
+  const last: Name[] = ['teams.leave', 'auth.logout']
   const by = (...methods: string[]) =>
-    all.filter((n) => methods.includes(ENDPOINTS[n].method) && n !== 'auth.logout')
+    all.filter((n) => methods.includes(ENDPOINTS[n].method) && !last.includes(n))
   const step = (again: string) => (name: Name) => [name, again] as const
   return [
     ...[...by('GET'), ...by('POST', 'PUT', 'PATCH')].map(step('')),
     ...by('GET').map(step(' after the writes')),
-    ...[...by('DELETE').reverse(), 'auth.logout' as const].map(step('')),
+    ...[...by('DELETE').reverse(), ...last].map(step('')),
   ]
 })()
 
@@ -122,6 +123,8 @@ export async function personOf(
   // A has another zone than the others, for a day that is read in the wrong one.
   const own = await secondUser(ctx, email, name === 'a' ? 'Pacific/Auckland' : 'Europe/London')
   const me = await ok<{ id: string; workspaceId: WorkspaceId }>(own, 'GET', '/auth/me')
+  // In both instances, as who is put in a team needs one and it is told of the account.
+  await ok(own, 'PATCH', '/auth/me', { givenName: `Asker ${name.toUpperCase()}` })
   const markOf = (where: Where) => `${wordOf(name, where)} ${COMMON}`
   const nothing = (where: Where) => ({ id: NEVER, ids: idsOfNothing(markOf(where)), by: me.id })
 
@@ -155,7 +158,7 @@ export async function instance(store: ReturnType<typeof memoryStore>) {
   const ctx = await appWithUser('host@example.com', {
     clock: clock.now,
     storage: store.store,
-    env: { authRateLimitMax: 10_000, authCeiling: 10_000 },
+    env: { authRateLimitMax: 10_000, authCeiling: 10_000, teams: true },
   })
   const inject = ctx.app.inject.bind(ctx.app) as (asked: object) => unknown
   ctx.app.inject = ((asked: object) => {
@@ -413,6 +416,9 @@ function scrub(res: Answer, whose: Record<string, Places>) {
 function strangeIn(res: Answer, asker: Asker, places: readonly Place[]): string[] {
   const person = beside.askers[asker]
   const mine = [person.user, ...places.flatMap(({ id, by }) => [id, by])]
+  // In their team each sees who the other is.
+  const mate = MATES[asker]
+  if (mate && places.includes(person['own team'])) mine.push(beside.askers[mate].user)
   if (isPicture(res)) {
     const keys = [...stored.kept].filter(([, { body }]) => body.equals(res.rawPayload))
     const isMine = keys.some(([key]) => mine.some((id) => key.includes(id)))
@@ -434,6 +440,24 @@ function strangeIn(res: Answer, asker: Asker, places: readonly Place[]): string[
   ]
 }
 
+/**
+ * The account's own page names the teams it is in, whichever page asks, so what it says of them is
+ * not the same in both worlds. They are looked at here, and taken out of the answer.
+ */
+function withoutTeams(res: Answer, world: World, asker: Asker): Answer {
+  const mate = MATES[asker]
+  const people = [asker, ...(mate ? [mate] : [])].map((name) => world.askers[name])
+  const his = people.map((one) => one['own team'].id).filter((id) => id !== NEVER)
+  const { teams, ...rest } = res.json() as { teams: { id: WorkspaceId }[] }
+  expect(teams.map(({ id }) => id).sort(), asker).toEqual(his.sort())
+  const body = JSON.stringify(rest)
+  return Object.create(res, {
+    body: { value: body },
+    json: { value: () => rest },
+    headers: { value: { ...res.headers, 'content-length': String(Buffer.byteLength(body)) } },
+  }) as Answer
+}
+
 /** As whom a question is sent: with which header, in this world. */
 type As = (world: World, person: Person) => Harness
 
@@ -450,7 +474,9 @@ export async function both(
 ) {
   const ask = async (world: World) => {
     const person = world.askers[asker]
-    const { res, sent } = await send(as(world, person), name, pick(world, person))
+    const { res: whole, sent } = await send(as(world, person), name, pick(world, person))
+    const isMe = name === 'auth.me' || name === 'auth.updateMe'
+    const res = isMe && whole.statusCode === 200 ? withoutTeams(whole, world, asker) : whole
     const mate = MATES[asker]
     const whose = { ...(mate && { mate: world.askers[mate] }), theirs: world.a, mine: person }
     return { res, sent, answer: scrub(res, whose) }
@@ -477,6 +503,10 @@ const REFUSED: Record<string, number> = {
   'admin.createUser 0': 403,
   'admin.updateUser 0': 403,
   'admin.resetLink 0': 403,
+  // Nor may he make a team, and the owner of one stays in it.
+  'teams.create 0': 403,
+  'teams.removeMember 0': 409,
+  'teams.leave 0': 409,
   // What is there was not deleted; the note that was is the last ask.
   'tombstones.get 0': 404,
   'tombstones.get 1': 404,
@@ -546,9 +576,18 @@ const IMPERSONAL: readonly Name[] = [
   'tasks.reviewWeeks',
 ]
 
-/** Whether the endpoint does not answer for a team at all. */
-const isClosedIn = (where: Where, name: Name) =>
-  where === 'own team' && !isForAccount(name) && !ENDPOINTS[name].space
+/** Why the endpoint is closed to him whatever he asks it about; null when it is open. */
+function closedTo(asker: Asker, name: Name): string | null {
+  const { space, owner } = ENDPOINTS[name]
+  const isMember = asker === 'e'
+  if (isForAccount(name)) return null
+  if (ASKERS[asker] === 'private') return space === 'team' ? TEAM_REFUSALS.teamOnly : null
+  if (!space) return TEAM_REFUSALS.privateOnly
+  if (isMember && owner) return TEAM_REFUSALS.ownerOnly
+  // He left when it was asked about the things of the others.
+  if (isMember && name === 'teams.leave') return NOT_A_MEMBER
+  return null
+}
 
 /** The reads that had something of his own to say to an asker. */
 const spoke = new Set<string>()
@@ -560,8 +599,9 @@ function checkOwn(
   asker: Asker,
   { beside: answer, question }: Awaited<ReturnType<typeof both>>,
 ) {
-  if (isClosedIn(ASKERS[asker], name)) {
-    expect(answer, question).toMatchObject({ status: 403, body: { type: PRIVATE_ONLY } })
+  const closed = closedTo(asker, name)
+  if (closed) {
+    expect(answer, question).toMatchObject({ status: 403, body: { type: closed } })
     return
   }
   const status = answer.status < 300 ? 200 : answer.status
@@ -663,7 +703,7 @@ export function theWall(asker: keyof typeof TITLES): void {
   describe('afterwards', () => {
     it('he had something of his own in each read that is open to him', () => {
       const silent = (Object.keys(ASKS) as Name[])
-        .filter((name) => ENDPOINTS[name].method === 'GET' && !isClosedIn(ASKERS[asker], name))
+        .filter((name) => ENDPOINTS[name].method === 'GET' && !closedTo(asker, name))
         .filter((name) => !IMPERSONAL.includes(name) && !spoke.has(name))
       expect(silent).toEqual([])
     })

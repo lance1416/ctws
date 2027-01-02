@@ -17,7 +17,7 @@ export const projectColors = [
   'teal',
   'pink',
 ] as const
-const projectColor = z.enum(projectColors)
+export const projectColor = z.enum(projectColors)
 export type ProjectColor = z.infer<typeof projectColor>
 
 /** One or two characters on the square; taken from the name unless given. */

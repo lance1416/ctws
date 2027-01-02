@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { userId, workspaceId } from './id'
 import { canonicalTimeZone, instant } from './common'
+import { teamResponse } from './team'
 
 /** Instance roles: an admin manages accounts, a member does not. */
 export const ROLES = ['admin', 'member'] as const
@@ -159,6 +160,10 @@ export const meResponse = userResponse.extend({
   readableLines: z.boolean(),
   /** Whether a note is shown as its Markdown source. */
   sourceView: z.boolean(),
+  /** The teams the account is in, in the order in which it joined them. */
+  teams: z.array(teamResponse),
+  /** Whether the account may make a team on this server. */
+  teamsOffered: z.boolean(),
 })
 
 export type MeResponse = z.infer<typeof meResponse>

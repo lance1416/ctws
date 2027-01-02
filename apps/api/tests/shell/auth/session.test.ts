@@ -30,7 +30,8 @@ beforeAll(async () => {
   `)
   workspaceId = (made.rows as { id: WorkspaceId }[])[0]!.id
   await ctx.db.execute(sql`
-    insert into workspace_members (workspace_id, user_id) values (${workspaceId}, ${userId})
+    insert into workspace_members (workspace_id, user_id, role)
+    values (${workspaceId}, ${userId}, 'owner')
   `)
 }, 120_000)
 
@@ -169,7 +170,8 @@ describe('sliding expiry', () => {
     const id = (rows.rows as { id: UserId }[])[0]!.id
     await ctx.db.execute(sql`
       with home as (insert into workspaces (id) values (gen_random_uuid()) returning id)
-      insert into workspace_members (workspace_id, user_id) select id, ${id} from home`)
+      insert into workspace_members (workspace_id, user_id, role)
+      select id, ${id}, 'owner' from home`)
     return id
   }
 
