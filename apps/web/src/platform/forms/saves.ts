@@ -154,13 +154,9 @@ export function keepForm<V>(key: string, words: { values: V; opened: V } | null)
 /** The forms that could not be saved, out of sight of whoever pressed Save; the newest first. */
 export const failedForms = () => failures
 
-/**
- * Closes what is said of them; the words stay kept, for when their page is opened again. A page that
- * is closed to the person is not, so there they still count.
- */
+/** Closes what is said of them; the words stay kept, for when their page is opened again. */
 export function dismissFailedForms(): void {
-  for (const h of held.values())
-    if (h.failed) Object.assign(h, { failed: null, dismissed: !isClosed() })
+  for (const h of held.values()) if (h.failed) Object.assign(h, { failed: null, dismissed: true })
   changed()
 }
 
@@ -393,13 +389,14 @@ export function leaveForms(): void {
 /**
  * Whether leaving loses what is held: a value written in place that is not saved, or a form that
  * nobody sees and that is on its way or failed. Not one whose failure was said and closed: its
- * words stay in the tab, and are there again with the page they were written on.
+ * words stay in the tab, and are there again with the page they were written on. That page cannot
+ * be opened again once it is closed to the person, so then they count.
  */
 const isLeft = (h: Held) =>
   h.values !== null &&
   !h.landed &&
-  !h.dismissed &&
-  (h.inPlace !== null || h.failed !== null || (h.state.busy && !h.onScreen))
+  (!h.dismissed || isClosed()) &&
+  (h.inPlace !== null || h.failed !== null || h.dismissed || (h.state.busy && !h.onScreen))
 
 /** A form that is saved and still drawn, until the page it goes to is there. */
 const isClosing = (h: Held) => h.landed && !h.inPlace && h.onScreen !== null
