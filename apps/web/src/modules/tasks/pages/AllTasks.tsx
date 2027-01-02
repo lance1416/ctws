@@ -104,6 +104,7 @@ export function AllTasks() {
   const filtered = isFiltered(listed)
   const trees = isTrees(listed, text.text)
   const found = data && !trees ? narrowed(open, data, listed, text.text, today) : []
+  const narrowedBy = JSON.stringify([listed, text.text])
   const foundIn = (p: ProjectResponse) => found.filter((t) => t.task.projectId === p.id)
   const inProject = open.filter((t) => t.task.projectId === listed.project && !t.isParent)
   const count = trees ? inProject.length : found.length
@@ -160,13 +161,20 @@ export function AllTasks() {
                     from={data}
                     phone={phone}
                     reminded={listed.reminder}
+                    narrowedBy={narrowedBy}
                   />
                 )}
               </Groups>
             ) : (
               <Flat found={found}>
                 {(tasks) => (
-                  <FoundTasks tasks={tasks} from={data} phone={phone} reminded={listed.reminder} />
+                  <FoundTasks
+                    tasks={tasks}
+                    from={data}
+                    phone={phone}
+                    reminded={listed.reminder}
+                    narrowedBy={narrowedBy}
+                  />
                 )}
               </Flat>
             )}

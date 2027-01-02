@@ -9,6 +9,7 @@ import { projectTasksQuery } from '../api'
 import { useTaskActions } from '../hooks/useTaskActions'
 import type { OpenTask } from '../logic/allTasks'
 import { waitingOn } from '../logic/blockedLabel'
+import { FOUND } from '../logic/ownWrites'
 import { toggleDoneTarget } from '../logic/status'
 import { flatten, type FlatRow } from '../logic/tree/flatten'
 import { MoveTask } from './MoveTask'
@@ -30,6 +31,8 @@ type Props = {
   from: AllTasksResponse
   /** Each says the day of its reminder. */
   reminded: boolean
+  /** The search and the filters that leave these, as one text. */
+  narrowedBy: string
 }
 
 /** Tasks out of their trees, each a row that says what it is part of. */
@@ -48,6 +51,7 @@ function DeskRows({
   tasks,
   from,
   reminded,
+  narrowedBy,
   onMove,
 }: Props & { onMove: (t: TaskResponse) => void }) {
   const actions = useTaskActions()
@@ -56,7 +60,8 @@ function DeskRows({
   const handles = useRowRefs()
   const { openId: asked, setOpenId } = useTaskParam()
   const byId = new Map(tasks.map((t) => [t.task.id, t]))
-  const openId = useOwnTask(asked, asked !== null && byId.has(asked))
+  const own = useOwnTask(asked, asked !== null && byId.has(asked))
+  const { openId } = own
   const pane = useRowPane({
     rows: handles,
     tasks: tasks.map((t) => t.task),
@@ -64,6 +69,10 @@ function DeskRows({
     openId,
     setOpenId,
     heading: pageHeading,
+    leavesBy: FOUND,
+    // A reminder is the person's own too, whoever's the task is.
+    narrowedBy: `${narrowedBy} ${openId && reminded ? from.reminders[openId] : ''}`,
+    elsewhere: own,
   })
   const [activeId, setActiveId] = useState<TaskId | null>(null)
   const tabId = activeId && byId.has(activeId) ? activeId : tasks[0]?.task.id

@@ -1,5 +1,5 @@
 import { idFrom, taskId, type TaskResponse, type TaskId } from '@ctws/contracts'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useIsShown } from '../../../../platform/ui/InOrder'
 import { INSPECT, useInspectFromLink } from '../../../../shell/inspector'
@@ -112,12 +112,42 @@ export function useTaskParam() {
   return { openId: task === null ? null : idFrom(taskId, task), setOpenId }
 }
 
+/** The lists on the page that have a task that is open, the one that had it first before the rest. */
+const holders = new Map<TaskId, readonly object[]>()
+const heard = new Set<() => void>()
+const hear = (run: () => void) => {
+  heard.add(run)
+  return () => void heard.delete(run)
+}
+const hold = (id: TaskId, change: (was: readonly object[]) => readonly object[]) => {
+  const now = change(holders.get(id) ?? [])
+  if (now.length > 0) holders.set(id, now)
+  else holders.delete(id)
+  for (const run of heard) run()
+}
+
 /**
  * The open task of the page, for one of its lists: null in every list but that which has it, or had
- * it when it was opened, so that the others do not close it as gone.
+ * it when it was opened, so that the others do not close it as gone. It is open in one of them only:
+ * on its way from one to another both can have it, and then it stays in the first.
  */
-export function useOwnTask(asked: TaskId | null, isHere: boolean): TaskId | null {
+export function useOwnTask(asked: TaskId | null, isHere: boolean) {
+  const [me] = useState(() => ({}))
   const [own, setOwn] = useState<TaskId | null>(null)
-  if (asked && isHere && own !== asked) setOwn(asked)
-  return isHere || own === asked ? asked : null
+  const first = useSyncExternalStore(hear, () => (asked ? holders.get(asked)?.[0] : undefined))
+  useLayoutEffect(() => {
+    if (!asked || !isHere) return
+    hold(asked, (was) => [...was, me])
+    return () => hold(asked, (was) => was.filter((m) => m !== me))
+  }, [asked, isHere, me])
+  const isElsewhere = first !== undefined && first !== me
+  const isOpenHere = isHere && !isElsewhere
+  if (asked && isOpenHere && own !== asked) setOwn(asked)
+  return {
+    openId: isOpenHere || (own === asked && !isHere) ? asked : null,
+    /** Another list of the page has it. */
+    isElsewhere,
+    /** Leaves it to that one. */
+    leave: () => setOwn(null),
+  }
 }

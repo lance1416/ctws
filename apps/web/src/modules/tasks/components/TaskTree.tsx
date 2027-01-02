@@ -137,7 +137,7 @@ export function TaskTree({
     onRevealed: setActiveId,
   })
   const own = useOwnTask(asked, asked !== null && byId.has(asked))
-  const openId = among ? own : asked
+  const openId = among ? own.openId : asked
   // The pane can move or delete its task: focus then goes to a neighbouring row, not to <body>.
   const pane = useRowPane({
     rows: handles,
@@ -146,6 +146,7 @@ export function TaskTree({
     openId,
     setOpenId,
     heading: pageHeading,
+    ...(among && { elsewhere: own }),
   })
   const openTask = pane.openTask
   const decides = inInbox && !among

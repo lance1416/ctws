@@ -148,12 +148,67 @@ it.each(['search', 'checkbox', 'range', 'color'])('a box of type %s holds no tex
   expect(hands.areBusy()).toBe(false)
 })
 
-it('says what is written in for as long as the focus is in the editor', () => {
-  expect(hands.writtenIn()).toEqual([])
-  into(Object.assign(new Box(), { closest: (of: string) => (of === '.cm-editor' ? {} : null) }))
-  vi.advanceTimersByTime(10 * 60_000)
+/** A text in the editor, whose element is `of`. */
+const textIn = (of: object) =>
+  Object.assign(new Box(), { closest: (wanted: string) => (wanted === '.cm-editor' ? of : null) })
+
+it.each(['keydown', 'pointerdown', 'input'])(
+  'an editor is written in from the first %s on, for as long as the focus is in it',
+  (type) => {
+    into(textIn({}))
+    // It took the caret by itself.
+    expect(hands.writtenIn()).toEqual([])
+    does(type)
+    vi.advanceTimersByTime(10 * 60_000)
+    expect(hands.writtenIn()).toEqual([ID])
+    active = null
+    expect(hands.writtenIn()).toEqual([])
+  },
+)
+
+it('the press that puts the caret in an editor is a press in it', () => {
+  const text = textIn({})
+  does('pointerdown', {}, text)
+  into(text)
   expect(hands.writtenIn()).toEqual([ID])
+})
+
+it('an editor that is left and come to again is not written in until the next key', () => {
+  const text = textIn({})
+  into(text)
+  does('keydown', { key: 'a' })
+  const away = new Box()
   active = null
+  does('focusout', { relatedTarget: away }, text)
+  into(away)
+  does('keydown', { key: 'a' })
+  into(text)
+  expect(hands.writtenIn()).toEqual([])
+  does('keydown', { key: 'a' })
+  expect(hands.writtenIn()).toEqual([ID])
+})
+
+it('an editor stays written in while another window is looked at, or its own search', () => {
+  const editor = {}
+  const text = textIn(editor)
+  into(text)
+  does('keydown', { key: 'a' })
+  // The window goes, and the caret is still there.
+  does('focusout', { relatedTarget: null })
+  does('focusin')
+  expect(hands.writtenIn()).toEqual([ID])
+  const search = textIn(editor)
+  active = null
+  does('focusout', { relatedTarget: search }, text)
+  into(search)
+  expect(hands.writtenIn()).toEqual([ID])
+})
+
+it('a key in one editor says nothing of another that the focus goes to', () => {
+  const text = textIn({})
+  into(text)
+  does('keydown', { key: 'a' })
+  into(textIn({}))
   expect(hands.writtenIn()).toEqual([])
 })
 
