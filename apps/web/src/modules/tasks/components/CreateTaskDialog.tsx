@@ -38,6 +38,7 @@ import { PickOne } from '../../../platform/ui/inline'
 import { Modal } from '../../../platform/ui/Modal'
 import { DateDecisions, StatusRadios } from './TaskFields'
 import { TaskPeople } from './TaskPeople'
+import { useMembers } from '../../../shell/teams'
 import { NewPerson } from './TaskPerson'
 import { useComposing } from '../../../platform/keyboard/composition'
 import {
@@ -101,7 +102,10 @@ export function CreateTaskDialog({
   const { people: held = [], person: heldPerson = null, ...task } = form.values
   const [people, setPeople] = useState(held)
   /** Whose it is to be, in a team. */
-  const [person, setPerson] = useState(heldPerson)
+  const [picked, setPerson] = useState(heldPerson)
+  const team = useMembers(picked ? space.team : null).data
+  // Who has left since this was begun is not asked for.
+  const person = picked && team && !team.some((m) => m.id === picked.id) ? null : picked
 
   // The deadline is held as the instant the contract takes; with no time said, its day's end.
   const { register, handleSubmit, setValue, watch } = useForm<
