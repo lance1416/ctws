@@ -3,6 +3,7 @@ import { OneLine } from '../../platform/ui/OneLine'
 import { CollapseIcon } from '../../platform/ui/icons'
 import { usePage, type Crumbs } from './page'
 import { placeOf, type Place } from './places'
+import { useHasSwitch } from '../teams/WorkspaceSwitch'
 import { KIND_TEXT } from '../../platform/ui/kinds'
 
 /**
@@ -13,16 +14,21 @@ export function Breadcrumbs() {
   const { pathname } = useLocation()
   const place = placeOf(pathname)
   const page = usePage('useCrumbs')
+  // Beside the switch there is less room: the place is cut too, to its icon and a “…” at the least.
+  const isNarrow = useHasSwitch()
   return (
     <nav aria-label="Location" className="flex min-w-0 items-center gap-1.5 text-ui text-muted">
       {place && (
-        <Link to={place.to} className="flex shrink-0 items-center gap-1.5 hover:text-ink">
+        <Link
+          to={place.to}
+          className={`flex items-center gap-1.5 hover:text-ink ${isNarrow ? 'min-w-9' : 'shrink-0'}`}
+        >
           <place.icon
             size={14}
             aria-hidden="true"
-            className={place.kind ? KIND_TEXT[place.kind] : ''}
+            className={`shrink-0 ${place.kind ? KIND_TEXT[place.kind] : ''}`}
           />
-          <span>{place.label}</span>
+          <span className="truncate">{place.label}</span>
         </Link>
       )}
       {/* Keyed by the route, so the page's hook is always the same one in a mounted trail. */}

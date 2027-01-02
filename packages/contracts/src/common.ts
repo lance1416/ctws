@@ -132,6 +132,9 @@ export const ifStillOf = <Shape extends z.ZodRawShape>(shape: Shape) =>
 /** The `type` of that refusal; its `by` is the name of who it was, null when nobody is known. */
 export const CHANGED_SINCE = 'urn:ctws:problem:changed-since'
 
+/** The `type` of the refusal when Cloudflare Access is in front and the request has no proof of it. */
+export const ACCESS_REQUIRED = 'urn:ctws:problem:access-required'
+
 /**
  * What a body was written from: each text it may have had by then, told by the one change
  * from it to the body, and by the number of the save that wrote it, null for the text last read.

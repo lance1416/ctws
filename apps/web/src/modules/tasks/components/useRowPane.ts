@@ -1,10 +1,15 @@
-import { idFrom, taskId, type TaskId } from '@ctws/contracts'
-import { useQuery } from '@tanstack/react-query'
+import { idFrom, taskId, type TaskId, type TaskResponse } from '@ctws/contracts'
+import { useMutationState, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Steps } from '../../../platform/ui/PanelHead'
 import { isGone } from '../../../platform/http/gone'
 import { isFocusFree } from '../../../platform/ui/focusFree'
-import { stillThereQuery, taskQuery } from '../api'
+import { useUndo } from '../../../platform/ui/undo'
+import { useMe } from '../../../shell/auth'
+import { focusPageName } from '../../../shell/layout'
+import { type ProjectTasks, stillThereQuery, taskKeys, taskQuery } from '../api'
+import { deletedByOther } from '../logic/groupWords'
+import { IN_A_PROJECT, isTakenHere, type Written } from '../logic/ownWrites'
 import { useHasUnsavedNotes } from './useTaskNotes'
 
 /**
@@ -143,11 +148,63 @@ function useSteps(
 }
 
 /**
+ * The open task of somebody in a team, once it has left its list and not by this page: another
+ * member moved, finished or deleted it while it was being read. It stays, as its own read has it,
+ * until the person closes it or that read finds it deleted. `narrowedBy` is what the person has the
+ * list show: with another one than it was last seen by, they took it off themselves.
+ */
+function useLeftByOther(
+  id: TaskId,
+  isMissing: boolean,
+  { leavesBy, narrowedBy }: { leavesBy: readonly Written[]; narrowedBy: string },
+) {
+  const qc = useQueryClient()
+  const isInATeam = (useMe().data?.teams?.length ?? 0) > 0
+  // Decided once, as it leaves: what the person writes in it after that does not close it.
+  const [left, setLeft] = useState<{ id: TaskId; isKept: boolean } | null>(null)
+  let now = isMissing ? left : null
+  const seen = useRef({ narrowedBy, trees: [] as TaskResponse[][] })
+  if (!isMissing) {
+    const lists = qc.getQueriesData<Pick<ProjectTasks, 'tasks'>>({ queryKey: taskKeys.lists })
+    const having = lists.flatMap(([, list]) =>
+      list?.tasks.some((t) => t.id === id) ? [list.tasks] : [],
+    )
+    seen.current = { narrowedBy, trees: having.length > 0 ? having : seen.current.trees }
+  }
+  if (isMissing && now?.id !== id)
+    now = {
+      id,
+      isKept:
+        isInATeam &&
+        seen.current.narrowedBy === narrowedBy &&
+        !isTakenHere(id, leavesBy, seen.current.trees, qc.isMutating() > 0),
+    }
+  if (now !== left) setLeft(now)
+  const isKept = now?.isKept === true
+  const own = useQuery({ ...taskQuery(id), enabled: isKept, staleTime: 0 })
+  // Deleted from its own pane: no list is left whose row would go and close it.
+  const isDeletedHere =
+    useMutationState({
+      filters: {
+        status: 'success',
+        predicate: (m) => m.meta?.gone?.some((key) => key.includes(id)) === true,
+      },
+    }).length > 0
+  return {
+    isKept: isKept && !isDeletedHere,
+    task: isKept && !own.isFetching ? own.data : undefined,
+    isDeleted: isKept && isGone(own.error),
+  }
+}
+
+/**
  * A list of tasks and the pane one of them is open in. The pane's task is looked up in the list on
- * each render, so one that has left it (deleted, moved, finished off the page) closes its pane;
- * nobody took that step, so the open id is put right in place. Closed, focus goes back to the row
- * it was opened from; when the pane takes its task away, to a neighbouring row. A task deleted
- * elsewhere while its notes have words not yet saved stays open as it was, and they with it.
+ * each render, so one that the person took off it (deleted, moved, finished off the page) closes
+ * its pane; nobody took that step, so the open id is put right in place. Closed, focus goes back to
+ * the row it was opened from; when the pane takes its task away, to a neighbouring row. What
+ * another member does to it leaves it open, unless they delete it: the foot says so then, and the
+ * focus goes to no other task. Deleted elsewhere while its notes have words not yet saved, it stays
+ * open as it was, and they with it.
  */
 export function useRowPane<T extends { id: TaskId }>({
   rows,
@@ -156,6 +213,9 @@ export function useRowPane<T extends { id: TaskId }>({
   openId,
   setOpenId,
   heading,
+  leavesBy = IN_A_PROJECT,
+  narrowedBy = '',
+  elsewhere,
 }: {
   /** The list's rows, from `useRowRefs`. */
   rows: RowRefs
@@ -166,20 +226,42 @@ export function useRowPane<T extends { id: TaskId }>({
   setOpenId: (id: TaskId | null, options?: { replace?: boolean }) => void
   /** Where focus goes when no row is left. */
   heading: () => HTMLElement | null
+  /** What of a task can take it off this list, as the person writes it. */
+  leavesBy?: readonly Written[]
+  /** The person's own search and filters, as one text. */
+  narrowedBy?: string
+  /** For one of several lists on a page, whether another has the open task, to leave it to that. */
+  elsewhere?: { isElsewhere: boolean; leave: () => void }
 }) {
   const focus = useFocusAfterRemoval({ rows, heading, open: openId })
   const found = tasks.find((t) => t.id === openId)
-  const last = useRef(found)
+  const last = useRef<T | TaskResponse | undefined>(found)
   if (found) last.current = found
   const id = openId ?? idFrom(taskId, '')
   const isUnsaved = useHasUnsavedNotes(id)
-  const isMissing = settled && !found && isUnsaved && last.current?.id === openId
-  const there = useQuery({ ...stillThereQuery(id), enabled: isMissing })
-  const openTask = found ?? (isMissing && !there.isSuccess ? last.current : undefined)
+  const isMissing = settled && !found && openId !== null && last.current?.id === openId
+  const other = useLeftByOther(id, isMissing, { leavesBy, narrowedBy })
+  if (other.task) last.current = other.task
+  const isLost = isMissing && isUnsaved && !other.isKept
+  const there = useQuery({ ...stillThereQuery(id), enabled: isLost })
+  const stays = other.isKept ? !other.isDeleted || isUnsaved : isLost && !there.isSuccess
+  const isGivenUp = other.isKept && elsewhere?.isElsewhere === true
+  const openTask = found ?? (isMissing && stays && !isGivenUp ? last.current : undefined)
+  const say = useUndo()
+  const wasDeleted = other.isKept && other.isDeleted ? last.current : undefined
   useEffect(() => {
-    if (openId && settled && !openTask) setOpenId(null, { replace: true })
+    if (!openId || !settled || openTask) return
+    if (isGivenUp) return elsewhere?.leave()
+    setOpenId(null, { replace: true })
+    if (!wasDeleted || !('title' in wasDeleted)) return
+    say.news(deletedByOther(wasDeleted.title))
+    focus.forget(openId)
+    // Once the pane is gone. Not to a row: the next key would be for another task.
+    setTimeout(() => {
+      if (isFocusFree(null)) focusPageName()
+    }, 0)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- setOpenId may be new each render; this reacts to the data.
-  }, [openId, openTask, settled])
+  }, [openId, openTask, settled, isGivenUp])
   return {
     focus,
     openTask,

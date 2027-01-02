@@ -34,7 +34,8 @@ export const LONG_SAVE = { bodyLimit: 8 * 1024 * 1024 }
 /**
  * Pairs an endpoint with its handler. The handler returns the success body (nothing for a 204);
  * the status is the endpoint's own unless the handler sets another it declares. A 201 says where
- * the new thing is read, by the endpoint's `location`.
+ * the new thing is read, by the endpoint's `location`. One that sends the answer itself returns
+ * `reply`, or an empty answer is sent over its own while that is on its way.
  */
 export const on = <E extends Endpoint>(
   endpoint: E,

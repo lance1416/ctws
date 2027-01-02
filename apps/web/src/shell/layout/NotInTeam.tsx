@@ -14,10 +14,10 @@ export function NotInTeam() {
   const goTo = useGoToSpace()
   const path = pathname + search + hash
   return (
-    <div className="flex flex-1 items-start justify-center p-6 max-lg:p-0 lg:pt-16">
+    <div className="flex flex-1 items-start justify-center">
       <section
         aria-label={title}
-        className="flex w-full max-w-xl items-start gap-3.5 rounded-container border border-line bg-panel p-5"
+        className="flex w-65 max-w-full flex-col items-start gap-3 rounded-container border border-line bg-panel p-5"
       >
         <span
           aria-hidden="true"
@@ -25,7 +25,7 @@ export function NotInTeam() {
         >
           <PrivateIcon size={16} />
         </span>
-        <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
+        <div className="flex max-w-full flex-col items-start gap-1.5">
           <h1 tabIndex={-1} className="text-subject wrap-anywhere text-ink focus:outline-none">
             {title}
           </h1>
@@ -48,4 +48,4 @@ export function NotInTeam() {
   )
 }
 
-export const notInTeam: PageHandle = { useCrumbs: () => [{ label: useTitle(), icon: PrivateIcon }] }
+export const notInTeam: PageHandle = { useCrumbs: () => [{ label: useTitle() }] }

@@ -5,7 +5,7 @@ import { isDatabaseAway } from '../db/away'
 import { isCheckViolation } from '../db/sql'
 import { DomainError, type ErrorKind } from '../errors'
 import { logFailure } from './log'
-import { plainProblem, sendProblem } from './problem'
+import { plainProblem, RefusedError, sendProblem } from './problem'
 
 const STATUS: Record<ErrorKind, number> = {
   unauthenticated: 401,
@@ -27,6 +27,7 @@ export function problemOf(error: DomainError): Problem {
 }
 
 export function handleError(error: FastifyError, req: FastifyRequest, reply: FastifyReply): void {
+  if (error instanceof RefusedError) return sendProblem(reply, error.problem)
   if (error instanceof DomainError) {
     const problem = problemOf(error)
     if (problem.status >= 500) logFailure(req, problem.status, error)

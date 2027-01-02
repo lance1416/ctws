@@ -75,6 +75,11 @@ services:
       # Where this deploy is reached, for the page's share tags (DEPLOY.md section 1). Unset: the
       # tags that need a full address are left out, and the rest of the page is the same.
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}
+      # Cloudflare Access in front of this deploy: the team domain (example.cloudflareaccess.com)
+      # and the Application Audience (AUD) Tag. With both, the server itself refuses whatever did
+      # not come through Access, also over the home network. Empty: the check is off.
+      ACCESS_TEAM_DOMAIN: ${ACCESS_TEAM_DOMAIN:-}
+      ACCESS_AUD: ${ACCESS_AUD:-}
       BACKUPS_DIR: /backups
       # Cards for the links you attach: the server visits each linked page (DEPLOY.md section 1).
       LINK_CARDS: ${LINK_CARDS:-false}

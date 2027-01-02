@@ -12,6 +12,7 @@ import { UnreadPane } from '../../../shell/detail'
 import { useShowInInspector } from '../../../shell/inspector'
 import { MORE_PATH, PhoneHead } from '../../../shell/layout'
 import { useRegistry } from '../../../shell/registry'
+import { A_DAY } from '../logic/ownWrites'
 import { isFromToday } from '../logic/wrapUp'
 import { dayTasksQuery, taskQuery, untouchedPlanQuery } from '../api'
 import { TaskDetail } from '../components/TaskDetail'
@@ -73,6 +74,7 @@ function DayWrapUp({
     openId,
     setOpenId,
     heading: () => document.getElementById('wrap-up-heading'),
+    leavesBy: A_DAY,
   })
   const opened = useQuery({ ...taskQuery(openId as TaskId), enabled: openId !== null && !phone })
   const opens: OpensTask = {

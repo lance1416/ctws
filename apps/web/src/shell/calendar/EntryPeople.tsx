@@ -1,15 +1,17 @@
 import { space } from '../../platform/http/space'
-
 import { PersonMark, usePersonShort } from '../teams'
 import type { Placed } from './dayParts'
 
 /** A meeting's marks before the rest are only counted. */
 const MARKS = 5
 
-/** In a team: a task has a person, or nobody; a meeting names members when not all of them come. */
+/**
+ * In a team: a task has a person, or nobody; a meeting names members when not all of them come, and
+ * nobody when those have all left.
+ */
 const isTask = (entry: Placed) => entry.type === 'task'
 export const hasPeople = (entry: Placed) =>
-  space.team !== null && (isTask(entry) || (entry.members?.length ?? 0) > 0)
+  space.team !== null && (isTask(entry) || entry.members !== null)
 
 /** Whose an entry of a team's calendar is, on the line under its name. */
 export const EntryPeople = (props: { entry: Placed; className: string }) =>
@@ -38,6 +40,12 @@ function People({ entry, className }: { entry: Placed; className: string }) {
                 <PersonMark person={m} />
               </span>
             ))}
+            {members.length === 0 && (
+              <>
+                <PersonMark person={null} />
+                <span className="truncate text-muted">Nobody</span>
+              </>
+            )}
             <span className="sr-only">{members.map(short).join(', ')}</span>
             {members.length > MARKS && (
               <span

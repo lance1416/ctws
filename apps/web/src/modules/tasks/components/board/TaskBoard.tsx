@@ -31,6 +31,7 @@ import { ByStageIcon, ByStatusIcon, NewIcon, PLACE_ICON } from '../../../../plat
 import { Segmented } from '../../../../platform/ui/Segmented'
 import { useTimeZone } from '../../../../shell/auth'
 import { useEveryProject } from '../../../../shell/projects'
+import { useRegistry } from '../../../../shell/registry'
 import { projectTasksQuery, type ProjectTasks } from '../../api'
 import { useTaskActions } from '../../hooks/useTaskActions'
 import {
@@ -222,6 +223,7 @@ function Board({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- about the tasks arriving, not the folds' handlers.
   }, [all])
+  const hasReview = useRegistry().pinned.some((p) => p.to === '/review')
   const opened = (status: TaskStatus) => !SIDE_STATUSES.includes(status) || sides.has(status)
   const shown = new Map(
     BOARD_ORDER.filter(opened).map((status) => [
@@ -425,7 +427,8 @@ function Board({
                 counts={counts}
                 top={status === 'todo' ? add : undefined}
                 bottom={
-                  status === 'done' && (
+                  status === 'done' &&
+                  hasReview && (
                     <Link
                       to="/review"
                       className="flex h-7 items-center gap-1.5 rounded-control px-1.5 text-meta font-medium text-muted hover:bg-hover hover:text-ink"

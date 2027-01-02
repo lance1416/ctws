@@ -1,6 +1,6 @@
 import fastifyRateLimit from '@fastify/rate-limit'
-import type { FastifyInstance, FastifyReply, FastifyRequest, onRequestHookHandler } from 'fastify'
-import { plainProblem, sendProblem } from './problem'
+import type { FastifyInstance, FastifyRequest, onRequestHookHandler } from 'fastify'
+import { plainProblem, RefusedError } from './problem'
 
 const CSRF_HEADER = 'x-ctws-client'
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
@@ -39,7 +39,7 @@ export async function registerGuards(app: FastifyInstance): Promise<void> {
 
   // Postgres holds neither a NUL nor half a surrogate pair: they are refused here, not by the
   // write that would fail on them.
-  app.addHook('preValidation', async (req, reply) => {
+  app.addHook('preValidation', async (req) => {
     const sent = [req.body, req.query, req.params]
     const has = (test: (text: string) => boolean) => sent.some((part) => holds(part, test))
     const detail = has((text) => text.includes('\0'))
@@ -47,20 +47,20 @@ export async function registerGuards(app: FastifyInstance): Promise<void> {
       : has((text) => LONE_SURROGATE.test(text))
         ? 'Text cannot contain half of a character (a lone surrogate).'
         : null
-    if (detail) return sendProblem(reply, plainProblem(400, detail))
+    if (detail) throw new RefusedError(plainProblem(400, detail))
   })
 
   // CSRF: a browser cannot send a custom header cross-origin without a preflight, and no origin
   // is allowed one.
-  app.addHook('onRequest', async (req, reply) => {
-    if (requiresCsrfHeader(req.method)) return clientHeaderOnly(req, reply)
+  app.addHook('onRequest', async (req) => {
+    if (requiresCsrfHeader(req.method)) await clientHeaderOnly(req)
   })
 }
 
 /** Refuses a request without the client's header; also for a read that must not be an `<img>`'s. */
-export async function clientHeaderOnly(req: FastifyRequest, reply: FastifyReply): Promise<void> {
+export async function clientHeaderOnly(req: FastifyRequest): Promise<void> {
   if (req.headers[CSRF_HEADER]) return
-  return sendProblem(reply, plainProblem(403, `Missing ${CSRF_HEADER} header`))
+  throw new RefusedError(plainProblem(403, `Missing ${CSRF_HEADER} header`))
 }
 
 /**
@@ -79,6 +79,6 @@ export function ceiling(
     window.count += 1
     if (window.count <= max) return
     reply.header('retry-after', Math.ceil((window.until - now) / 1000))
-    return sendProblem(reply, plainProblem(429, detail))
+    throw new RefusedError(plainProblem(429, detail))
   }
 }

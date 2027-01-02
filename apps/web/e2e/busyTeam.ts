@@ -72,5 +72,5 @@ export async function busyTeam(
   const meetingId = await meeting('Playtest', `${days.later}T19:00`, {
     members: [idOf('Robin'), idOf('Owen')],
   })
-  return { ...people, projectId, drawing, meetingId }
+  return { ...people, projectId, drawing, meetingId, idOf }
 }

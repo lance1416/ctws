@@ -1,6 +1,14 @@
+import {
+  deleteCharBackward,
+  deleteCharForward,
+  deleteGroupBackward,
+  deleteGroupForward,
+  history,
+  undo,
+} from '@codemirror/commands'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { ensureSyntaxTree } from '@codemirror/language'
-import { EditorSelection, EditorState } from '@codemirror/state'
+import { EditorSelection, EditorState, type Transaction } from '@codemirror/state'
 import type { Decoration } from '@codemirror/view'
 import { describe, expect, it } from 'vitest'
 import { focusMoved, livePreview, previewDecorations } from './livePreview'
@@ -204,6 +212,25 @@ describe('the live preview', () => {
     expect(here).toContainEqual(['Mira Chen', 'cm-md-mention'])
     expect(here).toContainEqual(['[', 'hidden'])
     expect(here).toContainEqual(['](ctws://person/01a18f86-c7d2-7431-b071-f14f685fdd6f)', 'hidden'])
+  })
+
+  it('draws a member as the name, on the cursor’s line and off it, never the address', () => {
+    const address = '](ctws://member/01a18f86-c7d2-7431-b071-f14f685fdd6f)'
+    for (const text of [
+      `With [@Maya Lindqvist${address} to‸day`,
+      `With [@Maya Lindqvist${address} today\n\n‸`,
+    ]) {
+      const all = drawn(text)
+      expect(all, text).toContainEqual(['[', 'hidden'])
+      expect(all, text).toContainEqual(['@Maya Lindqvist', 'cm-md-member'])
+      expect(all, text).toContainEqual([address, 'hidden'])
+      expect(all.map(([, what]) => what).join(' '), text).not.toMatch(/Widget|cm-md-link/)
+    }
+    const off = drawn(String.raw`[@Maya \[art\]${address}.` + '\n\n‸')
+    expect(off.filter(([words]) => words === '\\')).toEqual([
+      ['\\', 'hidden'],
+      ['\\', 'hidden'],
+    ])
   })
 
   it('draws the tag of a line that became a task on the cursor’s line too, and no other', () => {
@@ -520,5 +547,75 @@ describe('the live preview', () => {
     expect(away).toContainEqual(['```ts', 'CodeHeadWidget'])
     expect(away).toContainEqual(['```', 'hidden'])
     expect(drawn('```ts\nconst a‸ = 1\n```').some(([, w]) => w === 'CodeHeadWidget')).toBe(false)
+  })
+})
+
+describe('a mention as one thing to the keys that delete', () => {
+  const ID = '01a18f86-c7d2-7431-b071-f14f685fdd6f'
+  const MENTIONS = [`[@Maya Lindqvist](ctws://member/${ID})`, `[@Mira Chen](ctws://person/${ID})`]
+  type Key = typeof deleteCharBackward
+
+  /** The text while it is written in, after each of `keys` in turn, the cursor at `‸`. */
+  function after(text: string, ...keys: Key[]) {
+    const at = text.indexOf('‸')
+    let state = EditorState.create({
+      doc: text.replace('‸', ''),
+      selection: EditorSelection.cursor(at),
+      extensions: [markdown({ base: markdownLanguage }), history(), livePreview],
+    })
+    ensureSyntaxTree(state, state.doc.length, 5000)
+    state = state.update({ effects: focusMoved.of(true) }).state
+    const target = {
+      get state() {
+        return state
+      },
+      dispatch: (tr: Transaction) => (state = tr.state),
+    }
+    for (const key of keys) key(target as unknown as Parameters<Key>[0])
+    const { head } = state.selection.main
+    return `${state.sliceDoc(0, head)}‸${state.sliceDoc(head)}`
+  }
+  const undone = undo as Key
+
+  it.each(MENTIONS)('takes %s whole, at the edges of the text too', (at) => {
+    expect(after(`Ask ${at}‸ now`, deleteCharBackward)).toBe('Ask ‸ now')
+    expect(after(`Ask ‸${at} now`, deleteCharForward)).toBe('Ask ‸ now')
+    expect(after(`${at}‸`, deleteCharBackward)).toBe('‸')
+    expect(after(`‸${at}`, deleteCharForward)).toBe('‸')
+    expect(after(`one\n${at}‸\ntwo`, deleteCharBackward)).toBe('one\n‸\ntwo')
+    expect(after(`${at}${at}‸`, deleteCharBackward)).toBe(`${at}‸`)
+  })
+
+  it.each(MENTIONS)('takes %s as a word', (at) => {
+    expect(after(`Ask ${at}‸`, deleteGroupBackward)).toBe('Ask ‸')
+    expect(after(`Ask ${at} ‸now`, deleteGroupBackward)).toBe('Ask ‸now')
+    expect(after(`Ask ${at}.‸`, deleteGroupBackward)).toBe('Ask ‸')
+    expect(after(`Ask‸ ${at} now`, deleteGroupForward)).toBe('Ask‸ now')
+  })
+
+  it.each(MENTIONS)('has %s back with one Undo, and nothing else with it', (at) => {
+    expect(after(`Ask ${at}!‸`, deleteCharBackward, deleteCharBackward, undone)).toBe(`Ask ${at}‸`)
+    expect(after(`Ask ${at}‸`, deleteCharBackward, deleteCharBackward, undone)).toBe('Ask ‸')
+  })
+
+  it('leaves its words, and every other link, a letter at a time', () => {
+    const [member] = MENTIONS as [string]
+    expect(after(member.replace('Maya', 'Maya‸'), deleteCharBackward)).toBe(
+      member.replace('Maya', 'May‸'),
+    )
+    const web = '[the site](https://example.com/a)'
+    expect(after(`${web}‸`, deleteCharBackward)).toBe(`${web.slice(0, -1)}‸`)
+    // In code, and in a table being written, all of it is shown.
+    expect(after(`\`${member}‸\``, deleteCharBackward)).toBe(`\`${member.slice(0, -1)}‸\``)
+    const row = (cell: string) => `| a |\n| - |\n| ${cell} |`
+    expect(after(row(`${member}‸`), deleteCharBackward)).toBe(row(`${member.slice(0, -1)}‸`))
+  })
+
+  it('shows no `\\` of its name on the cursor’s line', () => {
+    for (const kind of ['member', 'person'])
+      expect(drawn(String.raw`To‸ [@Mira \$5](ctws://${kind}/${ID})`)).toContainEqual([
+        '\\',
+        'hidden',
+      ])
   })
 })

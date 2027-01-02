@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { Waiting } from '../ui/Waiting'
 import Markdown, { defaultUrlTransform, type Components, type ExtraProps } from 'react-markdown'
+import { memberIn } from '@ctws/core'
 import rehypeSanitize from 'rehype-sanitize'
 import remarkBreaks from 'remark-breaks'
 import remarkGfm from 'remark-gfm'
@@ -44,12 +45,13 @@ const BASE_REHYPE: PluggableList = [
 const REMARK: PluggableList = [remarkGfm, remarkMath, remarkBr, remarkBreaks]
 
 /**
- * Where a link may go: a mention to `NoteLink`, the addresses the editor opens, and the app's own.
- * Anything else has no address, and is its words. A picture's address is the library's to check.
+ * Where a link may go: a mention or a member to `NoteLink`, the addresses the editor opens, and the
+ * app's own. Anything else has no address, and is its words. A picture's address is the library's
+ * to check.
  */
 const linkAddress = (url: string, attribute: string) => {
   if (attribute !== 'href') return defaultUrlTransform(url)
-  return mentionOf(url) || leads(url) ? url : ''
+  return mentionOf(url) || memberIn(url) || leads(url) ? url : ''
 }
 
 /** What an element says: its text, and what its pictures are called. */
@@ -101,6 +103,8 @@ function NoteLink({
     const line = mention.type === 'task' && end ? taggedLine(source, end) : undefined
     return draw ? draw({ ...mention, words, line }) : <span>{children}</span>
   }
+  // A member has no page: a name and no link.
+  if (memberIn(href)) return <span className="note-member">{children}</span>
   if (!href) return <span>{children}</span>
   // A page of the app, unless it says its workspace, is of the workspace the note is in.
   const to = /^\/(?!\/|t\/|api\/)/.test(href) ? addressIn(space.team, href) : href

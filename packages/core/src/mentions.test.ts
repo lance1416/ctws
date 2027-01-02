@@ -1,12 +1,17 @@
+import { idFrom, userId } from '@ctws/contracts'
 import { describe, expect, it } from 'vitest'
 import {
   asLinkWords,
   fromLinkWords,
   mentionLink,
   linkWords,
+  memberIn,
+  memberMention,
   mentionAddress,
   mentionsIn,
 } from './mentions'
+import { headingWords } from './notes/headingWords'
+import { untagged } from './notes/lineTask'
 import { unlinkedIn } from './unlinked'
 
 const mira = '0199f1a2-0000-7000-8000-000000000001'
@@ -83,6 +88,28 @@ describe('mentionsIn', () => {
     expect(fromLinkWords(asLinkWords(String.raw`a\[b]\\c`))).toBe(String.raw`a\[b]\\c`)
   })
 
+  it('holds a name with backticks or dollars in its words, and reads one stored without the `\\`', () => {
+    const name = 'Ship `a` for $5 or $6'
+    const at = mentionLink('person', mira, name)
+    expect(at).toBe(String.raw`[@Ship \`a\` for \$5 or \$6](ctws://person/${mira})`)
+    expect(mentionsIn(`Ask ${at} now.`)).toHaveLength(1)
+    expect(linkWords(at)).toBe(`@${name}`)
+    expect(headingWords(at)).toBe(`@${name}`)
+    expect(headingWords('\\` is no \\`code\\`, `b` is, a\\\\`c` too')).toBe(
+      '` is no `code`, b is, a\\c too',
+    )
+    expect(untagged(`- [ ] Ship for $5 ${mentionLink('task', mira, 'Ship for $5')}`)).toBe(
+      '- [ ] Ship for $5',
+    )
+    const old = `[@${name}](ctws://person/${mira})`
+    expect(mentionsIn(`Ask ${old} now.`)).toHaveLength(1)
+    expect(linkWords(old)).toBe(`@${name}`)
+    expect(untagged(`- [ ] Ship for $5 [@Ship for $5](ctws://task/${mira})`)).toBe(
+      '- [ ] Ship for $5',
+    )
+    expect(fromLinkWords(asLinkWords('\\`\\$'))).toBe('\\`\\$')
+  })
+
   it('reads a bracket with a `\\` before it as text', () => {
     const link = `[@Mira](ctws://person/${mira})`
     expect(mentionsIn(String.raw`a \${link}`)).toEqual([])
@@ -125,5 +152,36 @@ describe('mentionsIn', () => {
 
   it('writes the address the editor inserts', () => {
     expect(mentionAddress('person', mira)).toBe(`ctws://person/${mira}`)
+  })
+})
+
+describe('a member of a team in a text', () => {
+  const maya = idFrom(userId, '0199f1a2-0000-7000-8000-00000000000c')
+
+  it('is a name with an address of its own, and mentions no thing', () => {
+    const at = memberMention('Maya Lindqvist', maya)
+    expect(at).toBe(`[@Maya Lindqvist](ctws://member/${maya})`)
+    expect(mentionsIn(`Ask ${at} first.`)).toEqual([])
+    // What is beside it in the sentence is mentioned as ever.
+    const both = `${at} asks ${mentionLink('task', amazon, 'Amazon')}.`
+    expect(mentionsIn(both)).toEqual([{ type: 'task', id: amazon, excerpt: both }])
+  })
+
+  it.each(['苏晴', 'Maya [art] Lindqvist', 'Maya (London)', 'Ma]ya', String.raw`Ma\ya`, 'Ma)ya'])(
+    'reads %s as it is written',
+    (name) => {
+      const at = memberMention(name, maya)
+      expect(linkWords(`Ask ${at}.`)).toBe(`Ask @${name}.`)
+      expect(mentionsIn(at)).toEqual([])
+      // A name in it is no place to make a mention of somebody of one’s own.
+      expect(unlinkedIn(at, [name], { type: 'person', id: mira })).toEqual([])
+    },
+  )
+
+  it('is known by its address, in either case, and nothing else is', () => {
+    expect(memberIn(`ctws://member/${maya}`)).toBe(maya)
+    expect(memberIn(`CTWS://Member/${maya.toUpperCase()}`)).toBe(maya)
+    for (const other of [undefined, '', `ctws://person/${maya}`, 'ctws://member/me', `x${maya}`])
+      expect(memberIn(other)).toBeNull()
   })
 })

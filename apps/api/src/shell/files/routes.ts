@@ -78,7 +78,7 @@ export const photoRoutes: FastifyPluginAsyncZod<{
     const file = key ? await store.get(key) : null
     if (key && !file) await onMissing(id)
     if (!file) throw new NotFound(what)
-    reply
+    return reply
       .header('cache-control', 'private, max-age=31536000, immutable')
       .type('image/webp')
       .send(file.body)

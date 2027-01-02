@@ -93,3 +93,54 @@ describe('PUBLIC_ORIGIN', () => {
     expect(() => parseEnv({ ...base, PUBLIC_ORIGIN: value })).toThrow(/PUBLIC_ORIGIN/)
   })
 })
+
+describe('ACCESS_TEAM_DOMAIN and ACCESS_AUD', () => {
+  const base = { DATABASE_URL: 'postgres://u:p@localhost:5432/d' }
+  const aud = '0123456789abcdef'.repeat(4)
+  const access = (domain?: string, tag?: string) =>
+    parseEnv({ ...base, ACCESS_TEAM_DOMAIN: domain, ACCESS_AUD: tag }).access
+
+  it('are off when neither is set, or both are empty as compose sends them', () => {
+    expect(access()).toBeNull()
+    expect(access('', '')).toBeNull()
+    expect(access(' ', ' ')).toBeNull()
+  })
+
+  it('stop the start when one is alone, and name the other', () => {
+    expect(() => access('team.cloudflareaccess.com', '')).toThrow(/but ACCESS_AUD is not/)
+    expect(() => access(undefined, aud)).toThrow(/but ACCESS_TEAM_DOMAIN is not/)
+  })
+
+  it.each([
+    'team.cloudflareaccess.com',
+    'https://team.cloudflareaccess.com',
+    'https://team.cloudflareaccess.com/',
+    '  HTTPS://Team.CloudflareAccess.com// ',
+  ])('take the team domain as %j', (domain) => {
+    expect(access(domain, ` ${aud.toUpperCase()} `)).toEqual({
+      teamDomain: 'team.cloudflareaccess.com',
+      audience: aud,
+    })
+  })
+
+  it.each([
+    'team',
+    'ctws.example.com',
+    'http://team.cloudflareaccess.com',
+    'https://team.cloudflareaccess.com/cdn-cgi/access/certs',
+    'team.cloudflareaccess.com:8443',
+    'team.cloudflareaccess.com.evil.example',
+    'evil.example/team.cloudflareaccess.com',
+    'me@team.cloudflareaccess.com',
+    '"team.cloudflareaccess.com"',
+  ])('refuse %j as a team domain', (domain) => {
+    expect(() => access(domain, aud)).toThrow(/ACCESS_TEAM_DOMAIN must be/)
+  })
+
+  it.each(['f174e90a-fafe-4643-bbbc-4a0ed4fc8415', aud.slice(1), `${aud},${aud}`, `"${aud}"`])(
+    'refuse %j as the audience',
+    (tag) => {
+      expect(() => access('team.cloudflareaccess.com', tag)).toThrow(/ACCESS_AUD must be/)
+    },
+  )
+})

@@ -1,4 +1,4 @@
-import { wordsOfLine } from '@ctws/core'
+import { fromLinkWords, wordsOfLine } from '@ctws/core'
 
 /**
  * The words around a search's match in what is written on a thing, for the line under its name:
@@ -8,9 +8,8 @@ import { wordsOfLine } from '@ctws/core'
 
 /** A link and its words, read as `writtenMatches` reads it. */
 const LINKS = /\[((?:\\.|[^[\]\\\n])*)\]\([^)\s]*\)/g
-const ESCAPED = /\\([\\[\]])/g
 
-const unlinked = (text: string) => text.replace(LINKS, '$1').replace(ESCAPED, '$1')
+const unlinked = (text: string) => fromLinkWords(text.replace(LINKS, '$1'))
 
 const FENCE = /^\s*(?:```|~~~)/
 /** The line under a table's head. */
