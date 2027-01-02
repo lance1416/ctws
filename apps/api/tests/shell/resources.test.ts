@@ -1,7 +1,10 @@
-import type { ResourceResponse } from '@ctws/contracts'
+import { type ResourceResponse, type UserId, WORKSPACE_HEADER, workspaceId } from '@ctws/contracts'
+import { sql } from 'drizzle-orm'
 import { afterEach, describe, expect, it } from 'vitest'
+import type { Actor } from '../../src/platform/db/scope'
+import { addResource } from '../../src/shell/resources/store'
 import { createProject, createTask } from '../helpers/builders'
-import { ok, remove, restore } from '../helpers/deletions'
+import { ok, remove, restore, send } from '../helpers/deletions'
 import { appWithUser, eventsOf, type Harness, secondUser } from '../helpers/harness'
 import { addMember, inTeam, makeTeam } from '../helpers/teams'
 
@@ -398,6 +401,54 @@ describe('the links of a team', () => {
     expect(await names(team)).toEqual(['Repository', 'Voice chat room'])
     await restore(member, undo)
     expect(await names(team)).toEqual(['Repository', 'Cloud folder', 'Voice chat room'])
+  })
+
+  /** Two members add at once: the second asks while what the first added is not yet in the database. */
+  async function atOnce(
+    { team, member, inbox }: Awaited<ReturnType<typeof twoOf>>,
+    first: string,
+    second: string,
+  ) {
+    const owner = { type: 'project' as const, id: inbox }
+    const { id: by } = await ok<{ id: UserId }>(team, 'GET', '/auth/me')
+    const ctx: Actor = {
+      workspaceId: workspaceId.parse(team.authed[WORKSPACE_HEADER]),
+      isTeam: true,
+      zone: 'UTC',
+      by,
+      now: new Date('2027-01-12T09:00:00Z'),
+    }
+    let late: ReturnType<typeof send> | undefined
+    await team.db.transaction(async (tx) => {
+      await addResource(tx, ctx, { owner, url: first, name: 'First' })
+      late = send(member, 'POST', '/resources', { owner, url: second, name: 'Second' })
+      let isIn = false
+      void late.then(() => (isIn = true))
+      const waits = async () =>
+        (
+          await team.db.execute(sql`
+            select 1 from pg_stat_activity
+            where datname = current_database() and wait_event_type = 'Lock'`)
+        ).rows.length > 0
+      while (!isIn && !(await waits())) await new Promise((r) => setTimeout(r, 10))
+    })
+    return late!
+  }
+
+  it('that two members add at once have a place each, so a third fits between them', async () => {
+    const two = await twoOf()
+    const added = await atOnce(two, 'https://example.com/first', 'https://example.com/second')
+    expect(added.statusCode, added.body).toBe(201)
+    const third = await hang(two.team, two.inbox, 'Third')
+    await ok(two.team, 'PATCH', `/resources/${third}`, { beforeId: added.json().id })
+    expect(await names(two.team)).toEqual(['First', 'Third', 'Second'])
+  })
+
+  it('are one link when two members add the same address at once', async () => {
+    const two = await twoOf()
+    const added = await atOnce(two, 'https://example.com/same', 'https://example.com/same')
+    expect(added.statusCode, added.body).toBe(200)
+    expect(await names(two.team)).toEqual(['First'])
   })
 
   it('hold one link of the Inbox once, also one with a digit of its own', async () => {

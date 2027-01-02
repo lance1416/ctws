@@ -11,6 +11,7 @@ import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne } from 'driz
 import type { Queryable, Tx } from '../../platform/db/client'
 import { DomainError, NotFound } from '../../platform/errors'
 import { newId } from '../../platform/db/ids'
+import { lockFor } from '../../platform/db/locks'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { textMatches } from '../../platform/db/sql'
 import { eventLog } from '../events'
@@ -256,9 +257,14 @@ export async function resourceAt(
   return rows.find((r) => r.id !== except && sameAddress(r.url, url)) ?? null
 }
 
+/** Held per owner, in the platform's key series. */
+const ADD_LOCK = 7_301_013
+
 /**
  * Appends a resource after the owner's last one. An address the owner already has is not added
- * twice: that resource is answered instead, with `existing` set.
+ * twice: that resource is answered instead, with `existing` set. Two added to one owner at the same
+ * moment go one after the other, since each has to see the other's place and address. Call it
+ * before the transaction locks or writes anything else, so that nobody who waits here holds a row.
  */
 export async function addResource(
   tx: Tx,
@@ -266,6 +272,8 @@ export async function addResource(
   input: { owner: Owner; url: string; name?: string | null | undefined },
   ids: string[] = [input.owner.id],
 ): Promise<Resource & { existing: boolean }> {
+  // By the same one of its ids, whichever of them it was named by.
+  await lockFor(tx, ADD_LOCK, `${input.owner.type}:${ids.toSorted()[0]}`)
   const had = await resourceAt(tx, input.owner, input.url, ids)
   if (had) return { ...had, existing: true }
   return { ...(await insertResource(tx, ctx, input, ids)), existing: false }
