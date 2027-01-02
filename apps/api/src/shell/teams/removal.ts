@@ -25,7 +25,7 @@ export async function removeTeam(
     // Before the workspace and all that comes after it: nothing that holds one of those asks for it.
     await lockDeletions(tx, homeId)
     const [open] = await tx
-      .select({ name: workspaces.name })
+      .select({ name: workspaces.name, color: workspaces.color })
       .from(workspaces)
       .where(and(eq(workspaces.id, team), isOpenTeam(true)))
       .for('update')
@@ -35,7 +35,7 @@ export async function removeTeam(
     const undo = await keep(
       tx,
       { ...ctx, workspaceId: homeId },
-      { type: 'team', id: team, title: name, facts: { people }, rows: [] },
+      { type: 'team', id: team, title: name, facts: { people, color: open.color }, rows: [] },
       { rows: [], changed: [], files: NO_FILES },
     )
     await tx

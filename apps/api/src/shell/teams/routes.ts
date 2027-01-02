@@ -23,12 +23,11 @@ export const teamRoutes: FastifyPluginAsyncZod = async (app) => {
       const { id: by, role } = currentUser(req)
       if (!app.env.teams) throw new TeamsOffError()
       if (role !== 'admin') throw new AdminRequiredError()
-      const { name, color, yourName } = req.body
-      const id = await app.db.transaction(async (tx) => {
+      const { yourName, ...team } = req.body
+      return app.db.transaction(async (tx) => {
         await needName(tx, by, yourName)
-        return createTeam(tx, { by, now: app.clock() }, { name, color })
+        return createTeam(tx, { by, now: app.clock() }, team)
       })
-      return { id, name, color, role: 'owner' as const }
     }),
 
     on(api.teams.update, async (req) => updateTeam(app.db, currentUser(req).workspaceId, req.body)),

@@ -852,7 +852,7 @@ export const api = {
       body: createTeamBody,
       ok: 201,
       response: teamResponse,
-      refusals: [403, 422],
+      refusals: [403, 404, 422],
       space: 'account',
     }),
     update: endpoint({
