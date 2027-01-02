@@ -1,16 +1,17 @@
 import type { UserId, Who, WorkspaceId } from '@ctws/contracts'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
+import { useEffect, useRef } from 'react'
 import { isUnread } from '../../platform/http/gone'
 import { space } from '../../platform/http/space'
-import { BlockFailed, SkeletonRows } from '../../platform/ui/Block'
+import { SkeletonRows } from '../../platform/ui/Block'
 import { boxed } from '../../platform/ui/formStyles'
-import { EditIcon, ExpandIcon } from '../../platform/ui/icons'
+import { AlertIcon, EditIcon, ExpandIcon, RetryIcon } from '../../platform/ui/icons'
 import { MenuContent } from '../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../platform/ui/menuSurface'
 import { MenuTick } from '../../platform/ui/MenuTick'
 import { useMe } from '../auth'
 import { meFirst, useMembers } from './api'
-import { NO_PERSON, personName, personShort } from './person'
+import { NO_PERSON, personName, usePersonShort } from './person'
 import { PersonMark } from './PersonMark'
 
 /** The radio value of nobody: a radio's value is a string. */
@@ -55,6 +56,7 @@ export function MemberPicker({
   onClose?: () => void
 }) {
   const me = useMe().data?.id
+  const short = usePersonShort()
   const { team } = space
   if (!team) return null
   const isRow = look === 'row'
@@ -86,7 +88,7 @@ export function MemberPicker({
             <span
               className={`min-w-0 truncate ${value || look === 'box' ? '' : 'text-muted'} ${look === 'box' ? 'flex-1 text-left' : ''}`}
             >
-              {isRow && value !== undefined ? personShort(value, me) : said}
+              {isRow && value !== undefined ? short(value) : said}
             </span>
             {look === 'field' && value && (
               <EditIcon size={14} aria-hidden="true" className="ml-auto shrink-0 text-muted" />
@@ -124,8 +126,36 @@ function Members({
   onPick: (person: Who | null) => void
 }) {
   const members = useMembers(team)
-  if (isUnread(members))
-    return <BlockFailed what="members" onRetry={() => void members.refetch()} />
+  const isFailed = isUnread(members)
+  /** The menu, from the press on "Try again" until that row is gone. */
+  const menu = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (isFailed) return
+    // The row had the focus, and without it the keys would do nothing in the menu.
+    menu.current?.focus()
+    menu.current = null
+  }, [isFailed])
+  if (isFailed)
+    return (
+      <>
+        <p role="alert" className="flex items-start gap-2 px-2 py-1.5 text-ui text-stop-t">
+          <AlertIcon size={14} aria-hidden="true" className="mt-0.75 shrink-0" />
+          Couldn’t load the members.
+        </p>
+        {/* A row of the menu, as its arrow keys go from row to row only. */}
+        <DropdownMenu.Item
+          className={MENU_ITEM}
+          onSelect={(e) => {
+            e.preventDefault()
+            menu.current = (e.target as Element).closest<HTMLElement>('[role=menu]')
+            void members.refetch()
+          }}
+        >
+          <RetryIcon size={14} aria-hidden="true" className="text-muted" />
+          Try again
+        </DropdownMenu.Item>
+      </>
+    )
   if (!members.data) return <SkeletonRows rows={3} />
   const current = value === undefined ? '' : (value?.id ?? NOBODY)
   const row = (person: Who | null) => {

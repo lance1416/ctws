@@ -5,24 +5,31 @@ import { BUTTON } from '../../../platform/ui/buttonStyles'
 import { label } from '../../../platform/ui/formStyles'
 import { AssignToMeIcon, KIND_ICON } from '../../../platform/ui/icons'
 import { useMe } from '../../../shell/auth'
-import { MemberPicker, PersonMark, personShort, useMyself } from '../../../shell/teams'
+import {
+  MemberPicker,
+  PersonMark,
+  personName,
+  useMyself,
+  usePersonShort,
+} from '../../../shell/teams'
 import { useTaskActions } from '../hooks/useTaskActions'
 import { Field } from './InspectorField'
 
 type Of = { task: Pick<TaskResponse, 'id' | 'title' | 'assignee'> }
+/** Given by what has it already: a private page has these parts too, and needs none of it. */
+export type Assign = { assign: ReturnType<typeof useTaskActions>['assign'] }
 
 /** Whose a task of a team is, among its fields: who has none is one press from the reader. */
-export function PersonField({ task }: Of) {
-  const actions = useTaskActions()
+export function PersonField({ task, assign }: Of & Assign) {
   const me = useMyself()
   if (!space.team) return null
   return (
     <Field icon={<KIND_ICON.person size={16} aria-hidden="true" />} name="Person">
-      <MemberPicker value={task.assignee} onPick={(to) => actions.assign(task.id, to)} />
+      <MemberPicker value={task.assignee} onPick={(to) => assign(task.id, to)} />
       {task.assignee === null && me && (
         <button
           type="button"
-          onClick={() => actions.assign(task.id, me)}
+          onClick={() => assign(task.id, me)}
           className={`${BUTTON.small} ml-1.5 max-h-7 shrink-0`}
         >
           Assign to me
@@ -78,16 +85,18 @@ export function PersonCell({ task }: Of) {
 /** Whose it is where the row is itself one button, or its page opens by a press: only said. */
 export function PersonTag({ person }: { person: Who | null }) {
   const me = useMe().data?.id
+  const short = usePersonShort()
   if (!space.team) return null
   return (
     <span
       data-task-person
+      title={person?.name}
       className={`inline-flex min-w-0 items-center gap-1.5 text-meta whitespace-nowrap ${person ? 'text-ink' : 'text-muted'}`}
     >
       <PersonMark person={person} />
-      <span className="truncate">
-        {person && <span className="sr-only">Person: </span>}
-        {personShort(person, me)}
+      {person && <span className="sr-only">Person: {personName(person, me)}</span>}
+      <span aria-hidden={person !== null || undefined} className="truncate">
+        {short(person)}
       </span>
     </span>
   )
@@ -107,23 +116,22 @@ export function NewTag({ task }: { task: Pick<TaskResponse, 'isNewToMe'> }) {
 }
 
 /** Takes a task that is not the reader's; null where there is nothing to take. */
-export function useAssignToMe(task: Of['task']) {
-  const actions = useTaskActions()
+export function useAssignToMe({ task, assign }: Of & Assign) {
   const me = useMyself()
   if (!space.team || !me || task.assignee?.id === me.id) return null
   return {
     label: 'Assign to me',
     icon: AssignToMeIcon,
-    run: () => actions.assign(task.id, me),
+    run: () => assign(task.id, me),
   }
 }
 
 /** What the "…" of a task does about whose it is; nothing in a private workspace. */
 export function usePersonActs(
-  { task }: Of,
+  of: Of & Assign,
   onChoose: () => void,
 ): (Action & { run: () => void })[] {
-  const toMe = useAssignToMe(task)
+  const toMe = useAssignToMe(of)
   if (!space.team) return []
   return [...(toMe ? [toMe] : []), { label: 'Person…', icon: KIND_ICON.person, run: onChoose }]
 }

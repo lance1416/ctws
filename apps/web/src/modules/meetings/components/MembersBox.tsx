@@ -13,9 +13,9 @@ import {
   meFirst,
   PersonMark,
   personName,
-  personShort,
   ThisTeamIcon,
   useMembers,
+  usePersonShort,
 } from '../../../shell/teams'
 import type { MeetingMembers } from '../hooks/useMeetingForm'
 
@@ -118,7 +118,7 @@ function useMembersWindow(
       </>
     ),
   }
-  return { window, members: all, restart: () => setValue(begin) }
+  return { window, members: members.data && all, restart: () => setValue(begin) }
 }
 
 type Props = {
@@ -139,11 +139,27 @@ export function MembersBox({ box, team, start, onSet }: Props & { box: InBox }) 
 }
 
 /** Who is to attend a new one. */
-export function MembersField({ team, start, onSet }: Props) {
+export function MembersField({
+  team,
+  start,
+  onSet,
+  isWrong,
+}: Props & {
+  /** The form was refused, as none of those selected is in the team any more. */
+  isWrong: boolean
+}) {
   const [isOpen, setOpen] = useState(false)
   const me = useMe().data?.id
   const { window, members, restart } = useMembersWindow(team, start, onSet, isOpen)
-  const shown = start === 'team' ? [] : members.filter((m) => start.includes(m.id))
+  const short = usePersonShort()
+  const shown = start === 'team' ? [] : members?.filter((m) => start.includes(m.id))
+  const said =
+    start === 'team'
+      ? 'Whole team'
+      : // Not read, they are not nobody.
+        shown
+        ? shown.map((m) => personName(m, me)).join(', ') || 'nobody'
+        : 'Selected members'
   return (
     <SetWindow
       {...window}
@@ -158,7 +174,8 @@ export function MembersField({ team, start, onSet }: Props) {
       trigger={
         <button
           type="button"
-          aria-label={`Attending: ${start === 'team' ? 'Whole team' : shown.map((m) => personName(m, me)).join(', ') || 'nobody'}`}
+          aria-label={`Attending: ${said}`}
+          aria-invalid={isWrong || undefined}
           className={`${boxed} flex h-8 w-65 items-center gap-2 max-lg:w-full`}
         >
           {start === 'team' ? (
@@ -168,13 +185,12 @@ export function MembersField({ team, start, onSet }: Props) {
             </>
           ) : (
             <span className="flex h-5 min-w-0 flex-1 flex-wrap gap-x-4 overflow-hidden">
-              {members.length > 0 && shown.length === 0 && (
-                <span className="text-muted">Choose who attends</span>
-              )}
-              {shown.map((m) => (
+              {!shown && said}
+              {shown?.length === 0 && <span className="text-muted">Choose who attends</span>}
+              {shown?.map((m) => (
                 <span key={m.id} className="flex h-5 max-w-full min-w-0 items-center gap-2">
                   <PersonMark person={m} />
-                  <span className="truncate">{personShort(m, me)}</span>
+                  <span className="truncate">{short(m)}</span>
                 </span>
               ))}
             </span>

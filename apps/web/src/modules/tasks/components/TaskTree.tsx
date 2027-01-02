@@ -466,6 +466,7 @@ export function TaskTree({
                       more: (
                         <TaskRowMore
                           task={byId.get(row.id)!}
+                          assign={actions.assign}
                           onOpen={() => setOpenId(row.id)}
                           onStatus={row.hasChildren ? undefined : (to) => setStatus(row.id, to)}
                           onAddChild={() => adder.addChild(row)}

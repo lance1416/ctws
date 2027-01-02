@@ -86,7 +86,7 @@ export function TaskPanel({
   const [moving, setMoving] = useState(false)
   const [adding, setAdding] = useState(false)
   const copyLink = useCopyLink()
-  const assignToMe = useAssignToMe(task)
+  const assignToMe = useAssignToMe({ task, assign: actions.assign })
   const [repeating, setRepeating] = useState(false)
   const stopRepeat = useMutation({
     mutationFn: () => patchTask(task.id, { repeat: null }),
@@ -220,7 +220,7 @@ export function TaskPanel({
             />
           )}
         </Field>
-        <PersonField task={task} />
+        <PersonField task={task} assign={actions.assign} />
         {!counts && (
           <Field icon={<PLACE_ICON.calendar size={16} aria-hidden="true" />} name="Planned">
             <DayMenu
