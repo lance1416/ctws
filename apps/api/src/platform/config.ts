@@ -20,8 +20,9 @@ const raw = z.object({
   // Whether the page, icon and picture of each resource's link are fetched for its card. Off unless
   // asked for: it has the server visit every site linked to.
   LINK_CARDS: envFlag(false),
-  // Whether there are teams. Off closes those that were made, to their members too, and changes
-  // nothing in them: they are as they were once it is on again.
+  // Whether there are teams. Off closes those that were made, to their members too; they are as they
+  // were once it is on again. The days of one that was deleted go on meanwhile, and it is removed
+  // after them.
   TEAMS: envFlag(false),
   // Built web app to serve (apps/web/dist). Unset or missing: the API serves no frontend.
   WEB_DIST: z.string().optional(),

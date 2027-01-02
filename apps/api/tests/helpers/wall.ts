@@ -730,15 +730,20 @@ export function nothingWasTouched(): void {
     })
 
     it('no statement named two workspaces', async () => {
-      // But for the one delete of a team, whose entry is in the private place of its owner.
-      const isEntry = (text: string) => text.trim().startsWith('insert into "deletions"')
-      const [entries, others] = [wire.two().filter(isEntry), wire.two().filter((t) => !isEntry(t))]
+      // But for the delete of a team by C, who owns one: its entry is in his own private place.
+      const { c } = beside.askers
+      const isEntry = ({ text, values: [, workspace, type, id] }: ReturnType<typeof wire.two>[0]) =>
+        text.trim().startsWith('insert into "deletions"') &&
+        workspace === c?.private.id &&
+        type === 'team' &&
+        id === c?.['own team'].id
+      const [entries, others] = [wire.two().filter(isEntry), wire.two().filter((s) => !isEntry(s))]
       expect(others).toEqual([])
       expect(entries.length).toBeLessThanOrEqual(1)
       // And one that does is heard.
       const { a } = beside
       await beside.ctx.db.execute(sql`select ${a.private.id}, ${a['own team'].id}`)
-      expect(wire.two().at(-1)).toBe('select $1, $2')
+      expect(wire.two().at(-1)?.text).toBe('select $1, $2')
     })
   })
 }
