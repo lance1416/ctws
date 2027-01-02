@@ -103,6 +103,8 @@ pnpm --filter @ctws/web e2e
 ```
 
 After changing `.env`, recreate the API container (`docker compose up -d --force-recreate api`).
+On a fresh database register one account by hand first: the first is the admin, whose settings have
+Teams, and a spec is not to become it by chance.
 
 A spec whose answer depends on what time it is (a weekday, a year, the account's day against the
 server's) never reads the wall clock and never branches on it. It is named `*.pinned.spec.ts` and

@@ -240,7 +240,11 @@ function namesOf(labels: readonly string[]): string {
   return new Intl.ListFormat('en-GB', { type: 'conjunction' }).format(labels)
 }
 
-function ValueRow({
+/**
+ * One value with its name, changed where it is read. Its name's column is as wide as
+ * `--value-label` says, where a page has room for more.
+ */
+export function ValueRow({
   field: { id, label, says, chips, under = [], shows, href, due, saving, notSaved, box },
   isEditing,
   onEdit,
@@ -307,7 +311,7 @@ function ValueRow({
       role="group"
       aria-label={label}
       style={isEditing ? { minHeight: height } : undefined}
-      className="grid grid-cols-[5.25rem_minmax(0,1fr)] items-start gap-x-1"
+      className="grid grid-cols-[var(--value-label,5.25rem)_minmax(0,1fr)] items-start gap-x-1"
     >
       <span className="flex min-h-8 items-start pt-2 text-meta text-muted max-lg:min-h-11 max-lg:items-center max-lg:pt-0">
         {label}

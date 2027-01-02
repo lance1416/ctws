@@ -185,8 +185,8 @@ const SWEEP_BATCH = 200
 
 /**
  * Removes the files whose time has come: the bytes from the store, then the row, which takes its
- * delete entry with it. One that the store fails to remove stays for the next sweep. Answers how
- * many went.
+ * delete entry with it. One that the store fails to remove stays for the next sweep, and does not
+ * keep the others. Answers how many went.
  */
 export async function sweepFiles(db: Db, store: ObjectStore, now: Date): Promise<number> {
   const due = await db
@@ -197,10 +197,12 @@ export async function sweepFiles(db: Db, store: ObjectStore, now: Date): Promise
     .orderBy(fileDeletes.dueAt)
     .limit(SWEEP_BATCH)
   let gone = 0
+  const failed: unknown[] = []
   for (const file of due) {
     try {
       await store.remove(file.key)
-    } catch {
+    } catch (err) {
+      failed.push(err)
       continue
     }
     // Only if it is still due: an Undo may have put it back while the store was answering.
@@ -208,6 +210,9 @@ export async function sweepFiles(db: Db, store: ObjectStore, now: Date): Promise
       delete from files f using file_deletes d
       where f.id = ${file.id}::uuid and d.file_id = f.id and d.due_at <= ${now}`)
     gone += removed.rowCount ?? 0
+  }
+  if (failed.length > 0) {
+    throw new AggregateError(failed, `${failed.length} of ${due.length} files were not removed`)
   }
   return gone
 }

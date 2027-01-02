@@ -53,6 +53,7 @@ import { documentedQuery, documentRefusals } from './platform/http/openapi'
 import { registerGuards } from './platform/http/guards'
 import { SECURITY_HEADERS } from './platform/http/headers'
 import { handleError } from './platform/http/errors'
+import { workLog } from './platform/http/log'
 import { serveWeb } from './platform/http/web'
 import type { ObjectStore } from './platform/storage'
 
@@ -234,43 +235,37 @@ export async function buildApp(opts: {
 
   await serveWeb(app, opts.env.webDist, opts.env.publicOrigin)
 
+  const failed = workLog(app.clock)
   /** Does `work` each minute until the app closes, and never twice at once. */
-  const eachMinute = (work: () => Promise<unknown>, failed: (err: unknown) => void) => {
+  const eachMinute = (name: string, work: () => Promise<unknown>) => {
     let isWorking = false
     const timer = setInterval(() => {
       if (isWorking) return
       isWorking = true
       void work()
-        .catch(failed)
+        .catch((err) => failed(name, err))
         .finally(() => (isWorking = false))
     }, EVERY_MS)
     timer.unref()
     app.addHook('onClose', async () => clearInterval(timer))
   }
-  const log = (err: unknown) => app.log.error(err)
 
   // Cards still waiting are fetched a few a minute: what a fetch started at once missed, and
   // the resources from before cards existed.
   const { previews, storage } = app
   if (previews) {
-    eachMinute(
-      () => previewPending(app.db, app.storage, previews, app.clock),
-      () => undefined,
-    )
+    eachMinute('previews', () => previewPending(app.db, app.storage, previews, app.clock))
   }
 
   // What can no longer be brought back loses its copy and its names a minute at most after that,
   // and a team is removed.
-  eachMinute(() => sweepDeletions(app.db, app.clock()), log)
-  eachMinute(() => sweepTeams(app.db, app.clock()), log)
+  eachMinute('deletions', () => sweepDeletions(app.db, app.clock()))
+  eachMinute('teams', () => sweepTeams(app.db, app.clock()))
 
   // Files let go of are removed a minute at a time. A sweep that fails (the store down) leaves
   // them for the next.
   if (storage) {
-    eachMinute(
-      () => sweepFiles(app.db, storage, app.clock()),
-      () => undefined,
-    )
+    eachMinute('files', () => sweepFiles(app.db, storage, app.clock()))
   }
 
   return app

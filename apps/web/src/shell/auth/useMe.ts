@@ -11,6 +11,7 @@ import { useEffect } from 'react'
 import type { PhotoWrites } from '../photos/Photo'
 import { asKept, choiceSent, instantNow, withChoices, type Choice } from './choices'
 import { accountShown, ApiError, call, isOtherAccount } from '../../platform/http/api'
+import { teamPageIs } from '../../platform/http/outOfTeam'
 import { setVimKeys } from '../../platform/editor/vim'
 import { draftsAre } from '../../platform/ui/drafts'
 import { applyTheme, readTheme } from '../../platform/ui/theme'
@@ -64,6 +65,7 @@ export const meQuery = () =>
         const { me, again } = withChoices(await call(api.auth.me, {}, { signal }), readFrom)
         if (again) void saveChoice(again, me.id).catch(() => {})
         draftsAre(me.id)
+        teamPageIs(me)
         // A pinned server (acceptance, UAT) says what the present is; every date follows it.
         // Otherwise the browser's own clock is the present.
         if (me.clockPinned) setServerNow(me.now)
@@ -77,6 +79,20 @@ export const meQuery = () =>
     },
     retry: false,
   })
+
+/** How long a press waits to hear who is signed in. */
+const WAITS_MS = 3000
+
+/**
+ * Reads who is signed in again, or undefined when that cannot be read: with no connection too, where
+ * a read would else wait for one, and from a server that does not answer. The press that asked goes
+ * on then, and a later answer still reaches the page.
+ */
+export const readMeNow = (qc: QueryClient) =>
+  Promise.race([
+    qc.fetchQuery({ ...meQuery(), staleTime: 0, networkMode: 'always' }).catch(() => undefined),
+    new Promise<undefined>((r) => setTimeout(r, WAITS_MS)),
+  ])
 
 export function useMe() {
   return useQuery(meQuery())

@@ -428,7 +428,7 @@ describe('the sweep', () => {
     const key = await keyOf(ctx, first)
     await setMine(ctx)
     const down: ObjectStore = { ...store, remove: () => Promise.reject(new Error('down')) }
-    expect(await sweepFiles(ctx.db, down, clock.now)).toBe(0)
+    await expect(sweepFiles(ctx.db, down, clock.now)).rejects.toThrow('1 of 1')
     expect(await sweepFiles(ctx.db, store, clock.now)).toBe(1)
     expect(await store.get(key)).toBeNull()
   })

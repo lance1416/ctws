@@ -17,7 +17,10 @@ const location = { pathname: '/', replace: vi.fn() }
 /** A page just loaded at `pathname`: which workspace it shows is read once, as its code loads. */
 function pageAt(pathname: string) {
   vi.resetModules()
-  vi.stubGlobal('window', { location: Object.assign(location, { pathname }) })
+  vi.stubGlobal(
+    'window',
+    Object.assign(new EventTarget(), { location: Object.assign(location, { pathname }) }),
+  )
 }
 
 beforeEach(() => vi.clearAllMocks())

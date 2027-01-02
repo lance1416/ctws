@@ -4,13 +4,15 @@ import { PhoneBack } from './PhoneBack'
 import { useNoteDrafts } from '../notes'
 import { useFollowPlace } from '../deletions'
 import { PinLink } from '../webLinks/PinLink'
-import { forgetDrafts } from '../../platform/ui/drafts'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useMutation } from '@tanstack/react-query'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Navigate, Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom'
 import { accountIsShown, call } from '../../platform/http/api'
+import { forgetLeftTeam, isClosed, leftTeam } from '../../platform/http/outOfTeam'
+import { useUndo } from '../../platform/ui/undo'
 import type { SessionEnded } from '../auth/Login'
-import { meKey, useAdoptBrowserTheme, useMe } from '../auth/useMe'
+import { useForgetAccount } from '../auth/useForgetAccount'
+import { useAdoptBrowserTheme, useMe } from '../auth/useMe'
 import { ActionsProvider } from '../actions'
 import type { Creator } from '../contract'
 import { NewContext, rememberKind, type NewHow } from '../creates'
@@ -63,7 +65,7 @@ const LAST_SAVES_MS = 3000
  * sees: the front page at `/`, the sign-in page anywhere else.
  */
 export function Layout() {
-  const qc = useQueryClient()
+  const forgetAccount = useForgetAccount()
   const me = useMe()
   const { pathname } = useLocation()
   const leaveGuard: LeaveGuard = useRef(null)
@@ -83,13 +85,7 @@ export function Layout() {
   const logout = useMutation({
     mutationFn: () => call(api.auth.logout),
     meta: { refresh: false },
-    onSuccess: () => {
-      // Every cache, not just the session: the next sign-in may be someone else.
-      qc.clear()
-      qc.setQueryData(meKey, null)
-      forgetDrafts()
-      drafts.forget()
-    },
+    onSuccess: forgetAccount,
   })
 
   // What was typed a moment ago is saved while the session still may be used; what could not be
@@ -175,6 +171,7 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
     () => window.matchMedia('(min-width: 1280px)').matches,
   )
   useAdoptBrowserTheme()
+  useSayLeftTeam()
   useFocusOnArrival()
   const place = placeOf(pathname)
   // The settings' sections are their own list, always beside them: the page has nothing else.
@@ -300,6 +297,35 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
       </NewContext.Provider>
     </SignOutContext.Provider>
   )
+}
+
+/** Says which team was closed to the person, on every page, until they close the line. */
+function useSayLeftTeam() {
+  const say = useUndo()
+  const me = useMe().data
+  const account = me?.id
+  const teams = me?.teams
+  useEffect(() => {
+    // Just after a sign-in the teams are not read yet: the person may be in this one again.
+    if (!account || !teams) return
+    // The next page says it, not the one that is being left.
+    if (isClosed()) return
+    const team = leftTeam(account)
+    if (!team) return
+    const forget = () => {
+      forgetLeftTeam(account)
+      say.stand('team', null)
+    }
+    // Let in again since.
+    if (teams.some((t) => t.id === team.id)) return forget()
+    say.stand('team', {
+      said:
+        team.name === null ? 'You are not in this team.' : `You are not in ${team.name} any more.`,
+      action: null,
+      close: forget,
+    })
+  }, [say, account, teams])
+  useEffect(() => () => say.stand('team', null), [say])
 }
 
 const drawMention = (mention: Mention) => <MentionChip {...mention} />

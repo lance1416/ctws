@@ -21,3 +21,13 @@ export function refusalText(error: unknown): string | null {
   if (!(error instanceof ApiError) || retryOnce(0, error)) return null
   return error.detail ?? error.message
 }
+
+/**
+ * Whether a write that failed may have been carried out all the same. A refusal did nothing; a
+ * server or a gateway that gave up, a line that dropped and an answer this page cannot read say
+ * nothing of what was done. `offline`, there was no connection when it was sent.
+ */
+export function mayHaveLanded(error: unknown, offline = false): boolean {
+  if (error instanceof ApiError) return error.status >= 500 || error.status === 408
+  return error instanceof OutdatedPageError || !offline
+}

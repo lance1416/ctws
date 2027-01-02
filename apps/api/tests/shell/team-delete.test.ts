@@ -193,6 +193,7 @@ describe('a deleted team', () => {
         meeting: null,
         message: null,
         square: null,
+        color: 'teal',
         tasks: 0,
         people: 3,
         deletedAt: START.toISOString(),
@@ -424,7 +425,7 @@ describe('the files of a team', () => {
     expect(storage.kept.has(key)).toBe(true)
     expect(await tablesWith(team)).toEqual(['files'])
     const down = { ...storage.store, remove: () => Promise.reject(new Error('down')) }
-    expect(await sweepFiles(a.db, down, now)).toBe(0)
+    await expect(sweepFiles(a.db, down, now)).rejects.toThrow('1 of 1')
     expect(await sweepFiles(a.db, storage.store, now)).toBe(1)
     expect([storage.kept.has(key), await tablesWith(team)]).toEqual([false, []])
   })

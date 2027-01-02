@@ -1,5 +1,5 @@
 import type { MeetingOccurrence, PersonId, ProjectId } from '@ctws/contracts'
-import { clockTime } from '@ctws/core/clock'
+import { cityOf, clockTime } from '@ctws/core/clock'
 import { addDays, daysBetween } from '@ctws/core/day'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useRef, type ComponentProps, type ReactNode } from 'react'
@@ -50,9 +50,6 @@ import { type MeetingForm, meetingValues } from './useMeetingForm'
 import { type AskScope, useScope } from './useScope'
 
 type Fields = ComponentProps<typeof Values>['fields']
-
-/** An address as it reads: without its scheme. */
-const cityOf = (zone: string) => zone.split('/').pop()!.replace(/_/g, ' ')
 
 /**
  * What a meeting's page says of it, each value changed there. `question` is what a change of a

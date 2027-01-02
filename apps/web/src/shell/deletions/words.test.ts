@@ -32,6 +32,7 @@ const gone = (of: Record<string, unknown> & { in?: Held | null }): Deletion =>
     meeting: null,
     message: null,
     square: null,
+    color: null,
     tasks: 0,
     people: 0,
     deletedAt: '2026-12-28T10:00:00.000Z',
@@ -98,6 +99,9 @@ describe('what was deleted', () => {
     [message({ names: ['A', 'B', 'C', 'D', 'E'] }), 'Message to A, B and 3 more'],
     [message({ names: [] }), 'Message'],
     [{ type: 'resource', in: HACKNEY }, 'Web link on Move to Hackney'],
+    [{ type: 'team', people: 4 }, 'Team, with 4 people'],
+    [{ type: 'team', people: 1 }, 'Team, with 1 person'],
+    [{ type: 'team' }, 'Team'],
   ])('%j', (of, words) => {
     expect(whatWords(gone(of), TODAY)).toBe(words)
   })

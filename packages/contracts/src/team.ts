@@ -45,9 +45,15 @@ export const teamResponse = z.object({
 })
 export type Team = z.infer<typeof teamResponse>
 
-/** `yourName` is for an account that has no name yet; one that has keeps its own. */
 export const createTeamBody = z
-  .object({ name: teamName, color: projectColor, yourName: nameText.optional() })
+  .object({
+    /** The id it will have: sent again, its answer lost, the create makes no second one. */
+    id: workspaceId.optional(),
+    name: teamName,
+    color: projectColor,
+    /** For an account that has no name yet; one that has keeps its own. */
+    yourName: nameText.optional(),
+  })
   .strict()
 
 /** The name of the team, as the person typed it: whoever deletes a team has read which one. */

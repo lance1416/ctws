@@ -1,4 +1,5 @@
-import { useRef } from 'react'
+import { useId, useRef, useState } from 'react'
+import { field, label as fieldLabel } from './formStyles'
 import { OneLine } from './OneLine'
 import { BottomSheet } from './BottomSheet'
 import { usePhone } from './phone'
@@ -7,7 +8,8 @@ import { Modal } from './Modal'
 
 /**
  * The one question before destroying, naming what goes and what stays. Cancel takes focus, so a
- * held or repeated Enter backs out instead of destroying; Esc closes.
+ * held or repeated Enter backs out instead of destroying; Esc closes. What is too much for one press
+ * asks for its name first, and the box for it has the focus.
  */
 export function DeleteConfirm({
   label,
@@ -18,6 +20,7 @@ export function DeleteConfirm({
   confirm = 'Delete',
   back = 'Cancel',
   also,
+  typed,
 }: {
   /** The accessible name of the dialog. */
   label: string
@@ -33,20 +36,48 @@ export function DeleteConfirm({
   back?: string | undefined
   /** A second way to destroy, beside the first: "Delete and stop" beside "Delete this one". */
   also?: { label: string; onConfirm: () => void } | undefined
+  /** A box under the question: the destroying button works once `is` is typed in it. */
+  typed?: { label: string; is: string } | undefined
 }) {
   const phone = usePhone()
   const cancel = useRef<HTMLButtonElement>(null)
+  const box = useRef<HTMLInputElement>(null)
+  const boxId = useId()
+  const [words, setWords] = useState('')
+  const isOff = busy || (typed !== undefined && words.trim() !== typed.is.trim())
+  const first = typed ? box : cancel
+  const asked = (
+    <>
+      <p className="text-prose text-ink">{message}</p>
+      {typed && (
+        <div className="flex flex-col gap-1">
+          <label htmlFor={boxId} className={fieldLabel}>
+            {typed.label}
+          </label>
+          <input
+            ref={box}
+            id={boxId}
+            value={words}
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(e) => setWords(e.target.value)}
+            className={field}
+          />
+        </div>
+      )}
+    </>
+  )
   // On a phone the answers sit low where the thumb finds them, the one that acts first, so Cancel
   // is never the one under it.
   if (phone)
     return (
-      <BottomSheet title={label} onClose={onCancel} initialFocus={cancel} head={false}>
+      <BottomSheet title={label} onClose={onCancel} initialFocus={first} head={false}>
         <div role="alertdialog" aria-label={label} className="flex flex-col gap-4 px-4 pt-2 pb-4">
-          <p className="text-prose text-ink">{message}</p>
+          {asked}
           <div className="flex flex-col gap-2">
             <Button
               look="destructive"
-              disabled={busy}
+              disabled={isOff}
               onClick={onConfirm}
               className="min-h-12 w-full justify-center"
             >
@@ -55,7 +86,7 @@ export function DeleteConfirm({
             {also && (
               <Button
                 look="destructive"
-                disabled={busy}
+                disabled={isOff}
                 onClick={also.onConfirm}
                 className="min-h-12 w-full justify-center"
               >
@@ -75,19 +106,24 @@ export function DeleteConfirm({
       </BottomSheet>
     )
   return (
-    <Modal title={label} onClose={onCancel} initialFocus={cancel} palette narrow>
+    <Modal title={label} onClose={onCancel} initialFocus={first} palette narrow>
       <div role="alertdialog" aria-label={label} className="flex flex-col gap-4 px-5 py-5">
-        <p className="text-prose text-ink">{message}</p>
+        {asked}
         <div className="flex items-center justify-end gap-2">
           <Button ref={cancel} look="secondary" onClick={onCancel}>
             {back}
           </Button>
           {also && (
-            <Button look="destructive" disabled={busy} className="min-w-0" onClick={also.onConfirm}>
+            <Button
+              look="destructive"
+              disabled={isOff}
+              className="min-w-0"
+              onClick={also.onConfirm}
+            >
               <OneLine>{also.label}</OneLine>
             </Button>
           )}
-          <Button look="destructive" disabled={busy} className="min-w-0" onClick={onConfirm}>
+          <Button look="destructive" disabled={isOff} className="min-w-0" onClick={onConfirm}>
             <OneLine>{confirm}</OneLine>
           </Button>
         </div>

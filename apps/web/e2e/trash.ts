@@ -35,6 +35,7 @@ export async function fakeTrash(page: Page, gone: readonly Gone[]) {
       meeting: d.type === 'meeting' ? { span: 'once' } : null,
       message: null,
       square: null,
+      color: null,
       tasks: 0,
       people: 0,
       daysLeft: 30,

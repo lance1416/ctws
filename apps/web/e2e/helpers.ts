@@ -503,6 +503,13 @@ export function tasksMadeAt(projectId: string, at: string): void {
   if (!/UPDATE [1-9]/.test(out)) throw new Error(`tasksMadeAt: no row updated: ${out}`)
 }
 
+/** Makes an account the admin: on a server that has accounts, one that registers never is. */
+export function makeAdmin(email: string): void {
+  if (!/^[\w.@-]+$/.test(email)) throw new Error('makeAdmin: refusing a malformed argument')
+  const out = psql(`update users set role = 'admin' where email = '${email}'`)
+  if (!out.includes('UPDATE 1')) throw new Error(`makeAdmin: no row updated: ${out}`)
+}
+
 /** Gives the signed-in account its name, which whoever is in a team has. */
 export async function nameAccount(page: Page, name: string): Promise<void> {
   const [givenName, familyName = null] = name.split(' ')
@@ -535,12 +542,14 @@ export async function joinTeam(page: Page, team: string, joinedAt: string): Prom
 export async function makeTeam(page: Page, name = 'Marsh Lane'): Promise<string> {
   const me = (await (await page.request.get('/api/v1/auth/me', { headers: WEB })).json()) as {
     id: string
+    name: string | null
     workspaceId: string
   }
+  if (me.name === null) await nameAccount(page, 'Robin Hale')
   const team = randomUUID()
   if (
     ![me.id, me.workspaceId].every((id) => /^[0-9a-f-]{36}$/.test(id)) ||
-    !/^[\w ]+$/.test(name)
+    !/^[\p{L}\p{N} ]+$/u.test(name)
   ) {
     throw new Error('makeTeam: refusing a malformed argument')
   }
@@ -1351,15 +1360,17 @@ export async function goesUnasked(page: Page) {
 }
 
 /**
- * The page's clock starts at `now`, however long the pinned server's own has run: it takes the
- * present from what the server says with the account. Before the page is opened. The server's own
- * days are not moved.
+ * The page's clock starts at `now`, whatever the server's own says: it takes the present from what
+ * the server says with the account. Before the page is opened. The server's own days are not moved.
  */
 export async function serverSaysNow(page: Page, now: string): Promise<void> {
   await page.route('**/api/v1/auth/me', async (route) => {
     try {
       const answer = await route.fetch()
-      await route.fulfill({ response: answer, json: { ...(await answer.json()), now } })
+      await route.fulfill({
+        response: answer,
+        json: { ...(await answer.json()), now, clockPinned: true },
+      })
     } catch {
       // Still on its way when the test ends: there is no page left to answer.
     }

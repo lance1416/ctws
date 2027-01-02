@@ -41,7 +41,8 @@ export function useMoves() {
     try {
       await move.mutateAsync({ m, to })
     } catch (e) {
-      return say.failed(() => void into(m, to, title, left), refusalText(e))
+      say.failed(() => void into(m, to, title, left), refusalText(e))
+      return
     }
     say.offer({
       said: `Added to ${title}`,

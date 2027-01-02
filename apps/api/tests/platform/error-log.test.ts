@@ -1,10 +1,12 @@
 import { sql } from 'drizzle-orm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setupWith, web } from '../helpers/harness'
+import { memoryStore } from '../helpers/worlds'
 
-/** A request the server fails leaves one line that says where, and nothing a person typed. */
+/** What the server fails at leaves one line that says where, and nothing a person typed. */
 const cleanups: (() => Promise<void>)[] = []
 afterEach(async () => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   for (const stop of cleanups.splice(0)) await stop()
 })
@@ -52,5 +54,29 @@ describe('the log of a failed request', () => {
     })
     expect(res.statusCode).toBe(400)
     expect(lines).not.toHaveBeenCalled()
+  })
+})
+
+describe('the log of the work of each minute', () => {
+  it('names each clean-up that failed', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const { store } = memoryStore()
+    const ctx = await setupWith(cleanups, 'someone@example.com', { storage: store })
+    for (const table of ['deletions', 'workspaces', 'file_deletes'])
+      await ctx.db.execute(sql.raw(`alter table ${table} rename to ${table}_elsewhere`))
+    const lines: string[] = []
+    vi.spyOn(console, 'error').mockImplementation((line) => void lines.push(String(line)))
+
+    vi.advanceTimersByTime(60_000)
+    await vi.waitFor(() => expect(lines).toHaveLength(3))
+    const said = lines.map((line) => JSON.parse(line) as { work: string })
+    expect(said.sort((x, y) => x.work.localeCompare(y.work))).toMatchObject(
+      ['deletions', 'files', 'teams'].map((work) => ({
+        level: 'error',
+        work,
+        cause: { cause: { code: '42P01' } },
+      })),
+    )
+    expect(lines.join()).not.toMatch(/select|from /i)
   })
 })
