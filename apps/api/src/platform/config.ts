@@ -20,6 +20,8 @@ const raw = z.object({
   // Whether the page, icon and picture of each resource's link are fetched for its card. Off unless
   // asked for: it has the server visit every site linked to.
   LINK_CARDS: envFlag(false),
+  // Whether teams can be made and are shown.
+  TEAMS: envFlag(false),
   // Built web app to serve (apps/web/dist). Unset or missing: the API serves no frontend.
   WEB_DIST: z.string().optional(),
   // Where this deploy is reached, `https://ctws.example.com`: the page's share tags name it in
@@ -49,6 +51,7 @@ export type Env = {
   authCeiling: number
   cookieSecure: boolean
   linkCards: boolean
+  teams: boolean
   webDist: string | undefined
   /** The deploy's own origin, without a path or a trailing slash; unset leaves the share tags out. */
   publicOrigin: string | undefined
@@ -100,6 +103,7 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
     authCeiling: parsed.AUTH_CEILING,
     cookieSecure: parsed.COOKIE_SECURE,
     linkCards: parsed.LINK_CARDS,
+    teams: parsed.TEAMS,
     webDist: parsed.WEB_DIST || undefined,
     publicOrigin: originOf(parsed.PUBLIC_ORIGIN),
     backupsDir: parsed.BACKUPS_DIR || undefined,

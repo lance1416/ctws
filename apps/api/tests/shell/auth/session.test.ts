@@ -168,7 +168,8 @@ describe('sliding expiry', () => {
       returning id::text as id`)
     const id = (rows.rows as { id: UserId }[])[0]!.id
     await ctx.db.execute(sql`
-      insert into workspace_members (workspace_id, user_id) values (${workspaceId}, ${id})`)
+      with home as (insert into workspaces (id) values (gen_random_uuid()) returning id)
+      insert into workspace_members (workspace_id, user_id) select id, ${id} from home`)
     return id
   }
 

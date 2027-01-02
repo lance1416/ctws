@@ -299,6 +299,30 @@ describe('a dump', () => {
     expect(refused.statusCode).toBe(403)
   })
 
+  it('holds no open invitation and no link for a new password', async () => {
+    const ctx = await instance()
+    const team = await makeTeam(ctx, ctx)
+    await ctx.db.execute(sql`
+      insert into invitations (id, workspace_id, token_hash, created_at, expires_at)
+      values (${randomUUID()}, ${team}, 'a', now(), now() + interval '7 days')`)
+    await ctx.db.execute(sql`
+      insert into password_resets (token_hash, user_id, created_at, expires_at)
+      select 'b', id, now(), now() + interval '1 day' from users`)
+
+    const before = await contents(ctx.env.databaseUrl)
+    expect(before['public.invitations']).toHaveLength(1)
+    expect(before['public.password_resets']).toHaveLength(1)
+    const { file } = await dumped(ctx.env.databaseUrl)
+    const target = await empty()
+    await putBack(file, target)
+    expect(await contents(target)).toEqual({
+      ...before,
+      'public.sessions': [],
+      'public.invitations': [],
+      'public.password_resets': [],
+    })
+  })
+
   it('says when the instance was last used, whatever was done there', async () => {
     // Later than the database's own clock, which dates some rows.
     let now = new Date('2100-01-01T00:00:00Z')

@@ -39,6 +39,11 @@ describe('parseEnv', () => {
     expect(parseEnv({ ...base, LINK_CARDS: 'true' }).linkCards).toBe(true)
   })
 
+  it('has no teams unless asked to', () => {
+    expect(parseEnv(base).teams).toBe(false)
+    expect(parseEnv({ ...base, TEAMS: 'true' }).teams).toBe(true)
+  })
+
   it('defaults to secure cookies and accepts COOKIE_SECURE=false', () => {
     expect(parseEnv(base).cookieSecure).toBe(true)
     expect(parseEnv({ ...base, COOKIE_SECURE: 'false' }).cookieSecure).toBe(false)

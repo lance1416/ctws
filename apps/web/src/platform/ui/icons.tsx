@@ -269,6 +269,8 @@ export const DurationIcon = Timer
 /** The time of day something is at. */
 export const TimeIcon = Clock
 export const CirclesIcon = UsersRound
+/** A team of several accounts. */
+export const TeamIcon = UsersRound
 /** How the last exchange with someone went: a message sent, one received. */
 /** Who called, on a call. */
 export const CALLED_ICON = { sent: PhoneOutgoing, received: PhoneIncoming } as const

@@ -136,6 +136,117 @@ describe('the migration that lets a workspace be a team', () => {
   })
 })
 
+describe('the migration for invitations and reset links', () => {
+  async function upgraded() {
+    const at = await migratedTo('0075_teams')
+    cleanups.push(at.stop)
+    return at
+  }
+  const addOwner = (db: Database, workspace: string, user: string) =>
+    db.execute(sql`
+      insert into workspace_members (workspace_id, user_id) values (${workspace}, ${user})`)
+  const makeItATeam = (db: Database, workspace: string) =>
+    db.execute(sql`
+      update workspaces set kind = 'team', name = 'Flat', color = 'blue' where id = ${workspace}`)
+
+  // Two owners of one private workspace would both have it as their home.
+  it.each(['private', 'team'])('refuses a second owner of a %s workspace', async (kind) => {
+    const { db, migrateRest } = await upgraded()
+    await migrateRest()
+    const [{ workspace }, { user }] = [await writeAsBefore(db), await writeAsBefore(db)]
+    if (kind === 'team') await makeItATeam(db, workspace)
+
+    const refused = { cause: { constraint: 'workspace_members_owner_key' } }
+    await expect(addOwner(db, workspace, user)).rejects.toMatchObject(refused)
+    await db.execute(sql`
+      insert into workspace_members (workspace_id, user_id, role)
+      values (${workspace}, ${user}, 'member')`)
+    await expect(
+      db.execute(
+        sql`update workspace_members set role = 'owner' where workspace_id = ${workspace}`,
+      ),
+    ).rejects.toMatchObject(refused)
+  })
+
+  it('stops at a workspace that has two owners, names it, and changes nothing', async () => {
+    const { db, migrateRest } = await upgraded()
+    const [{ workspace }, { user }] = [await writeAsBefore(db), await writeAsBefore(db)]
+    await addOwner(db, workspace, user)
+    const state = async () => ({
+      columns: await rowsOf(
+        db,
+        sql`select table_name, column_name from information_schema.columns
+            where table_schema = 'public' order by 1, 2`,
+      ),
+      done: await rowsOf(db, sql`select hash from drizzle.__drizzle_migrations order by id`),
+      members: await rowsOf(db, sql`select * from workspace_members order by joined_at, user_id`),
+    })
+    const before = await state()
+
+    await expect(migrateRest()).rejects.toMatchObject({
+      cause: {
+        message: 'members: a workspace has more than one owner',
+        detail: `workspaces, at most 20 shown: ${workspace}`,
+      },
+    })
+    expect(await state()).toEqual(before)
+  })
+
+  it('lets only a team be deleted for a time', async () => {
+    const { db, migrateRest } = await upgraded()
+    await migrateRest()
+    const { workspace } = await writeAsBefore(db)
+    const close = () =>
+      db.execute(sql`update workspaces set deleted_until = ${AT} where id = ${workspace}`)
+    await expect(close()).rejects.toMatchObject({
+      cause: { constraint: 'workspaces_deleted_check' },
+    })
+    await makeItATeam(db, workspace)
+    await close()
+  })
+
+  it('lets a deleted thing be a team, and still no other kind', async () => {
+    const { db, migrateRest } = await upgraded()
+    await migrateRest()
+    await writeAsBefore(db)
+    await db.execute(sql`update deletions set object_type = 'team'`)
+    await expect(db.execute(sql`update deletions set object_type = 'club'`)).rejects.toMatchObject({
+      cause: { constraint: 'deletions_type_check' },
+    })
+  })
+
+  it('ends a link with what it is for, and keeps it when who made it goes', async () => {
+    const { db, migrateRest } = await upgraded()
+    await migrateRest()
+    const [team, admin, friend] = [
+      await writeAsBefore(db),
+      await writeAsBefore(db),
+      await writeAsBefore(db),
+    ]
+    await db.execute(sql`
+      insert into invitations
+        (id, workspace_id, token_hash, made_by_id, created_at, expires_at, used_at, used_by_id)
+      values (${randomUUID()}, ${team.workspace}, 'a', ${admin.user}, ${AT}, ${AT}, ${AT},
+        ${admin.user})`)
+    await db.execute(sql`
+      insert into password_resets (token_hash, user_id, made_by_id, created_at, expires_at)
+      values ('b', ${friend.user}, ${admin.user}, ${AT}, ${AT})`)
+    const makers = async () => ({
+      invitations: await rowsOf(db, sql`select made_by_id, used_by_id from invitations`),
+      resets: await rowsOf(db, sql`select made_by_id from password_resets`),
+    })
+
+    await db.execute(sql`delete from users where id = ${admin.user}`)
+    expect(await makers()).toEqual({
+      invitations: [{ made_by_id: null, used_by_id: null }],
+      resets: [{ made_by_id: null }],
+    })
+    await db.execute(sql`delete from workspaces where id = ${team.workspace}`)
+    await db.execute(sql`delete from users where id = ${friend.user}`)
+    expect(await makers()).toEqual({ invitations: [], resets: [] })
+  })
+})
+
 describe('a team made for a test', () => {
   it('has a name, a colour, an inbox and its members', async () => {
     const owner = await setupWith(cleanups)

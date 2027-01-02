@@ -16,10 +16,14 @@ export type DumpOptions = {
   tool?: StartTool
 }
 
+/** The tables that let somebody in. One that an older database does not have yet is no error. */
+const WAYS_IN = ['sessions', 'invitations', 'password_resets']
+
 /**
  * Writes everything this instance holds to `out`, encrypted, while it goes on running. The
- * database and the list of files are read in one snapshot. Sessions are left out: a dump must not
- * hold a way in, and a restore must not bring back one that was signed out since.
+ * database and the list of files are read in one snapshot. Sessions, invitations and links for a new
+ * password are left out: a dump must not hold a way in, and a restore must not bring back one that
+ * was signed out, used or withdrawn since.
  *
  * `missing` counts files the database names and the dump lacks.
  */
@@ -59,7 +63,7 @@ export async function dump(opts: DumpOptions): Promise<{ manifest: Manifest; mis
           '--encoding=UTF8',
           '--no-owner',
           '--no-privileges',
-          '--exclude-table-data=public.sessions',
+          ...WAYS_IN.map((table) => `--exclude-table-data=public.${table}`),
         ],
         opts.databaseUrl,
       )

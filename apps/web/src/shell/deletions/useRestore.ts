@@ -30,8 +30,8 @@ function useOpenBack() {
   const navigate = useNavigate()
   const to = (type: DeletedKind, id: string): string => {
     if (type === 'folder') return `/notes?folder=${id}`
-    // What a web link was on is known, or it could not come back.
-    return type === 'resource' ? '/' : registry.relationFor(type).to(id)
+    // What a web link was on is known, or it could not come back; no team is deleted yet.
+    return type === 'resource' || type === 'team' ? '/' : registry.relationFor(type).to(id)
   }
   return ({ type, objectId, in: held, meeting }: Place) => {
     if (type === 'resource' && held) {

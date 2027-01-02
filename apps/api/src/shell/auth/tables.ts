@@ -99,6 +99,26 @@ export const sessions = pgTable(
   ],
 )
 
+/**
+ * Links by which an admin lets a person set a new password. Kept by hash as sessions are, and
+ * like them never in a dump: a restore would make a used one work again.
+ */
+export const passwordResets = pgTable('password_resets', {
+  /** SHA-256 of the link's token, hex. */
+  tokenHash: text('token_hash').primaryKey(),
+  userId: uuid('user_id')
+    .$type<UserId>()
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  /** Empty once that account is gone. */
+  madeById: uuid('made_by_id')
+    .$type<UserId>()
+    .references(() => users.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+})
+
 export const workspaces = pgTable(
   'workspaces',
   {
@@ -114,6 +134,8 @@ export const workspaces = pgTable(
      * server will not serve it until then.
      */
     movedAt: timestamp('moved_at', { withTimezone: true }),
+    /** Set while a team is deleted: after this moment it is removed for ever. */
+    deletedUntil: timestamp('deleted_until', { withTimezone: true }),
   },
   (t) => [
     check('workspaces_kind_check', inList(t.kind, WORKSPACE_KINDS)),
@@ -122,6 +144,7 @@ export const workspaces = pgTable(
       'workspaces_team_named',
       sql`(${t.kind} = 'team') = (${t.name} is not null) and (${t.kind} = 'team') = (${t.color} is not null)`,
     ),
+    check('workspaces_deleted_check', sql`${t.deletedUntil} is null or ${t.kind} = 'team'`),
   ],
 )
 
@@ -144,6 +167,10 @@ export const workspaceMembers = pgTable(
   (t) => [
     primaryKey({ columns: [t.workspaceId, t.userId] }),
     index('workspace_members_user_idx').on(t.userId),
+    // A second owner of a private workspace would have it as their home, with all that is in it.
+    uniqueIndex('workspace_members_owner_key')
+      .on(t.workspaceId)
+      .where(sql`${t.role} = 'owner'`),
     check('workspace_members_role_check', inList(t.role, TEAM_ROLES)),
   ],
 )

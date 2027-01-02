@@ -15,8 +15,8 @@ import { LIST_PAGE, listSearch, listTotals, pageInfo, pageQuery } from './page'
 /** For how long a deleted thing can be brought back. */
 export const RESTORE_DAYS = 30
 
-/** What an entry can be: every kind of thing, a folder of notes, and a web link on a thing. */
-export const DELETED_KINDS = [...OBJECT_TYPES, 'folder', 'resource'] as const
+/** What an entry can be: every kind of thing, a folder of notes, a web link on a thing, and a team. */
+export const DELETED_KINDS = [...OBJECT_TYPES, 'folder', 'resource', 'team'] as const
 const deletedKind = z.enum(DELETED_KINDS)
 export type DeletedKind = z.infer<typeof deletedKind>
 

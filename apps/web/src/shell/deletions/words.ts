@@ -29,9 +29,10 @@ export const DELETED_WORDS: Record<DeletedKind, { one: string; many: string; thi
   note: { one: 'Note', many: 'Notes', this: 'note' },
   folder: { one: 'Folder', many: 'Folders', this: 'folder' },
   resource: { one: 'Web link', many: 'Web links', this: 'web link' },
+  team: { one: 'Team', many: 'Teams', this: 'team' },
 }
 
-/** The kinds in the sidebar's order, then the two that are only in others. */
+/** The kinds in the sidebar's order, then the two that are only in others, and teams. */
 export const KINDS = Object.keys(DELETED_WORDS) as DeletedKind[]
 
 /** "Tom Okafor", "Tom Okafor and Mira Chen", "Tom Okafor, Mira Chen and 3 more". */

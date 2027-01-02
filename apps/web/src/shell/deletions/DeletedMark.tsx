@@ -5,6 +5,7 @@ import {
   KIND_ICON,
   messageIcon,
   NoteFolderIcon,
+  TeamIcon,
   ToDoIcon,
   WebAddressIcon,
   type IconComponent,
@@ -14,7 +15,13 @@ import { KIND_TEXT, KIND_TINT } from '../../platform/ui/kinds'
 
 /** A deleted thing's kind, as its filter and its row show it. */
 export const deletedIcon = (type: DeletedKind): IconComponent =>
-  type === 'folder' ? NoteFolderIcon : type === 'resource' ? WebAddressIcon : KIND_ICON[type]
+  type === 'folder'
+    ? NoteFolderIcon
+    : type === 'resource'
+      ? WebAddressIcon
+      : type === 'team'
+        ? TeamIcon
+        : KIND_ICON[type]
 
 /** What a row starts with: a person's initials, a project's square, a task's open circle, else its kind's badge. */
 export function DeletedMark({ deletion: d }: { deletion: Deletion }) {
@@ -31,7 +38,8 @@ export function DeletedMark({ deletion: d }: { deletion: Deletion }) {
         <ToDoIcon size={16} className="text-muted" />
       </span>
     )
-  const kind = d.type === 'folder' ? 'note' : d.type === 'resource' ? 'project' : d.type
+  const kind =
+    d.type === 'folder' ? 'note' : d.type === 'resource' || d.type === 'team' ? 'project' : d.type
   const Icon = d.message ? messageIcon(d.message.channel, d.message.direction) : deletedIcon(d.type)
   return (
     <span
