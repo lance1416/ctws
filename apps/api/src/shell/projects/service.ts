@@ -13,7 +13,7 @@ import { desc, eq, sql } from 'drizzle-orm'
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core'
 import { eventLog } from '../events'
 import { madeBefore } from '../made'
-import { assertStill, isOfField } from '../members'
+import { assertStill, inTheLog, isOfField } from '../members'
 import { bury, type Grave } from '../tombstones'
 import type { Db, Queryable, Tx } from '../../platform/db/client'
 import { type Actor, type Moment, scoped } from '../../platform/db/scope'
@@ -97,14 +97,12 @@ export async function updateProject(
       await assertStill(
         tx,
         ctx,
-        { type: 'project', id },
         {
           ifStill: patch.ifStill,
           next: patch,
           now: { ...existing, archived: existing.archivedAt !== null },
-          isOf: isOfField,
-          changedById: null,
         },
+        inTheLog(tx, ctx, { type: 'project', id }, isOfField, null),
       )
     // An archived inbox would drop out of the list capture reads; renaming it is fine.
     if (patch.archived === true && existing.isInbox) throw new InboxProtectedError()

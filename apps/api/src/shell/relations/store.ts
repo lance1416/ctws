@@ -188,12 +188,7 @@ export async function assertLineStill(
     .where(within(scoped(relations, ctx.workspaceId), eq(relations.id, id)))
     .for('update')
   if (!row) return
-  await assertStill(
-    tx,
-    ctx,
-    { type: row.fromType, id: row.fromId },
-    { ifStill, next, now: row, isOf: () => undefined, changedById: row.notedById },
-  )
+  await assertStill(tx, ctx, { ifStill, next, now: row }, () => Promise.resolve(row.notedById))
 }
 
 /**

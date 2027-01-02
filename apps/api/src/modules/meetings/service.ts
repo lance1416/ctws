@@ -22,7 +22,7 @@ import { replaceRows } from '../../platform/db/replace'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { eventLog } from '../../shell/events'
 import { madeBefore } from '../../shell/made'
-import { assertStill, isOfField, teamIds } from '../../shell/members'
+import { assertStill, inTheLog, isOfField, teamIds } from '../../shell/members'
 import { assertProjectsVisible } from '../../shell/projects'
 import { assertPeopleVisible } from '../people'
 import { recomputeBounds } from './bounds'
@@ -623,11 +623,18 @@ async function assertVisible(tx: Tx, { workspaceId, members }: SeriesRow, patch:
   if (patch.attendeeIds) await assertPeopleVisible(tx, workspaceId, patch.attendeeIds)
 }
 
-/** The events that say a field was changed. Of one date of a series, when it is has none. */
-const saidOf = (series: SeriesRow) => (field: string) =>
-  series.rrule && (field === 'startsLocal' || field === 'durationMinutes')
-    ? undefined
-    : isOfField(field)
+/** Who changed a field last. When one date of a series is, is not in the log. */
+const whoseIn = (tx: Tx, ctx: Actor, series: SeriesRow) =>
+  inTheLog(
+    tx,
+    ctx,
+    subject(series.id),
+    (field) =>
+      series.rrule && (field === 'startsLocal' || field === 'durationMinutes')
+        ? undefined
+        : isOfField(field),
+    series.changedById,
+  )
 
 /** Throws when one of these fields of the series is not so any more; `at` as in the patch. */
 async function assertSeriesStill(
@@ -644,17 +651,17 @@ async function assertSeriesStill(
   })
   // A date that is cancelled or not there any more has no start to be the same.
   const one = at ? occurrenceIn(series, at) : series
-  await assertStill(tx, ctx, subject(series.id), {
-    ifStill: await toCompare(ifStill),
-    next: await toCompare(next),
-    now: {
-      ...series,
-      startsLocal: one?.startsLocal,
-      members: series.members && chosenOf(series.members),
-    },
-    isOf: saidOf(series),
-    changedById: series.changedById,
-  })
+  const now = {
+    ...series,
+    startsLocal: one?.startsLocal,
+    members: series.members && chosenOf(series.members),
+  }
+  await assertStill(
+    tx,
+    ctx,
+    { ifStill: await toCompare(ifStill), next: await toCompare(next), now },
+    whoseIn(tx, ctx, series),
+  )
 }
 
 /** The same of one date of it. */
@@ -666,13 +673,12 @@ const assertOccurrenceStill = (
   next: UpdateOccurrenceBody,
   recurrenceId: LocalTime,
 ): Promise<void> =>
-  assertStill(tx, ctx, subject(series.id), {
-    ifStill,
-    next,
-    now: occurrenceIn(series, recurrenceId) ?? {},
-    isOf: saidOf(series),
-    changedById: series.changedById,
-  })
+  assertStill(
+    tx,
+    ctx,
+    { ifStill, next, now: occurrenceIn(series, recurrenceId) ?? {} },
+    whoseIn(tx, ctx, series),
+  )
 
 /** Changes the whole series. */
 export async function updateSeries(

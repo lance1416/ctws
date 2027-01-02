@@ -17,53 +17,72 @@ export async function nameOfOther(tx: Tx, ctx: Actor, by: UserId | null): Promis
 export const isOfField = (field: string): SQL =>
   sql`(${events.type} = 'field_changed' and ${events.payload} ->> 'field' = ${field})`
 
+/** Who changed a field of a thing last; null where that is not known. */
+type Whose = (field: string) => Promise<UserId | null>
+
+/**
+ * That, as the log of the thing says it: `isOf` finds the events of a field. Of a field that has
+ * none only this much is known: whoever changed the thing last is the last who can have changed it.
+ */
+export const inTheLog =
+  (
+    tx: Tx,
+    ctx: Actor,
+    subject: Subject,
+    isOf: (field: string) => SQL | undefined,
+    changedById: UserId | null,
+  ): Whose =>
+  async (field) => {
+    const named = isOf(field)
+    const [last] = named
+      ? await tx
+          .select({ byId: events.byId })
+          .from(events)
+          .where(
+            within(
+              scoped(events, ctx.workspaceId),
+              and(eq(events.objectType, subject.type), eq(events.objectId, subject.id), named)!,
+            ),
+          )
+          .orderBy(desc(events.occurredAt), desc(events.id))
+          .limit(1)
+      : []
+    if (last) return last.byId
+    return changedById === ctx.by ? changedById : null
+  }
+
 /**
  * Throws when one of the fields of `ifStill` is not so any more: the action that an Undo takes back
- * left them so. Call it with the row locked. Who changed the field is who its last event is of;
- * `isOf` finds the events of a field, and one that has none is laid to `changedById`. Where the
- * person has himself made all of them as in `next`, the Undo has gone through before and is sent
- * again, as its answer was lost.
+ * left them so. Call it with the row locked. It names who else changed one of them, where there is
+ * one. Where the person has himself made all that the Undo writes as in `next`, the Undo has gone
+ * through before and is sent again, as its answer was lost.
  */
 export async function assertStill(
   tx: Tx,
   ctx: Actor,
-  subject: Subject,
   {
     ifStill,
     next,
     now,
-    isOf,
-    changedById,
   }: {
     ifStill: object
-    /** What the Undo makes of it. */
+    /** What the Undo writes. */
     next: object
     now: object
-    isOf: (field: string) => SQL | undefined
-    changedById: UserId | null
   },
+  whose: Whose,
 ): Promise<void> {
   const is = now as Record<string, unknown>
   const isAs = (fields: object) => (field: string) =>
-    field in fields && isDeepStrictEqual(is[field], (fields as Record<string, unknown>)[field])
+    isDeepStrictEqual(is[field], (fields as Record<string, unknown>)[field])
   const fields = Object.keys(ifStill)
-  const changed = fields.find((field) => !isAs(ifStill)(field))
-  if (changed === undefined) return
-  const named = isOf(changed)
-  const [last] = named
-    ? await tx
-        .select({ byId: events.byId })
-        .from(events)
-        .where(
-          within(
-            scoped(events, ctx.workspaceId),
-            and(eq(events.objectType, subject.type), eq(events.objectId, subject.id), named)!,
-          ),
-        )
-        .orderBy(desc(events.occurredAt), desc(events.id))
-        .limit(1)
-    : []
-  const by = last ? last.byId : changedById
-  if (by === ctx.by && fields.every(isAs(next))) return
-  throw new ChangedSinceError(await nameOfOther(tx, ctx, by))
+  const changed = fields.filter((field) => !isAs(ifStill)(field))
+  if (changed.length === 0) return
+  const by = new Set<UserId | null>()
+  for (const field of changed) by.add(await whose(field))
+  const other = [...by].find((one) => one !== null && one !== ctx.by) ?? null
+  const written = fields.filter((field) => field in next)
+  const isOwn = by.size === 1 && by.has(ctx.by)
+  if (isOwn && written.length > 0 && written.every(isAs(next))) return
+  throw new ChangedSinceError(await nameOfOther(tx, ctx, other))
 }

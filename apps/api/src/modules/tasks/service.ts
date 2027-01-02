@@ -25,6 +25,7 @@ import {
   isNull,
   lt,
   ne,
+  or,
   sql,
   type SQL,
 } from 'drizzle-orm'
@@ -50,7 +51,7 @@ import {
   type GoesWithProject,
   stagesOf,
 } from '../../shell/projects'
-import { assertStill, isPersonLeftSql, nameOfOther } from '../../shell/members'
+import { assertStill, inTheLog, isPersonLeftSql, nameOfOther } from '../../shell/members'
 import { moveLaterLinks, syncMentions } from '../../shell/relations'
 import { isReminded } from '../../shell/reminders'
 import {
@@ -279,7 +280,7 @@ type Fields = Pick<
 >
 
 /** The event that says a field was changed; how a task repeats has none. */
-const SAID: Record<string, TaskEventType> = {
+const SAID: Record<string, TaskEventType | undefined> = {
   title: 'title_changed',
   status: 'status_changed',
   scheduledOn: 'scheduled_changed',
@@ -288,6 +289,19 @@ const SAID: Record<string, TaskEventType> = {
   assigneeId: 'assignee_changed',
   projectId: 'moved',
   parentId: 'moved',
+}
+
+/** The events of a field. Who moves a task to another project takes its stage away. */
+function eventsOfField(field: string): SQL | undefined {
+  const type = SAID[field]
+  if (!type) return undefined
+  const named = eq(events.type, type)
+  return field === 'stageId'
+    ? or(
+        named,
+        and(eq(events.type, 'moved'), sql`${events.payload} #> '{to,projectId}' is not null`),
+      )
+    : named
 }
 
 const withDueDate = <T extends { dueAt?: string | null | undefined }>(fields: T) => ({
@@ -305,24 +319,31 @@ const assertTaskStill = (
   assertStill(
     tx,
     ctx,
-    { type: 'task', id: task.id },
-    {
-      ifStill: withDueDate(ifStill),
-      next: withDueDate(next),
-      now: task,
-      isOf: (field) => (SAID[field] ? eq(events.type, SAID[field]) : undefined),
-      changedById: task.changedById,
-    },
+    { ifStill: withDueDate(ifStill), next: withDueDate(next), now: task },
+    inTheLog(tx, ctx, { type: 'task', id: task.id }, eventsOfField, task.changedById),
   )
 
-/** Throws when somebody else has changed the task, or put one under it. */
+/**
+ * Throws when somebody else has changed the task or any under it, or put one there. How a task
+ * repeats and its notes are not in the log, so who changed each last is asked too.
+ */
 async function assertUntouched(tx: Tx, ctx: Actor, id: TaskId): Promise<void> {
   const [other] = rowsOf(
     await tx.execute(sql`
-      select by_id as by from events
-      where workspace_id = ${ctx.workspaceId} and object_type = 'task' and by_id <> ${ctx.by}
-        and object_id in (select id from tasks where id = ${id} or parent_id = ${id})
-      order by occurred_at desc, events.id desc limit 1`),
+      with recursive under(id) as (
+        select ${id}::uuid
+        union
+        select t.id from tasks t join under u on t.parent_id = u.id
+        where t.workspace_id = ${ctx.workspaceId}
+      ), done(by, at) as (
+        select by_id, occurred_at from events
+        where workspace_id = ${ctx.workspaceId} and object_type = 'task'
+          and object_id in (select id from under)
+        union all
+        select changed_by_id, updated_at from tasks
+        where workspace_id = ${ctx.workspaceId} and id in (select id from under)
+      )
+      select by from done where by <> ${ctx.by} order by at desc limit 1`),
     z.object({ by: userId }),
   )
   if (other) throw new ChangedSinceError(await nameOfOther(tx, ctx, other.by))
@@ -353,7 +374,13 @@ export async function updateTask(
       }
       const moved =
         projectId !== undefined && parentId !== undefined
-          ? await moveTask(tx, ctx, id, { projectId, parentId, beforeId, afterId })
+          ? await moveTask(
+              tx,
+              ctx,
+              id,
+              { projectId, parentId, beforeId, afterId },
+              Boolean(ifStill),
+            )
           : null
       const task =
         Object.keys(fields).length > 0 || !moved
@@ -575,7 +602,13 @@ async function putStagesBack(
  * the client names. Under a parent the parent's project wins, as on create. The caller's
  * transaction must not have written yet: the tree lock is its first statement.
  */
-async function moveTask(tx: Tx, ctx: Actor, id: TaskId, input: TaskPosition): Promise<Task> {
+async function moveTask(
+  tx: Tx,
+  ctx: Actor,
+  id: TaskId,
+  input: TaskPosition,
+  isUndo: boolean,
+): Promise<Task> {
   if (input.beforeId !== undefined && input.afterId !== undefined) {
     throw new BothNeighboursError()
   }
@@ -600,7 +633,7 @@ async function moveTask(tx: Tx, ctx: Actor, id: TaskId, input: TaskPosition): Pr
   const liveHeight = Math.max(...subtree.filter((d) => d.live).map((d) => d.depth)) + 1
   if (parentDepth + liveHeight > MAX_TASK_DEPTH) throw new DepthLimitError()
 
-  const rank = await rankFor(tx, { id, destProjectId, destParentId, input })
+  const rank = await rankFor(tx, { id, destProjectId, destParentId, input, isUndo })
 
   const parentChanged = destParentId !== task.parentId
   const projectChanged = destProjectId !== task.projectId
@@ -670,11 +703,18 @@ async function moveTask(tx: Tx, ctx: Actor, id: TaskId, input: TaskPosition): Pr
 
 /**
  * The rank for the slot: `beforeId` lands ahead of that sibling, `afterId` behind it, neither at
- * the end. Only the moved row is written, never its siblings.
+ * the end. Only the moved row is written, never its siblings. An Undo names a sibling from before:
+ * where that one has gone since, the end it is.
  */
 async function rankFor(
   tx: Queryable,
-  args: { id: TaskId; destProjectId: ProjectId; destParentId: TaskId | null; input: TaskPosition },
+  args: {
+    id: TaskId
+    destProjectId: ProjectId
+    destParentId: TaskId | null
+    input: TaskPosition
+    isUndo: boolean
+  },
 ): Promise<string> {
   const { id, destProjectId, destParentId, input } = args
   const siblings = and(
@@ -700,6 +740,8 @@ async function rankFor(
     .from(tasks)
     .where(and(siblings, eq(tasks.id, neighbourId)))
   if (!neighbour) {
+    if (args.isUndo)
+      return rankFor(tx, { ...args, input: { projectId: destProjectId, parentId: destParentId } })
     throw new InvalidNeighbourError()
   }
 
