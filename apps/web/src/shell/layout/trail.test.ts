@@ -51,6 +51,20 @@ describe('where a page was opened from', () => {
     expect([trail.a?.tab, trail.b?.tab, trail.d?.tab]).toEqual([null, 'people', null])
   })
 
+  it('is under Tasks where that is the tab, and under More where it is not', () => {
+    const come = (path: string, tabs?: ['today', 'calendar', 'tasks']) =>
+      arrived(
+        {},
+        null,
+        { id: 'a', idx: 0, pathname: path, search: '', how: 'POP' },
+        ['/tasks'],
+        tabs,
+      ).a?.tab
+    expect(come('/tasks', ['today', 'calendar', 'tasks'])).toBe('tasks')
+    expect(come('/tasks/1', ['today', 'calendar', 'tasks'])).toBe('tasks')
+    expect([come('/tasks'), come('/tasks/1')]).toEqual(['more', 'more'])
+  })
+
   it('goes over the same page at other addresses, and over a form', () => {
     const trail = after(
       ['a', '/calendar'],

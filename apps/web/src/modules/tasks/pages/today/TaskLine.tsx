@@ -1,7 +1,7 @@
 import { DUE_CHIP } from '../../../../platform/time/dueTone'
 import { UNDERLINE } from '../../../../platform/ui/buttonStyles'
-import type { TaskId, TodayTaskResponse } from '@ctws/contracts'
-import type { KeyboardEvent, ReactNode } from 'react'
+import type { TaskId, TodayTaskResponse, Who } from '@ctws/contracts'
+import type { ComponentProps, KeyboardEvent, ReactNode } from 'react'
 import { space } from '../../../../platform/http/space'
 import { useSaveGate } from '../../../../platform/http/online'
 import { GATED, ICON_BUTTON } from '../../../../platform/ui/buttonStyles'
@@ -23,8 +23,12 @@ import { ThingName } from '../../../../shell/inspector'
  * under it; its mark; and what can be done about it. A row without one of them leaves that cell
  * empty; nothing moves left. Below the desk width the mark gives way to the title.
  */
-export const LINE =
-  'grid min-h-9.5 grid-cols-[16px_minmax(0,1fr)_112px_220px] items-center gap-x-3 rounded-control px-2.5 py-1.5 hover:bg-hover max-lg:grid-cols-[16px_minmax(0,1fr)_auto]'
+export const LINE = `grid min-h-9.5 ${
+  // A team's rows have whose it is in a column of its own, before the mark.
+  space.team
+    ? 'grid-cols-[16px_minmax(0,1fr)_104px_112px_220px]'
+    : 'grid-cols-[16px_minmax(0,1fr)_112px_220px]'
+} items-center gap-x-3 rounded-control px-2.5 py-1.5 hover:bg-hover max-lg:grid-cols-[16px_minmax(0,1fr)_auto]`
 
 /** A task's title over where it sits: the second line is quieter, so it never competes. */
 export function TitleOver({ title, under }: { title: ReactNode; under: ReactNode }) {
@@ -77,8 +81,27 @@ export function TaskPath({
   )
 }
 
+/** The second line where the row has no column for whose it is: that stands after where it sits. */
+export function PathAndPerson({
+  task,
+  person,
+}: {
+  task: ComponentProps<typeof TaskPath>['task']
+  person: Who | null
+}) {
+  if (!space.team) return <TaskPath task={task} />
+  return (
+    <span className="flex max-w-full min-w-0 items-center gap-3">
+      <TaskPath task={task} />
+      <span className="flex max-w-[60%] shrink-0">
+        <PersonTag person={person} />
+      </span>
+    </span>
+  )
+}
+
 /**
- * The fourth column: when it is due, a chip; empty when it is due on no day. Also on the
+ * When it is due, a chip in a column of its own; empty when it is due on no day. Also on the
  * workbench's Now, and in the full lists, whose rows have the room for it on a phone too.
  */
 export function DueChip({
@@ -106,7 +129,7 @@ export function DueChip({
 }
 
 /**
- * One task on Today, in the shared columns; `action` is the fifth. A parent has its progress where
+ * One task on Today, in the shared columns; `action` is the last. A parent has its progress where
  * a leaf has its status, and how many of its children are done where a leaf has its action: its
  * status and its plan are its children's to change.
  */
@@ -172,17 +195,9 @@ export function TaskLine({
             {blocked && <span className="sr-only">, {blocked}</span>}
           </button>
         }
-        under={
-          space.team ? (
-            <span className="flex max-w-full min-w-0 items-center gap-3">
-              <TaskPath task={t} />
-              <PersonTag person={t.assignee} />
-            </span>
-          ) : (
-            <TaskPath task={t} />
-          )
-        }
+        under={<TaskPath task={t} />}
       />
+      <PersonTag person={t.assignee} />
       <DueChip dueAt={t.dueAt} today={today} timeZone={timeZone} />
       <span className="justify-self-end">
         {t.children ? (
@@ -197,7 +212,7 @@ export function TaskLine({
   )
 }
 
-/** In progress's fifth column: finish it. */
+/** In progress's last column: finish it. */
 export function DoneButton({
   id,
   title,

@@ -29,11 +29,14 @@ export const SETTINGS_PATH = '/settings'
 export const settingsPath = (id: SectionId) => `${SETTINGS_PATH}/${id}`
 
 /**
- * Where a link to a section goes. Teams is at the private address alone: a page in a team that is
- * deleted from it could say nothing more, nor bring it back. Whole, the address is another page
- * load for the router.
+ * The sections that a team's page leaves for the private address. Teams: a page in a team that is
+ * deleted from it could say nothing more, nor bring it back. Data: the move to the new layout was
+ * of the private workspace alone.
  */
+export const isPrivateSection = (id: SectionId) => id === 'teams' || id === 'data'
+
+/** Where a link to a section goes. Whole, the address is another page load for the router. */
 export const sectionLink = (id: SectionId) =>
-  id === 'teams' && space.team
+  isPrivateSection(id) && space.team
     ? new URL(settingsPath(id), window.location.origin).href
     : settingsPath(id)

@@ -433,19 +433,23 @@ test('the teams are at the private address, so one deleted from its own page com
   expect(addresses).toHaveLength(2)
 })
 
-test('from the settings in a team, Teams alone is the private page', async ({ page }) => {
+test('from the settings in a team, Teams and Data are the private pages', async ({ page }) => {
   const team = await ownerOf(page)
   await page.goto(`/t/${team}/settings/profile`)
   const settings = page.getByRole('navigation', { name: 'Settings sections' })
-  await settings.getByRole('link', { name: 'Data' }).click()
-  await expect(page).toHaveURL(new RegExp(`/t/${team}/settings/data$`))
+  await settings.getByRole('link', { name: 'Recently deleted' }).click()
+  await expect(page).toHaveURL(new RegExp(`/t/${team}/settings/deleted$`))
   const teams = settings.getByRole('link', { name: 'Teams' })
   await expect(teams).toHaveAttribute('href', /(:\d+|^)\/settings\/teams$/)
+  await expect(settings.getByRole('link', { name: 'Data' })).toHaveAttribute(
+    'href',
+    /(:\d+|^)\/settings\/data$/,
+  )
   await teams.click()
   await expect(page).toHaveURL(/:\d+\/settings\/teams$/)
   await expect(page.locator('[data-team]')).toContainText(NAME)
   await page.goBack()
-  await expect(page).toHaveURL(new RegExp(`/t/${team}/settings/data$`))
+  await expect(page).toHaveURL(new RegExp(`/t/${team}/settings/deleted$`))
 })
 
 test('a team that could not be deleted stays', async ({ page }) => {

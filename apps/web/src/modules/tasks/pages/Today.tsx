@@ -24,6 +24,7 @@ import { offeredReady, todaySegments } from '../logic/today'
 import { DoneButton, LINE, TaskLine, TaskPath, TitleOver } from './today/TaskLine'
 import { Timeline } from './today/Timeline'
 import { LateLater } from '../components/LateLater'
+import { PersonTag } from '../components/TaskPerson'
 import { useLatePlannedLater } from '../hooks/useLate'
 import { TopLine } from './today/TopLine'
 import { MoveAllMenu, PlanButtons } from './today/planParts'
@@ -146,13 +147,13 @@ function DeskToday() {
           </span>
         )}
         <span aria-hidden="true" className="flex-1" />
-        <WrapUpButton />
+        {registry.wrapUp && <WrapUpButton />}
         <span data-now-clock className="font-mono text-ui text-muted">
           {nowClock}
         </span>
       </header>
       <TopLine late={today.data ? overdue.length : null} later={later} now={now} zone={timeZone} />
-      <WrapUpLine now={nowClock} />
+      {registry.wrapUp && <WrapUpLine now={nowClock} />}
 
       <Timeline
         items={timed}
@@ -319,6 +320,7 @@ function PlannedBlock({
                   }
                   under={<TaskPath task={{ ...t, parentTitle: t.path.at(-1)?.title ?? null }} />}
                 />
+                <PersonTag person={t.assignee} />
                 <span className="max-lg:hidden" />
                 <RowAction
                   label={`Plan “${t.title}” for today`}

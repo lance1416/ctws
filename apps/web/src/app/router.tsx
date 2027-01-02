@@ -4,7 +4,16 @@ import { SETTINGS_ICON } from '../platform/ui/icons'
 import { ymd } from '../platform/time/dates'
 import { serverNow } from '../platform/time/serverClock'
 import { Login, meQuery, TokenOutOfAddress } from '../shell/auth'
-import { Layout, More, MORE_PATH, RouteError, topPage, type PageHandle } from '../shell/layout'
+import {
+  Layout,
+  More,
+  MORE_PATH,
+  NotInTeam,
+  notInTeam,
+  RouteError,
+  topPage,
+  type PageHandle,
+} from '../shell/layout'
 import { SECTIONS, SETTINGS_PATH, settingsPath } from '../shell/settings'
 import {
   archivedProjectsQuery,
@@ -134,16 +143,18 @@ export const router = createBrowserRouter(
                   } satisfies PageHandle,
                 },
                 { path: MORE_PATH, element: <More />, handle: topPage('More') },
-                {
-                  path: '/migration',
-                  element: <MigrationReport />,
-                  handle: {
-                    useCrumbs: () => [
-                      { label: 'Settings', to: settingsPath('data') },
-                      { label: 'Migration report' },
-                    ],
-                  } satisfies PageHandle,
-                },
+                space.team
+                  ? { path: '/migration', element: <NotInTeam />, handle: notInTeam }
+                  : {
+                      path: '/migration',
+                      element: <MigrationReport />,
+                      handle: {
+                        useCrumbs: () => [
+                          { label: 'Settings', to: settingsPath('data') },
+                          { label: 'Migration report' },
+                        ],
+                      } satisfies PageHandle,
+                    },
                 { path: '/projects', element: <Projects />, handle: topPage('Projects') },
                 {
                   path: '/projects/new',
@@ -163,6 +174,11 @@ export const router = createBrowserRouter(
                   } satisfies PageHandle,
                 },
                 ...registry.routes,
+                ...registry.privatePaths.map((path) => ({
+                  path,
+                  element: <NotInTeam />,
+                  handle: notInTeam,
+                })),
                 // Retired addresses: each goes where its page went.
                 { path: '/account', element: <Navigate to={settingsPath('profile')} replace /> },
                 { path: '/things', element: <Navigate to={WORKBENCH_PATH} replace /> },

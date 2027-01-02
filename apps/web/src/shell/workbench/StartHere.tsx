@@ -1,6 +1,6 @@
 import { useContext, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { spaceKey } from '../../platform/http/space'
+import { space, spaceKey } from '../../platform/http/space'
 import { BlockHead } from '../../platform/ui/Block'
 import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import { CloseIcon, ForwardIcon, KIND_ICON, type Kind } from '../../platform/ui/icons'
@@ -31,8 +31,9 @@ function keep(userId: string, value: string) {
 }
 
 /**
- * The first step of a new account, over the workbench: a row for a project, a task and a person,
- * each until one is made. It shows only for an account that had none of the three when first seen.
+ * The first steps of a new account, over the workbench: a row for a project, a task and a person,
+ * each until one is made; a team has a meeting in place of the person. It shows only for an
+ * account that had none of the three when first seen.
  */
 export function StartHere() {
   const me = useMe().data
@@ -79,7 +80,11 @@ function Steps({
   })
   if (!known || over) return null
   const rows: (Omit<FirstStep, 'useAny' | 'order' | 'kind'> & { kind: Kind })[] = [
-    { kind: 'project', title: 'New project', words: 'A job hunt, a move, a race' },
+    {
+      kind: 'project',
+      title: 'New project',
+      words: space.team ? 'A game, a fair, a trip' : 'A job hunt, a move, a race',
+    },
     ...firstSteps,
   ]
   const ROW =

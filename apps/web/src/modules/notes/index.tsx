@@ -25,6 +25,7 @@ const THING = thingPage('Notes', '/notes')
 export const notesModule: WorkspaceModule = {
   id: NOTES_ID,
   label: 'Notes',
+  inTeams: true,
   kind: {
     label: 'Notes',
     to: `/${NOTES_ID}`,

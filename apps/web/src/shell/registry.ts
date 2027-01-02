@@ -218,17 +218,53 @@ export type Registry = {
   /** Every module's key tables, in module order. */
   keys: KeyTable[]
   routes: RouteObject[]
+  /** In a team, the addresses of the pages that only the private workspace has. */
+  privatePaths: string[]
   /** The query keys a write that changes these kinds of thing leaves stale. */
   staleFor: StaleFor
 }
 
 const byOrder = <T extends { order?: number }>(a: T, b: T) => (a.order ?? 50) - (b.order ?? 50)
 
+/** A module with only what a team has of it: no private page, block or key. */
+function inTeam(m: WorkspaceModule): WorkspaceModule {
+  const has = (part: { inTeams?: true }) => part.inTeams === true
+  const { wrapUp: _, DayNote: __, person: ___, calendar, firstStep: ____, ...rest } = m
+  const gone = new Set((m.pages ?? []).filter((p) => !has(p)).map((p) => p.chord))
+  return {
+    ...rest,
+    pages: (m.pages ?? []).filter(has),
+    places: (m.places ?? []).filter(has),
+    chords: (m.chords ?? []).filter((c) => !gone.has(c.id)),
+    widgets: (m.widgets ?? []).filter(has),
+    today: (m.today ?? [])
+      .filter(has)
+      .map(({ TeamPhone, ...b }) => ({ ...b, ...(TeamPhone && { Phone: TeamPhone }) })),
+    weekCounts: [],
+    ...(calendar && has(calendar) && { calendar }),
+    ...(m.teamStep && { firstStep: m.teamStep }),
+  }
+}
+
+/** Where a team's page says that what was asked for is in the private workspace. */
+const privatePathsOf = (modules: readonly WorkspaceModule[]): string[] => [
+  ...modules.flatMap((m) =>
+    (m.places ?? []).flatMap((p) => (!(m.inTeams && p.inTeams) && p.path ? [p.path] : [])),
+  ),
+  ...modules.filter((m) => !m.inTeams).map((m) => `/${m.id}/*`),
+]
+
 /**
  * Everything the shell reads off the modules, derived once. The module list must not change at
- * runtime: the shell calls one hook per contribution.
+ * runtime: the shell calls one hook per contribution. What a team does not have is not in a
+ * team's, but for where each kind of thing lives: its texts can name a thing of any.
  */
-export function buildRegistry(modules: readonly WorkspaceModule[], config: ShellConfig): Registry {
+export function buildRegistry(
+  all: readonly WorkspaceModule[],
+  config: ShellConfig,
+  isTeam = false,
+): Registry {
+  const modules = isTeam ? all.filter((m) => m.inTeams).map(inTeam) : all
   const offered = new Map<string, ModulePage>([
     ...SHELL_PAGES.map((p) => [`shell:${p.id}`, p] as const),
     ...modules.flatMap((m) => (m.pages ?? []).map((p) => [`${m.id}:${p.id}`, p] as const)),
@@ -238,7 +274,7 @@ export function buildRegistry(modules: readonly WorkspaceModule[], config: Shell
   )
   const relations: RegisteredRelation[] = [
     ...SHELL_RELATIONS.map((r) => ({ ...r, moduleId: null })),
-    ...modules.flatMap((m) => (m.relations ?? []).map((r) => ({ ...r, moduleId: m.id }))),
+    ...all.flatMap((m) => (m.relations ?? []).map((r) => ({ ...r, moduleId: m.id }))),
   ]
   const NEW_ORDER = 'tmpoxrnl'
   const creates = modules
@@ -298,18 +334,23 @@ export function buildRegistry(modules: readonly WorkspaceModule[], config: Shell
     captureModuleId: config.captureModuleId,
     calendar: [
       ...modules.flatMap((m) => (m.calendar ? [calendarProvider(m.id, m.calendar)] : [])),
-      calendarProvider('shell', {
-        label: 'Reminders',
-        useEntries: useReminderEntries,
-        prefetch: (qc, range) => void qc.prefetchQuery(reminderEntriesQuery(range)),
-        show: (e) => ({ to: relationTo(e.type, e.id), label: 'reminder' }),
-      }),
+      // A reminder is its maker's alone, and a team's pages show what every member has.
+      ...(isTeam
+        ? []
+        : [
+            calendarProvider('shell', {
+              label: 'Reminders',
+              useEntries: useReminderEntries,
+              prefetch: (qc, range) => void qc.prefetchQuery(reminderEntriesQuery(range)),
+              show: (e) => ({ to: relationTo(e.type, e.id), label: 'reminder' }),
+            }),
+          ]),
     ],
     widgets: placed(modules),
     firstSteps: modules.flatMap((m) => m.firstStep ?? []).sort((a, b) => a.order - b.order),
     todayBlocks: [
       ...modules.flatMap((m) => (m.today ?? []).map((b) => ({ ...b, moduleId: m.id }))),
-      { ...REMINDERS_TODAY, moduleId: 'shell' },
+      ...(isTeam ? [] : [{ ...REMINDERS_TODAY, moduleId: 'shell' }]),
     ].sort((a, b) => a.order - b.order),
     pageSidebars: Object.fromEntries(
       [...offered.values()].flatMap((p) => (p.Sidebar ? [[p.to, p.Sidebar] as const] : [])),
@@ -343,6 +384,7 @@ export function buildRegistry(modules: readonly WorkspaceModule[], config: Shell
       ...modules.flatMap((m) => m.places ?? []),
       ...modules.map((m) => ({ path: `/${m.id}`, children: m.routes })),
     ],
+    privatePaths: isTeam ? privatePathsOf(all) : [],
     staleFor: (changes) =>
       reads.filter((r) => r.of.some((type) => changes.includes(type))).map((r) => r.queryKey),
   }

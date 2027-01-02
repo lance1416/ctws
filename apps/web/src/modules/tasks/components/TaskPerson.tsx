@@ -76,9 +76,12 @@ export function PersonCell({ task }: Of) {
 }
 
 /** Whose it is where the row is itself one button, or its page opens by a press: only said. */
-export function PersonTag({ person }: { person: Who | null }) {
+export const PersonTag = ({ person }: { person: Who | null }) =>
+  // Apart, as it reads the account, which a private page's rows have no need to ask for again.
+  space.team ? <TeamTag person={person} /> : null
+
+function TeamTag({ person }: { person: Who | null }) {
   const me = useMe().data?.id
-  if (!space.team) return null
   return (
     <span
       data-task-person

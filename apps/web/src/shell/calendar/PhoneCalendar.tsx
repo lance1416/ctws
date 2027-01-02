@@ -32,6 +32,7 @@ import { CalendarFailed } from './CalendarFailed'
 import { useCalendarAddress } from './useCalendarAddress'
 import { WrapUpOf } from './WrapUpOf'
 import { dayParts, type Placed } from './dayParts'
+import { EntryPeople } from './EntryPeople'
 import {
   lunarSquareName,
   monthRange,
@@ -375,6 +376,7 @@ function DayList({
                     {callName(e.joinUrl)}
                   </span>
                 )}
+                <EntryPeople entry={e} className="pt-0.5" />
               </span>
               {project && <ProjectSquare project={project} />}
             </Opens>

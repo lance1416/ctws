@@ -120,16 +120,16 @@ test('nothing private is on a team’s page, nor asked for there', async ({ page
   await seen()
   await page
     .getByRole('banner')
-    .getByRole('button', { name: /^Search everything/ })
+    .getByRole('button', { name: /^Search Marsh Lane/ })
     .click()
   await expect(
     page.getByRole('dialog', { name: 'Search' }).getByRole('option').first(),
   ).toBeVisible()
   await seen()
 
-  // What a team does not have says that it did not load, in the page's own words.
+  // A page that a team does not have says where it is.
   await page.goto(`/t/${team}/people`)
-  await expect(page.getByRole('main').getByText('Couldn’t load the people.')).toBeVisible()
+  await expect(page.getByRole('main').getByText('This is in your private workspace.')).toBeVisible()
   await expect(page.getByText('Something went wrong on this page')).toHaveCount(0)
   await seen()
   // These are about the account, or the same for everybody.

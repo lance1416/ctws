@@ -2,7 +2,7 @@ import type { FoundThing, LinkCandidate, ObjectType } from '@ctws/contracts'
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { type KeyboardEvent, type ReactNode, useContext, useEffect, useRef, useState } from 'react'
 import { isUnread } from '../../platform/http/gone'
-import { space } from '../../platform/http/space'
+import { PLACES } from '../layout/places'
 import { useComposing } from '../../platform/keyboard/composition'
 import { useDebouncedValue } from '../../platform/time/useDebouncedValue'
 import { BlockFailed, SkeletonRows } from '../../platform/ui/Block'
@@ -49,10 +49,9 @@ const ALL_MAKES: readonly ObjectType[] = [
   'organisation',
   'project',
 ]
-/** What a team has none of: these are of one's own workspace alone. */
-const OWN_ONLY: readonly ObjectType[] = ['person', 'organisation', 'communication', 'reading']
+/** Those that this workspace has. */
 const here = (kinds: readonly ObjectType[]) =>
-  space.team ? kinds.filter((kind) => !OWN_ONLY.includes(kind)) : kinds
+  kinds.filter((kind) => PLACES.some((p) => p.kind === kind))
 /** A message is one here, not "communication". */
 const oneOf = (type: ObjectType) => (type === 'communication' ? 'Message' : KIND_WORDS[type].one)
 

@@ -1,11 +1,15 @@
 import { spaceKey } from '../../platform/http/space'
 import { INSPECT } from './inspectorAddress'
+import { KIND_TAB } from './places'
 
 /**
  * The pages this browser tab came by, one record for each place in its history, so that a phone's
  * way back can name the page it goes to. Kept for the tab, so a reload does not lose it.
  */
-export type Tab = 'today' | 'calendar' | 'people' | 'more'
+export type Tab = 'today' | 'calendar' | typeof KIND_TAB | 'more'
+
+/** The tabs that are pages themselves, as their addresses begin; More is for all the others. */
+export const PAGE_TABS: readonly Exclude<Tab, 'more'>[] = ['today', 'calendar', KIND_TAB]
 
 export type Visit = {
   /** Its place in the browser's history. */
@@ -30,18 +34,17 @@ const KEY = spaceKey('ctws:trail')
 const MOST = 200
 
 /** The tab a page is always under; null for a page that stays under the one it was opened from. */
-function ownTab(pathname: string, areas: readonly string[]): Tab | null {
-  if (pathname === '/today') return 'today'
-  if (pathname === '/calendar') return 'calendar'
-  if (pathname === '/people') return 'people'
-  return areas.includes(pathname) ? 'more' : null
+function ownTab(
+  pathname: string,
+  areas: readonly string[],
+  tabs: readonly Exclude<Tab, 'more'>[],
+): Tab | null {
+  return tabs.find((t) => pathname === `/${t}`) ?? (areas.includes(pathname) ? 'more' : null)
 }
 
 /** Opened from nothing: under its own area's. */
-function areaTab(pathname: string): Tab {
-  const root = pathname.split('/')[1]
-  return root === 'today' || root === 'calendar' || root === 'people' ? root : 'more'
-}
+const areaTab = (pathname: string, tabs: readonly Exclude<Tab, 'more'>[]): Tab =>
+  tabs.find((t) => pathname.split('/')[1] === t) ?? 'more'
 
 export type Arrival = {
   id: string
@@ -57,6 +60,7 @@ export function arrived(
   at: string | null,
   { id, idx, pathname, search, how }: Arrival,
   areas: readonly string[],
+  tabs = PAGE_TABS,
 ): Trail {
   const known = trail[id]
   const was = at === null ? undefined : trail[at]
@@ -76,7 +80,7 @@ export function arrived(
     tab:
       pathname === '/'
         ? null
-        : (ownTab(pathname, areas) ?? same?.tab ?? before?.tab ?? areaTab(pathname)),
+        : (ownTab(pathname, areas, tabs) ?? same?.tab ?? before?.tab ?? areaTab(pathname, tabs)),
   }
   const kept = Object.entries(trail).filter(([key]) => key !== id)
   return Object.fromEntries([...kept.slice(1 - MOST), [id, visit]])

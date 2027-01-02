@@ -172,6 +172,8 @@ export function Capture() {
   const module = modules.find((m) => m.kind === kind)
   const target: CaptureTarget | null = module?.target ?? null
   const fallback = modules.find((m) => m.moduleId === registry.captureModuleId)
+  // A team has no reading: there, what is captured is a task.
+  const hasChoice = modules.length > 1
 
   const sayRepeat = module?.repeatName
   if (!choosing)
@@ -342,7 +344,7 @@ export function Capture() {
     projects: projects.data ?? [],
     composing: ime,
     'aria-label': 'Capture',
-    placeholder: 'Capture a task or a link',
+    placeholder: hasChoice ? 'Capture a task or a link' : 'Capture a task',
   }
   const pickPlace = (to: ProjectId | null) => {
     set({ projectId: to, handPlace: true })
@@ -449,6 +451,7 @@ export function Capture() {
         line={{ ...line_, onKeyDown }}
         days={days}
         kind={kind}
+        hasChoice={hasChoice}
         setKind={(k) => {
           set({ switched: k, ...(k === 'reading' ? { parent: null } : {}) })
         }}
@@ -504,31 +507,35 @@ export function Capture() {
               boxLook="resize-none border-line-strong bg-panel placeholder:text-muted disabled:opacity-50"
             />
           </div>
-          <div
-            role="radiogroup"
-            onKeyDown={radioKeys}
-            aria-label="Kind"
-            className="mx-3 mt-2.5 grid grid-cols-3 rounded-container bg-hover p-0.5"
-          >
-            <Segment
-              on={kind === 'task'}
-              onClick={() => set({ switched: 'task' })}
-              icon={KIND_ICON.task}
-            >
-              Task
-            </Segment>
-            <Segment
-              on={kind === 'reading'}
-              onClick={() => set({ switched: 'reading' })}
-              icon={KIND_ICON.reading}
-            >
-              Reading
-            </Segment>
-          </div>
-          <p className="mx-3 mt-1.5 flex items-center gap-1.5 text-meta text-muted">
-            <WhyIcon size={12} aria-hidden="true" />
-            {why}
-          </p>
+          {hasChoice && (
+            <>
+              <div
+                role="radiogroup"
+                onKeyDown={radioKeys}
+                aria-label="Kind"
+                className="mx-3 mt-2.5 grid grid-cols-3 rounded-container bg-hover p-0.5"
+              >
+                <Segment
+                  on={kind === 'task'}
+                  onClick={() => set({ switched: 'task' })}
+                  icon={KIND_ICON.task}
+                >
+                  Task
+                </Segment>
+                <Segment
+                  on={kind === 'reading'}
+                  onClick={() => set({ switched: 'reading' })}
+                  icon={KIND_ICON.reading}
+                >
+                  Reading
+                </Segment>
+              </div>
+              <p className="mx-3 mt-1.5 flex items-center gap-1.5 text-meta text-muted">
+                <WhyIcon size={12} aria-hidden="true" />
+                {why}
+              </p>
+            </>
+          )}
           {days && <div className="mx-3 mt-2.5 flex flex-wrap gap-2">{days}</div>}
           <div className="mt-2.5 flex items-start gap-2 border-t border-line px-3 py-2.5">
             <span className="text-meta leading-7.5 whitespace-nowrap text-muted">Goes to</span>

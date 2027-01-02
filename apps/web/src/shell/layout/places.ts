@@ -1,3 +1,4 @@
+import { space } from '../../platform/http/space'
 import { KIND_ICON, PLACE_ICON, type IconComponent, type Kind } from '../../platform/ui/icons'
 
 /**
@@ -15,9 +16,11 @@ export type Place = {
   kind: Kind | null
   /** The key after `G` that comes here. */
   key: string
+  /** A team has it too. */
+  inTeams?: true
 }
 
-export const PLACES: readonly Place[] = [
+const ALL: readonly Place[] = [
   {
     id: 'workbench',
     label: 'Workbench',
@@ -25,8 +28,17 @@ export const PLACES: readonly Place[] = [
     icon: PLACE_ICON.workbench,
     kind: null,
     key: 'w',
+    inTeams: true,
   },
-  { id: 'today', label: 'Today', to: '/today', icon: PLACE_ICON.today, kind: null, key: 't' },
+  {
+    id: 'today',
+    label: 'Today',
+    to: '/today',
+    icon: PLACE_ICON.today,
+    kind: null,
+    key: 't',
+    inTeams: true,
+  },
   {
     id: 'calendar',
     label: 'Calendar',
@@ -34,6 +46,7 @@ export const PLACES: readonly Place[] = [
     icon: PLACE_ICON.calendar,
     kind: null,
     key: 'c',
+    inTeams: true,
   },
   { id: 'review', label: 'Review', to: '/review', icon: PLACE_ICON.review, kind: null, key: 'v' },
   {
@@ -43,6 +56,7 @@ export const PLACES: readonly Place[] = [
     icon: KIND_ICON.task,
     kind: 'task',
     key: 'k',
+    inTeams: true,
   },
   {
     id: 'projects',
@@ -51,6 +65,7 @@ export const PLACES: readonly Place[] = [
     icon: KIND_ICON.project,
     kind: 'project',
     key: 'p',
+    inTeams: true,
   },
   {
     id: 'people',
@@ -75,6 +90,7 @@ export const PLACES: readonly Place[] = [
     icon: KIND_ICON.meeting,
     kind: 'meeting',
     key: 'm',
+    inTeams: true,
   },
   {
     id: 'communication',
@@ -92,11 +108,28 @@ export const PLACES: readonly Place[] = [
     kind: 'reading',
     key: 'r',
   },
-  { id: 'notes', label: 'Notes', to: '/notes', icon: KIND_ICON.note, kind: 'note', key: 'n' },
+  {
+    id: 'notes',
+    label: 'Notes',
+    to: '/notes',
+    icon: KIND_ICON.note,
+    kind: 'note',
+    key: 'n',
+    inTeams: true,
+  },
 ]
 
+export const placesFor = (isTeam: boolean): readonly Place[] =>
+  isTeam ? ALL.filter((p) => p.inTeams) : ALL
+
+/** Those of the workspace that this page is of. */
+export const PLACES = placesFor(space.team !== null)
+
 /** How many entries come before the line across the bar. */
-export const PAGES_BEFORE_THE_LINE = 4
+export const PAGES_BEFORE_THE_LINE = PLACES.filter((p) => p.kind === null).length
+
+/** The kind that has a tab of its own on a phone: a team has no People. */
+export const KIND_TAB = space.team ? 'tasks' : 'people'
 
 /** The place a path is in: the one whose root it is under, the Workbench only at the root. */
 export function placeOf(pathname: string): Place | null {

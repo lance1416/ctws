@@ -53,4 +53,9 @@ describe('the search view', () => {
     expect(scopesMatching('p')).toEqual(['person', 'project'])
     expect(scopesMatching('zz')).toEqual([])
   })
+
+  it('offers only the kinds of a workspace that has not all of them', () => {
+    expect(scopesMatching('', ['task', 'project'])).toEqual(['task', 'project'])
+    expect(scopesMatching('p', ['task', 'project'])).toEqual(['project'])
+  })
 })

@@ -29,8 +29,8 @@ import { describeTaskChange } from './logic/describeChange'
 import { TASK_KEYS } from './logic/keys'
 import { tasksWord } from './logic/tasksWord'
 import { TaskFact, TaskMark, TaskTagName } from './components/TaskFacts'
-import { ReadyBlock } from './pages/today/ReadyBlock'
-import { WeekBlock } from './pages/today/WeekBlock'
+import { ReadyBlock, ReadyPhone } from './pages/today/ReadyBlock'
+import { WeekBlock, WeekPhone } from './pages/today/WeekBlock'
 import { hasParentTasks, openTasksOf } from './logic/openTasks'
 import { MoveUnderParent } from './components/MoveUnderParent'
 import { NewTask } from './components/NewTask'
@@ -53,11 +53,13 @@ const Review = lazyPage(() => import('./pages/Review').then((m) => m.Review))
 export const taskModule: WorkspaceModule = {
   id: TASKS_ID,
   label: 'Tasks',
+  inTeams: true,
   pages: [
     {
       id: 'today',
       to: '/today',
       label: 'Today',
+      inTeams: true,
       end: true,
       chord: 'today',
       Count: TodayCount,
@@ -92,6 +94,7 @@ export const taskModule: WorkspaceModule = {
   places: [
     {
       path: '/today',
+      inTeams: true,
       element: <Today />,
       handle: {
         ...topPage('Today'),
@@ -135,6 +138,13 @@ export const taskModule: WorkspaceModule = {
     order: 10,
     useAny: useAnyTask,
   },
+  teamStep: {
+    kind: 'task',
+    title: 'New task',
+    words: 'With a person, or without one',
+    order: 10,
+    useAny: useAnyTask,
+  },
   chords: [
     { id: 'tasks', key: 'k', label: 'Tasks', resolve: () => `/${TASKS_ID}`, order: 25 },
     { id: 'today', key: 't', label: 'Today', resolve: () => '/today', order: 10 },
@@ -148,6 +158,7 @@ export const taskModule: WorkspaceModule = {
   ],
   calendar: {
     label: 'Tasks',
+    inTeams: true,
     useEntries: useTaskEntries,
     prefetch: (qc, range) => void qc.prefetchQuery(taskCalendarQuery(range)),
     // `planned` and `due` are the words too. A task opens in its project, where every task is.
@@ -156,7 +167,7 @@ export const taskModule: WorkspaceModule = {
       label: e.kind,
     }),
   },
-  widgets: [{ place: 'now', Component: NowWidget }],
+  widgets: [{ place: 'now', inTeams: true, Component: NowWidget }],
   // A person's page draws the tasks linked to them by when they are due.
   person: { Linked: { kind: 'task', Row: PersonTaskRow, count: openOf } },
   project: {
@@ -184,7 +195,10 @@ export const taskModule: WorkspaceModule = {
       id: 'ready',
       title: 'Ready to start',
       order: 20,
+      inTeams: true,
       Block: ReadyBlock,
+      // The private one has it on the Workbench only.
+      TeamPhone: ReadyPhone,
       prefetch: (qc, today) => void qc.prefetchQuery(readyQuery(today)),
       key: (today) => readyQuery(today).queryKey,
     },
@@ -192,7 +206,9 @@ export const taskModule: WorkspaceModule = {
       id: 'week',
       title: 'This week',
       order: 30,
+      inTeams: true,
       Block: WeekBlock,
+      TeamPhone: WeekPhone,
       prefetch: (qc, today) => void qc.prefetchQuery(movementQuery(today)),
       key: (today) => movementQuery(today).queryKey,
     },

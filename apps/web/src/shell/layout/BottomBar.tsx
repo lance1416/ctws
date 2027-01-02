@@ -4,6 +4,7 @@ import { LAYER } from '../../platform/ui/layers'
 import { BUTTON } from '../../platform/ui/buttonStyles'
 import { openCapture } from '../capture/Capture'
 import { useRegistry } from '../registry'
+import { KIND_TAB } from './places'
 import type { Tab } from './trail'
 import { useTab } from './useTrail'
 
@@ -19,7 +20,8 @@ export function BottomBar() {
   const registry = useRegistry()
   const today = registry.phoneTab
   const calendar = registry.pinned.find((p) => p.key === 'shell:calendar')
-  const people = registry.kinds.find((k) => k.to === '/people')
+  const kind = registry.kinds.find((k) => k.to === `/${KIND_TAB}`)
+  const KindIcon = KIND_TAB === 'tasks' ? KIND_ICON.task : KIND_ICON.person
   const lit = useTab()
   const tab = (of: Tab) => ({
     'aria-current': lit === of ? ('page' as const) : undefined,
@@ -55,10 +57,10 @@ export function BottomBar() {
           <NewIcon size={22} aria-hidden="true" />
         </button>
       </span>
-      {people && (
-        <Link to={people.to} {...tab('people')}>
-          <KIND_ICON.person size={22} aria-hidden="true" />
-          {people.label}
+      {kind && (
+        <Link to={kind.to} {...tab(KIND_TAB)}>
+          <KindIcon size={22} aria-hidden="true" />
+          {kind.label}
         </Link>
       )}
       <Link to={MORE_PATH} {...tab('more')}>

@@ -1,9 +1,10 @@
 import { OBJECT_TYPES } from '@ctws/contracts'
 import { describe, expect, it } from 'vitest'
+import { placesFor } from '../shell/layout'
 import { JUMP_PREFIX } from '../shell/shortcuts'
 import { SHELL_CONFIG } from './config'
 import { MODULES } from './modules'
-import { registry } from './registry'
+import { registry, registryFor } from './registry'
 
 describe('this workspace', () => {
   it('registers every module it has', () => {
@@ -120,4 +121,89 @@ describe('jump chords', () => {
 
   // A chord's key may be a shortcut of its own elsewhere (`G C` and `c`, `G X` and `x`): the
   // prefix claims the next press before anything else sees it.
+})
+
+describe('the hub of a team', () => {
+  const team = registryFor(MODULES, true)
+
+  it('has the pages, the kinds and the keys of a team, and no others', () => {
+    const places = ['Workbench', 'Today', 'Calendar', 'Tasks', 'Projects', 'Meetings', 'Notes']
+    expect(placesFor(true).map((p) => p.label)).toEqual(places)
+    expect(team.pinned.map((p) => p.label)).toEqual(['Workbench', 'Today', 'Calendar'])
+    expect(team.kinds.map((k) => k.label)).toEqual(['Projects', 'Tasks', 'Meetings', 'Notes'])
+    expect(team.chords.map((c) => `${c.key} ${c.label}`)).toEqual([
+      'w Workbench',
+      't Today',
+      'c Calendar',
+      'p Projects',
+      'k Tasks',
+      'm Meetings',
+      'n Notes',
+      ', Settings',
+    ])
+  })
+
+  it('makes a task, a meeting or a note, and captures tasks', () => {
+    expect(team.creates.map((c) => `${c.key} ${c.label}`)).toEqual([
+      't Task',
+      'm Meeting',
+      'n Note',
+    ])
+    expect(team.captures.map((c) => c.moduleId)).toEqual(['tasks'])
+    // The help lists what the keys do from these.
+    expect(team.anywhere.rows.map((r) => r.keys).filter((k) => /^[GN] /.test(k))).toEqual([
+      ...['G W', 'G T', 'G C', 'G P', 'G K', 'G M', 'G N', 'G ,'],
+      ...['N T', 'N M', 'N N', 'N L'],
+    ])
+  })
+
+  it('shows two blocks beside Today, two widgets, and the dates of tasks and meetings', () => {
+    expect(team.todayBlocks.map((b) => b.title)).toEqual(['Ready to start', 'This week'])
+    expect(Object.keys(team.widgets)).toEqual(['now', 'meetings'])
+    expect(team.calendar.map((c) => c.label)).toEqual(['Tasks', 'Meetings'])
+    expect(team.firstSteps.map((s) => s.title)).toEqual(['New task', 'New meeting'])
+  })
+
+  it('has nothing of the day’s wrap-up and of the week’s review', () => {
+    expect([team.wrapUp, team.DayNote, team.weekCounts, team.pageSidebars]).toEqual([
+      null,
+      null,
+      [],
+      {},
+    ])
+    expect(team.personLinked).toEqual([])
+  })
+
+  it('knows the pages that are in the private workspace only', () => {
+    expect(team.privatePaths).toEqual([
+      '/today/wrap-up',
+      '/review',
+      '/reading/*',
+      '/people/*',
+      '/organisations/*',
+      '/communication/*',
+    ])
+    expect(team.routes.map((r) => r.path)).toEqual(['/today', '/tasks', '/meetings', '/notes'])
+    expect(registry.privatePaths).toEqual([])
+  })
+
+  it('still says where each kind of thing is, as a text can name any', () => {
+    expect(team.relations.map((r) => r.type).sort()).toEqual([...OBJECT_TYPES].sort())
+  })
+})
+
+describe('the private workspace', () => {
+  it('has every place, block and provider', () => {
+    expect(placesFor(false).map((p) => p.id)).toHaveLength(12)
+    expect(registry.todayBlocks.map((b) => b.title)).toEqual([
+      'Follow up',
+      'Reminders',
+      'Get in touch',
+      'Ready to start',
+      'This week',
+      'Birthdays',
+    ])
+    expect(registry.firstSteps.map((s) => s.title)).toEqual(['New task', 'New person'])
+    expect(registry.creates.map((c) => c.key).join('')).toBe('tmpoxrn')
+  })
 })

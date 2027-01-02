@@ -22,6 +22,7 @@ export function CaptureSheet({
   line,
   days,
   kind,
+  hasChoice,
   setKind,
   landing,
   setLanding,
@@ -39,6 +40,8 @@ export function CaptureSheet({
   /** A task's dates, and the repeat read from the line; nothing for a reading. */
   days: ReactNode
   kind: Kind
+  /** Whether there is another kind to switch to. */
+  hasChoice: boolean
   setKind: (kind: Kind) => void
   landing: Landing
   setLanding: (landing: Landing) => void
@@ -74,23 +77,25 @@ export function CaptureSheet({
           look="min-h-24 rounded-container border px-3 py-2.5 text-prose"
           boxLook="resize-none border-line-strong bg-panel placeholder:text-muted"
         />
-        <div
-          role="radiogroup"
-          onKeyDown={radioKeys}
-          aria-label="Kind"
-          className="grid grid-cols-2 rounded-container bg-hover p-0.5"
-        >
-          <Segment on={kind === 'task'} onClick={() => setKind('task')} icon={KIND_ICON.task}>
-            Task
-          </Segment>
-          <Segment
-            on={kind === 'reading'}
-            onClick={() => setKind('reading')}
-            icon={KIND_ICON.reading}
+        {hasChoice && (
+          <div
+            role="radiogroup"
+            onKeyDown={radioKeys}
+            aria-label="Kind"
+            className="grid grid-cols-2 rounded-container bg-hover p-0.5"
           >
-            Reading
-          </Segment>
-        </div>
+            <Segment on={kind === 'task'} onClick={() => setKind('task')} icon={KIND_ICON.task}>
+              Task
+            </Segment>
+            <Segment
+              on={kind === 'reading'}
+              onClick={() => setKind('reading')}
+              icon={KIND_ICON.reading}
+            >
+              Reading
+            </Segment>
+          </div>
+        )}
         {days && <div className="flex flex-wrap gap-2">{days}</div>}
         <div className="flex min-w-0 items-center gap-2">
           <span className="text-ui whitespace-nowrap text-muted">Goes to</span>

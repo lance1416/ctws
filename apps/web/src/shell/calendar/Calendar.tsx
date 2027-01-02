@@ -32,6 +32,8 @@ import { useRegistry } from '../registry'
 import { lunarWindowQuery } from './api'
 import { CalendarFailed } from './CalendarFailed'
 import { DayPanel } from './DayPanel'
+import { EntryPeople, hasPeople } from './EntryPeople'
+import { space } from '../../platform/http/space'
 import { PhoneCalendar } from './PhoneCalendar'
 import { usePhone } from '../../platform/ui/phone'
 import { TABLE_HEAD } from '../../platform/ui/tableHead'
@@ -68,15 +70,22 @@ const subscribe = (change: () => void) => {
 const useResident = () =>
   useSyncExternalStore(subscribe, () => window.matchMedia(RESIDENT_QUERY).matches)
 
+/** Three lines and the one under them; a team's are more often all full. */
+const SQUARE_MIN = space.team ? '8.75rem' : '7.5rem'
+
 /** The key above the grid: each kind of line, in its colour. */
 const LEGEND = [
   { label: 'Meeting', swatch: 'bg-meeting' },
   { label: 'Due', swatch: 'bg-line-strong' },
   { label: 'Late', swatch: 'bg-stop' },
-  { label: 'Birthday', swatch: 'bg-person' },
-  { label: 'Follow up', swatch: 'bg-communication' },
-  { label: 'Reminder', swatch: 'bg-warn' },
-] as const
+  ...(space.team
+    ? []
+    : [
+        { label: 'Birthday', swatch: 'bg-person' },
+        { label: 'Follow up', swatch: 'bg-communication' },
+        { label: 'Reminder', swatch: 'bg-warn' },
+      ]),
+]
 
 /**
  * A month of every module's dated things. A day's planned tasks are only counted; the chosen day
@@ -259,7 +268,7 @@ function DeskCalendar() {
           onKeyDown={onGridKey}
           className="grid min-w-0 grid-cols-7 overflow-hidden rounded-container border border-line bg-panel"
           style={{
-            gridTemplateRows: `2rem repeat(${squares.length / 7}, minmax(7.5rem, 1fr))`,
+            gridTemplateRows: `2rem repeat(${squares.length / 7}, minmax(${SQUARE_MIN}, 1fr))`,
           }}
         >
           <div role="row" className="contents">
@@ -348,6 +357,7 @@ function Square({
 }) {
   const parts = dayParts(entries)
   const lines = squareLines(parts)
+  const shown = fitting(lines, parts.planned.length > 0)
   // The first day of the month beside says its month.
   const named = !inMonth && day.endsWith('-01')
   const noted = entries.some((e) => e.kind === 'day-note')
@@ -412,19 +422,31 @@ function Square({
           </span>
         )}
       </div>
-      {lines.slice(0, PER_SQUARE).map((entry) => (
+      {lines.slice(0, shown).map((entry) => (
         <Line key={entry.key} entry={entry} today={today} open={opener(entry)} />
       ))}
-      {lines.length > PER_SQUARE && (
-        <span className="pl-1.5 text-meta text-muted">{`+${lines.length - PER_SQUARE} more`}</span>
-      )}
-      {parts.planned.length > 0 && (
-        <span data-planned className="pl-1.5 text-meta text-muted">
-          {`${parts.planned.length} planned`}
-        </span>
-      )}
+      {/* A team's taller things leave room for one line under them. */}
+      <div className={space.team ? 'flex gap-1' : 'contents'}>
+        {lines.length > shown && (
+          <span className="pl-1.5 text-meta text-muted">{`+${lines.length - shown} more`}</span>
+        )}
+        {parts.planned.length > 0 && (
+          <span data-planned className="pl-1.5 text-meta text-muted">
+            {`${parts.planned.length} planned`}
+          </span>
+        )}
+      </div>
     </div>
   )
+}
+
+/** How many of a square's things it has room for: with its people, a thing is two lines high. */
+function fitting(things: readonly Placed[], hasPlanned: boolean): number {
+  // Two such, with nothing to say under them, have the whole square.
+  if (things.length === 2 && things.every(hasPeople) && !hasPlanned) return 2
+  let used = 0
+  const over = things.findIndex((t) => (used += hasPeople(t) ? 2 : 1) > PER_SQUARE)
+  return over === -1 ? things.length : over
 }
 
 /**
@@ -460,12 +482,12 @@ function lineLook(entry: Placed, today: string): { tone: string; icon: ReactNode
   }
 }
 
-/** One thing on a square: its mark, a meeting's time, its name, its project's square. */
+/** One thing on a square: its mark, a meeting's time, its name, its project's square; whose it is. */
 function Line({ entry, today, open }: { entry: Placed; today: string; open: (() => void) | null }) {
   const projects = useEveryProject()
   const project = entry.projectId ? projects.data?.find((p) => p.id === entry.projectId) : null
   const look = lineLook(entry, today)
-  const className = `grid h-6 min-w-0 shrink-0 grid-cols-[12px_auto_minmax(0,1fr)_auto] items-center gap-x-1.5 rounded-small px-1.5 text-left text-meta font-medium hover:brightness-95 ${look.tone}`
+  const className = `grid ${hasPeople(entry) ? 'h-12 grid-rows-2' : 'h-6'} min-w-0 shrink-0 grid-cols-[12px_auto_minmax(0,1fr)_auto] items-center gap-x-1.5 rounded-small px-1.5 text-left text-meta font-medium hover:brightness-95 ${look.tone}`
   const stop = (e: MouseEvent) => e.stopPropagation()
   const body = (
     <>
@@ -478,6 +500,7 @@ function Line({ entry, today, open }: { entry: Placed; today: string; open: (() 
       </span>
       {project ? <ProjectSquare project={project} /> : <span />}
       {entry.projectName && <span className="sr-only">, {entry.projectName}</span>}
+      <EntryPeople entry={entry} className="col-span-full" />
     </>
   )
   return open ? (

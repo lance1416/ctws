@@ -4,7 +4,7 @@ import { KIND_ICON } from '../../platform/ui/icons'
 import type { WorkspaceModule } from '../../shell/contract'
 import { endSeries, meetingCalendarQuery, meetingKeys, repeatingQuery } from './api'
 import { MeetingCount, NextMeetingLine } from './components/MeetingsKind'
-import { useMeetingEntries } from './hooks/contributions'
+import { useAnyMeeting, useMeetingEntries } from './hooks/contributions'
 import { describeMeetingChange } from './logic/describeChange'
 import { earlierPath, MEETINGS_ID, occurrencePath } from './logic/id'
 import { KIND_TEXT } from '../../platform/ui/kinds'
@@ -30,6 +30,7 @@ const THING = thingPage('Meetings', '/meetings')
 export const meetingModule: WorkspaceModule = {
   id: MEETINGS_ID,
   label: 'Meetings',
+  inTeams: true,
   kind: {
     label: 'Meetings',
     to: `/${MEETINGS_ID}`,
@@ -59,6 +60,7 @@ export const meetingModule: WorkspaceModule = {
   ],
   calendar: {
     label: 'Meetings',
+    inTeams: true,
     useEntries: useMeetingEntries,
     prefetch: (qc, range) => void qc.prefetchQuery(meetingCalendarQuery(range)),
     // A meeting agreed elsewhere says where, and its time on that clock.
@@ -77,7 +79,15 @@ export const meetingModule: WorkspaceModule = {
       day: { tone: KIND_TEXT.meeting, List: MeetingsHeld },
     },
   ],
-  widgets: [{ place: 'meetings', Component: NextMeetings }],
+  widgets: [{ place: 'meetings', inTeams: true, Component: NextMeetings }],
+  // A private workspace starts with a person in its place.
+  teamStep: {
+    kind: 'meeting',
+    title: 'New meeting',
+    words: 'For the whole team, or for some of you',
+    order: 20,
+    useAny: useAnyMeeting,
+  },
   project: { Repeats: { query: repeatingQuery, end: endSeries } },
   relations: [
     {

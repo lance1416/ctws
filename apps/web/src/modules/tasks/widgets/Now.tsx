@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { isUnread } from '../../../platform/http/gone'
+import { space } from '../../../platform/http/space'
 import { AllOfThem } from '../../../platform/ui/AllOfThem'
 import { Block, BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
 import { usePhone } from '../../../platform/ui/phone'
@@ -14,7 +15,8 @@ import { LATE_TASKS, useLateCount } from '../hooks/useLate'
 import { useTaskActions } from '../hooks/useTaskActions'
 import { nowRows } from '../logic/nowRows'
 import { offeredReady, todaySegments } from '../logic/today'
-import { DoneButton, DueChip, TaskPath, TitleOver } from '../pages/today/TaskLine'
+import { DoneButton, DueChip, PathAndPerson, TaskPath, TitleOver } from '../pages/today/TaskLine'
+import { PersonTag } from '../components/TaskPerson'
 import { RowAction } from '../components/RowAction'
 
 /** Where Now has no height of its own (one column, on a phone): this many rows. */
@@ -28,8 +30,12 @@ const GAP_PX = 10
  * Status, title over where it sits, its deadline, what to do: Today's columns, a little narrower.
  * Both lists share them, so the last is as wide as Start, the widest thing in it.
  */
-const ROW =
-  'grid min-h-9.5 grid-cols-[16px_minmax(0,1fr)_112px_56px] items-center gap-x-3 rounded-control px-3 py-1.5 hover:bg-hover max-lg:grid-cols-[16px_minmax(0,1fr)_auto]'
+const ROW = `grid min-h-9.5 ${
+  // A team's rows have whose it is before the deadline; on a phone it is on the second line.
+  space.team
+    ? 'grid-cols-[16px_minmax(0,1fr)_104px_112px_56px]'
+    : 'grid-cols-[16px_minmax(0,1fr)_112px_56px]'
+} items-center gap-x-3 rounded-control px-3 py-1.5 hover:bg-hover max-lg:grid-cols-[16px_minmax(0,1fr)_auto]`
 const CAPTION = 'px-3 pb-1.5 text-overline text-muted uppercase'
 
 const opens = (t: { id: string; projectId: string }) => `/projects/${t.projectId}?task=${t.id}`
@@ -71,6 +77,7 @@ export function NowWidget() {
   const total = inProgress.length + startable.length
   // A phone's Today has no Ready to start: the rest opens here, not there.
   const phone = usePhone()
+  const Under = phone ? PathAndPerson : TaskPath
   const here = useAllHere(total)
   const fits = nowRows(rows, inProgress.length, startable.length)
   const more = fits.inProgress + fits.ready < total
@@ -128,8 +135,9 @@ export function NowWidget() {
                               {t.title}
                             </Link>
                           }
-                          under={<TaskPath task={t} />}
+                          under={<Under task={t} person={t.assignee} />}
                         />
+                        {!phone && <PersonTag person={t.assignee} />}
                         <DueChip dueAt={t.dueAt} today={today} timeZone={timeZone} />
                         <span className="justify-self-end">
                           <DoneButton
@@ -162,9 +170,13 @@ export function NowWidget() {
                             </Link>
                           }
                           under={
-                            <TaskPath task={{ ...t, parentTitle: t.path.at(-1)?.title ?? null }} />
+                            <Under
+                              task={{ ...t, parentTitle: t.path.at(-1)?.title ?? null }}
+                              person={t.assignee}
+                            />
                           }
                         />
+                        {!phone && <PersonTag person={t.assignee} />}
                         <DueChip dueAt={t.dueAt} today={today} timeZone={timeZone} />
                         <RowAction
                           label={`Start “${t.title}”`}

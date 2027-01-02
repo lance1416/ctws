@@ -24,6 +24,8 @@ export type WorkspaceModule = {
   id: string
   /** How the module names itself where a result says where it came from. Text, never a colour. */
   label: string
+  /** A team has it too, with those of its parts that say so; else the private workspace alone. */
+  inTeams?: true
   /** Pages offered for the top of the rail; the app's `pinned` config picks which are shown. */
   pages?: readonly ModulePage[]
   /** The kind's one entry in Things. A module never adds rows to the rail; more pages are tabs. */
@@ -31,7 +33,7 @@ export type WorkspaceModule = {
   /** Mounted by the shell under `/<id>/`, so the paths are relative. */
   routes: RouteObject[]
   /** Pages across kinds this module defines (Today, Review), mounted at the root. */
-  places?: RouteObject[]
+  places?: PlaceRoute[]
   capture?: CaptureContribution
   chords?: Chord[]
   /** What this module can make from anywhere: `N` then the creator's key, and the New menu. */
@@ -53,6 +55,8 @@ export type WorkspaceModule = {
   widgets?: readonly Widget[]
   /** Its row in a new account's "Start here", until one of its things is made. */
   firstStep?: FirstStep
+  /** Its row there in a new team's. */
+  teamStep?: FirstStep
   /**
    * Blocks in Today's right column: what to answer, start or remember today. Ordered
    * across modules by `order`: Follow up, Ready to start, This week, Birthdays.
@@ -74,6 +78,8 @@ export type WorkspaceModule = {
    */
   reads: readonly Reads[]
 }
+
+type PlaceRoute = RouteObject & { inTeams?: true }
 
 /** Queries under one key prefix, and every kind of thing whose change can alter their answer. */
 export type Reads = { queryKey: QueryKey; of: readonly ObjectType[] }
@@ -287,10 +293,14 @@ export type TodayBlock = {
   /** Its name, for the line that says which have nothing. */
   title: string
   order: number
+  /** A team's Today has it too. */
+  inTeams?: true
   /** Draws nothing when it has nothing, and says so with `useSaysEmpty`. */
   Block: ComponentType<{ today: string }>
   /** What it is on a phone's Today, after Late; without one it is not on a phone. */
   Phone?: ComponentType<{ today: string }>
+  /** What it is on a phone's Today in a team, where that is not `Phone`. */
+  TeamPhone?: ComponentType<{ today: string }>
   /** Starts what the block will read, when Today is opened. */
   prefetch: (qc: QueryClient, today: string) => void
   /** The key of what it reads: Today draws its blocks once every one of them is in. */
@@ -301,6 +311,8 @@ export type TodayBlock = {
 export type CalendarContribution = {
   /** The name in the grid's view tabs. */
   label: string
+  /** A team's calendar has them too. */
+  inTeams?: true
   /** A hook: this module's entries for an inclusive day range. */
   useEntries: (range: { from: string; to: string }) => {
     entries: DatedEntry[]
@@ -328,7 +340,7 @@ export type WorkbenchPlace = 'now' | 'meetings' | 'awaiting' | 'birthdays' | 're
 
 export type FirstStep = {
   /** The kind its creator makes, and the badge of the row. */
-  kind: 'task' | 'person'
+  kind: 'task' | 'person' | 'meeting'
   title: string
   words: string
   order: number
@@ -339,6 +351,8 @@ export type FirstStep = {
 export type Widget = {
   /** At most one module fills each place. */
   place: WorkbenchPlace
+  /** A team's workbench has it too. */
+  inTeams?: true
   /** Takes no props: a widget is about the workspace. It draws its own block, filling its place. */
   Component: ComponentType
 }
@@ -349,6 +363,8 @@ export type ModulePage = {
   /** Absolute, inside the module's own namespace. */
   to: string
   label: string
+  /** A team has it too. */
+  inTeams?: true
   /** NavLink's exact match, for a path that is a prefix of another. */
   end?: boolean
   /** The id of the chord that goes here, so search can show its key. */

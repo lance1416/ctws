@@ -9,7 +9,7 @@ import { StatusMark } from '../../../platform/ui/StatusMark'
 import type { InspectorList } from '../../../shell/contract'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { ListHead, useCloseInspector, useInspectorGo } from '../../../shell/inspector'
-import { TaskPath } from '../pages/today/TaskLine'
+import { PathAndPerson } from '../pages/today/TaskLine'
 import { readyQuery, todayQuery } from '../api'
 import { useTaskActions } from '../hooks/useTaskActions'
 import { offeredReady, todaySegments } from '../logic/today'
@@ -31,7 +31,7 @@ export const TODAY_LISTS = {
 
 type Listed = Pick<
   TodayTaskResponse | ReadyTaskResponse,
-  'id' | 'title' | 'status' | 'dueAt' | 'repeat' | 'projectId' | 'projectName' | 'path'
+  'id' | 'title' | 'status' | 'dueAt' | 'repeat' | 'projectId' | 'projectName' | 'path' | 'assignee'
 > & { children?: TodayTaskResponse['children'] }
 
 /**
@@ -123,12 +123,13 @@ function TaskList({
                 className={`col-span-2 col-start-2 flex min-w-0 items-center justify-between gap-x-3 gap-y-1 ${ticked ? 'max-lg:contents' : t.children ? '' : 'max-lg:flex-col max-lg:items-start'}`}
               >
                 <span className="col-span-2 col-start-2 row-start-2 flex max-w-full min-w-0">
-                  <TaskPath
+                  <PathAndPerson
                     task={{
                       ...t,
                       parentId: t.path.at(-1)?.id ?? null,
                       parentTitle: t.path.at(-1)?.title ?? null,
                     }}
+                    person={t.assignee}
                   />
                 </span>
                 {t.children ? (

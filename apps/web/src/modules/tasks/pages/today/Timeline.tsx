@@ -8,6 +8,7 @@ import {
   type RefObject,
 } from 'react'
 import { Link } from 'react-router-dom'
+import { space } from '../../../../platform/http/space'
 import { BlockFailed } from '../../../../platform/ui/Block'
 import { BUTTON } from '../../../../platform/ui/buttonStyles'
 import { FlagIcon, JoinIcon, KIND_ICON } from '../../../../platform/ui/icons'
@@ -90,7 +91,8 @@ export function Timeline({
             />
           )}
         </div>
-        {line.free && (
+        {/* A team's line has what each member has: a gap in it is nobody's free time. */}
+        {line.free && !space.team && (
           <div
             data-free
             className="absolute top-0 grid h-10 place-items-center overflow-hidden bg-go-bg"

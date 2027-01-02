@@ -16,8 +16,15 @@ export const foot = (page: Page) => page.locator('[data-toast]')
 
 export type People = { robin: Page; owen: Page; team: string }
 
-/** Robin's team, with Maya in London, Owen in Toronto and 苏晴 in Vancouver; it is a day in January. */
-export async function aTeam(page: Page, newPage: () => Promise<Page>): Promise<People> {
+/**
+ * Robin's team, with Maya in London, Owen in Toronto and 苏晴 in Vancouver; it is a day in January,
+ * or what the server says where `now` is null.
+ */
+export async function aTeam(
+  page: Page,
+  newPage: () => Promise<Page>,
+  now: string | null = NOW,
+): Promise<People> {
   await registerFreshUser(page, '/')
   const team = await makeTeam(page, NAME)
   const others: Page[] = []
@@ -34,7 +41,6 @@ export async function aTeam(page: Page, newPage: () => Promise<Page>): Promise<P
     await joinTeam(other, team, joinedAt)
     others.push(other)
   }
-  await serverSaysNow(page, NOW)
-  await serverSaysNow(others[1]!, NOW)
+  for (const at of [page, others[1]!]) if (now) await serverSaysNow(at, now)
   return { robin: page, owen: others[1]!, team }
 }

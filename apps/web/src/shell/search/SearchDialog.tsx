@@ -49,6 +49,7 @@ import { useRegistry } from '../registry'
 import { everythingQuery, kindQuery } from './api'
 import { candidatesQuery, type Endpoint } from '../links/api'
 import { recentList } from './recent'
+import { useSearchWords } from './where'
 import {
   grouped,
   KIND_ORDER,
@@ -139,6 +140,9 @@ const PLACES_IN_ORDER = [
   ...KIND_ORDER.flatMap((k) => PLACES.filter((p) => p.kind === k)),
 ]
 
+/** The kinds of this workspace, each with a place of its own. */
+const KINDS_HERE = KIND_ORDER.filter((kind) => PLACES.some((p) => p.kind === kind))
+
 const placeRow = (p: (typeof PLACES)[number]): Row => ({
   kind: 'place',
   key: `place:${p.id}`,
@@ -205,6 +209,9 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
   // As a picker: the thing gone into, while its next step is shown.
   const [inside, setInside] = useState<LinkCandidate | null>(null)
   const phone = usePhone()
+  const words = useSearchWords()
+  // A picker finds by its own rules, and an action is not looked for in a workspace.
+  const inWhere = pick || acting ? '' : words.inWhere
   const navigate = useNavigate()
   const inspector = useInspector()
   const openNew = useContext(NewContext)
@@ -344,7 +351,7 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
   const rows: Row[] = acting
     ? doable.flatMap((g) => actionRows(g.title, g.actions))
     : scoping
-      ? scopesMatching(query.slice(1)).map((type) => ({
+      ? scopesMatching(query.slice(1), KINDS_HERE).map((type) => ({
           kind: 'scope',
           key: `scope:${type}`,
           type,
@@ -458,7 +465,7 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
       : !(settled && debounced.length > 0 && !scoping && results.isSuccess)
         ? ''
         : nothing
-          ? `No ${sought} match “${debounced}”.`
+          ? `No ${sought}${inWhere} match “${debounced}”.`
           : `${matched} ${matched === 1 ? 'result' : 'results'}`
   // What a New from an empty result makes: the scoped kind, else a task.
   const newKind: ObjectType = scope ?? 'task'
@@ -578,7 +585,7 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
   return (
     // `initialFocus`, not `autoFocus`: Radix moves focus itself on open, and would land on Close.
     <Modal
-      title={pick?.title ?? 'Search everything'}
+      title={pick?.title ?? words.title}
       onClose={onClose}
       initialFocus={box}
       palette={!pick}
@@ -688,8 +695,8 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
                   : acting
                     ? 'What to do'
                     : phone
-                      ? 'Search everything'
-                      : 'Search, or type > for actions'
+                      ? words.title
+                      : words.box
             }
             aria-label="Search"
             data-bare
@@ -771,7 +778,8 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
         {nothing && (
           <div className="flex flex-col pb-1.5">
             <p className="px-4 pt-3 pb-2 text-ui text-ink">
-              No {sought} match “{acting ? typing : debounced}”.
+              No {sought}
+              {inWhere} match “{acting ? typing : debounced}”.
             </p>
             {/* The two next steps: a line each, the key at the end. */}
             {scope !== null && !pick?.only && (

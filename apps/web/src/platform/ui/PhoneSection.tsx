@@ -22,7 +22,7 @@ export function PhoneSection({
   label?: string
   /** Under the rows, inside the card: a block's "All N". */
   foot?: ReactNode
-  children: ReactNode
+  children?: ReactNode
 }) {
   return (
     <section aria-label={label ?? title} className="flex flex-col gap-1.5">

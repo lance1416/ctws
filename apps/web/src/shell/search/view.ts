@@ -72,9 +72,12 @@ export const tabWords = (tab: Tab): string =>
   tab === 'all' ? 'All' : tab === 'action' ? 'Actions' : KIND_WORDS[tab].many
 
 /** The kinds a `/` offers, narrowed by what is typed after it. */
-export function scopesMatching(typed: string): ObjectType[] {
+export function scopesMatching(
+  typed: string,
+  kinds: readonly ObjectType[] = KIND_ORDER,
+): ObjectType[] {
   const t = typed.trim().toLocaleLowerCase()
-  return KIND_ORDER.filter(
+  return kinds.filter(
     (type) =>
       t === '' ||
       KIND_WORDS[type].many.toLocaleLowerCase().startsWith(t) ||

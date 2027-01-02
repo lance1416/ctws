@@ -1,5 +1,6 @@
 import { clockTime } from '@ctws/core/clock'
 import { useRef, type ReactNode } from 'react'
+import { space } from '../../platform/http/space'
 import { longDay, ymd } from '../../platform/time/dates'
 import { useNow } from '../../platform/time/useNow'
 import { useColumns } from '../../platform/ui/columns'
@@ -22,10 +23,10 @@ export function Workbench() {
   const now = useNow()
   const page = useRef<HTMLDivElement>(null)
   const columns = useColumns(page)
-  const { grid, places } = arrangement(columns)
+  const { grid, places } = arrangement(columns, space.team !== null)
   const widgets = useRegistry().widgets
   const own: Record<Exclude<Place, keyof typeof widgets>, ReactNode> = {
-    pinnedLinks: <PinnedLinks tall={columns >= 6} />,
+    pinnedLinks: <PinnedLinks tall={columns >= 6 && !space.team} />,
     week: <NextSevenDays />,
   }
 
@@ -38,11 +39,12 @@ export function Workbench() {
         {/* The clock as Today's head has it. */}
         <span className="font-mono text-ui text-muted tabular-nums">{clockTime(now, zone)}</span>
       </div>
-      <MovedPrompt />
+      {/* What was moved is the private workspace's. */}
+      {!space.team && <MovedPrompt />}
       <StartHere />
       <FixedPlaces.Provider value={columns > 1}>
         <div data-workbench-columns={columns} className="grid flex-1 gap-3" style={grid}>
-          {places.map(({ place, style }) => {
+          {places.map(({ place, style, asTall }) => {
             const module = widgets[place as keyof typeof widgets]
             const body = module ? <module.Component /> : own[place as keyof typeof own]
             if (!body) return null
@@ -51,7 +53,7 @@ export function Workbench() {
                 key={place}
                 data-place={place}
                 style={style}
-                className={`flex min-h-0 min-w-0 flex-col *:min-h-0 *:flex-1 ${columns > 1 ? '[contain:size]' : ''}`}
+                className={`flex min-h-0 min-w-0 flex-col *:min-h-0 *:flex-1 ${columns > 1 && !asTall ? '[contain:size]' : ''}`}
               >
                 {body}
               </div>

@@ -1,6 +1,7 @@
 import type { ComponentType, ReactNode } from 'react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { space } from '../../platform/http/space'
 import { Avatar } from '../../platform/ui/Avatar'
 import {
   ForwardIcon,
@@ -19,6 +20,7 @@ import { OpensBeside } from '../inspector'
 import { useRegistry } from '../registry'
 import { RemindersCount, remindersList } from '../reminders/RemindersToday'
 import { SearchDialog } from '../search/SearchDialog'
+import { useSearchWords } from '../search/where'
 import { SETTINGS_PATH, settingsPath } from '../settings/paths'
 import { INSPECT } from './inspectorAddress'
 import { PhoneHead } from './PhoneHead'
@@ -31,6 +33,7 @@ import { PLACES } from './places'
 export function More() {
   const registry = useRegistry()
   const [searching, setSearching] = useState(false)
+  const searchWords = useSearchWords()
   const all = useProjects().data ?? []
   const inbox = all.find((p) => p.isInbox)
   const projects = all.filter((p) => !p.isInbox)
@@ -73,8 +76,8 @@ export function More() {
         onClick={() => setSearching(true)}
         className="flex h-11 items-center gap-2.5 rounded-container bg-hover px-3 text-left text-prose text-muted"
       >
-        <PLACE_ICON.search size={18} aria-hidden="true" />
-        Search everything
+        <PLACE_ICON.search size={18} aria-hidden="true" className="shrink-0" />
+        <span className="truncate">{searchWords.title}</span>
       </button>
 
       <Group title="Pages">
@@ -87,20 +90,23 @@ export function More() {
             Count={review.MoreCount}
           />
         )}
-        <li>
-          <OpensBeside
-            thing={{ type: 'list', id: remindersList.name }}
-            to={`?${INSPECT}=list:${remindersList.name}`}
-            className={ROW}
-          >
-            <RemindIcon size={20} aria-hidden="true" className="shrink-0 text-muted" />
-            <span className="min-w-0 flex-1 truncate">Reminders</span>
-            <span className="text-ui text-muted tabular-nums">
-              <RemindersCount />
-            </span>
-            <ForwardIcon size={16} aria-hidden="true" className="text-muted" />
-          </OpensBeside>
-        </li>
+        {/* A reminder is its maker's alone, and a team's pages show what every member has. */}
+        {!space.team && (
+          <li>
+            <OpensBeside
+              thing={{ type: 'list', id: remindersList.name }}
+              to={`?${INSPECT}=list:${remindersList.name}`}
+              className={ROW}
+            >
+              <RemindIcon size={20} aria-hidden="true" className="shrink-0 text-muted" />
+              <span className="min-w-0 flex-1 truncate">Reminders</span>
+              <span className="text-ui text-muted tabular-nums">
+                <RemindersCount />
+              </span>
+              <ForwardIcon size={16} aria-hidden="true" className="text-muted" />
+            </OpensBeside>
+          </li>
+        )}
         {registry.wrapUp && (
           <Row to={registry.wrapUp.to()} icon={WrapUpIcon} label="Wrap up the day" />
         )}

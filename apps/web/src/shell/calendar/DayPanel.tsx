@@ -24,6 +24,7 @@ import { useEveryProject } from '../projects/api'
 import { ProjectSquare } from '../projects/ProjectSquare'
 import { useRegistry } from '../registry'
 import type { DayParts, Placed } from './dayParts'
+import { EntryPeople } from './EntryPeople'
 import { useLunarName } from './lunarName'
 import { WrapUpOf } from './WrapUpOf'
 
@@ -244,7 +245,7 @@ function Row({
   const projects = useEveryProject()
   const project = entry.projectId ? projects.data?.find((p) => p.id === entry.projectId) : null
   // A deadline met stays on its day, struck through.
-  const name = `min-w-0 truncate text-left text-ui hover:underline ${
+  const name = `max-w-full min-w-0 truncate text-left text-ui hover:underline ${
     entry.done ? 'text-muted line-through' : 'text-ink'
   }`
   return (
@@ -258,15 +259,18 @@ function Row({
       ) : (
         <span />
       )}
-      {open ? (
-        <button type="button" onClick={open} className={name}>
-          {entry.title}
-        </button>
-      ) : (
-        <Link to={entry.to} className={name}>
-          {entry.title}
-        </Link>
-      )}
+      <span className="flex min-w-0 flex-col items-start">
+        {open ? (
+          <button type="button" onClick={open} className={name}>
+            {entry.title}
+          </button>
+        ) : (
+          <Link to={entry.to} className={name}>
+            {entry.title}
+          </Link>
+        )}
+        <EntryPeople entry={entry} className="pb-1" />
+      </span>
       {Mark && project ? <ProjectSquare project={project} /> : <span />}
       {trail ?? <span />}
     </li>

@@ -21,7 +21,7 @@ import { usePhone } from '../../../platform/ui/phone'
 import { STATUS_LABEL, StatusMark } from '../../../platform/ui/StatusMark'
 import { useAccountToday, useMe, useTimeZone } from '../../../shell/auth'
 import { NewContext } from '../../../shell/creates'
-import { ModuleEmpty, MORE_PATH } from '../../../shell/layout'
+import { KIND_TAB, ModuleEmpty, MORE_PATH } from '../../../shell/layout'
 import {
   AreaPage,
   FilterChip,
@@ -127,7 +127,7 @@ export function AllTasks() {
       title="Tasks"
       total={data?.total}
       words={['task', 'tasks']}
-      back={{ to: MORE_PATH, label: 'More' }}
+      {...(KIND_TAB !== 'tasks' && { back: { to: MORE_PATH, label: 'More' } })}
       action={creator && { label: 'New task', onPress: () => openNew(creator) }}
       search={{ label: 'Find a task', ...text }}
       filters={<Filters listed={listed} counts={counts} projects={inOrder} change={change} />}

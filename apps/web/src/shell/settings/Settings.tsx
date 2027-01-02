@@ -11,7 +11,14 @@ import { DataSection } from './DataSection'
 import { RecentlyDeleted } from '../deletions/RecentlyDeleted'
 import { TeamPage, Teams } from '../teams'
 import { Preferences } from './Preferences'
-import { sectionLink, sectionsOf, SETTINGS_PATH, settingsPath, type SectionId } from './paths'
+import {
+  isPrivateSection,
+  sectionLink,
+  sectionsOf,
+  SETTINGS_PATH,
+  settingsPath,
+  type SectionId,
+} from './paths'
 import { Profile } from './Profile'
 import { ShortcutsSection } from './ShortcutsSection'
 
@@ -37,7 +44,7 @@ export function Settings() {
   if (!section && !team && phone) return <PhoneSections />
   const shown = sectionsOf(me).find((s) => s.id === (team ? 'teams' : section))
   if (!shown) return <Navigate to={settingsPath('profile')} replace />
-  if (shown.id === 'teams' && space.team) return <ToPrivatePage />
+  if (isPrivateSection(shown.id) && space.team) return <ToPrivatePage />
   if (team) return <TeamPage key={team} id={team} />
   const Page = PAGE[shown.id]
   return (

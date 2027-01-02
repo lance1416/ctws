@@ -48,6 +48,30 @@ const AT: Partial<Record<number, Record<Place, [string, string]>>> = {
   },
 }
 
+/** What a team has of them, in order; its pinned links are a row of their own under the rest. */
+const TEAM_ORDER: readonly Place[] = ['now', 'meetings', 'week', 'pinnedLinks']
+
+/** A team's cells at each width: [column, row]. */
+const TEAM_AT: Record<number, Partial<Record<Place, [string, string]>>> = {
+  2: { now: ['1 / span 2', '1 / span 2'], meetings: ['1', '3'], week: ['2', '3'] },
+  3: { now: ['1 / span 2', '1 / span 2'], meetings: ['3', '1'], week: ['3', '2'] },
+  4: {
+    now: ['1 / span 2', '1 / span 2'],
+    meetings: ['3 / span 2', '1'],
+    week: ['3 / span 2', '2'],
+  },
+  5: {
+    now: ['1 / span 3', '1 / span 2'],
+    meetings: ['4 / span 2', '1'],
+    week: ['4 / span 2', '2'],
+  },
+  6: {
+    now: ['1 / span 2', '1 / span 2'],
+    meetings: ['3 / span 2', '1 / span 2'],
+    week: ['5 / span 2', '1 / span 2'],
+  },
+}
+
 /** Below this a row would not hold a widget's head and its first rows. */
 const ROW_PX = 242
 /** The row of the pinned links: it has nothing more to put in a higher one. */
@@ -57,21 +81,43 @@ const GAP_PX = 12
 const PINNED_LINKS_ROW: Record<number, number> = { 2: 4, 3: 3, 4: 2, 5: 2 }
 const ROWS: Record<number, number> = { 2: 6, 3: 4, 4: 3, 5: 3 }
 
+type Arrangement = {
+  grid: CSSProperties
+  /** `asTall`: as high as what it holds, for a place that counts no rows. */
+  places: { place: Place; style: CSSProperties; asTall?: true }[]
+}
+
+function teamArrangement(across: number): Arrangement {
+  const cells = TEAM_AT[across]!
+  const rows = across === 2 ? 3 : 2
+  return {
+    grid: {
+      gridTemplateColumns: `repeat(${across}, minmax(0, 1fr))`,
+      gridTemplateRows: `repeat(${rows}, minmax(${ROW_PX}px, 1fr)) auto`,
+    },
+    places: TEAM_ORDER.map((place) => {
+      const at = cells[place]
+      return at
+        ? { place, style: { gridColumn: at[0], gridRow: at[1] } }
+        : { place, style: { gridColumn: '1 / -1', gridRow: `${rows + 1}` }, asTall: true }
+    }),
+  }
+}
+
 /**
  * The places in order, each with where it goes, and the grid they go in. The rows share what the
  * window has left, none lower than a widget needs, and past that the page scrolls. One column is a
  * phone's: each place as tall as what it holds.
  */
-export function arrangement(columns: number): {
-  grid: CSSProperties
-  places: { place: Place; style: CSSProperties }[]
-} {
+export function arrangement(columns: number, isTeam = false): Arrangement {
+  const order = isTeam ? TEAM_ORDER : ORDER
   if (columns <= 1)
     return {
       grid: { gridTemplateColumns: 'minmax(0, 1fr)' },
-      places: ORDER.map((place) => ({ place, style: {} })),
+      places: order.map((place) => ({ place, style: {} })),
     }
   const across = Math.min(columns, 6)
+  if (isTeam) return teamArrangement(across)
   const cells = AT[across]
   const places = ORDER.map((place) => {
     if (cells) {

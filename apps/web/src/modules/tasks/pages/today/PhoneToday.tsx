@@ -4,6 +4,7 @@ import { addDays } from '@ctws/core/day'
 import { useQuery } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { isUnread } from '../../../../platform/http/gone'
+import { space } from '../../../../platform/http/space'
 import { longDay, ymd } from '../../../../platform/time/dates'
 import { DUE_CHIP } from '../../../../platform/time/dueTone'
 import { useNow } from '../../../../platform/time/useNow'
@@ -53,9 +54,9 @@ const SHOWN = 5
 
 /**
  * Today on a phone: the date and its lunar day, then a card for each of in progress, planned for
- * today and late, then what the modules add, those with nothing in one line at the end. No timeline, no Ready to start, no This week. The
- * circle finishes a row; swiped left it offers Tomorrow and Pick a date, a late one Today too, swiped right it is done;
- * its name opens it.
+ * today and late, then what the modules add, those with nothing in one line at the end. No timeline;
+ * Ready to start and This week in a team only. The circle finishes a row; swiped left it offers
+ * Tomorrow and Pick a date, a late one Today too, swiped right it is done; its name opens it.
  */
 export function PhoneToday() {
   const timeZone = useTimeZone()
@@ -117,7 +118,7 @@ export function PhoneToday() {
         </p>
       </PhoneHead>
       <TopLine late={today.data ? overdue.length : null} later={later} now={now} zone={timeZone} />
-      <WrapUpLine now={clockTime(now, timeZone)} />
+      {registry.wrapUp && <WrapUpLine now={clockTime(now, timeZone)} />}
 
       {isUnread(today) ? (
         <BlockFailed what="tasks for today" onRetry={() => void today.refetch()} />
@@ -333,7 +334,11 @@ function PhoneTaskRow({
           <span className="flex min-w-0 items-center gap-1.5 text-row-sub text-muted">
             {project && <ProjectSquare project={project} />}
             <span className="truncate">{t.parentTitle ?? t.projectName}</span>
-            <PersonTag person={t.assignee} />
+            {space.team && (
+              <span className="ml-1.5 flex max-w-[60%] shrink-0">
+                <PersonTag person={t.assignee} />
+              </span>
+            )}
             {carried && (
               <span
                 data-date-hint="carried"
