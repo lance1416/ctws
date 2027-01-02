@@ -128,10 +128,11 @@ export const ACCOUNT = {
   homeId: workspaces.id,
 }
 
-/** What makes a workspace of a person's the private one. */
+/** What makes a workspace a person's private one: that they own it, not that a row puts them in it. */
 export const IS_HOME = and(
   eq(workspaces.id, workspaceMembers.workspaceId),
   eq(workspaces.kind, 'private'),
+  eq(workspaceMembers.role, 'owner'),
 )
 
 /**

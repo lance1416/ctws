@@ -213,7 +213,7 @@ async function thingsOfA(): Promise<string[]> {
 const stored = memoryStore()
 let beside: World
 let alone: World
-/** Every id there was when there was only A, and all that was his then. */
+/** Every id there was when there was only A, and all that was his before the first question. */
 let idsOfA: Set<string>
 let before: string[]
 let wire: ReturnType<typeof onTheWire>
@@ -285,6 +285,10 @@ beforeAll(async () => {
     await addMember(ctx, a['own team'].id, near[name].ctx)
     await removeMember(ctx, a['own team'].id, near[name].ctx)
   }
+  expect(await thingsOfA()).toEqual(before)
+  // A row that should not be there, as a wrong repair would leave it, opens nothing.
+  for (const { ctx: asker } of Object.values(near)) await addMember(ctx, a.private.id, asker)
+  before = await thingsOfA()
   await learnOwners()
   wire = onTheWire([a, ...Object.values(near)].flatMap((p) => WHERE.map((where) => p[where].id)))
   // Very many requests, one after the other: several times longer beside other files on a busy Mac.

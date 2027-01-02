@@ -107,6 +107,20 @@ describe('the workspace of a request', () => {
     expect(await refusal(inTeam(b, workspaceId), 'GET', '/projects')).toEqual(notAMember)
   })
 
+  it('is never the private one of someone else, also when a row says he is a member', async () => {
+    const c = await secondUser(a, 'stray@example.com')
+    const own = await ok(c, 'GET', '/auth/me')
+    const { workspaceId } = await ok<{ workspaceId: WorkspaceId }>(a, 'GET', '/auth/me')
+    await ok(a, 'POST', '/people', { name: 'Lena' })
+    // Older than his account, so that the first of his private workspaces would be this one.
+    await addMember(a, workspaceId, c)
+    expect(await refusal(inTeam(c, workspaceId), 'GET', '/people')).toEqual(notAMember)
+    expect(await ok(c, 'GET', '/auth/me')).toMatchObject({ workspaceId: own.workspaceId })
+    const signedIn = await ok(c, 'POST', '/auth/login', signIn('stray@example.com'))
+    expect(signedIn.workspaceId).toBe(own.workspaceId)
+    expect((await ok(c, 'GET', '/people')).people).toEqual([])
+  })
+
   it.each(['', 'marsh-lane', `${NEVER}, ${NEVER}`])(
     'is refused when it is no id: "%s"',
     async (v) => {

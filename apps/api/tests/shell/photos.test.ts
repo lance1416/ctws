@@ -193,6 +193,19 @@ describe('photos in a team', () => {
     await hidden(other, res.json().avatarId)
   })
 
+  it("never shows a photo of another's private workspace, also when a row says he is in it", async () => {
+    const { ctx } = await setup()
+    const other = await secondUser(ctx)
+    await addMember(ctx, (await me(ctx)).workspaceId, other)
+    const lena = await createPerson(ctx, { name: 'Lena' })
+    const res = await put(ctx, `/api/v1/people/${lena.id}/avatar?${CROP}`, await phonePhoto())
+    expect(res.statusCode, res.body).toBe(200)
+    await hidden(other, res.json().avatarId)
+    await hidden(other, await setMine(ctx))
+    const own = await setMine(other)
+    expect((await call(other, 'GET', `/api/v1/avatars/${own}`)).statusCode).toBe(200)
+  })
+
   it("shows a team's file to its members without the header, and to nobody else", async () => {
     const { ctx, other, team } = await teamOfTwo()
     const outsider = await secondUser(ctx, 'outsider@example.com')
