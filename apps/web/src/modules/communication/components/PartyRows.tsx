@@ -835,6 +835,7 @@ function AddressToPerson({
         <input
           autoFocus
           aria-label={make ? 'Name' : 'Find a person'}
+          data-finds={!make || undefined}
           placeholder={make ? 'Name' : 'Find a person'}
           value={typed}
           onChange={(e) => setTyped(e.target.value)}

@@ -4,9 +4,11 @@ import { flushSync } from 'react-dom'
 import { useLocation } from 'react-router-dom'
 import { ApiError, OutdatedPageError, problemText } from '../http/api'
 import { NoAnswerError } from '../http/online'
+import { useOutOfTeam } from '../http/outOfTeam'
 import { refusalText } from '../http/retry'
 import { draftsTurn, keptDraft } from '../ui/drafts'
 import { useUnsavedGuard, type UnsavedGuard } from '../ui/unsavedGuard'
+import { useUnsavedText } from '../ui/unsavedText'
 import { differing, type FormSpec, partOf, rebase } from './kept'
 import {
   forgetForm,
@@ -98,6 +100,8 @@ export function useFormSave<V extends object, S>(
     saved: (saved: S) => void
     /** Mounted but put away (Capture's box closed), it does not say itself how a save went. */
     seen?: boolean
+    /** What is written in it, where it can be put away with its fields. */
+    text?: string
     /** The way back to it; its page unless said. */
     back?: WayBack
     spec?: FormSpec<V> | null
@@ -108,6 +112,7 @@ export function useFormSave<V extends object, S>(
   const qc = useQueryClient()
   const { pathname, search, state: carried } = useLocation()
   const [opened, setOpened] = useState(form.opened)
+  const isOut = useOutOfTeam() !== null
   const state = useSyncExternalStore(subscribeToForms, () => formState(key))
   // A field taken as it is elsewhere is asked about no more.
   const [taken, setTaken] = useState<{ of: object | null; labels: string[] }>({
@@ -116,6 +121,10 @@ export function useFormSave<V extends object, S>(
   })
   const dirty = spec ? differing(spec, values, opened).length > 0 : how.dirty === true
 
+  // Also on its way: refused, it is in the form as before.
+  useUnsavedText(() =>
+    dirty && !formState(key).done ? (how.text === undefined ? [] : [how.text]) : null,
+  )
   const saved = useEffectEvent((what: S) => {
     // Drawn with nothing left to lose first, so the leave guard lets the page go.
     flushSync(() => {})
@@ -139,7 +148,8 @@ export function useFormSave<V extends object, S>(
   return {
     busy: state.busy,
     opened,
-    error: formError(state.error),
+    // Out of the page's team: the line that stands says so, and what can be done.
+    error: isOut ? null : formError(state.error),
     again: state.error !== null && !isSignedOut(state.error) && refusalText(state.error) === null,
     unsaved: dirty && !state.busy && !state.done,
     send: (also) => {

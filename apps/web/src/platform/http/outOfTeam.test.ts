@@ -54,8 +54,31 @@ it('leaves it to a listener, which is told once', async () => {
   const listener = vi.fn()
   page.onOutOfTeam(listener)
   await Promise.allSettled([page.call(api.projects.list), page.call(api.projects.list)])
-  expect(listener).toHaveBeenCalledTimes(1)
+  expect(listener.mock.calls).toEqual([[{ id: T, name: null }]])
   expect(replace).not.toHaveBeenCalled()
+})
+
+it('asks for nothing more once it is closed', async () => {
+  const page = await pageAt(`/t/${T}/tasks`)
+  page.onOutOfTeam(() => {})
+  await page.call(api.projects.list).catch(() => {})
+  vi.mocked(fetch).mockClear()
+  const refused = { status: 403, type: TEAM_REFUSALS.notAMember }
+  await expect(page.call(api.projects.list)).rejects.toMatchObject(refused)
+  await expect(page.call(api.projects.create, { body: { name: 'P' } })).rejects.toMatchObject(
+    refused,
+  )
+  // The account too: its answer would draw the page again, as it is for somebody outside the team.
+  await expect(page.call(api.auth.me)).rejects.toMatchObject(refused)
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+it('still says whose page it is, to somebody who is not in the team any more', async () => {
+  const page = await pageAt(`/t/${T}/tasks`)
+  page.onOutOfTeam(() => {})
+  page.teamPageIs({ ...ME, teams: [TEAM] })
+  page.teamPageIs({ ...ME, teams: [] })
+  expect(page.teamOfPage()).toEqual(TEAM)
 })
 
 it('does not tell a listener that was taken off', async () => {

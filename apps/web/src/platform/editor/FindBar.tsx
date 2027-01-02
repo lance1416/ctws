@@ -41,6 +41,7 @@ export function FindBar({
       <input
         ref={box}
         aria-label="Find"
+        data-finds
         value={query}
         autoFocus
         onChange={(e) => {

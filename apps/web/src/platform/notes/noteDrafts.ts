@@ -672,22 +672,36 @@ export class NoteDrafts {
 
   /** Whether something written is not known to be on the server. */
   hasUnsaved(): boolean {
-    return [...this.#drafts].some((d) => isUnsaved(d.state))
+    return [...this.#drafts].some((d) => this.#isLeft(d))
+  }
+
+  /** What is written and not known to be on the server, note by note; null when all of it is. */
+  unsavedText(): string[] | null {
+    const all = [...this.#drafts].filter((d) => this.#isLeft(d)).map((d) => d.state)
+    if (all.length === 0) return null
+    return all.map(({ text: { title, body } }) => [title.trim(), body].filter(Boolean).join('\n\n'))
   }
 
   /**
    * Whether something written would go with the page: too long, its save failed, or no connection
-   * to send it by. Not a save that waits or is on its way, which outlives the page. Nor the words
-   * of a deleted note whose notice was closed: no page has them any more.
+   * to send it by. Not a save that waits or is on its way, which outlives the page.
    */
   wouldLose(): boolean {
     const isOffline = this.#io.isOffline()
     return [...this.#drafts].some((d) => {
       const { error } = d.state
-      const isDeleted = error instanceof NoteDeletedError || this.#io.isMissing(error)
-      if (!isUnsaved(d.state) || (d.dismissed && !d.open && isDeleted)) return false
-      return isOffline || Boolean(error) || overBy(d.state) > 0
+      return this.#isLeft(d) && (isOffline || Boolean(error) || overBy(d.state) > 0)
     })
+  }
+
+  /**
+   * Written and not saved. Not the words of a deleted note whose notice was closed: no page has
+   * them any more.
+   */
+  #isLeft(d: NoteDraft): boolean {
+    const { error } = d.state
+    const isDeleted = error instanceof NoteDeletedError || this.#io.isMissing(error)
+    return isUnsaved(d.state) && !(d.dismissed && !d.open && isDeleted)
   }
 
   /** The note was deleted: there is nothing left to save it to. */

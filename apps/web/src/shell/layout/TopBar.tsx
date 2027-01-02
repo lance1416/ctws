@@ -4,6 +4,7 @@ import { PLACE_ICON } from '../../platform/ui/icons'
 import { ThemeSwitch } from '../../platform/ui/ThemeSwitch'
 import { keyLabel } from '../../platform/keyboard/keys'
 import { useSetTheme } from '../auth/useMe'
+import { useSpaceBar, WorkspaceSwitch } from '../teams/WorkspaceSwitch'
 import { Capture } from '../capture'
 import { Breadcrumbs } from './Breadcrumbs'
 import { OfflinePill } from './Online'
@@ -23,10 +24,13 @@ export function TopBar({
   onLogout: () => void
 }) {
   const setTheme = useSetTheme()
+  const bar = useSpaceBar()
   return (
     // Three columns, the outer two equal: the search and capture stay centred whatever appears at
     // either end (the Offline pill, a long breadcrumb).
-    <header className="grid h-12 shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 border-b border-line bg-chrome pr-3 pl-2.5">
+    <header
+      className={`grid h-12 shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 pr-3 pl-2.5 ${bar}`}
+    >
       <div className="flex min-w-0 items-center gap-3">
         <Link
           to="/"
@@ -35,6 +39,7 @@ export function TopBar({
         >
           CT
         </Link>
+        <WorkspaceSwitch />
         <Breadcrumbs />
       </div>
       <div className="flex items-center gap-3">

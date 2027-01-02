@@ -283,6 +283,7 @@ function Menu({
         ref={box}
         value={text}
         aria-label={`${name}, typed`}
+        data-reads={name}
         aria-invalid={refused || undefined}
         aria-describedby={refused ? why : undefined}
         placeholder={TYPE_A_DAY}

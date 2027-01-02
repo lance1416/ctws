@@ -10,6 +10,7 @@ import { SourceButton } from '../editor/SourceButton'
 import { escapeInEditor } from '../editor/focused'
 import { enterOverlay, exitOverlay } from '../keyboard/overlayState'
 import { BUTTON } from '../ui/buttonStyles'
+import { OutOfTeamLine } from '../ui/OutOfTeam'
 import { InCover, LAYER } from '../ui/layers'
 
 /**
@@ -110,6 +111,7 @@ export function WritingMode({
           }}
           className={`fixed inset-x-0 top-0 bottom-0 lg:bottom-6 ${LAYER.cover} flex flex-col bg-panel text-ink focus:outline-none`}
         >
+          <OutOfTeamLine />
           <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-4 py-3">
             <div className="min-w-0">
               <Dialog.Title className="truncate text-subject">{heading}</Dialog.Title>

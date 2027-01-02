@@ -1,11 +1,15 @@
 import { QueryClient } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../http/api'
+import { isClosed } from '../http/outOfTeam'
 import { forgetDrafts } from '../ui/drafts'
+import { isTextUnsaved, unsavedText } from '../ui/unsavedText'
 import type { FormSpec } from './kept'
 import {
   dismissFailedForms,
   failedForms,
+  finishValues,
+  finishWrites,
   forgetForm,
   forgetForms,
   type FormSave,
@@ -16,6 +20,11 @@ import {
   saveForm,
   unsavedValues,
 } from './saves'
+
+vi.mock(import('../http/outOfTeam'), async (real) => ({
+  ...(await real()),
+  isClosed: vi.fn(() => false),
+}))
 
 type V = { name: string; note: string }
 const spec: FormSpec<V> = {
@@ -163,6 +172,57 @@ describe('a value written in place', () => {
     expect(failedForms()).toEqual([])
   })
 
+  it('is waited for before the page is left, but not for ever', async () => {
+    vi.useFakeTimers()
+    expect(await finishValues(3000)).toBe(true)
+    let answer = (_: string) => {}
+    const write = () => new Promise<string>((done) => (answer = done))
+    const first = save({ write, ...written('Yan') })
+    const finished = finishValues(3000)
+    await vi.advanceTimersByTimeAsync(0)
+    answer('saved')
+    expect(await finished).toBe(true)
+    await first
+    const second = save({ write, ...written('Yann') })
+    const waited = finishValues(3000)
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(await waited).toBe(false)
+    vi.useRealTimers()
+    answer('saved')
+    await second
+    await save({ write: () => Promise.reject(refused(500)), ...written('Y') })
+    expect(await finishValues(3000)).toBe(false)
+  })
+
+  it('is a text not saved for as long as it is not, its page open or closed', async () => {
+    let refuse = (_: Error) => {}
+    const write = () => new Promise<string>((_, reject) => (refuse = reject))
+    const leave = formShown('f', () => {}, { isPicked: false })
+    const done = save({ write, ...written('Yan') })
+    expect(unsavedText()).toBe('Yan')
+    leave()
+    await vi.waitFor(() => expect(formState('f').busy).toBe(true))
+    await new Promise((r) => setTimeout(r))
+    refuse(refused(403))
+    await done
+    expect(unsavedText()).toBe('Yan')
+    // Said at the foot and closed there: nothing on the page shows it until it is opened again.
+    dismissFailedForms()
+    expect([isTextUnsaved(), await finishValues(3000)]).toEqual([false, true])
+    // That page is closed to the person since: the words can be had nowhere else.
+    vi.mocked(isClosed).mockReturnValueOnce(true)
+    expect(unsavedText()).toBe('Yan')
+    formShown('f', () => {}, { isPicked: false })
+    formSeen('f', true)
+    expect([unsavedText(), await finishValues(3000)]).toEqual(['Yan', false])
+  })
+
+  it('picked from a list is no text, and is not saved all the same', async () => {
+    const write = () => Promise.reject(refused(500))
+    await save({ write, ...written('Yan'), isPicked: true })
+    expect([isTextUnsaved(), await finishValues(3000)]).toEqual([false, false])
+  })
+
   it('is sent at once as the page goes, on its way or waiting, and not when it is saved', async () => {
     let answer = (_: string) => {}
     const write = () => new Promise<string>((done) => (answer = done))
@@ -248,5 +308,62 @@ describe('a thing that is deleted', () => {
     expect(failedForms().map((f) => f.key)).toEqual(['organisation:12:website'])
     expect(unsavedValues('organisation:1:website')).toBeNull()
     forgetDrafts()
+  })
+})
+
+describe('a form as the page is left', () => {
+  beforeEach(() => forgetDrafts())
+
+  it('is not saved while it is on its way, nor when it failed where nobody sees it', async () => {
+    vi.useFakeTimers()
+    let refuse = (_: Error) => {}
+    const write = () => new Promise<string>((_, reject) => (refuse = reject))
+    const leave = formShown('f', () => {})
+    const done = save({ write })
+    const waited = finishValues(3000)
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(await waited).toBe(false)
+    leave()
+    expect(unsavedText()).toBe('Yan')
+    refuse(refused(500))
+    vi.useRealTimers()
+    await done
+    expect([unsavedText(), await finishValues(3000)]).toEqual(['Yan', false])
+    dismissFailedForms()
+    expect([isTextUnsaved(), await finishValues(3000)]).toEqual([false, true])
+  })
+
+  it('is waited for until the page has closed it', async () => {
+    const leave = formShown('f', () => {})
+    await save({ write: async () => 'made' })
+    let isDone = false
+    const finished = finishValues(3000).then((all) => {
+      isDone = true
+      return all
+    })
+    await new Promise((r) => setTimeout(r))
+    expect(isDone).toBe(false)
+    leave()
+    expect(await finished).toBe(true)
+  })
+
+  it('waits for the writes of others, but not for ever', async () => {
+    vi.useFakeTimers()
+    const qc = new QueryClient()
+    expect(await finishWrites(qc, 3000)).toBe(true)
+    let answer = (_: string) => {}
+    const mutation = qc.getMutationCache().build(qc, {
+      mutationFn: () => new Promise<string>((done) => (answer = done)),
+    })
+    const done = mutation.execute(undefined)
+    const late = finishWrites(qc, 3000)
+    await vi.advanceTimersByTimeAsync(3050)
+    expect(await late).toBe(false)
+    const inTime = finishWrites(qc, 3000)
+    answer('saved')
+    await done
+    await vi.advanceTimersByTimeAsync(100)
+    expect(await inTime).toBe(true)
+    vi.useRealTimers()
   })
 })

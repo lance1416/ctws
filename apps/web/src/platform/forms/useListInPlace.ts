@@ -58,7 +58,7 @@ export function useListInPlace<T extends { id: string }>({
       if (!seen.current.has(k)) {
         seen.current.set(
           k,
-          formShown(k, () => {}),
+          formShown(k, () => {}, { isPicked: false }),
         )
         formSeen(k, true)
       }

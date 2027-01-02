@@ -1,7 +1,7 @@
 import { api, usernameSchema, type MeResponse } from '@ctws/contracts'
 import { avatarInitials, displayName } from '@ctws/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { ApiError, call } from '../../platform/http/api'
 import { refusalText } from '../../platform/http/retry'
 import { Avatar } from '../../platform/ui/Avatar'
@@ -119,7 +119,8 @@ function NameBlock({ me }: { me: MeResponse }) {
   // A handle refused as taken stays refused until it is changed.
   const [taken, setTaken] = useState<string | null>(null)
   const dirty = (Object.keys(f) as (keyof Fields)[]).some((k) => f[k] !== saved[k])
-  const guard = useUnsavedGuard(dirty)
+  const form = useRef<HTMLFormElement>(null)
+  const guard = useUnsavedGuard(dirty, form)
 
   const save = useMutation({
     // Only what changed: a name left empty is not emptied again, which the server refuses.
@@ -201,7 +202,13 @@ function NameBlock({ me }: { me: MeResponse }) {
   )
 
   return (
-    <form aria-label="Name and username" onSubmit={submit} noValidate>
+    <form
+      ref={form}
+      aria-label="Name and username"
+      data-saved={!dirty || undefined}
+      onSubmit={submit}
+      noValidate
+    >
       <SettingsBlock icon={SETTINGS_ICON.profile} title="Name and username">
         <Rows>
           <SettingRow

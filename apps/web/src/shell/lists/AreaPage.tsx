@@ -139,7 +139,7 @@ export function AreaPage({
       {away && (
         <div
           data-list-bar
-          className={`fixed inset-x-0 top-0 ${LAYER.raised} flex h-(--list-bar) items-center gap-2 border-b border-line bg-chrome pt-[env(safe-area-inset-top)] pr-2 pl-4 lg:hidden`}
+          className={`fixed inset-x-0 top-(--frame-top) ${LAYER.raised} flex h-(--list-bar) items-center gap-2 border-b border-line bg-chrome pt-[env(safe-area-inset-top)] pr-2 pl-4 lg:hidden`}
         >
           <span className="text-row-head text-ink">{title}</span>
           <span className="flex-1 text-ui text-muted tabular-nums">

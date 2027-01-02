@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { useBlocker } from 'react-router-dom'
 import { LeaveGuardContext } from './leaveGuard'
+import { letGoOf, useUnsavedText } from './unsavedText'
 
 /**
  * One in-pane question for every way to lose an edit: closing, navigating, or logging out (asked
@@ -22,13 +23,18 @@ export type UnsavedGuard = {
   release: (go: () => void) => void
 }
 
-export function useUnsavedGuard(dirty: boolean): UnsavedGuard {
+/** `form`: its own, where the question is not drawn inside it. */
+export function useUnsavedGuard(
+  dirty: boolean,
+  form?: React.RefObject<HTMLFormElement | null>,
+): UnsavedGuard {
   const [askDiscard, setAskDiscard] = useState(false)
   const [logoutVia, setLogoutVia] = useState<(() => void) | null>(null)
   const [exitVia, setExitVia] = useState<(() => void) | null>(null)
   // A ref, so the router reads the current answer at the moment it navigates.
   const dirtyNow = useRef(dirty)
   dirtyNow.current = dirty
+  useUnsavedText(() => (dirtyNow.current ? [] : null))
   // Set by Discard, so the navigation it causes is not blocked again; spent once the form is
   // clean, so the next edit in the same sheet is guarded afresh.
   const released = useRef(false)
@@ -77,6 +83,7 @@ export function useUnsavedGuard(dirty: boolean): UnsavedGuard {
     },
     discard: () => {
       released.current = true
+      letGoOf(form?.current ?? focusOn.current?.closest('form'))
       setAskDiscard(false)
       setLogoutVia(null)
       setExitVia(null)

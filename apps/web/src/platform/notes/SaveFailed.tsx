@@ -1,7 +1,8 @@
 import { ApiError, isOtherAccount, OutdatedPageError } from '../http/api'
 import { isOffline, NoAnswerError } from '../http/online'
+import { useOutOfTeam } from '../http/outOfTeam'
 import { refusalText } from '../http/retry'
-import { type DraftState, NoteDeletedError, overBy, TooLongError } from './noteDrafts'
+import { type DraftState, NoteDeletedError, overBy, savingWords, TooLongError } from './noteDrafts'
 import { BUTTON } from '../ui/buttonStyles'
 
 /**
@@ -9,8 +10,10 @@ import { BUTTON } from '../ui/buttonStyles'
  * and another try, unless none could save it.
  */
 export function SaveFailed({ state, onRetry }: { state: DraftState; onRetry: () => void }) {
+  const isOut = useOutOfTeam() !== null
   const why = saveFailedText(state)
-  if (!why) return null
+  // The line over the page says why, and that there is no other try.
+  if (!why || isOut) return null
   return (
     <div className="flex items-center gap-2">
       <p role="alert" className="text-ui text-stop-t">
@@ -22,6 +25,16 @@ export function SaveFailed({ state, onRetry }: { state: DraftState; onRetry: () 
         </button>
       )}
     </div>
+  )
+}
+
+/** How the saving of a note goes, beside what else is said of it. */
+export function SavingSays({ state }: { state: DraftState }) {
+  const isOut = useOutOfTeam() !== null
+  return isOut && state.error ? (
+    <span className="text-warn-t not-italic">Not saved</span>
+  ) : (
+    savingWords(state)
   )
 }
 

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { PhoneFormBar } from './PhoneFormBar'
 import { problemText } from '../http/api'
+import { useOutOfTeam } from '../http/outOfTeam'
 import { Button } from './Button'
 import { useCancel } from './Modal'
 
@@ -30,6 +31,7 @@ export function DialogFooter({
   title?: string
 }) {
   const cancel = useCancel()
+  const isShut = useOutOfTeam() !== null || disabled || busy
   return (
     <div
       data-window-foot
@@ -44,7 +46,7 @@ export function DialogFooter({
         <PhoneFormBar
           title={title}
           submit={submit}
-          disabled={disabled || busy}
+          disabled={isShut}
           onCancel={() => cancel(onCancel)}
         />
       )}
@@ -56,7 +58,7 @@ export function DialogFooter({
           <Button look="secondary" onClick={() => cancel(onCancel)}>
             Cancel
           </Button>
-          <Button look="primary" type="submit" disabled={disabled || busy}>
+          <Button look="primary" type="submit" disabled={isShut}>
             {submit}
           </Button>
         </span>

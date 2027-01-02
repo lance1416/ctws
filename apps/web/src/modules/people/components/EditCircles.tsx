@@ -2,6 +2,12 @@ import { DndContext, PointerSensor, closestCenter, useSensor, useSensors } from 
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useId, useRef, useState } from 'react'
+import {
+  holdSent,
+  type SentText,
+  sentTextEnded,
+  useSentText,
+} from '../../../platform/forms/useSentText'
 import { problemText } from '../../../platform/http/api'
 import { Button } from '../../../platform/ui/Button'
 import { DetailHead, DetailPane } from '../../../platform/ui/DetailPane'
@@ -40,16 +46,22 @@ export function EditCircles({
   const qc = useQueryClient()
   // Said even when a later change went through.
   const [failed, setFailed] = useState<unknown>(null)
+  const list = 'people:circles'
+  useSentText(list)
   const save = useMutation({
-    mutationFn: async (edit: Edit) => {
+    mutationFn: async ({ edit }: { edit: Edit; sent: SentText | null }) => {
       const { queryKey } = circlesQuery()
       const now = qc.getQueryData(queryKey) ?? circles
       const saved = await putCircles(edit(now.map((c) => ({ id: c.id, name: c.name }))))
       await qc.cancelQueries({ queryKey })
       qc.setQueryData(queryKey, saved)
     },
-    scope: { id: 'people:circles' },
-    onError: setFailed,
+    scope: { id: list },
+    onSuccess: (_, { sent }) => sentTextEnded(sent, true),
+    onError: (error, { sent }) => {
+      sentTextEnded(sent, false)
+      setFailed(error)
+    },
     // A circle renamed or gone is on the people in it, and on the sidebar's filter.
     meta: { changes: ['person'], awaits: [peopleKeys.circles], ownsError: true },
   })
@@ -67,9 +79,10 @@ export function EditCircles({
     from: placeOf,
     placeOf: (_, over) => placeOf(over),
   })
-  const write = (edit: Edit) => {
+  /** `name`: the one that was typed for it. */
+  const write = (edit: Edit, name: string | null = null) => {
     setFailed(null)
-    save.mutate(edit)
+    save.mutate({ edit, sent: holdSent(list, name) })
   }
   const Person = KIND_ICON.person
   return (
@@ -107,7 +120,7 @@ export function EditCircles({
                   busy={save.isPending}
                   taken={(name) => circles.some((c) => c.id !== circle.id && same(c.name, name))}
                   onRename={(name) =>
-                    write((now) => now.map((e) => (e.id === circle.id ? { ...e, name } : e)))
+                    write((now) => now.map((e) => (e.id === circle.id ? { ...e, name } : e)), name)
                   }
                   onStep={(step) => {
                     if (!circles[i + step] && !save.isPending) return
@@ -138,7 +151,7 @@ export function EditCircles({
             onCancel={() => setAdding(false)}
             onAdd={(name) => {
               setAdding(false)
-              write((now) => (now.some((e) => same(e.name, name)) ? now : [...now, { name }]))
+              write((now) => (now.some((e) => same(e.name, name)) ? now : [...now, { name }]), name)
             }}
           />
         ) : (

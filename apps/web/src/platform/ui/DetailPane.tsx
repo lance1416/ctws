@@ -1,12 +1,4 @@
-import {
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type ReactNode,
-} from 'react'
+import { useContext, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { tabbable } from 'tabbable'
 import { keyDone } from '../editor/focused'
 import { useCloseWhenCovered, useInertBehind } from './behindPanel'
@@ -62,16 +54,6 @@ export function DetailPane({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- as it opens, and only then.
   }, [])
 
-  // Hang below the header, measured rather than hard-coded.
-  const [top, setTop] = useState(0)
-  useLayoutEffect(() => {
-    const measure = () =>
-      setTop(document.querySelector('header')?.getBoundingClientRect().bottom ?? 0)
-    measure()
-    window.addEventListener('resize', measure)
-    return () => window.removeEventListener('resize', measure)
-  }, [])
-
   // What has the focus goes with the thing shown, and the next press has to be heard here.
   const along = (go: (() => void) | null) =>
     go &&
@@ -123,9 +105,8 @@ export function DetailPane({
           aria-hidden="true"
           data-detail-backdrop
           onClick={onClose}
-          style={{ top }}
           // The scrim stops at the tab bar.
-          className={`fixed inset-x-0 bottom-16 ${LAYER.pane} bg-scrim`}
+          className={`fixed inset-x-0 top-(--frame-top) bottom-16 ${LAYER.pane} bg-scrim`}
         />
       )}
       <div
@@ -139,11 +120,10 @@ export function DetailPane({
         onFocus={keepFocus}
         // On a desk it is the page's right edge, down to the status bar; on a phone, a sheet 12px
         // in from the edges and above the tab bar.
-        style={{ top: phone ? top + 12 : top }}
         className={`fixed ${isOnTop ? LAYER.pane : `${LAYER.covered} invisible`} flex flex-col ${head ? 'overflow-hidden' : 'overflow-y-auto p-5'} bg-float text-ink shadow-float focus:outline-none ${
           phone
-            ? 'right-3 bottom-19 w-[calc(100%-1.5rem)] max-w-md rounded-container'
-            : 'right-0 bottom-6 w-inspector'
+            ? 'top-[calc(var(--frame-top)+12px)] right-3 bottom-19 w-[calc(100%-1.5rem)] max-w-md rounded-container'
+            : 'top-(--frame-top) right-0 bottom-6 w-inspector'
         }`}
       >
         {head ? (

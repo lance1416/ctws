@@ -7,10 +7,20 @@ import { useEffect, useEffectEvent } from 'react'
  */
 export function askBeforeGoing(wouldLose: () => boolean): () => void {
   const ask = (e: BeforeUnloadEvent) => {
-    if (wouldLose()) e.preventDefault()
+    if (!isLetGo && wouldLose()) e.preventDefault()
   }
   window.addEventListener('beforeunload', ask)
   return () => window.removeEventListener('beforeunload', ask)
+}
+
+let isLetGo = false
+
+/** Leaves the page by `go` without the browser's question: the person has been asked already. */
+export function goUnasked(go: () => void): void {
+  isLetGo = true
+  // Kept whole by the browser and shown again, the page asks as before.
+  window.addEventListener('pageshow', () => (isLetGo = false), { once: true })
+  go()
 }
 
 /** What takes the words still being typed as the page goes, and what sends after them. */

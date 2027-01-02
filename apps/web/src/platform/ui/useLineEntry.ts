@@ -1,6 +1,7 @@
 import { useRef, useState, type ChangeEvent } from 'react'
 import { makeOnce, type MakeOnce } from '../forms/saves'
 import { useComposing } from '../keyboard/composition'
+import { useUnsavedText } from './unsavedText'
 import { inlineEditProps } from './useInlineEdit'
 
 /**
@@ -12,6 +13,7 @@ import { inlineEditProps } from './useInlineEdit'
 export function useLineEntry() {
   const composing = useComposing()
   const [value, write] = useState('')
+  useUnsavedText(() => (value.trim() === '' ? null : [value]))
   /** What this line has asked to be made: sent again after a failure, it is not made twice. */
   const asked = useRef({ ids: {} })
   const setValue = (next: string) => {

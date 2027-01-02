@@ -100,6 +100,7 @@ import {
   Search,
   Send,
   Server,
+  Settings,
   Settings2,
   Shapes,
   SlidersHorizontal,
@@ -113,6 +114,7 @@ import {
   Target,
   Timer,
   Trash2,
+  TriangleAlert,
   Undo2,
   Unlink,
   Upload,
@@ -224,6 +226,8 @@ export const NoteFolderIcon = FolderOpen
 export const OpenPageIcon = ArrowUpRight
 /** Its address, to the clipboard. */
 export const CopyLinkIcon = Copy
+/** A text that could not be saved, to the clipboard. */
+export const CopyTextIcon = Copy
 /** To another project, parent or folder. */
 export const MoveToIcon = FolderInput
 /** A connection taken away; both things stay. */
@@ -238,6 +242,7 @@ export const BarExpandIcon = ChevronsRight
 export const BarCollapseIcon = ChevronsLeft
 /** What went wrong, trying again, and the connection. */
 export const AlertIcon = CircleAlert
+export const WarnIcon = TriangleAlert
 export const RetryIcon = RotateCw
 export const OfflineIcon = CloudOff
 export const OnlineIcon = CloudCheck
@@ -272,8 +277,11 @@ export const DurationIcon = Timer
 /** The time of day something is at. */
 export const TimeIcon = Clock
 export const CirclesIcon = UsersRound
-/** A team of several accounts. */
+/** A team of several accounts, and the workspace that is the person's alone. */
 export const TeamIcon = UsersRound
+export const PrivateIcon = Lock
+/** To the settings, from a menu. */
+export const ManageIcon = Settings
 /** What a team is called, and its colour. */
 export const TeamDetailsIcon = Settings2
 export const ResetLinkIcon = KeyRound

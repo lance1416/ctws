@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { OneLine } from '../../platform/ui/OneLine'
 import { nextMonday, weekdayDay } from '../../platform/time/dates'
+import { refusedText } from '../../platform/forms/useSentText'
 import { isUnread } from '../../platform/http/gone'
 import { BlockFailed } from '../../platform/ui/Block'
 import { DialogFooter } from '../../platform/ui/DialogFooter'
@@ -14,7 +15,7 @@ import { useAccountToday } from '../auth'
 import { DayGrid, monthOf } from '../dates/grids'
 import { OpenedBy } from '../shortcuts/OpenedBy'
 import { reminderOfQuery, type Reminded, type Set } from './api'
-import { useReminderWrites } from './writes'
+import { turnOf, useReminderWrites } from './writes'
 
 /** The days a press away, from today. */
 const QUICK: { label: string; day: (today: string) => string }[] = [
@@ -80,7 +81,8 @@ function RemindForm({
   const writes = useReminderWrites()
   const [day, setDay] = useState<string | null>(had?.onDay ?? null)
   const [month, setMonth] = useState(monthOf(had?.onDay ?? today))
-  const [why, setWhy] = useState(had?.why ?? '')
+  // One that was refused is there to be sent again.
+  const [why, setWhy] = useState(() => refusedText(turnOf(thing)) ?? had?.why ?? '')
   const pick = (d: string) => {
     setDay(d)
     setMonth(monthOf(d))
@@ -88,7 +90,8 @@ function RemindForm({
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!day) return
-    if (writes.set(thing, { onDay: day, why: why.trim() || null })) onClose()
+    const reason = why.trim() || null
+    if (writes.set(thing, { onDay: day, why: reason }, reason !== (had?.why ?? null))) onClose()
   }
   return (
     <form

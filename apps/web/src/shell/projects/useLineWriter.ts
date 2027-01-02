@@ -6,6 +6,7 @@ import { isOffline } from '../../platform/http/online'
 import { refusalText } from '../../platform/http/retry'
 import { heldForAccount } from '../../platform/ui/drafts'
 import { useUndo } from '../../platform/ui/undo'
+import { holdsText } from '../../platform/ui/unsavedText'
 import { projectKeys, projectLinesQuery, setProjectLine } from './api'
 import { type LineHost, type LineState, LineWriter } from './lineWriter'
 
@@ -14,6 +15,11 @@ const writers = new Map<string, LineWriter>()
 heldForAccount(() => {
   for (const writer of writers.values()) writer.forget()
   writers.clear()
+})
+
+holdsText(() => {
+  const all = [...writers.values()].map((w) => w.unsaved()).filter((w) => w !== null)
+  return all.length > 0 ? all : null
 })
 
 /** Saves every line being written, waiting at most so long; whether none is left unsaved. */

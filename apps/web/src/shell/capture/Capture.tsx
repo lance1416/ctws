@@ -10,6 +10,7 @@ import { keyRunning, useDocumentKeys } from '../../platform/keyboard/keyTable'
 import { BUTTON, KEY, KEY_ON_INK, LINK } from '../../platform/ui/buttonStyles'
 import { useFormSave, useOpenedForm } from '../../platform/forms/useKeptForm'
 import { useOnline } from '../../platform/http/online'
+import { useOutOfTeam } from '../../platform/http/outOfTeam'
 import {
   ExpandIcon,
   InboxIcon,
@@ -19,6 +20,7 @@ import {
   RepeatIcon,
 } from '../../platform/ui/icons'
 import { LAYER } from '../../platform/ui/layers'
+import { OutOfTeamBox } from '../../platform/ui/OutOfTeam'
 import { giveBack, openerNow, type Opener } from '../../platform/ui/opener'
 import { MenuContent } from '../../platform/ui/MenuContent'
 import { useUndo } from '../../platform/ui/undo'
@@ -233,6 +235,7 @@ export function Capture() {
     dirty: line !== '' || held.before !== null,
     name: 'what you captured',
     seen: open,
+    text: text.trim() === '' ? (held.before?.text ?? '') : text,
     back: { open: () => ask({ back: true }) },
     write: async ({ make }) => {
       await target!.submit(
@@ -278,7 +281,9 @@ export function Capture() {
   })
   // Offline, nothing can be saved, so Add waits with the line kept.
   // A "#" alone is a project not yet named.
-  const canAdd = title.length > 0 && title !== '#' && target !== null && !add.busy && online
+  const isOut = useOutOfTeam() !== null
+  const canAdd =
+    !isOut && title.length > 0 && title !== '#' && target !== null && !add.busy && online
   // Enter before the projects are read adds the line once they are, if it is not written on; the
   // box may be closed by then.
   const entered = useRef(false)
@@ -484,6 +489,10 @@ export function Capture() {
           aria-label="Capture"
           className={`absolute top-full left-0 ${LAYER.menu} mt-2 flex w-105 flex-col rounded-container bg-float pt-3 shadow-float max-sm:fixed max-sm:inset-x-4 max-sm:w-auto`}
         >
+          {/* The box lies over the line that says it on the page. */}
+          <div className="mx-3 mb-3 empty:hidden">
+            <OutOfTeamBox />
+          </div>
           <div className="mx-3">
             <CaptureLine
               {...line_}

@@ -1,4 +1,5 @@
 import { type Team, type WorkspaceId, workspaceId } from '@ctws/contracts'
+import { useSyncExternalStore } from 'react'
 import { z } from 'zod'
 import { space } from './space'
 
@@ -9,9 +10,9 @@ type LeftTeam = z.infer<typeof left>
 /** Under the account: the next to sign in in this tab may be somebody else. */
 const keyOf = (account: string) => `ctws.left-team.${account}`
 
-/** Whose page this is, their private workspace, and what they call the page's team. */
-let page: { account: string; home: WorkspaceId; name: string | null } | null = null
-let listener: (() => void) | null = null
+/** Whose page this is, their private workspace, and the page's team as they last had it. */
+let page: { account: string; home: WorkspaceId; team: Team | null } | null = null
+let listener: ((team: LeftTeam | null) => void) | null = null
 let told = false
 
 /** This page is closed to the person; the next one is on its way, which can take a while. */
@@ -38,15 +39,22 @@ type Account = { id: string; workspaceId: WorkspaceId; teams?: readonly Team[] }
  */
 export function teamPageIs({ id, workspaceId: home, teams }: Account): void {
   const team = teams?.find((t) => t.id === space.team)
-  page = { account: id, home, name: team?.name ?? (page?.account === id ? page.name : null) }
+  page = { account: id, home, team: team ?? (page?.account === id ? page.team : null) }
   if (space.team && teams && !team) outOfTeam()
 }
 
 /**
- * The page's own team refused it: told once, whatever number of requests was refused. Without a
- * listener the private workspace is loaded.
+ * The page's own team as it last was, also for somebody who is not in it any more: the page still
+ * says whose it is.
  */
-export function onOutOfTeam(next: () => void): () => void {
+export const teamOfPage = (): Team | null => page?.team ?? null
+
+/**
+ * The page's own team refused it: told once, whatever number of requests was refused. Without a
+ * listener the private workspace is loaded; a listener does that itself (`leaveTeamPage`), or keeps
+ * the page (`stayOnPage`).
+ */
+export function onOutOfTeam(next: (team: LeftTeam | null) => void): () => void {
   listener = next
   return () => {
     if (listener === next) listener = null
@@ -59,9 +67,27 @@ export function outOfTeam(): void {
   close()
   // The address of their private workspace, written as a team's: no team was closed to them.
   const isHome = space.team === page?.home
-  if (listener) listener()
-  else leaveTeamPage(space.team && !isHome ? { id: space.team, name: page?.name ?? null } : null)
+  const team = space.team && !isHome ? { id: space.team, name: page?.team?.name ?? null } : null
+  ;(listener ?? leaveTeamPage)(team)
 }
+
+/** Kept on screen for a text that could not be saved: whose team it was. */
+let kept: { team: LeftTeam | null } | null = null
+const watchers = new Set<() => void>()
+
+/** The page stays, as it has a text that is not saved; it asks its team for nothing any more. */
+export function stayOnPage(team: LeftTeam | null): void {
+  kept = { team }
+  for (const watcher of watchers) watcher()
+}
+
+const watch = (watcher: () => void) => {
+  watchers.add(watcher)
+  return () => void watchers.delete(watcher)
+}
+
+/** The team that the person is not in any more, on a page that stays for its text; else null. */
+export const useOutOfTeam = () => useSyncExternalStore(watch, () => kept)
 
 /**
  * Loads the private workspace, which says so once: the team goes through sessionStorage, under the

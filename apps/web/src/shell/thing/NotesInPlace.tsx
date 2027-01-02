@@ -1,7 +1,7 @@
 import { type ReactNode, useId, useRef, useState } from 'react'
 import { FindBar } from '../../platform/editor/FindBar'
 import type { EditorHandle } from '../../platform/editor/MarkdownEditor'
-import { SaveFailed, saveFailedText } from '../../platform/notes/SaveFailed'
+import { SaveFailed, saveFailedText, SavingSays } from '../../platform/notes/SaveFailed'
 import { WritingMode } from '../../platform/notes/WritingMode'
 import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import { standIn } from '../../platform/ui/formStyles'
@@ -65,7 +65,7 @@ export function NotesInPlace({
         </h3>
         {about && <span className="min-w-0 truncate text-meta text-muted">{about}</span>}
         <span aria-live="polite" className="flex-1 text-meta whitespace-nowrap text-muted italic">
-          {notes.says}
+          {notes.state.error ? <SavingSays state={notes.state} /> : notes.says}
         </span>
         <div className="flex items-center gap-2 max-lg:gap-0">
           {actions?.((offset) => editor.current?.goTo(offset))}

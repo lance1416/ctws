@@ -57,6 +57,7 @@ export function DeleteConfirm({
           <input
             ref={box}
             id={boxId}
+            data-finds
             value={words}
             autoComplete="off"
             spellCheck={false}

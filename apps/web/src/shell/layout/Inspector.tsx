@@ -24,6 +24,7 @@ import { InSheet, usePhone } from '../../platform/ui/phone'
 import { useCloseWhenCovered, useInertBehind } from '../../platform/ui/behindPanel'
 import { useEscFromPage } from '../../platform/ui/escFromPage'
 import { LAYER } from '../../platform/ui/layers'
+import { OutOfTeamLine } from '../../platform/ui/OutOfTeam'
 import { useFocusBack, useIsOnTop, useUnder } from '../../platform/ui/onTop'
 import { usePullToClose } from '../../platform/ui/BottomSheet'
 import { InspectorContext, type ListAct, OpenFullContext } from '../inspector/narrow'
@@ -243,6 +244,7 @@ export function Inspector() {
         onFocus={keepFocus}
         className={`fixed inset-x-0 top-[env(safe-area-inset-top)] bottom-0 ${isOnTop ? LAYER.cover : 'invisible z-15'} flex flex-col rounded-t-phone-sheet bg-float shadow-float`}
       >
+        <OutOfTeamLine />
         <div
           ref={head}
           tabIndex={-1}

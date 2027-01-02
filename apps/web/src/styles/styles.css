@@ -221,6 +221,8 @@
   --color-project-teal: light-dark(#00809a, #0cabbf);
   --color-project-pink: light-dark(#b53c8b, #f447ba);
   --color-on-project: light-dark(#ffffff, #0a0a0a);
+  /* A control on a bar that has a team's colour: a little of the bar shows through it. */
+  --color-on-tint: light-dark(rgb(255 255 255 / 0.2), rgb(255 255 255 / 0.04));
 
   /* Syntax colours, for highlighted code fences only. Their own family rather than borrowed
      from the kinds or states: those mean something here, and a keyword in `warn`'s colour would be
