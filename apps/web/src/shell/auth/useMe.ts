@@ -80,12 +80,19 @@ export const meQuery = () =>
     retry: false,
   })
 
+/** How long a press waits to hear who is signed in. */
+const WAITS_MS = 3000
+
 /**
  * Reads who is signed in again, or undefined when that cannot be read: with no connection too, where
- * a read would else wait for one, and the press that asked with it.
+ * a read would else wait for one, and from a server that does not answer. The press that asked goes
+ * on then, and a later answer still reaches the page.
  */
 export const readMeNow = (qc: QueryClient) =>
-  qc.fetchQuery({ ...meQuery(), staleTime: 0, networkMode: 'always' }).catch(() => undefined)
+  Promise.race([
+    qc.fetchQuery({ ...meQuery(), staleTime: 0, networkMode: 'always' }).catch(() => undefined),
+    new Promise<undefined>((r) => setTimeout(r, WAITS_MS)),
+  ])
 
 export function useMe() {
   return useQuery(meQuery())

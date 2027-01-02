@@ -106,6 +106,8 @@ test('a row’s Done and its Undo: the row is back, with nothing to try again', 
     await r.continue()
   })
   await done(WORDS).click()
+  // Ticked, the row stays a moment. The installed clock lags on a busy machine, so it is moved on.
+  await page.clock.runFor(2000)
   await expect(done(WORDS)).toHaveCount(0)
   gone.open()
   await expect(done(WORDS)).toBeVisible()
