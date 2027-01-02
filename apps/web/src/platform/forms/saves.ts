@@ -1,9 +1,12 @@
 import type { QueryClient, Register } from '@tanstack/react-query'
 import type { ReactElement } from 'react'
 import { ApiError, isOtherAccount, problemText } from '../http/api'
+import { isClosed } from '../http/outOfTeam'
 import { newUuid } from '../http/saveEditor'
 import { draftKeys, forgetDraft, heldForAccount, isOf, keepDraft, keptDraft } from '../ui/drafts'
+import { holdsText } from '../ui/unsavedText'
 import { changedElsewhere, type FormField, type FormSpec, partOf } from './kept'
+import { textsIn } from './textsIn'
 
 /** A form's words as the tab keeps them, until they are saved, discarded or signed out. */
 export type KeptForm<V> = {
@@ -47,6 +50,10 @@ type Held = {
   ids: Record<string, string>
   /** What was last sent and is not saved: what a value written in place says of itself. */
   values: unknown
+  /** What those were changed from. */
+  opened: unknown
+  /** A value written in place: whether it is picked from a list, and so no text of anybody's. */
+  inPlace: { isPicked: boolean } | null
   /** Written while a save was on its way: sent after it, as a change of what that one left. */
   next: ((left: unknown) => Promise<void>) | null
   /** Sends what was last written, on its way or waiting its turn, so that it outlives the page. */
@@ -60,9 +67,11 @@ type Held = {
   /** Mounted, but put away: how a save went is not seen there. */
   away: boolean
   /** The save last asked for: what the foot would say of it. */
-  asked: { name: string; back: WayBack; stays: boolean } | null
+  asked: { name: string; back: WayBack } | null
   /** Failed where the form was not on screen to say so, and not said since. */
   failed: { name: string; back: WayBack; at: number; why: string | null } | null
+  /** What was said of its failure was closed, and nothing has shown it since. */
+  dismissed: boolean
 }
 
 /** A write refused because nobody is signed in any more. */
@@ -103,6 +112,8 @@ const of = (key: string): Held => {
   const made: Held = {
     state: IDLE,
     values: kept?.values ?? null,
+    opened: kept?.opened ?? null,
+    inPlace: null,
     next: null,
     leave: null,
     landed: false,
@@ -112,6 +123,7 @@ const of = (key: string): Held => {
     away: false,
     asked: null,
     failed: null,
+    dismissed: false,
   }
   held.set(key, made)
   return made
@@ -142,9 +154,13 @@ export function keepForm<V>(key: string, words: { values: V; opened: V } | null)
 /** The forms that could not be saved, out of sight of whoever pressed Save; the newest first. */
 export const failedForms = () => failures
 
-/** Closes what is said of them; the words stay kept. */
+/**
+ * Closes what is said of them; the words stay kept, for when their page is opened again. A page that
+ * is closed to the person is not, so there they still count.
+ */
 export function dismissFailedForms(): void {
-  for (const h of held.values()) h.failed = null
+  for (const h of held.values())
+    if (h.failed) Object.assign(h, { failed: null, dismissed: !isClosed() })
   changed()
 }
 
@@ -152,6 +168,7 @@ export function dismissFailedForms(): void {
 export function formSeen(key: string, seen: boolean): void {
   const h = of(key)
   h.away = !seen
+  if (seen) h.dismissed = false
   if (!seen || !h.failed) return
   h.failed = null
   // The session it ended with is over: they are in again.
@@ -159,9 +176,17 @@ export function formSeen(key: string, seen: boolean): void {
   changed()
 }
 
-/** The form is mounted, and hears that it was saved. Returns what stops that. */
-export function formShown<S>(key: string, onSaved: (saved: S) => void): () => void {
+/**
+ * The form is mounted, and hears that it was saved. `inPlace`: it is a value written in place.
+ * Returns what stops that.
+ */
+export function formShown<S>(
+  key: string,
+  onSaved: (saved: S) => void,
+  inPlace: Held['inPlace'] = null,
+): () => void {
   const h = of(key)
+  h.inPlace = inPlace
   const mine = onSaved as (saved: never) => void
   h.onScreen = mine
   return () => {
@@ -169,14 +194,16 @@ export function formShown<S>(key: string, onSaved: (saved: S) => void): () => vo
     h.onScreen = null
     // The session ended with it: said once they are in again. A value that said here that it is not
     // saved says it at the foot from now on.
-    const isStillSaid = h.asked?.stays && !h.state.busy && h.values !== null
+    const isStillSaid = h.inPlace && !h.state.busy && h.values !== null
     if (h.asked && (isSignedOut(h.state.error) || isStillSaid)) {
       const { name, back } = h.asked
       h.failed = { name, back, at: ++count, why: null }
       return changed()
     }
     // Any other failure was seen; still on its way, its end is said at the foot.
-    if (!h.state.busy && held.get(key) === h) held.delete(key)
+    if (h.state.busy || held.get(key) !== h) return
+    held.delete(key)
+    if (h.landed) changed()
   }
 }
 
@@ -253,6 +280,8 @@ export type FormSave<V, S> = {
    * is, and one written while another is on its way is sent after it.
    */
   stays?: boolean
+  /** Such a value chosen from a list: refused, no text of anybody's is lost. */
+  isPicked?: boolean
   /** Such a value written in a request that outlives the page; null when `write` does. */
   leave?: (() => Promise<unknown>) | null
   meta: NonNullable<Register['mutationMeta']>
@@ -267,6 +296,7 @@ export async function saveForm<V extends object, S>(
   form: FormSave<V, S>,
 ): Promise<void> {
   const { key, name, back, spec, values, opened, read, write, stays = false, meta } = form
+  const { isPicked = false } = form
   const h = of(key)
   if (h.state.busy) {
     if (!stays) return
@@ -279,9 +309,12 @@ export async function saveForm<V extends object, S>(
   h.landed = false
   h.leave = form.leave ?? null
   keepForm(key, { values, opened })
-  h.asked = { name, back, stays }
+  h.asked = { name, back }
   h.values = values
+  h.opened = opened
+  h.inPlace = stays ? { isPicked } : null
   h.failed = null
+  h.dismissed = false
   h.state = { ...IDLE, busy: true }
   changed()
   // Signed out, or another account's page by now: what it holds is gone.
@@ -358,24 +391,76 @@ export function leaveForms(): void {
 }
 
 /**
- * Waits for the saves on their way, at most so long; whether every value written in place is saved.
- * A form with a Save of its own asks by itself (`leaveGuard`).
+ * Whether leaving loses what is held: a value written in place that is not saved, or a form that
+ * nobody sees and that is on its way or failed. Not one whose failure was said and closed: its
+ * words stay in the tab, and are there again with the page they were written on.
+ */
+const isLeft = (h: Held) =>
+  h.values !== null &&
+  !h.landed &&
+  !h.dismissed &&
+  (h.inPlace !== null || h.failed !== null || (h.state.busy && !h.onScreen))
+
+/** A form that is saved and still drawn, until the page it goes to is there. */
+const isClosing = (h: Held) => h.landed && !h.inPlace && h.onScreen !== null
+
+// Here rather than where each is shown: its save may be refused once that is closed.
+holdsText(() => {
+  const all = [...held.values()]
+    .filter((h) => isLeft(h) && !h.inPlace?.isPicked)
+    .flatMap((h) => textsIn(h.values, h.opened))
+  return all.length > 0 ? all : null
+})
+
+/**
+ * Waits for the saves on their way, at most so long; whether all of them are saved. A form that is
+ * on the page and was refused asks by itself (`leaveGuard`).
  */
 export async function finishValues(most: number): Promise<boolean> {
-  const isBusy = () => [...held.values()].some((h) => h.state.busy)
-  if (isBusy())
-    await new Promise<void>((done) => {
-      const end = () => {
-        clearTimeout(timer)
-        stop()
-        done()
-      }
-      const timer = setTimeout(end, most)
-      const stop = subscribeToForms(() => {
-        if (!isBusy()) end()
-      })
+  const isBusy = () => [...held.values()].some((h) => h.state.busy || isClosing(h))
+  await until(() => !isBusy(), subscribeToForms, most)
+  return !isBusy() && ![...held.values()].some(isLeft)
+}
+
+/** The longest a dialog takes to go from the page once its save is answered. */
+const CLOSING_MS = 50
+
+/**
+ * The same for every write on its way, whoever sent it: a dialog with a mutation of its own holds
+ * nothing here. One that is refused has its words in its box again.
+ */
+export async function finishWrites(qc: QueryClient, most: number): Promise<boolean> {
+  const cache = qc.getMutationCache()
+  const isBusy = () => cache.getAll().some((m) => m.state.status === 'pending')
+  if (!isBusy()) return true
+  await until(
+    () => !isBusy(),
+    (tell) => cache.subscribe(tell),
+    most,
+  )
+  // What landed closes its dialog first: the words in it are saved.
+  await new Promise((done) => setTimeout(done, CLOSING_MS))
+  return !isBusy()
+}
+
+/** Resolves once `is`, looked at again each time that `subscribe` tells, at most so long after. */
+async function until(
+  is: () => boolean,
+  subscribe: (tell: () => void) => () => void,
+  most: number,
+): Promise<void> {
+  if (is()) return
+  await new Promise<void>((done) => {
+    const end = () => {
+      clearTimeout(timer)
+      stop()
+      done()
+    }
+    const timer = setTimeout(end, most)
+    const stop = subscribe(() => {
+      if (is()) end()
     })
-  return ![...held.values()].some((h) => h.asked?.stays && h.values !== null && !h.landed)
+  })
 }
 
 /** A thing as it is now, null once it is not there. */

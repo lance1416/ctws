@@ -5,7 +5,6 @@ import { askBeforeGoing } from '../http/leaving'
 import { isOffline, offlineRefusal, useOnline } from '../http/online'
 import { refusalText } from '../http/retry'
 import { keptDraft } from '../ui/drafts'
-import { useUnsavedText } from '../ui/unsavedText'
 import { type FormSpec, sameJson } from './kept'
 import {
   forgetForm,
@@ -18,7 +17,6 @@ import {
   subscribeToForms,
   unsavedValues,
 } from './saves'
-import { textsIn } from './textsIn'
 import { formError } from './useKeptForm'
 
 /** A save is said to be on its way only when it is slow. */
@@ -94,7 +92,7 @@ export function useValueInPlace<V>({
   const { pathname, search, state: carried } = useLocation()
   const { busy, error, elsewhere } = useSyncExternalStore(subscribeToForms, () => formState(key))
   const written = useSyncExternalStore(subscribeToForms, () => unsavedValues(key) as Kept<V> | null)
-  useEffect(() => formShown(key, () => {}), [key])
+  useEffect(() => formShown(key, () => {}, { isPicked }), [key, isPicked])
   useEffect(() => formSeen(key, true), [key])
 
   // Saved after all, as by the page that was reloaded, or written so elsewhere.
@@ -104,10 +102,6 @@ export function useValueInPlace<V>({
   }, [isThere, key])
   const left = written !== null && !busy && !isThere ? written : null
   const isLeft = left !== null
-  useUnsavedText(() => {
-    const texts = isPicked ? [] : textsIn((unsavedValues(key) as Kept<V> | null)?.value, is)
-    return texts.length > 0 ? texts : null
-  })
   useEffect(() => (isLeft ? askBeforeGoing(() => true) : undefined), [isLeft])
 
   const saving = useSlow(busy)
@@ -144,6 +138,7 @@ export function useValueInPlace<V>({
       write: ({ opened }) =>
         isOffline() ? Promise.reject(offlineRefusal()) : write(next, going, opened.value),
       stays: true,
+      isPicked,
       leave: going && !waits ? null : () => write(next, true, is),
       meta,
     })

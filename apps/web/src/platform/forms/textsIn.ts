@@ -6,6 +6,8 @@ const NO_TEXT_KEY = /^(id|kind|color|.*(Id|Key))$/
 function leaves(value: unknown): string[] {
   if (typeof value === 'string') return NO_TEXT.test(value) ? [] : [value]
   if (typeof value !== 'object' || value === null) return []
+  // An item of a list that is taken out of it: nothing of it is written.
+  if ('isGone' in value && value.isGone === true) return []
   return Object.entries(value).flatMap(([key, v]) => (NO_TEXT_KEY.test(key) ? [] : leaves(v)))
 }
 

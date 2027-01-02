@@ -9,6 +9,7 @@ it.each<[string, unknown, unknown, string[]]>([
   ['an emptied one', '', 'Find', []],
   ['a day and an id', { at: '2027-01-12', a: ID }, null, []],
   ['a colour, with the initials', { color: 'pink', initials: 'DC' }, { initials: 'TD' }, ['DC']],
+  ['none of what is taken out of a list', { item: { name: 'Yan' }, isGone: true }, null, []],
   ['a colour alone', { color: 'pink', initials: 'DC' }, { color: 'teal', initials: 'DC' }, []],
   ['one of a list', [{ id: ID, name: 'Ying' }, { name: 'Yan' }], [{ name: 'Ying' }], ['Yan']],
 ])('finds %s', (_, value, was, texts) => {
