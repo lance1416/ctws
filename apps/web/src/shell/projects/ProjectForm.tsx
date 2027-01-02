@@ -1,4 +1,4 @@
-import { idFrom, projectId, type ProjectColor } from '@ctws/contracts'
+import { idFrom, projectId, type ProjectColor, type WorkspaceId } from '@ctws/contracts'
 import { PhoneFormBar } from '../../platform/ui/PhoneFormBar'
 import { initialsOf, leastUsedColor } from '@ctws/core'
 import { useRef, useId, useState } from 'react'
@@ -13,12 +13,22 @@ import {
   useFormSave,
   useOpenedForm,
 } from '../../platform/forms/useKeptForm'
+import { isElsewhere } from '../../platform/http/space'
 import { useOutOfTeam } from '../../platform/http/outOfTeam'
 import { keyLabel } from '../../platform/keyboard/keys'
 import { BUTTON, KEY_ON_INK } from '../../platform/ui/buttonStyles'
 import { boxed, field, label } from '../../platform/ui/formStyles'
 import { KIND_ICON } from '../../platform/ui/icons'
 import type { Crumbs } from '../layout/page'
+import {
+  makeIn,
+  SAVED_IN_ID,
+  SavedIn,
+  useGoesTo,
+  useSayInTeam,
+  useWriteIn,
+  workspaceOf,
+} from '../teams/SavedIn'
 import { createProject, projectKeys, updateProject, useEveryProject } from './api'
 import { ColourSwatches, colorName } from './ColourSwatches'
 import { ProjectSquare } from './ProjectSquare'
@@ -29,7 +39,14 @@ const ProjectIcon = KIND_ICON.project
  * What the form holds: the initials are the name's until they are typed over, and a new
  * project's colour is the one the server would choose until one is picked (`null`).
  */
-type Draft = { name: string; color: ProjectColor | null; initials: string; own: boolean }
+type Draft = {
+  name: string
+  color: ProjectColor | null
+  initials: string
+  own: boolean
+  /** The team it goes to, where that is not the workspace of the page. */
+  team?: WorkspaceId | null
+}
 
 const shownInitials = (d: Draft) => (d.own ? d.initials : initialsOf(d.name.trim() || ' ').trim())
 
@@ -56,6 +73,10 @@ const SPEC: FormSpec<Draft> = {
     { label: 'Initials', keys: ['initials', 'own'], says: shownInitials, at: FIELD_ID.initials },
   ],
 }
+/** Where it goes is kept with what is written; chosen alone, nothing is written yet. */
+const KEPT: FormSpec<Draft> = {
+  fields: [...SPEC.fields, { label: 'Goes to', keys: ['team'], says: () => '', at: SAVED_IN_ID }],
+}
 const META = { changes: ['project'], awaits: [projectKeys.all] } as const
 
 export const useNewProjectCrumbs = (): Crumbs => [
@@ -66,25 +87,36 @@ export const useNewProjectCrumbs = (): Crumbs => [
 /** A new project: a colour nobody has yet, the initials from the name as it is typed. */
 export function NewProject() {
   const navigate = useNavigate()
-  const every = useEveryProject()
+  const writeIn = useWriteIn()
+  const sayInTeam = useSayInTeam()
   const form = useOpenedForm<Draft>(
     'project:new',
     { name: '', color: null, initials: '', own: false },
-    { spec: SPEC },
+    { spec: KEPT },
   )
   const [draft, setDraft] = useState(form.values)
+  const every = useEveryProject(draft.team ?? undefined)
   const saving = useFormSave(form, {
     values: draft,
     spec: SPEC,
     name: 'the new project',
-    write: ({ values, make }) =>
-      make(
-        'project',
-        (id) => createProject({ id: idFrom(projectId, id), ...bodyOf(values) }),
-        (made) => updateProject(made.id, bodyOf(values)),
-      ),
+    write: async ({ values, make }) => {
+      const { team = null } = values
+      const how = workspaceOf(team)
+      const made = await writeIn(() =>
+        makeIn(team, make)(
+          'project',
+          (id) => createProject({ id: idFrom(projectId, id), ...bodyOf(values) }, how),
+          (there) => updateProject(there.id, bodyOf(values), how),
+        ),
+      )
+      if (isElsewhere(team)) sayInTeam(team, `/projects/${made.id}`)
+      return made
+    },
     meta: META,
-    saved: (made) => navigate(`/projects/${made.id}`),
+    // One that is in a team has no page here.
+    saved: (made) =>
+      navigate(isElsewhere(draft.team ?? null) ? '/projects' : `/projects/${made.id}`),
   })
   return (
     <ProjectForm
@@ -117,11 +149,12 @@ function ProjectForm({
   const color = draft.color ?? chosen
 
   const formBox = useRef<HTMLFormElement>(null)
+  const { isOut } = useGoesTo(draft.team ?? null)
   const nameless = draft.name.trim() === ''
-  const { asked, said, refuse } = useWrongFields(
-    formBox,
-    nameless ? [{ label: 'Name', at: FIELD_ID.name }] : [],
-  )
+  const { asked, said, refuse } = useWrongFields(formBox, [
+    ...(isOut ? [{ label: 'Goes to', at: SAVED_IN_ID }] : []),
+    ...(nameless ? [{ label: 'Name', at: FIELD_ID.name }] : []),
+  ])
   const unnamed = asked && nameless
   const send = () => {
     if (!refuse()) saving.send()
@@ -184,6 +217,7 @@ function ProjectForm({
           Project
         </h2>
         <div className="flex flex-col gap-4 p-3">
+          <SavedIn value={draft.team ?? null} onChange={(team) => setDraft({ ...draft, team })} />
           <div className="flex flex-col gap-1">
             <label htmlFor={FIELD_ID.name} className={label}>
               Name

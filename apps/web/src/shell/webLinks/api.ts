@@ -1,7 +1,7 @@
 import { resourceLook } from '@ctws/core'
 import { api, type ResourceResponse } from '@ctws/contracts'
 import { queryOptions } from '@tanstack/react-query'
-import { call, create } from '../../platform/http/api'
+import { call, type CallOptions, create } from '../../platform/http/api'
 
 /** The thing a web link hangs on. */
 export type WebLinkOwner = ResourceResponse['owner']
@@ -53,28 +53,37 @@ export function freeDigit(all: readonly ResourceResponse[]): number | null {
 }
 
 /** Hangs an address on the owner; one it already has is that one, `existing`. */
-export const addWebLink = (owner: WebLinkOwner, webLink: { url: string; name: string | null }) =>
-  create(api.resources.create, { body: { owner, ...webLink } })
+export const addWebLink = (
+  owner: WebLinkOwner,
+  webLink: { url: string; name: string | null },
+  how?: CallOptions,
+) => create(api.resources.create, { body: { owner, ...webLink } }, how)
 
 /** Hangs an address on the owner, then pins it at `digit`. */
 export async function pinWebLink(
   owner: WebLinkOwner,
   webLink: { url: string; name: string | null },
   digit: number,
+  how?: CallOptions,
 ): Promise<ResourceResponse> {
-  const made = await addWebLink(owner, webLink)
-  return call(api.resources.update, { params: { id: made.data.id }, body: { pinnedRank: digit } })
+  const made = await addWebLink(owner, webLink, how)
+  return call(
+    api.resources.update,
+    { params: { id: made.data.id }, body: { pinnedRank: digit } },
+    how,
+  )
 }
 
 /** Hangs an address on a project and pins it at the first digit free there; null when none is. */
 export async function pinOnProject(
   projectId: WebLinkOwner['id'],
   webLink: { url: string; name: string | null },
+  how?: CallOptions,
 ): Promise<ResourceResponse | null> {
   const owner = { type: 'project', id: projectId } as const
-  const theirs = (await call(api.resources.of, { query: owner })).resources
+  const theirs = (await call(api.resources.of, { query: owner }, how)).resources
   const digit = freeDigit(theirs)
-  return digit === null ? null : pinWebLink(owner, webLink, digit)
+  return digit === null ? null : pinWebLink(owner, webLink, digit, how)
 }
 
 /** A web link's address or name changed, or its pin. */

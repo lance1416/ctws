@@ -169,8 +169,9 @@ export async function call<E extends Endpoint>(
 export async function create<E extends Endpoint & { existing: true }>(
   endpoint: E,
   input: RequestOf<E>,
+  options?: CallOptions,
 ): Promise<{ data: ResponseOf<E>; existing: boolean }> {
-  const { data, status } = await send(endpoint, input)
+  const { data, status } = await send(endpoint, input, options)
   return { data, existing: status === 200 }
 }
 

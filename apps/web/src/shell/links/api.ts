@@ -1,6 +1,7 @@
-import { api, type ObjectType } from '@ctws/contracts'
+import { api, type ObjectType, type WorkspaceId } from '@ctws/contracts'
 import { queryOptions } from '@tanstack/react-query'
 import { call } from '../../platform/http/api'
+import { keyIn } from '../../platform/http/space'
 
 export type Endpoint = { type: ObjectType; id: string }
 
@@ -25,11 +26,16 @@ export const linksQuery = (of: Endpoint, types?: Kinds) =>
 
 /**
  * Things by name: what `of` could be related to, or, with no `of`, search's answer for `kinds`
- * (the kinds no module searches more closely).
+ * (the kinds no module searches more closely). Of `team`, for a form that goes there.
  */
-export const candidatesQuery = (of: Endpoint | null, q: string, kinds?: readonly ObjectType[]) =>
+export const candidatesQuery = (
+  of: Endpoint | null,
+  q: string,
+  kinds?: readonly ObjectType[],
+  team: WorkspaceId | null = null,
+) =>
   queryOptions({
-    queryKey: linkKeys.candidates(of, q, kinds?.join(',')),
+    queryKey: keyIn(team, linkKeys.candidates(of, q, kinds?.join(','))),
     queryFn: async ({ signal }) =>
       (
         await call(
@@ -42,7 +48,7 @@ export const candidatesQuery = (of: Endpoint | null, q: string, kinds?: readonly
               ...(kinds ? { kinds: kinds.join(',') } : {}),
             },
           },
-          { signal },
+          { signal, workspace: team ?? undefined },
         )
       ).candidates,
   })

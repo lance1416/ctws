@@ -30,7 +30,7 @@ export function useLineTask(
   // Fixed as the app starts, so the hook's order is too.
   const { target, missing, unavailable } = useRegistry()
     .captures.find((c) => c.capture.kind === 'task')
-    ?.capture.useTarget() ?? { target: null, missing: 'No tasks' }
+    ?.capture.useTarget(null) ?? { target: null, missing: 'No tasks' }
   const isLate = !target && !missing && (isFetching || !unavailable)
   // As they are by the time a task is made, which may be after it was asked for.
   const now = useRef({ target, projects, isLate })

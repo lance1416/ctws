@@ -1,3 +1,4 @@
+import type { WorkspaceId } from '@ctws/contracts'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 /** A page just loaded, on what the tab's storage holds; null when the browser refuses it. */
@@ -74,5 +75,31 @@ describe('whose drafts they are', () => {
     back.forgetDrafts()
     expect((await page(kept)).keptDraft('task')).toBeUndefined()
     expect((await page(kept, TEAM)).keptDraft('task')).toBeUndefined()
+  })
+})
+
+describe('words handed to another workspace', () => {
+  const T = '0190a7c2-6f00-7000-8000-00000000000a' as WorkspaceId
+  const OTHER = '0190a7c2-6f00-7000-8000-00000000000b' as WorkspaceId
+  beforeEach(() => vi.unstubAllGlobals())
+
+  it('are there on that team’s page, and on no other', async () => {
+    const kept = storage()
+    expect((await page(kept)).handDraft(T, 'note:new', { title: 'The keeper' })).toBe(true)
+    expect((await page(kept)).keptDraft('note:new')).toBeUndefined()
+    expect((await page(kept, `/t/${OTHER}/`)).keptDraft('note:new')).toBeUndefined()
+    expect((await page(kept, `/t/${T}/`)).keptDraft('note:new')).toEqual({ title: 'The keeper' })
+  })
+
+  it('are not there any more once they are taken back', async () => {
+    const kept = storage()
+    const { handDraft } = await page(kept)
+    handDraft(T, 'note:new', { title: 'The keeper' })
+    handDraft(T, 'note:new', null)
+    expect((await page(kept, `/t/${T}/`)).keptDraft('note:new')).toBeUndefined()
+  })
+
+  it('says so when the browser keeps nothing', async () => {
+    expect((await page(null)).handDraft(T, 'note:new', { title: 'The keeper' })).toBe(false)
   })
 })

@@ -1,6 +1,6 @@
 import { fileId, idFrom, type UserId, type Who } from '@ctws/contracts'
 import { CJK, splitName } from '@ctws/core'
-import { space } from '../../platform/http/space'
+import { useFormSpace } from '../../platform/http/formSpace'
 import { useMe } from '../auth'
 import { useMembers } from './api'
 
@@ -32,10 +32,10 @@ export function personShort(
   return team.some((m) => m.id !== person.id && isShort(m.name)) ? name : short
 }
 
-/** `personShort` among the members of the team of this page. */
+/** `personShort` among the members of the team of this page, or of the one a form goes to. */
 export function usePersonShort(): (person: Who | null) => string {
   const me = useMe().data?.id
-  const team = useMembers(space.team).data ?? []
+  const team = useMembers(useFormSpace()).data ?? []
   return (person) => personShort(person, me, team)
 }
 

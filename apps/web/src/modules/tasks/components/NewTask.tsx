@@ -12,13 +12,15 @@ export function NewTask({
   onClose,
   day,
   name,
+  connects,
   onMade,
 }: {
   projectId: ProjectId | null
-  about: { type: ObjectType; id: string } | null
+  about: { type: ObjectType; id: string; title: string } | null
   onClose: () => void
   day: string | null
   name: string | null
+  connects: boolean
   onMade: (id: string) => void
 }) {
   const projects = useProjects()
@@ -28,9 +30,14 @@ export function NewTask({
   return (
     <CreateTaskDialog
       projectId={into}
-      relatedTo={about && about.type !== 'project' ? { type: about.type, id: about.id } : null}
+      relatedTo={
+        about && about.type !== 'project'
+          ? { type: about.type, id: about.id, title: about.title }
+          : null
+      }
       scheduledOn={day}
       name={name}
+      stays={connects}
       onMade={onMade}
       onClose={onClose}
     />

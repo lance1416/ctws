@@ -15,6 +15,7 @@ import { useNavigate } from 'react-router-dom'
 import { makeOnce } from '../../platform/forms/saves'
 import { useDebouncedValue } from '../../platform/time/useDebouncedValue'
 import { useDelayed } from '../../platform/time/useDelayed'
+import { useFormSpace } from '../../platform/http/formSpace'
 import { refusalText } from '../../platform/http/retry'
 import { useComposing } from '../../platform/keyboard/composition'
 import { keyLabel } from '../../platform/keyboard/keys'
@@ -276,8 +277,9 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
     isSuccess: answer.isSuccess && !answer.isPlaceholderData,
   }
   // As a picker the server's candidates are the hits: every kind, the likely few first.
+  const goesTo = useFormSpace()
   const candidates = useQuery({
-    ...candidatesQuery(pick?.of ?? null, debounced),
+    ...candidatesQuery(pick?.of ?? null, debounced, undefined, goesTo),
     enabled: pick !== undefined,
     placeholderData: keepPreviousData,
   })
@@ -297,7 +299,7 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
   )
   // A task made from here goes to the inbox, as a captured line does.
   const capture = registry.captures.find((c) => c.moduleId === registry.captureModuleId)!
-  const inbox = capture.capture.useTarget()
+  const inbox = capture.capture.useTarget(null)
   const typing = query.trim()
   const typed = typing.toLocaleLowerCase()
   const scoping = scope === null && !acting && query.startsWith('/')

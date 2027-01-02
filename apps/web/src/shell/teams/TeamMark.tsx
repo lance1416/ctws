@@ -1,10 +1,10 @@
 import type { ProjectColor, Team } from '@ctws/contracts'
-import { space } from '../../platform/http/space'
+import { useFormSpace } from '../../platform/http/formSpace'
 import { TeamIcon } from '../../platform/ui/icons'
 import { useMe } from '../auth'
 
 /** A lookup, not a template: Tailwind only emits classes it can see. */
-const TINT: Record<ProjectColor, string> = {
+export const TEAM_TINT: Record<ProjectColor, string> = {
   blue: 'border-project-blue/30 bg-project-blue/12 text-project-blue',
   amber: 'border-project-amber/30 bg-project-amber/12 text-project-amber',
   green: 'border-project-green/30 bg-project-green/12 text-project-green',
@@ -40,7 +40,7 @@ export function TeamMark({ color, size }: { color: ProjectColor; size: keyof typ
   return (
     // The tint lets through what is under it: on the page's ground it looks as it does on a card.
     <span aria-hidden="true" className={`inline-flex shrink-0 bg-panel ${round}`}>
-      <span className={`grid place-items-center border ${box} ${round} ${TINT[color]}`}>
+      <span className={`grid place-items-center border ${box} ${round} ${TEAM_TINT[color]}`}>
         <TeamIcon size={icon} />
       </span>
     </span>
@@ -51,7 +51,7 @@ export function TeamMark({ color, size }: { color: ProjectColor; size: keyof typ
 export function TeamTag({ team: { name, color } }: { team: Pick<Team, 'name' | 'color'> }) {
   return (
     <span
-      className={`inline-flex h-5 max-w-full items-center gap-1 rounded-control border px-1.5 text-meta font-medium ${TINT[color]}`}
+      className={`inline-flex h-5 max-w-full items-center gap-1 rounded-control border px-1.5 text-meta font-medium ${TEAM_TINT[color]}`}
     >
       <TeamIcon size={12} aria-hidden="true" className="shrink-0" />
       <span title={name} className="truncate text-ink">
@@ -61,9 +61,10 @@ export function TeamTag({ team: { name, color } }: { team: Pick<Team, 'name' | '
   )
 }
 
-/** The icon of the page's own team, in its colour. */
+/** The icon of the page's own team, or of the one a form goes to, in its colour. */
 export function ThisTeamIcon() {
-  const team = useMe().data?.teams.find((t) => t.id === space.team)
+  const id = useFormSpace()
+  const team = useMe().data?.teams.find((t) => t.id === id)
   return (
     <TeamIcon
       size={16}

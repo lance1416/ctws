@@ -336,6 +336,7 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
                         opens={creating.opens}
                         day={creating.day ?? null}
                         name={creating.name ?? null}
+                        connects={creating.connects ?? false}
                         onMade={(id) => {
                           const { creator, connects } = creating
                           const about = creating.about ?? subject

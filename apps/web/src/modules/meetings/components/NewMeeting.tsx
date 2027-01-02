@@ -20,6 +20,7 @@ export function NewMeeting({
   opens,
   day,
   name,
+  connects,
   onMade,
 }: {
   projectId: ProjectId | null
@@ -28,6 +29,7 @@ export function NewMeeting({
   opens: boolean
   day: string | null
   name: string | null
+  connects: boolean
   onMade: (id: string) => void
 }) {
   const navigate = useNavigate()
@@ -38,6 +40,7 @@ export function NewMeeting({
       attendeeIds={about?.type === 'person' ? [idFrom(personId, about.id)] : []}
       day={day}
       name={name}
+      stays={connects}
       onClose={onClose}
       onMade={onMade}
       onSaved={(made) => {

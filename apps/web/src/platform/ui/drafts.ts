@@ -1,3 +1,4 @@
+import type { WorkspaceId } from '@ctws/contracts'
 import { spaceKey } from '../http/space'
 
 /**
@@ -38,6 +39,22 @@ export function keepDraft(key: string, values: unknown) {
     else store()?.setItem(PREFIX + key, JSON.stringify(values))
   } catch {
     // Full or refused: the form still works, it just keeps nothing.
+  }
+}
+
+/**
+ * Hands words to the form of this key on a page of another workspace, the next that this tab
+ * loads; `null` takes them back. Whether the browser did: else they are only here.
+ */
+export function handDraft(team: WorkspaceId, key: string, values: unknown): boolean {
+  try {
+    const s = store()
+    const name = spaceKey(DRAFT, team) + key
+    if (values === null) s?.removeItem(name)
+    else s?.setItem(name, JSON.stringify(values))
+    return s !== null
+  } catch {
+    return false
   }
 }
 

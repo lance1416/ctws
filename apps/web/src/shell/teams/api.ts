@@ -6,6 +6,7 @@ import {
   type Team,
   TEAM_REFUSALS,
   type UserId,
+  type Who,
   type WorkspaceId,
 } from '@ctws/contracts'
 import {
@@ -62,6 +63,25 @@ export function useMembers(team: WorkspaceId | null) {
     if (isOut) void qc.invalidateQueries({ queryKey: meKey })
   }, [isOut, qc])
   return members
+}
+
+/** Asks who is in a team, which is refused to somebody who is not in it any more. */
+export function useAskMembers(): (team: WorkspaceId) => Promise<unknown> {
+  const qc = useQueryClient()
+  return async (team) => {
+    try {
+      await qc.fetchQuery({ ...membersQuery(team), staleTime: 0 })
+    } catch (error) {
+      if (isNotAMember(error)) void qc.invalidateQueries({ queryKey: meKey })
+      throw error
+    }
+  }
+}
+
+/** The person picked for a new thing; nobody, once they have left the team. */
+export function useStillIn(team: WorkspaceId | null, picked: Who | null): Who | null {
+  const members = useMembers(picked ? team : null).data
+  return picked && members && !members.some((m) => m.id === picked.id) ? null : picked
 }
 
 /** Shows what became of the account's teams wherever they are read, without asking for them again. */

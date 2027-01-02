@@ -37,4 +37,13 @@ export const addressIn = (team: WorkspaceId | null, path: string): string =>
  * The name under which the browser keeps something that says what is in a workspace, so that one
  * never shows it in another. A private page's is `key` itself.
  */
-export const spaceKey = (key: string): string => (space.team ? `t/${space.team}:${key}` : key)
+export const spaceKey = (key: string, team = space.team): string =>
+  team ? `t/${team}:${key}` : key
+
+/** What a query of another workspace is kept under, beside the page's own of the same name. */
+export const keyIn = (team: WorkspaceId | null, key: readonly unknown[]): readonly unknown[] =>
+  isElsewhere(team) ? [...key, 'of', team] : key
+
+/** Whether it is another workspace than the one of the page. */
+export const isElsewhere = (team: WorkspaceId | null): team is WorkspaceId =>
+  team !== null && team !== space.team

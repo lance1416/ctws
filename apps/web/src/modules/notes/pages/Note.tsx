@@ -17,9 +17,10 @@ import {
   useSearchParams,
 } from 'react-router-dom'
 import { isUnread } from '../../../platform/http/gone'
-import { pathNow } from '../../../platform/http/space'
+import { pathNow, space } from '../../../platform/http/space'
+import { keptDraft } from '../../../platform/ui/drafts'
 import { BlockFailed } from '../../../platform/ui/Block'
-import { NEW_NOTE } from '../../../platform/notes/noteDrafts'
+import { NEW_NOTE, type NoteText } from '../../../platform/notes/noteDrafts'
 import { shortDay, ymd } from '../../../platform/time/dates'
 import { UNDERLINE } from '../../../platform/ui/buttonStyles'
 import { KIND_ICON } from '../../../platform/ui/icons'
@@ -31,6 +32,7 @@ import { DeletedNotice } from '../../../shell/detail'
 import { useSubjectOf } from '../../../shell/layout'
 import { useUnsavedNote } from '../../../shell/notes'
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
+import { SavedIn, useGoesTo } from '../../../shell/teams'
 import { useRegistry } from '../../../shell/registry'
 import { useForgetWhenGone, useRecordRecent } from '../../../shell/search'
 import { notesQuery } from '../api'
@@ -39,6 +41,7 @@ import { NoteEditor } from '../components/NoteEditor'
 import { hungIn } from '../logic/hung'
 import { NOTES_ID } from '../logic/id'
 import { useAnchorTo } from '../hooks/useAnchorTo'
+import { HANDED, useNoteToTeam } from '../hooks/useNoteToTeam'
 import { useNoteTitle } from '../hooks/useNoteTitle'
 
 /**
@@ -86,6 +89,9 @@ export function Note() {
   // The name typed for it in search, and that of the thing it is on, carried in the history entry.
   const carried = fresh ? (location.state as { name?: unknown; on?: unknown } | null) : null
   const named = carried?.name
+  const toTeam = useNoteToTeam()
+  const [handed] = useState(() => (fresh ? keptDraft<NoteText>(HANDED) : undefined))
+  const { hasTeams } = useGoesTo(null)
   const gone = !fresh && notes.isSuccess && !note
   useForgetWhenGone('note', fresh ? null : id, gone)
   useSubjectOf(note ? { type: 'note', id: note.id, title: titleOf(note) } : null)
@@ -146,6 +152,20 @@ export function Note() {
           ) : (
             <p className="text-meta text-muted max-lg:hidden">Not connected</p>
           )
+        }
+        begins={seat.n === 0 ? handed : undefined}
+        goesTo={
+          // One on a thing stays where that is.
+          on === null && (space.team || hasTeams)
+            ? (words) => (
+                <SavedIn
+                  value={null}
+                  onChange={(team) => {
+                    if (team) void toTeam(team, words)
+                  }}
+                />
+              )
+            : undefined
         }
         onDeleted={found && (() => navigate(`/${NOTES_ID}`))}
       />

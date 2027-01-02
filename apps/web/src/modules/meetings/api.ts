@@ -294,14 +294,19 @@ export async function readMoved(
   id: MeetingId,
   startsLocal: string,
   fallback: string,
+  options?: CallOptions,
 ): Promise<MeetingOccurrence | null> {
   const day = startsLocal.slice(0, 10)
   // The window is of the reader's days, the meeting's clock may be in another zone.
-  const { occurrences } = await call(api.meetings.occurrences, {
-    params: { id },
-    query: { from: addDays(day, -2), to: addDays(day, 2) },
-  })
-  return occurrences.find((o) => o.startsLocal === startsLocal) ?? readOccurrence(id, fallback)
+  const { occurrences } = await call(
+    api.meetings.occurrences,
+    { params: { id }, query: { from: addDays(day, -2), to: addDays(day, 2) } },
+    options,
+  )
+  return (
+    occurrences.find((o) => o.startsLocal === startsLocal) ??
+    readOccurrence(id, fallback, undefined, options)
+  )
 }
 
 /** Whether a series is still there, whatever became of one of its dates. */
@@ -327,9 +332,14 @@ export async function readOccurrence(
   id: MeetingId,
   recurrenceId: string,
   signal?: AbortSignal,
+  options: CallOptions = {},
 ): Promise<MeetingOccurrence | null> {
   try {
-    return await call(api.meetings.occurrence, { params: { id, recurrenceId } }, { signal })
+    return await call(
+      api.meetings.occurrence,
+      { params: { id, recurrenceId } },
+      { ...options, signal },
+    )
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) return null
     throw e
@@ -408,8 +418,11 @@ export const meetingCalendarQuery = (range: DayRange) =>
       ).flatMap((p) => p.entries),
   })
 
-export function createMeeting(body: CreateMeetingBody): Promise<MeetingOccurrence> {
-  return call(api.meetings.create, { body })
+export function createMeeting(
+  body: CreateMeetingBody,
+  options?: CallOptions,
+): Promise<MeetingOccurrence> {
+  return call(api.meetings.create, { body }, options)
 }
 
 /** Changes the whole series. */

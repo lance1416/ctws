@@ -1,6 +1,7 @@
 import { MAX_TASK_DEPTH, type ProjectId, type TaskId } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState } from 'react'
+import { useFormSpace } from '../../../platform/http/formSpace'
 import { isUnread } from '../../../platform/http/gone'
 import { useComposing } from '../../../platform/keyboard/composition'
 import { ICON_BUTTON, KEY } from '../../../platform/ui/buttonStyles'
@@ -41,7 +42,7 @@ export function MoveUnderParent({
   back: () => void
   close: () => void
 }) {
-  const tasks = useQuery(projectTasksQuery(project.id))
+  const tasks = useQuery(projectTasksQuery(project.id, useFormSpace()))
   const composing = useComposing()
   const [query, setQuery] = useState('')
   const [at, setAt] = useState(0)

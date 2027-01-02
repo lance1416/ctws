@@ -3,7 +3,8 @@ import { isUnread } from '../../../platform/http/gone'
 import type { CaptureTargetState } from '../../../shell/contract'
 import { useRefresh } from '../../../shell/registry'
 import { inboxOf, useProjects } from '../../../shell/projects'
-import { idFrom, taskId } from '@ctws/contracts'
+import { makeIn, useWriteIn, workspaceOf } from '../../../shell/teams'
+import { idFrom, taskId, type WorkspaceId } from '@ctws/contracts'
 import { createTask, patchTask, taskCalendarQuery, taskKeys } from '../api'
 import { openHref } from '../logic/crumb'
 
@@ -20,38 +21,51 @@ export function useTaskEntries(range: { from: string; to: string }) {
 }
 
 /** Quick capture lands in the workspace inbox, found by its `isInbox` flag, never by name. */
-export function useInboxCapture(): CaptureTargetState {
+export function useInboxCapture(team: WorkspaceId | null): CaptureTargetState {
   const refresh = useRefresh()
-  const projects = useProjects()
+  const writeIn = useWriteIn()
+  const projects = useProjects(team ?? undefined)
   const inbox = projects.data ? inboxOf(projects.data) : undefined
   return {
     target: inbox
       ? {
           name: inbox.name,
           to: `/projects/${inbox.id}`,
-          submit: async (title, { projectId, date, parentId, dueAt, repeat }, make) => {
+          submit: async (title, { projectId, date, parentId, dueAt, repeat, assigneeId }, make) => {
+            const how = workspaceOf(team)
             const into = projectId ?? inbox.id
-            const made = await make(
-              'task',
-              (id) =>
-                createTask({
-                  id: idFrom(taskId, id),
-                  projectId: into,
-                  title,
-                  ...(parentId ? { parentId } : {}),
-                  ...(date ? { scheduledOn: date } : {}),
-                  ...(dueAt ? { dueAt } : {}),
-                  ...(repeat ? { repeat } : {}),
-                }),
-              (there) =>
-                patchTask(there.id, {
-                  projectId: into,
-                  parentId: parentId ?? null,
-                  title,
-                  scheduledOn: date,
-                  dueAt: dueAt ?? null,
-                  repeat: repeat ?? null,
-                }),
+            const made = await writeIn(() =>
+              makeIn(team, make)(
+                'task',
+                (id) =>
+                  createTask(
+                    {
+                      id: idFrom(taskId, id),
+                      projectId: into,
+                      title,
+                      ...(parentId ? { parentId } : {}),
+                      ...(date ? { scheduledOn: date } : {}),
+                      ...(dueAt ? { dueAt } : {}),
+                      ...(repeat ? { repeat } : {}),
+                      ...(assigneeId ? { assigneeId } : {}),
+                    },
+                    how,
+                  ),
+                (there) =>
+                  patchTask(
+                    there.id,
+                    {
+                      projectId: into,
+                      parentId: parentId ?? null,
+                      title,
+                      scheduledOn: date,
+                      dueAt: dueAt ?? null,
+                      repeat: repeat ?? null,
+                      ...(assigneeId !== undefined && { assigneeId }),
+                    },
+                    how,
+                  ),
+              ),
             )
             // Not awaited: the box is free for the next line once the server has this one, and
             // what is typed while the list is read again is that next line.

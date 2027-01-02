@@ -7,19 +7,26 @@ import {
   type PutStagesBody,
   type StagesResponse,
   type UpdateProjectBody,
+  type WorkspaceId,
 } from '@ctws/contracts'
 import { queryOptions, useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { isUnread } from '../../platform/http/gone'
 import { call, type CallOptions, everyPage } from '../../platform/http/api'
+import { useFormSpace } from '../../platform/http/formSpace'
+import { keyIn } from '../../platform/http/space'
 
 /** Live or archived projects, with the counts the server's modules add to each. */
-async function listProjects(archived: boolean, signal: AbortSignal): Promise<ProjectResponse[]> {
+async function listProjects(
+  archived: boolean,
+  signal: AbortSignal,
+  team: WorkspaceId | null,
+): Promise<ProjectResponse[]> {
   const pages = await everyPage(
     (cursor) =>
       call(
         api.projects.list,
         { query: { ...(archived ? { archived: 'true' } : {}), cursor } },
-        { signal },
+        { signal, workspace: team ?? undefined },
       ),
     signal,
   )
@@ -36,31 +43,41 @@ export const projectKeys = {
   lines: (week: string) => ['projects', 'lines', week] as const,
 }
 
-export const projectsQuery = () =>
-  queryOptions({ queryKey: projectKeys.all, queryFn: ({ signal }) => listProjects(false, signal) })
-/** The archived projects: the server leaves them out of the list above unless asked. */
-export const archivedProjectsQuery = () =>
+/** Those of the page's workspace, or of `team`. */
+export const projectsQuery = (team: WorkspaceId | null = null) =>
   queryOptions({
-    queryKey: projectKeys.archived,
-    queryFn: ({ signal }) => listProjects(true, signal),
+    queryKey: keyIn(team, projectKeys.all),
+    queryFn: ({ signal }) => listProjects(false, signal, team),
+  })
+/** The archived projects: the server leaves them out of the list above unless asked. */
+export const archivedProjectsQuery = (team: WorkspaceId | null = null) =>
+  queryOptions({
+    queryKey: keyIn(team, projectKeys.archived),
+    queryFn: ({ signal }) => listProjects(true, signal, team),
   })
 
-export const useProjects = (): UseQueryResult<ProjectResponse[]> => useQuery(projectsQuery())
+/** Of `team`, or, in a form, of where it goes to. */
+export function useProjects(team?: WorkspaceId | null): UseQueryResult<ProjectResponse[]> {
+  const here = useFormSpace()
+  return useQuery(projectsQuery(team === undefined ? here : team))
+}
 
 /**
  * Live and archived together: an archived project still has its page and its colour. A shelf that
  * failed to load leaves the live ones; `isSuccess` waits for both, as only then is a project that
  * is in neither known to be gone.
  */
-export function useEveryProject(): {
+export function useEveryProject(team?: WorkspaceId | null): {
   data: ProjectResponse[] | undefined
   isSuccess: boolean
   /** A shelf could not be read, so that a project in neither may still be. */
   unread: boolean
   retry: () => void
 } {
-  const live = useProjects()
-  const shelf = useQuery(archivedProjectsQuery())
+  const here = useFormSpace()
+  const of = team === undefined ? here : team
+  const live = useProjects(of)
+  const shelf = useQuery(archivedProjectsQuery(of))
   return {
     data: live.data ? [...live.data, ...(shelf.data ?? [])] : undefined,
     isSuccess: live.isSuccess && shelf.isSuccess,
@@ -69,8 +86,11 @@ export function useEveryProject(): {
   }
 }
 
-export function createProject(body: CreateProjectBody): Promise<ProjectResponse> {
-  return call(api.projects.create, { body })
+export function createProject(
+  body: CreateProjectBody,
+  how: CallOptions = {},
+): Promise<ProjectResponse> {
+  return call(api.projects.create, { body }, how)
 }
 
 /** A project as it is now. */

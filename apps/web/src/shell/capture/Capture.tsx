@@ -1,20 +1,22 @@
-import type { ProjectId, TaskId } from '@ctws/contracts'
+import type { ProjectId, TaskId, Who, WorkspaceId } from '@ctws/contracts'
 import { usePhone } from '../../platform/ui/phone'
 import { CaptureSheet } from './CaptureSheet'
 import { radioKeys } from '../../platform/ui/choiceKeys'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useComposing } from '../../platform/keyboard/composition'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { keyRunning, useDocumentKeys } from '../../platform/keyboard/keyTable'
 import { BUTTON, KEY, KEY_ON_INK, LINK } from '../../platform/ui/buttonStyles'
+import { FormSpace } from '../../platform/http/formSpace'
+import { addressIn, isElsewhere, space } from '../../platform/http/space'
 import { useFormSave, useOpenedForm } from '../../platform/forms/useKeptForm'
 import { useOnline } from '../../platform/http/online'
 import { useOutOfTeam } from '../../platform/http/outOfTeam'
 import {
   ExpandIcon,
   InboxIcon,
-  KIND_ICON,
+  PinIcon,
   WebAddressIcon,
   NewIcon,
   RepeatIcon,
@@ -31,6 +33,10 @@ import { KIND_TEXT } from '../../platform/ui/kinds'
 import { useProjects } from '../projects/api'
 import { ProjectSquare } from '../projects/ProjectSquare'
 import { useRegistry } from '../registry'
+import { useStillIn } from '../teams/api'
+import { OutOfChosen, SavedInChip, useGoesTo, useSayInTeam } from '../teams/SavedIn'
+import { useGoToSpace } from '../teams/useSpace'
+import { NOT_AN_ADDRESS, typedUrl } from '../webLinks/WebLinkForm'
 import { useAccountToday, useTimeZone } from '../auth/useMe'
 import { dayEndIso, fromDayTimeInput } from '../../platform/time/dates'
 import { OpenedBy } from '../shortcuts/OpenedBy'
@@ -38,13 +44,18 @@ import { CaptureLine } from './CaptureLine'
 import { datesOf, ofKind, readLine, titleOf, type Part } from './readLine'
 import type { DayAndTime } from '../dates'
 import { DayChips } from './DayChips'
-
-type Kind = 'task' | 'reading'
+import { KINDS, type Kind } from './kinds'
+import { PersonChip } from './PersonChip'
+import { usePinCapture } from './usePinCapture'
 
 /** A line, and what was picked for it by hand: kept over a reload and a session that ended. */
 type Held = {
   text: string
   switched: Kind | null
+  /** The team it goes to, chosen on the private page. */
+  team?: WorkspaceId | null
+  /** Whose the task is to be, in a team. */
+  person?: Who | null
   projectId: ProjectId | null
   /** A task in the project to put it under, picked on a phone's Goes to. */
   parent: { id: TaskId; title: string } | null
@@ -63,6 +74,8 @@ type Held = {
 const EMPTY: Held = {
   text: '',
   switched: null,
+  team: null,
+  person: null,
   projectId: null,
   parent: null,
   date: null,
@@ -79,7 +92,16 @@ function startIn(was: Held, projectId: ProjectId, kind: Kind | null): Held {
   const { before, ...line } = was
   // One line is put aside at a time; a second stays where it is.
   if (before && line.text.trim() !== '')
-    return { ...was, switched: kind, projectId, handPlace: true }
+    return {
+      ...was,
+      switched: kind,
+      // The project is of this page's workspace.
+      team: null,
+      person: null,
+      parent: null,
+      projectId,
+      handPlace: true,
+    }
   return {
     ...EMPTY,
     switched: kind,
@@ -92,6 +114,27 @@ function startIn(was: Held, projectId: ProjectId, kind: Kind | null): Held {
 /** The line put aside, once the box is empty again. */
 const tookBack = (was: Held): Held =>
   was.before && was.text.trim() === '' ? { ...was.before, before: null } : was
+
+/** Another workspace: nothing that was picked in the one before goes along. */
+const movedTo = (was: Held, team: WorkspaceId | null): Held => ({
+  ...was,
+  team,
+  switched: was.switched === 'task' ? 'task' : null,
+  projectId: null,
+  parent: null,
+  person: null,
+  handPlace: false,
+})
+
+/** An empty box opens on the person's own workspace, whatever was chosen in it before. */
+const fresh = (was: Held): Held => (was.team && was.text.trim() === '' ? movedTo(was, null) : was)
+
+/** "New reading" is for the private workspace: a line meant for a team is put aside, and not moved. */
+const startReading = (was: Held): Held => {
+  const { before, ...line } = was
+  if (!was.team) return { ...was, switched: 'reading' }
+  return before ? was : { ...EMPTY, switched: 'reading', before: line }
+}
 
 /** The event a page's own Add sends to open the box on one kind: "New reading". */
 const OPEN = 'ctws:capture'
@@ -128,12 +171,23 @@ export function Capture() {
   const [press, setPress] = useState<string | null>(null)
   const form = useOpenedForm<Held>('capture', EMPTY)
   const [held, setHeld] = useState(form.values)
+  const { team = null, person: picked = null } = held
+  const goesTo = team ?? space.team
+  const person = useStillIn(goesTo, picked)
+  const { isOut: isChosenOut, name: teamName } = useGoesTo(team)
+  const sayInTeam = useSayInTeam()
+  const goTo = useGoToSpace()
   const set = (part: Partial<Held>) => setHeld((was) => ({ ...was, ...part }))
   const { text, switched, projectId, parent, date, kept, handPlace, handDay, handDue } = held
   const phone = usePhone()
   const online = useOnline()
   // Where the last line landed, and the page it was said on: another page has moved on.
-  const [said, setLanded] = useState<{ name: string; to: string; on: string } | null>(null)
+  const [said, setLanded] = useState<{
+    name: string
+    to: string
+    on: string
+    team: WorkspaceId | null
+  } | null>(null)
   const { pathname } = useLocation()
   const landed = said?.on === pathname ? said : null
   const box = useRef<HTMLTextAreaElement>(null)
@@ -147,10 +201,10 @@ export function Capture() {
   }
   /** Opened by hand, for a line of its own: one put aside is back. */
   const reopen = () => {
-    setHeld(tookBack)
+    setHeld((was) => fresh(tookBack(was)))
     show()
   }
-  const projects = useProjects()
+  const projects = useProjects(goesTo)
   const today = useAccountToday()
   const timeZone = useTimeZone()
   // While an IME is still choosing, its letters are not read: what was read before stands.
@@ -164,16 +218,26 @@ export function Capture() {
     kind: capture.kind,
     accepts: capture.accepts,
     repeatName: capture.repeatName,
-    ...capture.useTarget(),
+    ...capture.useTarget(team),
   }))
+  const pinned = usePinCapture(team, projects.data)
   const line = text.trim()
-  const guessed: Kind = modules.find((m) => m.accepts?.(line))?.kind ?? 'task'
+  const isLink = /^https?:\/\/\S+$/i.test(line)
+  const guessed: Kind = goesTo
+    ? isLink
+      ? 'link'
+      : 'task'
+    : (modules.find((m) => m.accepts?.(line))?.kind ?? 'task')
   const kind = switched ?? guessed
   const module = modules.find((m) => m.kind === kind)
-  const target: CaptureTarget | null = module?.target ?? null
+  const target: CaptureTarget | null = kind === 'link' ? pinned : (module?.target ?? null)
   const fallback = modules.find((m) => m.moduleId === registry.captureModuleId)
-  // A team has no reading: there, what is captured is a task.
-  const hasChoice = modules.length > 1
+  // A team has pinned links in place of reading.
+  const other: Kind | null = goesTo
+    ? 'link'
+    : modules.some((m) => m.kind === 'reading')
+      ? 'reading'
+      : null
 
   const sayRepeat = module?.repeatName
   if (!choosing)
@@ -196,7 +260,10 @@ export function Capture() {
   // A repeat's first day stands in for a plan only while there is no deadline either.
   const day = handDay ? date : due && !ofKind(parts, 'plan') ? null : dates.plan
   const title = titleOf(line, parts)
-  const trouble = fallback?.missing ?? fallback?.unavailable ?? null
+  // Of a team that is closed to them, the projects are not there either: that alone is said.
+  const missing = isChosenOut ? null : fallback?.missing
+  const unavailable = isChosenOut ? null : fallback?.unavailable
+  const trouble = missing ?? unavailable ?? null
 
   useDocumentKeys(registry.anywhere, {
     capture: reopen,
@@ -216,10 +283,11 @@ export function Capture() {
       const asked = (e as CustomEvent<Asked>).detail
       setHeld((was) => {
         if (asked.projectId) return startIn(was, asked.projectId, asked.kind ?? null)
-        const now = tookBack(was)
+        const before = fresh(tookBack(was))
+        const now = asked.kind === 'reading' && !asked.back ? startReading(before) : before
         return {
           ...now,
-          switched: asked.back ? now.switched : (asked.kind ?? null),
+          switched: asked.back || now.team ? now.switched : (asked.kind ?? null),
           text: now.text.trim() === '' ? (asked.text ?? now.text) : now.text,
         }
       })
@@ -240,7 +308,7 @@ export function Capture() {
     text: text.trim() === '' ? (held.before?.text ?? '') : text,
     back: { open: () => ask({ back: true }) },
     write: async ({ make }) => {
-      await target!.submit(
+      const made = await target!.submit(
         title,
         {
           projectId: place,
@@ -254,29 +322,38 @@ export function Capture() {
               : dayEndIso(due.day, timeZone)
             : null,
           repeat: dates.repeat,
+          ...(goesTo && { assigneeId: person?.id ?? null }),
         },
         make,
       )
+      if (isElsewhere(team)) return { sent: line, name: teamName, to: made, team }
       const project = place ? projects.data?.find((p) => p.id === place) : undefined
       return {
         sent: line,
+        team: null,
         ...(project ? { name: project.name, to: `/projects/${project.id}` } : target!),
       }
     },
     // `submit` refreshes the lists that now hold the line itself.
     meta: { refresh: false },
-    saved: ({ sent, name, to }) => {
-      if (open) setLanded({ name, to, on: pathname })
+    saved: ({ sent, name, to, team }) => {
+      if (open) setLanded({ name, to, on: pathname, team })
+      else if (team) sayInTeam(team, to)
       else foot.tell(`Added to ${name}`, { label: 'Open', onPress: () => void navigate(to) })
       // Emptied only if it still holds what was sent: what was typed since is the next line.
       // The place stays picked for the next line, which may still name another.
-      setHeld((was) => ({
-        ...EMPTY,
-        text: was.text.trim() === sent ? '' : was.text,
-        projectId: was.projectId,
-        parent: was.parent,
-        before: was.before,
-      }))
+      // After one for a team, that is for the private workspace again, unless they have chosen
+      // where it goes since.
+      setHeld((was) => {
+        const isChosen = (was.team ?? null) !== team
+        return {
+          ...EMPTY,
+          text: was.text.trim() === sent ? '' : was.text,
+          ...(isChosen && { team: was.team ?? null, person: was.person ?? null }),
+          ...((isChosen || !team) && { projectId: was.projectId, parent: was.parent }),
+          before: was.before,
+        }
+      })
       add.startOver()
       box.current?.focus()
     },
@@ -284,8 +361,10 @@ export function Capture() {
   // Offline, nothing can be saved, so Add waits with the line kept.
   // A "#" alone is a project not yet named.
   const isOut = useOutOfTeam() !== null
+  const isNoAddress = kind === 'link' && title !== '' && typedUrl(title) === null
+  const canSend = !isOut && !isChosenOut && !isNoAddress
   const canAdd =
-    !isOut && title.length > 0 && title !== '#' && target !== null && !add.busy && online
+    canSend && title.length > 0 && title !== '#' && target !== null && !add.busy && online
   // Enter before the projects are read adds the line once they are, if it is not written on; the
   // box may be closed by then.
   const entered = useRef(false)
@@ -312,7 +391,7 @@ export function Capture() {
     if (e.key === 'Enter' && !e.shiftKey && !composing.composingNow(e)) {
       e.preventDefault()
       if (canAdd) add.send()
-      else entered.current = target === null && title !== '#' && online
+      else entered.current = canSend && target === null && title !== '#' && online
     }
   }
 
@@ -344,7 +423,7 @@ export function Capture() {
     projects: projects.data ?? [],
     composing: ime,
     'aria-label': 'Capture',
-    placeholder: hasChoice ? 'Capture a task or a link' : 'Capture a task',
+    placeholder: other ? 'Capture a task or a link' : 'Capture a task',
   }
   const pickPlace = (to: ProjectId | null) => {
     set({ projectId: to, handPlace: true })
@@ -363,6 +442,7 @@ export function Capture() {
         today={today}
         phone={phone}
       />
+      {goesTo && <PersonChip value={person} onPick={(to) => set({ person: to })} phone={phone} />}
       {dates.repeat && sayRepeat && (
         <span
           data-read-out="repeat"
@@ -377,14 +457,14 @@ export function Capture() {
     </>
   )
 
-  const KindIcon = KIND_ICON[kind]
-  // A link guessed into reading says so with the link's own icon.
-  const WhyIcon = kind === 'reading' && !switched ? WebAddressIcon : KindIcon
+  const KindIcon = KINDS[kind].icon
+  // A link guessed from the line says so with the link's own icon.
+  const WhyIcon = kind !== 'task' && !switched ? WebAddressIcon : KindIcon
   const why =
-    kind === 'reading'
+    kind !== 'task'
       ? switched
-        ? 'Saved as reading.'
-        : 'A link becomes reading. Switch to Task to keep it as a to-do instead.'
+        ? KINDS[kind].saved
+        : `A link becomes ${KINDS[kind].becomes}. Switch to Task to keep it as a to-do instead.`
       : switched
         ? 'Kept as a task.'
         : 'A sentence becomes a task.'
@@ -394,30 +474,55 @@ export function Capture() {
   const landedLine = landed && !add.error && (
     <span role="status">
       Added to {/* The phone's sheet covers the page: going there puts it away. */}
-      <Link to={landed.to} onClick={() => phone && setOpen(false)} className={LINK}>
-        {landed.name}
-      </Link>
+      {landed.team ? (
+        <a
+          href={addressIn(landed.team, landed.to)}
+          onClick={(e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+            e.preventDefault()
+            void goTo(landed.team, landed.to)
+          }}
+          className={LINK}
+        >
+          {landed.name}
+        </a>
+      ) : (
+        <Link to={landed.to} onClick={() => phone && setOpen(false)} className={LINK}>
+          {landed.name}
+        </Link>
+      )}
     </span>
   )
-  const statuses = (trouble || (landed && !phone) || add.error || !online) && (
+  const statuses = (trouble ||
+    isChosenOut ||
+    isNoAddress ||
+    (landed && !phone) ||
+    add.error ||
+    !online) && (
     <div className="flex flex-col gap-1 border-t border-line px-3 py-2 text-meta">
       {!online && (
         <p role="status" className="text-muted">
           You’re offline. This stays here until you can save.
         </p>
       )}
-      {fallback?.missing && (
+      <OutOfChosen value={team} />
+      {isNoAddress && !isChosenOut && (
+        <p role="status" className="text-stop-t">
+          {NOT_AN_ADDRESS}
+        </p>
+      )}
+      {missing && (
         <p role="alert" className="text-stop-t">
-          {fallback.missing}
+          {missing}
         </p>
       )}
       {/* `status`, not `alert`: the projects page already alerts on the same failure. */}
-      {fallback?.unavailable && (
+      {unavailable && (
         <p role="status" className="text-stop-t">
-          {fallback.unavailable}
+          {unavailable}
         </p>
       )}
-      {add.error && (
+      {add.error && !isChosenOut && (
         <p role="alert" className="flex items-center gap-2 text-stop-t">
           {add.again ? 'Couldn’t save. What you typed is still here.' : add.error}
           {/* Refused, the same line is refused again: Enter sends it once it is changed. */}
@@ -445,33 +550,50 @@ export function Capture() {
     </>
   )
 
-  if (phone)
-    return open ? (
-      <CaptureSheet
-        line={{ ...line_, onKeyDown }}
-        days={days}
-        kind={kind}
-        hasChoice={hasChoice}
-        setKind={(k) => {
-          set({ switched: k, ...(k === 'reading' ? { parent: null } : {}) })
-        }}
-        landing={{ projectId: place, parent: readPlace ? null : parent }}
-        setLanding={(at) => {
-          pickPlace(at.projectId)
-          set({ parent: at.parent })
-        }}
-        landingName={target?.name ?? (kind === 'task' ? 'Inbox' : 'To read')}
-        inbox={inbox}
-        projects={projects.data ?? []}
-        canAdd={canAdd}
-        onAdd={() => add.send()}
-        onClose={() => setOpen(false)}
-        landed={landedLine}
-        status={statusLines}
-      />
-    ) : null
+  const savedIn = (
+    <SavedInChip
+      value={team}
+      onChange={(next) => {
+        // An Enter that waits was for the place that was shown.
+        entered.current = false
+        setHeld((was) => movedTo(was, next))
+        setLanded(null)
+      }}
+      size={phone ? 'phone' : 'small'}
+    />
+  )
+  const whose = (drawn: ReactNode) => <FormSpace.Provider value={team}>{drawn}</FormSpace.Provider>
 
-  return (
+  if (phone)
+    return open
+      ? whose(
+          <CaptureSheet
+            line={{ ...line_, onKeyDown }}
+            days={days}
+            kind={kind}
+            other={other}
+            savedIn={savedIn}
+            setKind={(k) => {
+              set({ switched: k, ...(k !== 'task' ? { parent: null } : {}) })
+            }}
+            landing={{ projectId: place, parent: readPlace ? null : parent }}
+            setLanding={(at) => {
+              pickPlace(at.projectId)
+              set({ parent: at.parent })
+            }}
+            landingName={target?.name ?? KINDS[kind].place}
+            inbox={inbox}
+            projects={projects.data ?? []}
+            canAdd={canAdd}
+            onAdd={() => add.send()}
+            onClose={() => setOpen(false)}
+            landed={landedLine}
+            status={statusLines}
+          />,
+        )
+      : null
+
+  return whose(
     <div className="relative w-60 shrink">
       <button
         type="button"
@@ -507,7 +629,7 @@ export function Capture() {
               boxLook="resize-none border-line-strong bg-panel placeholder:text-muted disabled:opacity-50"
             />
           </div>
-          {hasChoice && (
+          {other && (
             <>
               <div
                 role="radiogroup"
@@ -518,16 +640,16 @@ export function Capture() {
                 <Segment
                   on={kind === 'task'}
                   onClick={() => set({ switched: 'task' })}
-                  icon={KIND_ICON.task}
+                  icon={KINDS.task.icon}
                 >
-                  Task
+                  {KINDS.task.label}
                 </Segment>
                 <Segment
-                  on={kind === 'reading'}
-                  onClick={() => set({ switched: 'reading' })}
-                  icon={KIND_ICON.reading}
+                  on={kind === other}
+                  onClick={() => set({ switched: other })}
+                  icon={KINDS[other].icon}
                 >
-                  Reading
+                  {KINDS[other].label}
                 </Segment>
               </div>
               <p className="mx-3 mt-1.5 flex items-center gap-1.5 text-meta text-muted">
@@ -540,6 +662,7 @@ export function Capture() {
           <div className="mt-2.5 flex items-start gap-2 border-t border-line px-3 py-2.5">
             <span className="text-meta leading-7.5 whitespace-nowrap text-muted">Goes to</span>
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 py-0.75">
+              {savedIn}
               <DropdownMenu.Root>
                 <DropdownMenu.Trigger
                   aria-label="Goes to"
@@ -563,9 +686,7 @@ export function Capture() {
                       ) : (
                         <KindIcon size={12} aria-hidden="true" className="shrink-0" />
                       )}
-                      <span className="truncate">
-                        {target?.name ?? (kind === 'task' ? 'Inbox' : 'To read')}
-                      </span>
+                      <span className="truncate">{target?.name ?? KINDS[kind].place}</span>
                     </>
                   )}
                   <ExpandIcon size={12} aria-hidden="true" />
@@ -576,9 +697,13 @@ export function Capture() {
                       {kind === 'task' ? (
                         <InboxIcon size={14} aria-hidden="true" className="text-project" />
                       ) : (
-                        <KindIcon size={14} aria-hidden="true" className={KIND_TEXT[kind]} />
+                        <KindIcon
+                          size={14}
+                          aria-hidden="true"
+                          className={kind === 'reading' ? KIND_TEXT.reading : 'text-muted'}
+                        />
                       )}
-                      {kind === 'task' ? (inbox?.name ?? 'Inbox') : 'To read'}
+                      {kind === 'task' ? (inbox?.name ?? 'Inbox') : KINDS[kind].place}
                     </DropdownMenu.Item>
                     {projects.data
                       ?.filter((p) => !p.isInbox)
@@ -609,7 +734,7 @@ export function Capture() {
           {statusLines}
         </div>
       )}
-    </div>
+    </div>,
   )
 }
 
@@ -623,7 +748,7 @@ function Segment({
   on: boolean
   disabled?: boolean
   onClick?: () => void
-  icon: (typeof KIND_ICON)[keyof typeof KIND_ICON]
+  icon: typeof PinIcon
   children: React.ReactNode
 }) {
   return (

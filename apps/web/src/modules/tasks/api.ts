@@ -8,11 +8,12 @@ import {
   type TaskPosition,
   type TaskResponse,
   type UpdateTaskBody,
+  type WorkspaceId,
 } from '@ctws/contracts'
 import { keepPreviousData, queryOptions } from '@tanstack/react-query'
 import { call, type CallOptions } from '../../platform/http/api'
 import { ifStill } from '../../platform/http/ifStill'
-import { space } from '../../platform/http/space'
+import { keyIn, space } from '../../platform/http/space'
 import type { CreateTaskForm } from './logic/taskForm'
 
 type Range = { from: string; to: string }
@@ -57,10 +58,12 @@ export const WRITE_AWAITS = [taskKeys.all]
 /** The list and its rollups share one cache entry, so the numbers always match the rows. */
 export type ProjectTasks = ResponseOf<typeof api.tasks.board>
 
-export const projectTasksQuery = (projectId: ProjectId) =>
+/** A project's tasks; `team`, where it is not one of the page's workspace. */
+export const projectTasksQuery = (projectId: ProjectId, team: WorkspaceId | null = null) =>
   queryOptions({
-    queryKey: taskKeys.list(projectId),
-    queryFn: ({ signal }) => call(api.tasks.board, { query: { projectId } }, { signal }),
+    queryKey: keyIn(team, taskKeys.list(projectId)),
+    queryFn: ({ signal }) =>
+      call(api.tasks.board, { query: { projectId } }, { signal, workspace: team ?? undefined }),
   })
 
 /** Every open task of every live project, for the page with all tasks. */
@@ -214,8 +217,8 @@ export function removeDependency(id: TaskId, blockerId: TaskId): Promise<void> {
 }
 
 /** Without a `status` the server files the task under `todo`. */
-export function createTask(body: CreateTaskForm): Promise<TaskResponse> {
-  return call(api.tasks.create, { body })
+export function createTask(body: CreateTaskForm, how?: CallOptions): Promise<TaskResponse> {
+  return call(api.tasks.create, { body }, how)
 }
 
 /** Relates a new task to the thing it was made from: a person, an organisation, a meeting. */

@@ -195,3 +195,19 @@ describe('the answer that the person is not in the team', () => {
     expect(location.replace).not.toHaveBeenCalled()
   })
 })
+
+describe('what a query of another workspace is kept under', () => {
+  it('is its own on the private page, and the page’s for the page’s workspace', async () => {
+    pageAt('/tasks')
+    const { keyIn } = await import('./space')
+    expect(keyIn(null, ['projects'])).toEqual(['projects'])
+    expect(keyIn(T, ['projects'])).toEqual(['projects', 'of', T])
+    expect(keyIn(OTHER, ['projects'])).not.toEqual(keyIn(T, ['projects']))
+  })
+
+  it('is the page’s on the page of that team', async () => {
+    pageAt(`/t/${T}/tasks`)
+    const { keyIn } = await import('./space')
+    expect(keyIn(T, ['projects'])).toEqual(['projects'])
+  })
+})

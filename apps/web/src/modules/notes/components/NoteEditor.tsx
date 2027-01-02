@@ -11,11 +11,12 @@ import {
 } from 'react'
 import { space } from '../../../platform/http/space'
 import type { EditorHandle } from '../../../platform/editor/MarkdownEditor'
-import { NEW_NOTE } from '../../../platform/notes/noteDrafts'
+import { NEW_NOTE, type NoteText } from '../../../platform/notes/noteDrafts'
 import { useFitText } from '../../../platform/forms/useFitText'
 import { useComposing } from '../../../platform/keyboard/composition'
 import { SaveFailed, SavingSays } from '../../../platform/notes/SaveFailed'
 import { standIn } from '../../../platform/ui/formStyles'
+import { forgetDraft } from '../../../platform/ui/drafts'
 import { caretPoint } from '../../../platform/ui/caretPoint'
 import { usePhone } from '../../../platform/ui/phone'
 import { MarkdownField } from '../../../shell/links'
@@ -46,6 +47,7 @@ import {
   PinIcon,
   TreeIcon,
 } from '../../../platform/ui/icons'
+import { HANDED, type Words } from '../hooks/useNoteToTeam'
 import { useDeleteNote } from '../hooks/useDeleteNote'
 import { LAYER } from '../../../platform/ui/layers'
 import { useShelveNote } from '../hooks/useShelveNote'
@@ -79,6 +81,8 @@ export function NoteEditor({
   on = null,
   name = null,
   where,
+  goesTo,
+  begins,
   onDeleted,
 }: {
   note: NoteResponse | null
@@ -90,6 +94,12 @@ export function NoteEditor({
   /** The title of a note not yet made, typed already. */
   name?: string | null
   where: ReactNode
+  /**
+   * Where a note not yet made goes, in place of `where`, given what takes its words out of here.
+   */
+  goesTo?: ((words: Words) => ReactNode) | undefined
+  /** The words that a note not yet made begins with. */
+  begins?: NoteText | undefined
   /** Where to go once it is deleted; none while there is nothing there to delete. */
   onDeleted: (() => void) | undefined
 }) {
@@ -118,7 +128,11 @@ export function NoteEditor({
   const setTitle = (next: string) => drafts.write(draft, { title: next })
   const setBody = (next: string) => drafts.write(draft, { body: next })
   useEffect(() => {
-    if (name && note === null) drafts.write(draft, { title: name })
+    if (note !== null) return
+    if (begins) {
+      drafts.write(draft, begins)
+      forgetDraft(HANDED)
+    } else if (name) drafts.write(draft, { title: name })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it opens.
   }, [])
   // Untitled, it is called as lists call it (a meeting's and its day, else its first line); the
@@ -133,6 +147,19 @@ export function NoteEditor({
     if (made) onMade?.(made)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it is made.
   }, [made])
+  // Saved as it is written, it has its place from the first save on, also of one with no answer.
+  const isPlaced = note !== null || state.id !== null || state.kept !== null || state.sending
+  const whereNow =
+    goesTo && !isPlaced
+      ? goesTo({
+          letGo: () => {
+            const words = draft.state.text
+            drafts.write(draft, { title: '', body: '' })
+            return words
+          },
+          putBack: (words) => drafts.write(draft, words),
+        })
+      : where
   // A name given elsewhere is put in by the browser with the caret at its end: it goes back to the
   // word it was in.
   const titleBox = useRef<HTMLTextAreaElement>(null)
@@ -267,7 +294,7 @@ export function NoteEditor({
           ref={column}
           className={`flex w-full flex-col gap-3 ${readable ? readableWidth(source) : ''}`}
         >
-          {!phone && <div className="flex min-w-0 items-center gap-4">{where}</div>}
+          {!phone && <div className="flex min-w-0 items-center gap-4">{whereNow}</div>}
           <PhoneNoteBar
             note={note}
             headings={headings}
@@ -335,7 +362,7 @@ export function NoteEditor({
             </span>
           </div>
           <div className="-mt-1 flex min-h-5.5 flex-wrap items-center gap-x-5 max-lg:gap-x-4 max-lg:gap-y-2">
-            {phone && where}
+            {phone && whereNow}
             <FolderTag folderId={note?.folderId ?? folderId} noteId={note?.id ?? null} />
             {note && <ReminderChip thing={{ type: 'note', id: note.id, title: titleOf(note) }} />}
             <p className="text-meta text-muted max-lg:ml-auto" aria-live="polite">

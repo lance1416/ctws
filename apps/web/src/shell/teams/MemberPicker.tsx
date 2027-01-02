@@ -2,10 +2,10 @@ import type { UserId, Who, WorkspaceId } from '@ctws/contracts'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useEffect, useRef } from 'react'
 import { isUnread } from '../../platform/http/gone'
-import { space } from '../../platform/http/space'
+import { useFormSpace } from '../../platform/http/formSpace'
 import { SkeletonRows } from '../../platform/ui/Block'
 import { boxed } from '../../platform/ui/formStyles'
-import { AlertIcon, EditIcon, ExpandIcon, RetryIcon } from '../../platform/ui/icons'
+import { AlertIcon, EditIcon, ExpandIcon, OnePersonIcon, RetryIcon } from '../../platform/ui/icons'
 import { MenuContent } from '../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../platform/ui/menuSurface'
 import { MenuTick } from '../../platform/ui/MenuTick'
@@ -24,12 +24,14 @@ const LOOK = {
   row: '-mx-1 inline-flex h-5 max-w-full min-w-0 items-center gap-1.5 rounded-control px-1 text-meta whitespace-nowrap text-ink hover:shadow-[inset_0_0_0_1px_var(--color-line-strong)] data-[state=open]:shadow-[inset_0_0_0_1px_var(--color-line-strong)]',
   box: `${boxed} flex h-8 w-55 items-center gap-2 max-lg:text-prose`,
   act: '-mx-1.5 flex h-8 min-w-0 items-center gap-2 rounded-control px-1.5 text-ui text-ink hover:bg-hover disabled:opacity-50 max-lg:tap',
+  /** Among the chips of Capture, whose look is around it. */
+  chip: 'inline-flex h-6.5 min-w-0 items-center gap-1.5 rounded-control px-2 text-meta font-medium whitespace-nowrap max-lg:h-11 max-lg:text-ui',
   /** Nothing to see: its list opens under the button that is there. */
   hidden: 'pointer-events-none absolute inset-0 opacity-0',
 } as const
 
 /**
- * One member of the team of this page, or nobody. Picking who it is already reports nothing.
+ * One member of the team of this page, or of the one a form goes to, or nobody. Picking who it is already reports nothing.
  * In a private workspace there is none to pick.
  */
 export function MemberPicker({
@@ -57,7 +59,7 @@ export function MemberPicker({
 }) {
   const me = useMe().data?.id
   const short = usePersonShort()
-  const { team } = space
+  const team = useFormSpace()
   if (!team) return null
   const isRow = look === 'row'
   const said = value === undefined ? (placeholder ?? '') : personName(value, me)
@@ -84,11 +86,19 @@ export function MemberPicker({
       >
         {look !== 'hidden' && (
           <>
-            {value !== undefined && <PersonMark person={value} />}
+            {look === 'chip' && !value ? (
+              <OnePersonIcon size={12} aria-hidden="true" className="shrink-0" />
+            ) : (
+              value !== undefined && <PersonMark person={value} />
+            )}
             <span
-              className={`min-w-0 truncate ${value || look === 'box' ? '' : 'text-muted'} ${look === 'box' ? 'flex-1 text-left' : ''}`}
+              className={`min-w-0 truncate ${value || look === 'box' || look === 'chip' ? '' : 'text-muted'} ${look === 'box' ? 'flex-1 text-left' : ''}`}
             >
-              {isRow && value !== undefined ? short(value) : said}
+              {look === 'chip' && !value
+                ? 'Person'
+                : isRow && value !== undefined
+                  ? short(value)
+                  : said}
             </span>
             {look === 'field' && value && (
               <EditIcon size={14} aria-hidden="true" className="ml-auto shrink-0 text-muted" />

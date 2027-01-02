@@ -3,6 +3,7 @@ import {
   projectId,
   ruleEndDay,
   userId,
+  workspaceId,
   type CreateMeetingBody,
   type MeetingOccurrence,
   type ProjectId,
@@ -37,6 +38,8 @@ export const meetingForm = z.object({
   /** Who of a team attends; none in a private workspace, nor in a form an older version kept. */
   members: z.union([z.literal('team'), z.array(userId).min(1)]).nullish(),
   note: z.string(),
+  /** The team a new one goes to, where that is not the workspace of the page. */
+  team: workspaceId.nullish(),
 })
 export type MeetingForm = z.infer<typeof meetingForm>
 /** Who of a team attends: all of it, whoever joins, or some. */

@@ -4,12 +4,11 @@ import { CaptureLine } from './CaptureLine'
 import { radioKeys } from '../../platform/ui/choiceKeys'
 import { BottomSheet } from '../../platform/ui/BottomSheet'
 import { BUTTON } from '../../platform/ui/buttonStyles'
-import { InboxIcon, KIND_ICON } from '../../platform/ui/icons'
+import { InboxIcon, type PinIcon } from '../../platform/ui/icons'
 import { OutOfTeamBox } from '../../platform/ui/OutOfTeam'
 import { MoveToProject } from '../projects/MoveToProject'
 import { ProjectSquare } from '../projects/ProjectSquare'
-
-type Kind = 'task' | 'reading'
+import { KINDS, type Kind } from './kinds'
 
 /** Where a line lands, as the sheet holds it: a project, and a task in it when one was picked. */
 export type Landing = { projectId: ProjectId | null; parent: { id: TaskId; title: string } | null }
@@ -22,7 +21,8 @@ export function CaptureSheet({
   line,
   days,
   kind,
-  hasChoice,
+  other,
+  savedIn,
   setKind,
   landing,
   setLanding,
@@ -40,8 +40,10 @@ export function CaptureSheet({
   /** A task's dates, and the repeat read from the line; nothing for a reading. */
   days: ReactNode
   kind: Kind
-  /** Whether there is another kind to switch to. */
-  hasChoice: boolean
+  /** The kind there is beside a task. */
+  other: Kind | null
+  /** The workspace it goes to; nothing for an account without a team. */
+  savedIn: ReactNode
   setKind: (kind: Kind) => void
   landing: Landing
   setLanding: (landing: Landing) => void
@@ -59,6 +61,7 @@ export function CaptureSheet({
 }) {
   const [where, setWhere] = useState(false)
   const project = landing.projectId ? projects.find((p) => p.id === landing.projectId) : undefined
+  const KindIcon = KINDS[kind].icon
   const chip =
     'inline-flex h-11 min-w-0 items-center gap-1.5 rounded-control px-2.5 text-ui font-medium'
   return (
@@ -77,28 +80,25 @@ export function CaptureSheet({
           look="min-h-24 rounded-container border px-3 py-2.5 text-prose"
           boxLook="resize-none border-line-strong bg-panel placeholder:text-muted"
         />
-        {hasChoice && (
+        {other && (
           <div
             role="radiogroup"
             onKeyDown={radioKeys}
             aria-label="Kind"
             className="grid grid-cols-2 rounded-container bg-hover p-0.5"
           >
-            <Segment on={kind === 'task'} onClick={() => setKind('task')} icon={KIND_ICON.task}>
-              Task
+            <Segment on={kind === 'task'} onClick={() => setKind('task')} icon={KINDS.task.icon}>
+              {KINDS.task.label}
             </Segment>
-            <Segment
-              on={kind === 'reading'}
-              onClick={() => setKind('reading')}
-              icon={KIND_ICON.reading}
-            >
-              Reading
+            <Segment on={kind === other} onClick={() => setKind(other)} icon={KINDS[other].icon}>
+              {KINDS[other].label}
             </Segment>
           </div>
         )}
         {days && <div className="flex flex-wrap gap-2">{days}</div>}
         <div className="flex min-w-0 items-center gap-2">
           <span className="text-ui whitespace-nowrap text-muted">Goes to</span>
+          {savedIn}
           <button
             type="button"
             onClick={() => setWhere(true)}
@@ -110,7 +110,7 @@ export function CaptureSheet({
             ) : kind === 'task' ? (
               <InboxIcon size={14} aria-hidden="true" className="shrink-0" />
             ) : (
-              <KIND_ICON.reading size={14} aria-hidden="true" className="shrink-0" />
+              <KindIcon size={14} aria-hidden="true" className="shrink-0" />
             )}
             <span className="truncate">
               {landing.parent ? landing.parent.title : (project?.name ?? landingName)}
@@ -164,7 +164,7 @@ function Segment({
 }: {
   on: boolean
   onClick: () => void
-  icon: (typeof KIND_ICON)[keyof typeof KIND_ICON]
+  icon: typeof PinIcon
   children: ReactNode
 }) {
   return (

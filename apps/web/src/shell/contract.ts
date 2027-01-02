@@ -7,6 +7,8 @@ import {
   type ProjectId,
   type Repeat,
   type TaskId,
+  type UserId,
+  type WorkspaceId,
 } from '@ctws/contracts'
 import type { QueryClient, QueryKey, UseQueryOptions } from '@tanstack/react-query'
 import type { ComponentType, ReactNode } from 'react'
@@ -429,8 +431,8 @@ export type KindEntry = {
 export type CaptureContribution = {
   /** Which kind the box makes when this module takes the line. */
   kind: 'task' | 'reading'
-  /** A hook: the module's default capture target, and why there is none when there is none. */
-  useTarget: () => CaptureTargetState
+  /** A hook: the module's default capture target in the page's workspace or in `team`, and why there is none when there is none. */
+  useTarget: (team: WorkspaceId | null) => CaptureTargetState
   /**
    * Whether this module claims the line; the first claimer in registration order takes it, else
    * the configured `captureModuleId`. Pure rather than a hook: it runs on every keystroke.
@@ -475,6 +477,8 @@ type CaptureWhere = {
   /** A deadline and a repeat read from the line; only a kind that reads days gets them. */
   dueAt?: string | null
   repeat?: Repeat | null
+  /** Whose it is to be, in a team. */
+  assigneeId?: UserId | null
 }
 
 /** One search result. The module decides what it says; the shell lays it out so modules line up. */
@@ -520,9 +524,11 @@ export type Creator = {
     day: string | null
     /** What it is to be called, typed already (in search): in the form's own box for it. */
     name: string | null
+    /** Made to be connected to `about`, so it stays in the workspace that this is in. */
+    connects: boolean
     /**
      * Called as one is made, whatever became of the form by then: the frame connects it to the
-     * thing it was made for.
+     * thing it was made for. Not for one that went to another workspace.
      */
     onMade: (id: string) => void
   }>

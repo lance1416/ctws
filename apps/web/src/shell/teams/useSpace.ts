@@ -22,12 +22,19 @@ export function useSpace(): {
 
 /**
  * Finishes what is being saved, as signing out does, then loads the workspace, at its Workbench or
- * at `path`.
+ * at `path`. `leaving` runs as the page goes, which the person may call off before.
  */
-export function useGoToSpace(): (team: WorkspaceId | null, path?: string) => Promise<void> {
+export function useGoToSpace(): (
+  team: WorkspaceId | null,
+  path?: string,
+  leaving?: () => void,
+) => Promise<void> {
   const leaveBy = useLeaveBy()
-  return (team, path = '/') => {
-    const go = () => window.location.assign(addressIn(team, path))
+  return (team, path = '/', leaving) => {
+    const go = () => {
+      leaving?.()
+      window.location.assign(addressIn(team, path))
+    }
     return leaveBy({
       go,
       unsaved: {

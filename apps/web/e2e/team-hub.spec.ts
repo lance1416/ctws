@@ -253,7 +253,7 @@ test('the Calendar of a team says whose each thing is', async ({ page, newContex
   await expect(list.filter({ hasText: 'Playtest' })).toContainText('You, Owen')
 })
 
-test('what is captured in a team is a task', async ({ page }) => {
+test('what is captured in a team is a task or a pinned link, never reading', async ({ page }) => {
   await registerFreshUser(page, '/')
   const team = await makeTeam(page, NAME)
   for (const size of [PHONE, { width: 1440, height: 900 }]) {
@@ -264,7 +264,8 @@ test('what is captured in a team is a task', async ({ page }) => {
     const line = capture.getByRole('textbox', { name: 'Capture' })
     await line.fill('https://example.com/font')
     await expect(capture.getByRole('button', { name: /^Add/ })).toBeEnabled()
-    await expect(capture.getByRole('radio')).toHaveCount(0)
+    await expect(capture.getByRole('radio')).toHaveText(['Task', 'Pinned link'])
+    await expect(capture.getByRole('radio', { name: 'Pinned link' })).toBeChecked()
     await expect(capture).not.toContainText(/reading/i)
   }
 })
