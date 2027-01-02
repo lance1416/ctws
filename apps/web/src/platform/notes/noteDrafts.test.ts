@@ -723,8 +723,10 @@ describe('whether words would be lost with the page', () => {
     expect(drafts.wouldLose()).toBe(true)
     drafts.closed(d)
     expect(drafts.wouldLose()).toBe(true)
+    expect(drafts.unsavedText()).toEqual([expect.stringContaining('One two')])
     drafts.dismiss(d)
     expect(drafts.wouldLose()).toBe(false)
+    expect([drafts.hasUnsaved(), drafts.unsavedText()]).toEqual([false, null])
   })
 })
 
