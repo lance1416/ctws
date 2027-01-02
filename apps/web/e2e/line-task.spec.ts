@@ -68,6 +68,44 @@ test('Ctrl Shift Enter makes the line a task, and the foot opens it', async ({ p
   await expect(page.getByRole('complementary', { name: 'Inspector' })).toContainText('Ask Sam')
 })
 
+for (const when of ['before the editor has arrived', 'in the editor'])
+  test(`the key pressed ${when} waits for the projects to be known`, async ({ page }) => {
+    await registerFreshUser(page)
+    const { id } = await apiPost(page, '/notes', { title: 'Prep', body: '' })
+    const hold = async (url: RegExp) => {
+      let release = () => {}
+      const held = new Promise<void>((r) => (release = r))
+      await page.route(url, async (route) => {
+        await held
+        await route.continue()
+      })
+      return release
+    }
+    const arrive = await hold(/MarkdownEditor/)
+    const tell = await hold(/\/api\/v1\/projects(\?|$)/)
+    await page.goto(`/notes/${id}`)
+    await page.locator('textarea[aria-label="Note"]').click()
+    await page.keyboard.type('Buy boxes')
+    const text = page.locator('.cm-content[aria-label="Note"]')
+    if (when === 'in the editor') {
+      arrive()
+      await expect(text).toBeFocused()
+    }
+    await page.keyboard.press('ControlOrMeta+Shift+Enter')
+    arrive()
+    await expect(text).toBeFocused()
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('Then rest')
+    tell()
+    await expect.poll(() => names(page)).toEqual(['Buy boxes'])
+    await expect
+      .poll(async () => {
+        const res = await page.request.get(`/api/v1/notes/${id}`, { headers: WEB })
+        return ((await res.json()) as { body: string }).body
+      })
+      .toMatch(/^Buy boxes \[@Buy boxes\]\(ctws:\/\/task\/[\da-f-]{36}\)\nThen rest$/)
+  })
+
 test('the grip beside the line makes it a task, a heading, a list, or nothing', async ({
   page,
 }) => {

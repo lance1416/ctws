@@ -27,7 +27,8 @@ const waiting = StateField.define<ReadonlyMap<string, number>>({
     if (tr.docChanged)
       now = new Map(
         [...was].flatMap(([id, at]) => {
-          const to = tr.changes.mapPos(at, 1, MapMode.TrackDel)
+          // At the line's end: a line begun after it leaves the place where it was.
+          const to = tr.changes.mapPos(at, -1, MapMode.TrackDel)
           return to === null ? [] : [[id, to] as const]
         }),
       )
@@ -93,7 +94,9 @@ export function makeLineTask(
   if (title === null) return false
   const at = view.state.doc.lineAt(place).to
   // Asked again after it failed, it is the same task.
-  const before = [...view.state.field(waiting)].find(([, its]) => its === at)?.[0]
+  const before = [...view.state.field(waiting)].find(
+    ([, its]) => view.state.doc.lineAt(its).to === at,
+  )?.[0]
   const id = before ?? newUuid()
   if (busy.has(id)) return true
   if (!before) view.dispatch({ effects: wait.of({ id, at }) })
