@@ -1,4 +1,5 @@
 import {
+  type ChangedTaskResponse,
   type MadeTaskResponse,
   type TaskId,
   type TaskPosition,
@@ -74,6 +75,18 @@ export function stagesUnder(
     ...out,
     ...tasks.filter((t) => t.parentId === id).flatMap((t) => stagesUnder(tasks, t.id)),
   ]
+}
+
+/**
+ * The same as the move found them, where its answer says it: the page's own (`shown`) may be older.
+ * Sent again after a lost answer, it found the task where it had put it, and says nothing of them.
+ */
+export function stagesLost(
+  { projectId, replaced }: ChangedTaskResponse,
+  shown: ReturnType<typeof stagesUnder>,
+): ReturnType<typeof stagesUnder> {
+  if (!replaced || replaced.projectId === projectId) return shown
+  return (replaced.stages ?? []).map(({ id, stageId }) => ({ id, body: { stageId } }))
 }
 
 /**

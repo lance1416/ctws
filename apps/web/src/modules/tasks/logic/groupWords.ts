@@ -28,11 +28,17 @@ const quoted = (title: string) =>
 const sentence = (words: string) => (words.endsWith('.') ? words : `${words}.`)
 
 /**
- * A repeating task is open again, and the next one it had made stays, as somebody else has changed
- * that, `by` where that is known.
+ * Repeating tasks are open again, and the next one that each had made stays, as somebody else has
+ * changed that, `by` where that is known.
  */
-export const nextKeptWords = (title: string, by: string | null): string =>
-  `${quoted(title)} is open again. The next one stays too: ${by ?? 'somebody else'} changed it.`
+export type NextKept = { title: string; by: string | null }
+export function nextKeptWords(kept: readonly NextKept[]): string {
+  const [{ title, by }] = kept as [NextKept]
+  if (kept.length === 1)
+    return `${quoted(title)} is open again. The next one stays too: ${by ?? 'somebody else'} changed it.`
+  const who = kept.every((one) => one.by === by) ? by : null
+  return `${tasksWord(kept.length)} are open again. Their next ones stay too: ${who ?? 'others'} changed them.`
+}
 
 /** That, of one task. */
 export function leftOne(left: LeftAsIs): string {

@@ -459,6 +459,72 @@ test.describe('what a page did not show yet when somebody had changed it', () =>
     await expect.poll(() => placeOf(sweep)).toEqual({ projectId: pid, parentId: house })
   })
 
+  test('is the stage that a moved task and its subtask get again, or none', async ({
+    page,
+    browser,
+  }) => {
+    const { team, ada, bo } = await withBo(page, browser)
+    const pid = await project(ada, 'Office')
+    await project(ada, 'Garden')
+    const { stages } = await ada<{ stages: { id: string }[] }>('PUT', `/projects/${pid}/stages`, {
+      stages: [{ name: 'Chosen' }],
+    })
+    const stageId = stages[0]!.id
+    const ids: string[] = []
+    for (const [title, parent, staged] of [
+      ['House', null, true],
+      ['Roof', 0, true],
+      ['Door', 0, false],
+      ['Shed', null, true],
+    ] as const) {
+      const more = { ...(parent === null ? {} : { parentId: ids[parent] }) }
+      const id = await task(ada, pid, title, more)
+      if (staged) await ada('PATCH', `/tasks/${id}`, { stageId })
+      ids.push(id)
+    }
+    const [house, roof, door, shed] = ids as [string, string, string, string]
+    const staged = async () => {
+      const all = await Promise.all(ids.map((id) => read(ada, id)))
+      return all.map((t) => (t.projectId === pid ? t.stageId : 'away'))
+    }
+    const given: string[] = []
+    page.on('request', (r) => {
+      const body = r.method() === 'PATCH' ? (r.postDataJSON() as { stageId?: string }) : {}
+      if (body.stageId) given.push(r.url().split('/').at(-1)!)
+    })
+    const without = (id: string) => bo('PATCH', `/tasks/${id}`, { stageId: null })
+
+    await openTeamTree(page, team, pid, 'Shed')
+    for (const id of [house, roof, shed]) await without(id)
+    await bo('PATCH', `/tasks/${door}`, { stageId })
+    await pick(page, 'House', 'Shed')
+    await pickOne(page, 'Move to…', 'Garden')
+    await expect(foot(page)).toContainText('2 tasks moved to Garden')
+    await undo(page)
+    await expect.poll(staged).toEqual([null, null, stageId, null])
+    await expect.poll(() => given).toEqual([door])
+    await expect(foot(page)).toHaveCount(0)
+    expect(await staged()).toEqual([null, null, stageId, null])
+
+    // The same of one, by its own Move to….
+    for (const id of [house, roof]) await ada('PATCH', `/tasks/${id}`, { stageId })
+    await without(door)
+    await openTeamTree(page, team, pid, 'Shed')
+    await openRow(page, 'House')
+    for (const id of [house, roof]) await without(id)
+    await bo('PATCH', `/tasks/${door}`, { stageId })
+    given.length = 0
+    await taskMore(page, 'Move to…')
+    await page
+      .getByRole('dialog', { name: /^Move “/ })
+      .getByRole('option', { name: 'Garden' })
+      .click()
+    await expect(foot(page)).toContainText('Moved to Garden')
+    await undo(page)
+    await expect.poll(() => given).toEqual([door])
+    await expect.poll(staged).toEqual([null, null, stageId, null])
+  })
+
   test('is what a row dragged under another gives back, its own and that one’s', async ({
     page,
     browser,
@@ -535,6 +601,22 @@ test('a repeating task is open again beside the next one, which somebody has cha
     '“Water the plants” is open again. The next one stays too: Bo Berg changed it.',
   )
   expect(await statusOf(ada, id)).toBe('todo')
+
+  // And of several.
+  const paint = await task(ada, pid, 'Paint')
+  const hedge = await task(ada, pid, 'Trim the hedge', { scheduledOn: dayOffset(0), repeat })
+  const following = async () =>
+    (await ada<{ nextId: string | null }>('GET', `/tasks/${hedge}`)).nextId
+  await openTeamTree(page, team, pid, 'Trim the hedge')
+  await pick(page, 'Paint', 'Trim the hedge')
+  await page.getByRole('button', { name: 'Mark done' }).click()
+  await expect(foot(page)).toContainText('2 tasks done')
+  await bo('PATCH', `/tasks/${await following()}`, { title: 'Trim the tree' })
+  await undo(page)
+  await expect(foot(page)).toHaveText(
+    '“Trim the hedge” is open again. The next one stays too: Bo Berg changed it.',
+  )
+  expect([await statusOf(ada, hedge), await statusOf(ada, paint)]).toEqual(['todo', 'todo'])
 })
 
 test('in the private workspace no request says what it left', async ({ page }) => {

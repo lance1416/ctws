@@ -9,7 +9,7 @@ import { useMe } from '../../../../shell/auth'
 import { personInside } from '../../../../shell/teams'
 import { useUndo } from '../../../../platform/ui/undo'
 import { useGroupAction, type Member } from '../../hooks/useGroupAction'
-import { placeOf, stagesUnder } from '../../logic/tree/applyMove'
+import { placeOf, stagesLost, stagesUnder } from '../../logic/tree/applyMove'
 import { finishPlan, topmost } from '../../logic/tree/bulk'
 import { tasksWord } from '../../logic/tasksWord'
 
@@ -143,12 +143,14 @@ export function useBulkSelection({
       )
       await runOverSelection(
         top.map((id) => {
-          const stages = stagesUnder(tasks, id)
+          let stages = stagesUnder(tasks, id)
           let isBack = false
           return {
             id,
             title: tasks.find((t) => t.id === id)?.title ?? '',
-            write: () => moveTask(id, { projectId: to.id, parentId: null }),
+            write: async () => {
+              stages = stagesLost(await moveTask(id, { projectId: to.id, parentId: null }), stages)
+            },
             isAsGiven: (now) => now.projectId === to.id && now.parentId === null,
             back: async (away) => {
               const place = placeOf(tasks, id, projectId, away)

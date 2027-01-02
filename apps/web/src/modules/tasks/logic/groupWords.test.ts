@@ -43,8 +43,12 @@ test('in a team it is named, with who changed it', () => {
 
 test('the next one that stays is said, with who changed it', () => {
   const open = '“Paint” is open again. The next one stays too:'
-  expect(nextKeptWords('Paint', 'Maya')).toBe(`${open} Maya changed it.`)
-  expect(nextKeptWords('Paint', null)).toBe(`${open} somebody else changed it.`)
+  const [maya, unknown] = ['Maya', null].map((by) => ({ title: 'Paint', by }))
+  expect(nextKeptWords([maya!])).toBe(`${open} Maya changed it.`)
+  expect(nextKeptWords([unknown!])).toBe(`${open} somebody else changed it.`)
+  const many = '2 tasks are open again. Their next ones stay too:'
+  expect(nextKeptWords([maya!, maya!])).toBe(`${many} Maya changed them.`)
+  expect(nextKeptWords([maya!, unknown!])).toBe(`${many} others changed them.`)
 })
 
 test('what was not saved is counted, of more than one', () => {

@@ -11,6 +11,7 @@ import {
   WRITE_AWAITS,
   type UntouchedTasks,
 } from '../api'
+import { nextKeptWords } from '../logic/groupWords'
 import { useUndoOfOne } from './useLeftAsIs'
 
 type Row = { id: TaskId; title: string }
@@ -57,7 +58,10 @@ export function useUntouchedActions() {
   const offer = (row: Row) =>
     say.offer({
       said: `Dropped ${row.title}`,
-      undo: () => undoOfOne(row, () => undone.mutateAsync(row)),
+      undo: async () => {
+        const back = await undoOfOne(row, () => undone.mutateAsync(row))
+        if (back?.nextKept) say.note(nextKeptWords([{ title: row.title, by: back.nextKept.by }]))
+      },
     })
   const dropped = useMutation({
     mutationFn: ({ id }: Row) => patchTask(id, { status: 'cancelled' }),

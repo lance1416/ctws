@@ -1,4 +1,4 @@
-import type { TaskId, TaskResponse } from '@ctws/contracts'
+import type { ChangedTaskResponse, TaskId, TaskResponse } from '@ctws/contracts'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { isGone } from '../../../platform/http/gone'
 import { isOffline, offlineRefusal } from '../../../platform/http/online'
@@ -7,7 +7,14 @@ import { useUndo } from '../../../platform/ui/undo'
 import { useShowInInspector } from '../../../shell/inspector'
 import { ROW_WRITES, taskKeys, taskQuery } from '../api'
 import { whyLeft } from './useLeftAsIs'
-import { type LeftAsIs, leftWords, notSavedWords, putBackWords } from '../logic/groupWords'
+import {
+  type LeftAsIs,
+  leftWords,
+  type NextKept,
+  nextKeptWords,
+  notSavedWords,
+  putBackWords,
+} from '../logic/groupWords'
 
 /** One task of a group action. */
 export type Member = {
@@ -17,7 +24,7 @@ export type Member = {
   /** Whether what the action gave it is still so: changed since, an Undo leaves it. */
   isAsGiven: (task: TaskResponse) => boolean
   /** `away` are the members not put back, itself among them. */
-  back: (away: ReadonlySet<TaskId>) => Promise<unknown>
+  back: (away: ReadonlySet<TaskId>) => Promise<ChangedTaskResponse | void>
 }
 
 /**
@@ -65,11 +72,13 @@ export function useGroupAction() {
     const begun = new Set<TaskId>()
     let changed = 0
     const left: (LeftAsIs & { id: TaskId })[] = []
+    const kept: NextKept[] = []
     const write = async (m: Member) => {
       // In a team the write itself asks, under the lock, and hears who it was.
       if (space.team) {
         try {
-          await m.back(away)
+          const back = await m.back(away)
+          if (back?.nextKept) kept.push({ title: m.title, by: back.nextKept.by })
         } catch (e) {
           const why = await whyLeft(qc, m.id, e)
           if (!why) throw e
@@ -96,8 +105,9 @@ export function useGroupAction() {
     await until(members.length, { members: [...members].reverse(), write }, () => {
       if (changed > 0) say.note(putBackWords(members.length - changed, changed))
       const [one] = left
-      if (!one) return
-      const said = leftWords(members.length - left.length, left)
+      const next = kept.length > 0 ? nextKeptWords(kept) : ''
+      if (!one) return next ? say.note(next) : undefined
+      const said = `${leftWords(members.length - left.length, left)} ${next}`.trim()
       if (left.length > 1 || one.why === 'deleted') say.note(said)
       else say.tell(said, { label: 'Open', onPress: () => open({ type: 'task', id: one.id }) })
     })

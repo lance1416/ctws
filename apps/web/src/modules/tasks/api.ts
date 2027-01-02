@@ -271,17 +271,14 @@ export async function patchTask(
     moves.delete(id)
     return back
   }
-  const answer = await keepingReplaced(
-    thing(id),
-    { ...fields, place: { projectId, parentId } },
-    async () => {
-      const task = await send(body)
-      const { projectId: from, parentId: under, ...others } = task.replaced ?? {}
-      return from === undefined || under === undefined
-        ? task
-        : { ...task, replaced: { ...others, place: { projectId: from, parentId: under } } }
-    },
-  )
+  let answer!: ChangedTaskResponse
+  await keepingReplaced(thing(id), { ...fields, place: { projectId, parentId } }, async () => {
+    answer = await send(body)
+    const { projectId: from, parentId: under, ...others } = answer.replaced ?? {}
+    return from === undefined || under === undefined
+      ? answer
+      : { replaced: { ...others, place: { projectId: from, parentId: under } } }
+  })
   const { replaced } = answer
   if (replaced) {
     const { projectId, parentId, stageId } = answer
@@ -293,7 +290,7 @@ export async function patchTask(
     for (const one of replaced.stages ?? [])
       keepReplaced(thing(one.id), { stageId: null }, { stageId: one.stageId })
   }
-  return answer as ChangedTaskResponse
+  return answer
 }
 
 /**

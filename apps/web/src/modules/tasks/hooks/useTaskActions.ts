@@ -292,7 +292,7 @@ export function useTaskActions({
               before.delete(id)
               const title = task!.title
               const back = await takeBack(id, title, { status: was, ...ifStill({ status }) })
-              if (back?.nextKept) say.note(nextKeptWords(title, back.nextKept.by))
+              if (back?.nextKept) say.note(nextKeptWords([{ title, by: back.nextKept.by }]))
             },
           }
         : undefined

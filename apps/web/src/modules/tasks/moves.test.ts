@@ -1,8 +1,9 @@
-import { idFrom, projectId, type TaskId, taskId, workspaceId } from '@ctws/contracts'
+import { idFrom, projectId, stageId, type TaskId, taskId, workspaceId } from '@ctws/contracts'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { call } from '../../platform/http/api'
 import { space } from '../../platform/http/space'
 import { giveOwnBack, moveTask, patchTask } from './api'
+import { stagesLost } from './logic/tree/applyMove'
 
 vi.mock('../../platform/http/api', async (original) => ({ ...(await original()), call: vi.fn() }))
 
@@ -71,4 +72,26 @@ it('what a parent gets back is not taken for a change that was made to it before
   server.mockResolvedValueOnce({})
   await giveOwnBack(first, body)
   expect(sent().body).toEqual(body)
+})
+
+/**
+ * The stages are the server's to say: the page may not know one that another has set, or that one
+ * is gone. Those steps are what gives them back later than the server does by itself.
+ */
+it('the stages that a move took are the ones of its answer', async () => {
+  const [chosen, gone] = [4, 5].map((n) => idFrom(stageId, uuid(n)))
+  const page = [{ id: first, body: { stageId: gone! } }]
+  const was = { projectId: home, parentId: null, beforeId: null }
+  const takes = async (replaced: object | undefined) => {
+    server.mockResolvedValueOnce({ ...left, replaced })
+    return stagesLost(await moveTask(first, there), page)
+  }
+  expect(await takes(was)).toEqual([])
+  expect(await takes({ ...was, stages: [{ id: second, stageId: chosen }] })).toEqual([
+    { id: second, body: { stageId: chosen } },
+  ])
+  // Sent again after its answer was lost, it finds the task where it had put it.
+  expect(await takes({ ...was, projectId: away })).toEqual(page)
+  space.team = null
+  expect(await takes(undefined)).toEqual(page)
 })
