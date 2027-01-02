@@ -11,6 +11,7 @@ import {
 import { queryOptions, useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { isUnread } from '../../platform/http/gone'
 import { call, type CallOptions, everyPage } from '../../platform/http/api'
+import { asReplaced, keepingReplaced } from '../../platform/http/replaced'
 
 /** Live or archived projects, with the counts the server's modules add to each. */
 async function listProjects(archived: boolean, signal: AbortSignal): Promise<ProjectResponse[]> {
@@ -113,7 +114,12 @@ export function updateProject(
   body: UpdateProjectBody,
   how: CallOptions = {},
 ): Promise<ProjectResponse> {
-  return call(api.projects.update, { params: { id }, body }, how)
+  const thing = `project:${id}`
+  const send = (sent: UpdateProjectBody) =>
+    call(api.projects.update, { params: { id }, body: sent }, how)
+  return body.ifStill
+    ? send(asReplaced(thing, body))
+    : keepingReplaced(thing, body, () => send(body))
 }
 
 /**

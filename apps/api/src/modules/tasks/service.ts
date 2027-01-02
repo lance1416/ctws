@@ -1,6 +1,8 @@
 import {
   type CreateTaskBody,
   type DeletedResponse,
+  type ChangedTaskResponse,
+  type madeTaskResponse,
   MAX_TASK_DEPTH,
   type ProjectId,
   type TaskEventType,
@@ -9,6 +11,7 @@ import {
   type TaskId,
   type TaskPosition,
   type UpdateTaskBody,
+  type UserId,
   userId,
   type WorkspaceId,
   projectId,
@@ -183,6 +186,15 @@ export async function becomeParent(tx: Tx, ctx: Actor, parent: Task): Promise<st
   return parent.scheduledOn
 }
 
+type Made = { task: Task; replaced?: z.input<typeof madeTaskResponse>['replaced'] }
+
+/** In a team, what a leaf is before its first subtask, for the Undo of that; of a parent nothing. */
+async function ownOf(tx: Tx, ctx: Actor, parent: Task): Promise<Made['replaced']> {
+  if (!ctx.isTeam || (await childStatuses(tx, parent.id)).length > 0) return undefined
+  const { id, status, scheduledOn } = parent
+  return { parent: { id, status, scheduledOn } }
+}
+
 /**
  * Appends a task after its last sibling. Under a parent it takes the parent's project; the
  * requested project must still be visible, as on move. A repeating one made done or cancelled
@@ -193,21 +205,24 @@ export async function createTask(
   ctx: Actor,
   input: CreateTaskBody,
   cal: Calendar,
-): Promise<Task> {
+): Promise<Made> {
   return db.transaction(async (tx) => {
     await lockTaskTree(tx, ctx.workspaceId)
     const id = input.id ?? newId(taskId)
     const named = { type: 'task', id: input.id, entity: 'Task' } as const
-    if (await madeBefore(tx, ctx, tasks, named)) return getTask(tx, ctx.workspaceId, id)
+    if (await madeBefore(tx, ctx, tasks, named))
+      return { task: await getTask(tx, ctx.workspaceId, id) }
     await assertProjectsVisible(tx, ctx.workspaceId, [input.projectId])
     let projectId = input.projectId
 
     let scheduledOn = input.scheduledOn ?? null
+    let replaced: Made['replaced']
     if (input.parentId) {
       const parent = await lockTask(tx, ctx.workspaceId, input.parentId)
       if (parent.repeat) throw new RepeatTakesNoChildrenError()
       if ((await depthOf(tx, parent.id)) + 1 > MAX_TASK_DEPTH) throw new DepthLimitError()
       projectId = parent.projectId
+      replaced = await ownOf(tx, ctx, parent)
       const handedDown = await becomeParent(tx, ctx, parent)
       if (scheduledOn === null) scheduledOn = handedDown
     }
@@ -268,7 +283,7 @@ export async function createTask(
     const next = closed ? await comeRound(tx, ctx, row!, cal) : null
     await settleAncestors(tx, ctx, row!.parentId)
     if (row!.notes) await syncMentions(tx, ctx, { type: 'task', id: row!.id }, 'notes', row!.notes)
-    return next ? { ...row!, nextId: next } : row!
+    return { task: next ? { ...row!, nextId: next } : row!, replaced }
   })
 }
 
@@ -331,11 +346,11 @@ const assertTaskStill = (
   )
 
 /**
- * Throws when somebody else has changed the task or any under it, or put one there. How a task
- * repeats and its notes are not in the log, so who changed each last is asked too. That its person
- * has left is no change to it.
+ * Who else has changed the task or any under it, or put one there, last. How a task repeats and its
+ * notes are not in the log, so who changed each last is asked too. That its person has left is no
+ * change to it.
  */
-async function assertUntouched(tx: Tx, ctx: Actor, id: TaskId): Promise<void> {
+async function otherOn(tx: Tx, ctx: Actor, id: TaskId): Promise<UserId | null> {
   const [other] = rowsOf(
     await tx.execute(sql`
       with recursive under(id) as (
@@ -354,13 +369,80 @@ async function assertUntouched(tx: Tx, ctx: Actor, id: TaskId): Promise<void> {
       select by from done where by <> ${ctx.by} order by at desc limit 1`),
     z.object({ by: userId }),
   )
-  if (other) throw new ChangedSinceError(await nameOfOther(tx, ctx, other.by))
+  return other?.by ?? null
+}
+
+/** Throws when somebody else has done that. */
+async function assertUntouched(tx: Tx, ctx: Actor, id: TaskId): Promise<void> {
+  const other = await otherOn(tx, ctx, id)
+  if (other) throw new ChangedSinceError(await nameOfOther(tx, ctx, other))
+}
+
+type Changed = { task: Task } & Pick<ChangedTaskResponse, 'replaced' | 'nextKept'>
+
+/** What a PATCH is about to replace of a task, locked as it is. */
+async function replacedBy(
+  tx: Tx,
+  ctx: Actor,
+  before: Task,
+  body: UpdateTaskBody,
+): Promise<NonNullable<Changed['replaced']>> {
+  const was = { ...before, dueAt: isoOrNull(before.dueAt) }
+  const fields = (
+    ['title', 'status', 'scheduledOn', 'dueAt', 'stageId', 'repeat', 'assigneeId'] as const
+  ).filter((field) => body[field] !== undefined)
+  const own = Object.fromEntries(fields.map((field) => [field, was[field]]))
+  if (body.projectId === undefined) return own
+  const { id, projectId, parentId } = before
+  const [next] = await tx
+    .select({ id: tasks.id })
+    .from(tasks)
+    .where(
+      and(
+        siblingsOf(before),
+        or(gt(tasks.rank, before.rank), and(eq(tasks.rank, before.rank), gt(tasks.id, id))),
+      ),
+    )
+    .orderBy(asc(tasks.rank), asc(tasks.id))
+    .limit(1)
+  const parent =
+    body.parentId && body.parentId !== parentId
+      ? await ownOf(tx, ctx, await lockTask(tx, ctx.workspaceId, body.parentId))
+      : undefined
+  const staged = await stagesIn(tx, ctx, await descendantsOf(tx, id))
+  return {
+    ...own,
+    projectId,
+    parentId,
+    beforeId: next?.id ?? null,
+    ...(staged.length > 0 && {
+      stages: staged.flatMap((one) => (one.stageId ? [{ id: one.id, stageId: one.stageId }] : [])),
+    }),
+    ...parent,
+  }
+}
+
+/**
+ * Of a repeating task opened again whose next one stays: who else has changed that, or put a task
+ * under it. Nobody else, and it is not said: what the person did to it himself he knows.
+ */
+async function whoKeptNext(
+  tx: Tx,
+  ctx: Actor,
+  before: Task,
+  after: Task,
+): Promise<Changed['nextKept']> {
+  const wasFinished = before.status === 'done' || before.status === 'cancelled'
+  const isOpen = after.status !== 'done' && after.status !== 'cancelled'
+  if (!wasFinished || !isOpen || after.nextId === null) return undefined
+  const other = await otherOn(tx, ctx, after.nextId)
+  return other ? { by: await nameOfOther(tx, ctx, other) } : undefined
 }
 
 /**
  * Applies a PATCH in one transaction: the move first, when it names a position, then the task's
  * own fields. A refused move leaves the fields as they were. A `save` that this editor has since
- * replaced, or sent already, writes nothing.
+ * replaced, or sent already, writes nothing. In a team it says what it replaced, for its Undo.
  */
 export async function updateTask(
   db: Db,
@@ -369,17 +451,21 @@ export async function updateTask(
   body: UpdateTaskBody,
   cal: Calendar,
   save: Save | null = null,
-): Promise<Task> {
+): Promise<Changed> {
   const { projectId, parentId, beforeId, afterId, ifStill, ...fields } = body
   return againOnDeadlock(() =>
     db.transaction(async (tx) => {
       const mark = await markOf(tx, ctx.workspaceId, save)
-      if (mark.isLate) return getTask(tx, ctx.workspaceId, id)
-      if (ifStill) {
+      if (mark.isLate) return { task: await getTask(tx, ctx.workspaceId, id) }
+      let before: Task | null = null
+      if (ctx.isTeam || ifStill) {
         // In the order in which a move takes them.
         if (projectId !== undefined) await lockTaskTree(tx, ctx.workspaceId)
-        await assertTaskStill(tx, ctx, await lockTask(tx, ctx.workspaceId, id), ifStill, body)
+        before = await lockTask(tx, ctx.workspaceId, id)
+        if (ifStill) await assertTaskStill(tx, ctx, before, ifStill, body)
       }
+      const replaced =
+        before && ctx.isTeam && !ifStill ? await replacedBy(tx, ctx, before, body) : undefined
       const moved =
         projectId !== undefined && parentId !== undefined
           ? await moveTask(
@@ -395,7 +481,14 @@ export async function updateTask(
           ? await editTask(tx, ctx, id, fields, cal, mark.of(id).last)
           : moved
       await mark.written(id)
-      return task
+      if (!before || !ctx.isTeam) return { task }
+      // A stage goes with a move to another project alone.
+      const { stages, ...others } = replaced ?? {}
+      return {
+        task,
+        replaced: stages && task.projectId !== before.projectId ? { ...others, stages } : others,
+        nextKept: await whoKeptNext(tx, ctx, before, task),
+      }
     }),
   )
 }
@@ -707,6 +800,15 @@ async function moveTask(
   return updated!
 }
 
+/** The live tasks beside one at a place, itself not among them. */
+const siblingsOf = ({ id, projectId, parentId }: Pick<Task, 'id' | 'projectId' | 'parentId'>) =>
+  and(
+    eq(tasks.projectId, projectId),
+    parentId === null ? isNull(tasks.parentId) : eq(tasks.parentId, parentId),
+    isNull(tasks.deletedAt),
+    ne(tasks.id, id),
+  )
+
 /**
  * The rank for the slot: `beforeId` lands ahead of that sibling, `afterId` behind it, neither at
  * the end. Only the moved row is written, never its siblings. An Undo names a sibling from before:
@@ -723,12 +825,7 @@ async function rankFor(
   },
 ): Promise<string> {
   const { id, destProjectId, destParentId, input } = args
-  const siblings = and(
-    eq(tasks.projectId, destProjectId),
-    destParentId === null ? isNull(tasks.parentId) : eq(tasks.parentId, destParentId),
-    isNull(tasks.deletedAt),
-    ne(tasks.id, id),
-  )
+  const siblings = siblingsOf({ id, projectId: destProjectId, parentId: destParentId })
 
   const neighbourId = input.beforeId ?? input.afterId
   if (neighbourId === undefined) {

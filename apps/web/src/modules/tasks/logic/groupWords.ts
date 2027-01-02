@@ -13,7 +13,10 @@ export function putBackWords(back: number, changed: number): string {
  * or deleted the place it came from; or the server refuses for another reason.
  */
 export type WhyLeft =
-  { why: 'changed'; by: string | null } | { why: 'deleted' | 'place' | 'refused' }
+  | { why: 'changed'; by: string | null }
+  | { why: 'deleted' | 'place' }
+  /** `because` in the server's words. */
+  | { why: 'refused'; because: string }
 export type LeftAsIs = { title: string } & WhyLeft
 
 /** What a title keeps in a line that goes on after it. */
@@ -23,6 +26,22 @@ const quoted = (title: string) =>
 
 /** What the foot says as the task that is open was deleted by somebody else. */
 export const deletedByOther = (title: string) => `${quoted(title)} was deleted.`
+
+/** A refusal's own words, which may come without their full stop. */
+const sentence = (words: string) => (words.endsWith('.') ? words : `${words}.`)
+
+/**
+ * Repeating tasks are open again, and the next one that each had made stays, as somebody else has
+ * changed that, `by` where that is known.
+ */
+export type NextKept = { title: string; by: string | null }
+export function nextKeptWords(kept: readonly NextKept[]): string {
+  const [{ title, by }] = kept as [NextKept]
+  if (kept.length === 1)
+    return `${quoted(title)} is open again. The next one stays too: ${by ?? 'somebody else'} changed it.`
+  const who = kept.every((one) => one.by === by) ? by : null
+  return `${tasksWord(kept.length)} are open again. Their next ones stay too: ${who ?? 'others'} changed them.`
+}
 
 /** That, of one task. */
 export function leftOne(left: LeftAsIs): string {
@@ -37,7 +56,7 @@ export function leftOne(left: LeftAsIs): string {
     case 'place':
       return `${title} stays where it is: the place it came from was deleted.`
     case 'refused':
-      return `${title} stays as it is.`
+      return [`${title} stays as it is.`, left.because && sentence(left.because)].join(' ').trim()
   }
 }
 

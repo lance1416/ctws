@@ -47,11 +47,19 @@ export const projectRoutes: FastifyPluginAsyncZod<{
     }),
 
     on(api.projects.update, async (req) => {
-      const changed = await updateProject(app.db, actorOf(req), req.params.id, req.body)
-      return toProjectResponse(
-        await getProjectRow(app.db, changed.workspaceId, changed.id, columns),
-        await listStages(app.db, changed.workspaceId, changed.id),
+      const { project, ...said } = await updateProject(
+        app.db,
+        actorOf(req),
+        req.params.id,
+        req.body,
       )
+      return {
+        ...toProjectResponse(
+          await getProjectRow(app.db, project.workspaceId, project.id, columns),
+          await listStages(app.db, project.workspaceId, project.id),
+        ),
+        ...said,
+      }
     }),
 
     on(api.projects.putStages, async (req) => {

@@ -1,25 +1,26 @@
-import { ifStill, unlessOthers } from '../../../../platform/http/ifStill'
+import { unlessOthers } from '../../../../platform/http/ifStill'
 import { isOffline, OFFLINE_WHY, offlineRefusal } from '../../../../platform/http/online'
 import { refusalText } from '../../../../platform/http/retry'
+import { space } from '../../../../platform/http/space'
 import { useUndo } from '../../../../platform/ui/undo'
 import { type DragEndEvent } from '@dnd-kit/core'
 import {
+  type MadeTaskResponse,
   type ProjectId,
   type TaskId,
   type TaskPosition,
-  type UpdateTaskBody,
 } from '@ctws/contracts'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
+  giveOwnBack,
   type Left,
   moveTask,
-  patchTask,
   type ProjectTasks,
   projectTasksQuery,
   ROW_WRITES,
 } from '../../api'
 import { useUndoOfOne } from '../../hooks/useLeftAsIs'
-import { applyMove, leftBy, lostWords, ownBefore, placeOf } from '../../logic/tree/applyMove'
+import { applyMove, giveBack, lostWords, ownBefore, placeOf } from '../../logic/tree/applyMove'
 import { planDrop } from '../../logic/tree/drop'
 import { blockLength, type FlatRow } from '../../logic/tree/flatten'
 import { INDENT_PX } from '../TaskRowParts'
@@ -27,7 +28,15 @@ import type { useCollapsed } from './useCollapsed'
 
 /** A move back: where the move had left the task, and whether it has gone through. */
 type Undoing = { left: Left; isDone: boolean }
-type Moving = { id: TaskId; body: TaskPosition; unfolded?: TaskId; undo?: Undoing }
+/** What the move answered, for its Undo; none yet, or its answer was lost. */
+type Answered = { as?: MadeTaskResponse }
+type Moving = {
+  id: TaskId
+  body: TaskPosition
+  unfolded?: TaskId
+  answered?: Answered
+  undo?: Undoing
+}
 
 /** Why a drop is not taken, as the tree says it. */
 export const REFUSED = {
@@ -81,9 +90,10 @@ export function useTreeMove({
   const undoOfOne = useUndoOfOne()
   const key = projectTasksQuery(projectId).queryKey
   const move = useMutation({
-    mutationFn: async ({ id, body, undo }: Moving) => {
-      await moveTask(id, body, undo?.left)
+    mutationFn: async ({ id, body, undo, answered }: Moving) => {
+      const as = await moveTask(id, body, undo?.left)
       if (undo) undo.isDone = true
+      if (answered) answered.as = as
     },
     onMutate: async ({ id, body, unfolded }) => {
       await qc.cancelQueries({ queryKey: key })
@@ -109,16 +119,16 @@ export function useTreeMove({
   // leaf with the status its subtask left it and no plan, not with its own.
   const restore = useMutation({
     mutationFn: async ({
-      id,
-      body,
+      own,
       after,
     }: {
-      id: TaskId
-      body: UpdateTaskBody
+      /** Asked once the move is answered, which an Undo does not wait for. */
+      own: () => ReturnType<typeof giveBack>
       after: Undoing
     }) => {
+      const back = own()
       // The move back was refused: the task has its subtask still, or is somebody else's work now.
-      if (after.isDone) await unlessOthers(patchTask(id, body))
+      if (back && after.isDone) await unlessOthers(giveOwnBack(back.id, back.body))
     },
     scope: ROW_WRITES,
     // The undo says it failed.
@@ -162,7 +172,8 @@ export function useTreeMove({
     const lost = ownBefore(before, plan.parentId)
     const moved = before.find((t) => t.id === draggedId)
     const changed = moved ? lostWords(before, plan.parentId, moved.status) : null
-    move.mutate({ id: draggedId, body, ...(unfolded ? { unfolded } : {}) })
+    const answered: Answered = {}
+    move.mutate({ id: draggedId, body, answered, ...(unfolded ? { unfolded } : {}) })
     if (back)
       say.offer({
         said: changed ? `Moved. ${changed}` : 'Moved',
@@ -176,10 +187,9 @@ export function useTreeMove({
           await undoOfOne({ id: draggedId, title: moved?.title ?? '' }, () =>
             Promise.all([
               move.mutateAsync({ id: draggedId, body: back, undo }),
-              lost &&
+              (lost || space.team) &&
                 restore.mutateAsync({
-                  id: lost.id,
-                  body: { ...lost.body, ...ifStill(leftBy(moved!.status)) },
+                  own: () => giveBack(answered.as ?? { status: moved!.status }, lost),
                   after: undo,
                 }),
             ]),

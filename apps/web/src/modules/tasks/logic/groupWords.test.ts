@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { leftWords, notSavedWords, putBackWords } from './groupWords'
+import { leftOne, leftWords, nextKeptWords, notSavedWords, putBackWords } from './groupWords'
 
 test('what an Undo left as it was is counted', () => {
   expect(putBackWords(5, 3)).toBe('5 put back, 3 changed since')
@@ -18,9 +18,11 @@ test('in a team it is named, with who changed it', () => {
   expect(leftWords(2, [{ title: 'Paint', why: 'place' }])).toBe(
     '2 put back. “Paint” stays where it is: the place it came from was deleted.',
   )
-  expect(leftWords(0, [{ title: 'Paint', why: 'refused' }])).toBe(
-    'Nothing put back. “Paint” stays as it is.',
+  const because = 'That person is not in this team'
+  expect(leftWords(0, [{ title: 'Paint', why: 'refused', because }])).toBe(
+    `Nothing put back. “Paint” stays as it is. ${because}.`,
   )
+  expect(leftOne({ title: 'Paint', why: 'refused', because: '' })).toBe('“Paint” stays as it is.')
   expect(leftWords(1, [paint, { title: 'Draw', why: 'place' }])).toBe(
     '1 put back. 2 tasks stay as they are.',
   )
@@ -37,6 +39,16 @@ test('in a team it is named, with who changed it', () => {
   expect(leftWords(1, [paint, { ...paint, by: 'Cy' }])).toBe(
     '1 put back. 2 tasks were changed after you.',
   )
+})
+
+test('the next one that stays is said, with who changed it', () => {
+  const open = '“Paint” is open again. The next one stays too:'
+  const [maya, unknown] = ['Maya', null].map((by) => ({ title: 'Paint', by }))
+  expect(nextKeptWords([maya!])).toBe(`${open} Maya changed it.`)
+  expect(nextKeptWords([unknown!])).toBe(`${open} somebody else changed it.`)
+  const many = '2 tasks are open again. Their next ones stay too:'
+  expect(nextKeptWords([maya!, maya!])).toBe(`${many} Maya changed them.`)
+  expect(nextKeptWords([maya!, unknown!])).toBe(`${many} others changed them.`)
 })
 
 test('what was not saved is counted, of more than one', () => {

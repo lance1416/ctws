@@ -71,7 +71,8 @@ export function useInlineAdd({
       // Only this list is waited for: the next Enter must not wait on unrelated refetches.
       await refresh(['task'], [taskKeys.list(projectId)])
       setError(null)
-      sayAdded({ id: made.id, projectId, parentId, status: NEW_TASK_STATUS }, before)
+      const { replaced } = made
+      sayAdded({ id: made.id, projectId, parentId, status: NEW_TASK_STATUS, replaced }, before)
       return true
     } catch (e) {
       setError(problemText(e) ?? 'Couldn’t create. Press Enter to try again.')

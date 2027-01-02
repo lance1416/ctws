@@ -17,6 +17,7 @@ import {
   noteText,
   ifStillOf,
   patchOf,
+  replacedOf,
   titleText,
   viewQuery,
 } from './common'
@@ -269,6 +270,9 @@ export type MeetingSeries = z.infer<typeof meetingSeries>
 
 /** What a change to a whole series is known by, to undo it; null where its fields say it all. */
 export const changedAs = { change: z.uuid().nullable() }
+/** A change of a series answers, in a team, what its own fields were, whatever date it names. */
+const seriesReplaced = replacedOf(teamsFields)
+export const changedSeries = meetingSeries.extend({ ...changedAs, ...seriesReplaced })
 export const takeBackBody = z.object({ change: z.uuid() })
 
 /** One occurrence of a meeting, as every read returns it. */
@@ -299,6 +303,10 @@ export const meetingOccurrence = z.object({
   deletedAttendees: z.array(z.object({ id: personId, name: z.string() })),
 })
 export type MeetingOccurrence = z.infer<typeof meetingOccurrence>
+
+export const changedOccurrence = meetingOccurrence.extend(replacedOf(occurrenceValues))
+/** The first of a series that takes over, or of the series itself where all of it was changed. */
+export const continuedSeries = meetingOccurrence.extend({ ...changedAs, ...seriesReplaced })
 
 type OccurrenceName = Pick<MeetingOccurrence, 'meetingId' | 'recurrenceId'>
 

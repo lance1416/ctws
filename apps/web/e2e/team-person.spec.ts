@@ -393,6 +393,46 @@ test.describe('whose a task is', () => {
     expect(await h.personOf(id)).toBe('苏晴')
   })
 
+  test('the Undo of one gives it to who had it, though the page did not show that', async ({
+    page,
+    newContext,
+  }) => {
+    const h = await harbour(page, async () => (await newContext()).newPage())
+    const id = await h.task('Draw the boss room')
+    await openTeamTree(page, h, 'Draw the boss room')
+    await h.asOwen('PATCH', `/tasks/${id}`, { assigneeId: h.idOf('Owen') })
+    const own = personIn(row(page, 'Draw the boss room'))
+    await own.click()
+    await choose(page, /Maya Lindqvist/)
+    await expect(foot(page)).toContainText('Assigned to Maya Lindqvist')
+    await foot(page).getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(() => h.personOf(id)).toBe('Owen Park')
+    await expect(own).toHaveText(/Owen$/)
+  })
+
+  test('the Undo of one says which task stays when the person before has left', async ({
+    page,
+    newContext,
+  }) => {
+    const h = await harbour(page, async () => (await newContext()).newPage())
+    const id = await h.task('Footsteps on stone', { assigneeId: h.idOf('Owen') })
+    await openTeamTree(page, h, 'Footsteps on stone')
+    await personIn(row(page, 'Footsteps on stone')).click()
+    await choose(page, /Maya Lindqvist/)
+    await expect(foot(page)).toContainText('Assigned to Maya Lindqvist')
+    await expect.poll(() => h.personOf(id)).toBe('Maya Lindqvist')
+    await h.asOwen('POST', '/teams/this/leave')
+    await foot(page).getByRole('button', { name: 'Undo' }).click()
+    await expect(foot(page)).toContainText(
+      '“Footsteps on stone” stays as it is. That person is not in this team.',
+    )
+    await expect(foot(page).getByRole('button', { name: 'Try again' })).toHaveCount(0)
+    expect(await h.personOf(id)).toBe('Maya Lindqvist')
+    await foot(page).getByRole('button', { name: 'Open' }).click()
+    const opened = page.getByRole('complementary', { name: 'Inspector' })
+    await expect(opened).toContainText('Footsteps on stone')
+  })
+
   test('who has left is not asked for by a new one that was put away', async ({
     page,
     newContext,

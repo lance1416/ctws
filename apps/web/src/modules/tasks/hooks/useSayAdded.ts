@@ -1,10 +1,10 @@
-import type { ProjectId, TaskId, TaskResponse, TaskStatus } from '@ctws/contracts'
+import type { MadeTaskResponse, ProjectId, TaskId, TaskResponse, TaskStatus } from '@ctws/contracts'
 import { isGone } from '../../../platform/http/gone'
-import { ifStill, unlessOthers } from '../../../platform/http/ifStill'
+import { unlessOthers } from '../../../platform/http/ifStill'
 import { useUndo } from '../../../platform/ui/undo'
 import { useRefresh } from '../../../shell/registry'
-import { patchTask, taskKeys, unmakeTask } from '../api'
-import { leftBy, lostWords, ownBefore } from '../logic/tree/applyMove'
+import { giveOwnBack, taskKeys, unmakeTask } from '../api'
+import { giveBack, lostWords, ownBefore } from '../logic/tree/applyMove'
 
 /**
  * Says what a new subtask took from the task it is under, its plan or its status, and offers all of
@@ -15,12 +15,15 @@ export function useSayAdded() {
   const say = useUndo()
   const refresh = useRefresh()
   return (
-    made: { id: TaskId; projectId: ProjectId; parentId: TaskId | null; status: TaskStatus },
+    made: { id: TaskId; projectId: ProjectId; parentId: TaskId | null; status: TaskStatus } & Pick<
+      MadeTaskResponse,
+      'replaced'
+    >,
     before: readonly TaskResponse[],
     said?: string,
   ) => {
     const changed = lostWords(before, made.parentId, made.status)
-    const lost = changed ? ownBefore(before, made.parentId) : null
+    const own = giveBack(made, changed ? ownBefore(before, made.parentId) : null)
     const words = changed ? `Added. ${changed}` : said
     if (!words) return
     let isTaken = false
@@ -34,8 +37,7 @@ export function useSayAdded() {
             if (!isGone(e)) throw e
           })
         isTaken = true
-        if (lost)
-          await unlessOthers(patchTask(lost.id, { ...lost.body, ...ifStill(leftBy(made.status)) }))
+        if (own) await unlessOthers(giveOwnBack(own.id, own.body))
         await refresh(['task'], [taskKeys.list(made.projectId)])
       },
     })

@@ -73,6 +73,12 @@ const seenBy = async (
 const taskFor = async (q: Queryable, req: FastifyRequest, task: Task) =>
   toTaskResponse(task, await seenBy(q, req, [task]))
 
+/** What a write says besides the task, where there is something. */
+const saidOf = <T extends object>(said: T): Partial<T> =>
+  Object.fromEntries(
+    Object.entries(said).filter(([, v]) => v && Object.keys(v as object).length > 0),
+  ) as Partial<T>
+
 export const taskRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = async (
   app,
   { registry },
@@ -277,9 +283,10 @@ export const taskRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
       }
     }),
 
-    on(api.tasks.create, async (req) =>
-      taskFor(app.db, req, await createTask(app.db, actorOf(req), req.body, calendarOf(req))),
-    ),
+    on(api.tasks.create, async (req) => {
+      const made = await createTask(app.db, actorOf(req), req.body, calendarOf(req))
+      return { ...(await taskFor(app.db, req, made.task)), ...saidOf({ replaced: made.replaced }) }
+    }),
 
     on(api.tasks.get, async (req) =>
       taskFor(app.db, req, await getTask(app.db, currentUser(req).workspaceId, req.params.id)),
@@ -288,7 +295,7 @@ export const taskRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
     on(
       api.tasks.update,
       async (req) => {
-        const task = await updateTask(
+        const { task, ...said } = await updateTask(
           app.db,
           actorOf(req),
           req.params.id,
@@ -296,7 +303,7 @@ export const taskRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
           calendarOf(req),
           saveOf(req.headers[SAVE_HEADER]),
         )
-        return taskFor(app.db, req, task)
+        return { ...(await taskFor(app.db, req, task)), ...saidOf(said) }
       },
       LONG_SAVE,
     ),

@@ -1,6 +1,8 @@
 import {
   type ObjectType,
   api,
+  type ChangedTaskResponse,
+  type MadeTaskResponse,
   type DeletedResponse,
   type ProjectId,
   type ResponseOf,
@@ -12,6 +14,7 @@ import {
 import { keepPreviousData, queryOptions } from '@tanstack/react-query'
 import { call, type CallOptions } from '../../platform/http/api'
 import { ifStill } from '../../platform/http/ifStill'
+import { asReplaced, keepingReplaced, keepReplaced } from '../../platform/http/replaced'
 import { space } from '../../platform/http/space'
 import type { CreateTaskForm } from './logic/taskForm'
 import { takesOff, type Written } from './logic/ownWrites'
@@ -215,7 +218,7 @@ export function removeDependency(id: TaskId, blockerId: TaskId): Promise<void> {
 }
 
 /** Without a `status` the server files the task under `todo`. */
-export function createTask(body: CreateTaskForm): Promise<TaskResponse> {
+export function createTask(body: CreateTaskForm): Promise<MadeTaskResponse> {
   const made = call(api.tasks.create, { body })
   return body.parentId ? takesOff(body.parentId, ['children'], made) : made
 }
@@ -226,18 +229,87 @@ export function relateTask(id: TaskId, to: { type: ObjectType; id: string }): Pr
   return call(api.relations.create, { body: { from: { type: 'task', id }, to, note } })
 }
 
-export function patchTask(
+/** The last move of each task by this page, for its Undo: what came after it and what it left. */
+const moves = new Map<TaskId, { n: number; beforeId: TaskId | null; left: Left }>()
+let moved = 0
+
+/** The one that a moved task stood before, or the next one still there if that went with it. */
+function stoodBefore(id: TaskId): Pick<TaskPosition, 'beforeId'> {
+  let move = moves.get(id)
+  while (move?.beforeId) {
+    const after = moves.get(move.beforeId)
+    if (!after || after.n < move.n) return { beforeId: move.beforeId }
+    move = after
+  }
+  return {}
+}
+
+/** In a team, an Undo (`ifStill`) gives back what its own action replaced. */
+export async function patchTask(
   id: TaskId,
   body: UpdateTaskBody,
   how?: CallOptions,
-): Promise<TaskResponse> {
-  const write = takesOff(
-    id,
-    Object.keys(body) as Written[],
-    call(api.tasks.update, { params: { id }, body }, how),
-  )
+): Promise<ChangedTaskResponse> {
+  const write = takesOff(id, Object.keys(body) as Written[], patched(id, body, how))
   return body.parentId ? takesOff(body.parentId, ['children'], write) : write
 }
+
+async function patched(
+  id: TaskId,
+  body: UpdateTaskBody,
+  how?: CallOptions,
+): Promise<ChangedTaskResponse> {
+  const send = (sent: UpdateTaskBody) => call(api.tasks.update, { params: { id }, body: sent }, how)
+  const thing = (of: TaskId) => `task:${of}`
+  const { projectId, parentId, beforeId: _before, afterId: _after, ifStill: left, ...fields } = body
+  if (projectId === undefined || parentId === undefined)
+    return left
+      ? send(asReplaced(thing(id), body))
+      : keepingReplaced(thing(id), body, () => send(body))
+
+  // Only together do the two say where a task is.
+  if (left) {
+    const page = { place: { projectId, parentId } }
+    const { place } = asReplaced(thing(id), {
+      ...page,
+      ifStill: { place: { projectId: left.projectId, parentId: left.parentId } },
+    })
+    const move = moves.get(id)
+    const isKnown = place !== page.place && move
+    const back = await send(
+      isKnown ? { ...fields, ...place, ...stoodBefore(id), ifStill: move.left } : body,
+    )
+    moves.delete(id)
+    return back
+  }
+  let answer!: ChangedTaskResponse
+  await keepingReplaced(thing(id), { ...fields, place: { projectId, parentId } }, async () => {
+    answer = await send(body)
+    const { projectId: from, parentId: under, ...others } = answer.replaced ?? {}
+    return from === undefined || under === undefined
+      ? answer
+      : { replaced: { ...others, place: { projectId: from, parentId: under } } }
+  })
+  const { replaced } = answer
+  if (replaced) {
+    const { projectId, parentId, stageId } = answer
+    moves.set(id, {
+      n: ++moved,
+      beforeId: replaced.beforeId ?? null,
+      left: { projectId, parentId, stageId },
+    })
+    for (const one of replaced.stages ?? [])
+      keepReplaced(thing(one.id), { stageId: null }, { stageId: one.stageId })
+  }
+  return answer
+}
+
+/**
+ * What a task had of its own before its first subtask, once the Undo has taken that away.
+ * It was no change of the page's own to it, so it is written as said.
+ */
+export const giveOwnBack = (id: TaskId, body: UpdateTaskBody): Promise<ChangedTaskResponse> =>
+  takesOff(id, Object.keys(body) as Written[], call(api.tasks.update, { params: { id }, body }))
 
 /** Where a move left a task, as its Undo says it: the place among others is not of it. */
 export type Left = Pick<TaskResponse, 'projectId' | 'parentId' | 'stageId'>
@@ -246,9 +318,11 @@ export type Left = Pick<TaskResponse, 'projectId' | 'parentId' | 'stageId'>
  * A move is a PATCH that names where the task lands; the server keeps the tree whole. `left` is for
  * the Undo of one.
  */
-export function moveTask(id: TaskId, position: TaskPosition, left?: Left): Promise<TaskResponse> {
-  return patchTask(id, { ...position, ...(left && ifStill(left)) })
-}
+export const moveTask = (
+  id: TaskId,
+  position: TaskPosition,
+  left?: Left,
+): Promise<ChangedTaskResponse> => patchTask(id, { ...position, ...(left && ifStill(left)) })
 
 /** A repeating one with `keep` is skipped and its series goes on; `stop` makes it the last. */
 export function deleteTask(id: TaskId, series: 'keep' | 'stop' = 'stop'): Promise<DeletedResponse> {

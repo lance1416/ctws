@@ -20,6 +20,7 @@ import { useGroupAction } from './useGroupAction'
 import { useUndoOfOne } from './useLeftAsIs'
 import { markFresh } from '../logic/freshNext'
 import { repeatBase } from '../logic/repeat'
+import { nextKeptWords } from '../logic/groupWords'
 import { tasksWord } from '../logic/tasksWord'
 import { isFinished, REOPEN, reopenedTo, type StatusMove } from '../logic/status'
 import { patchTask, type ProjectTasks, ROW_WRITES, taskChanges, taskKeys } from '../api'
@@ -184,6 +185,7 @@ export function useTaskActions({
       const task = await patchTask(id, body)
       // A repeating task finished made its next one: it is tinted where it appears.
       if (body.status && isFinished(body.status) && task.nextId) markFresh(task.nextId)
+      return task
     },
     onMutate: async (edit) => {
       await still([edit.id])
@@ -286,9 +288,11 @@ export function useTaskActions({
             said: finishing
               ? `${status === 'done' ? 'Done' : 'Cancelled'}${comesBack(task!)}`
               : 'Status changed',
-            undo: () => {
+            undo: async () => {
               before.delete(id)
-              return takeBack(id, task!.title, { status: was, ...ifStill({ status }) })
+              const title = task!.title
+              const back = await takeBack(id, title, { status: was, ...ifStill({ status }) })
+              if (back?.nextKept) say.note(nextKeptWords([{ title, by: back.nextKept.by }]))
             },
           }
         : undefined
