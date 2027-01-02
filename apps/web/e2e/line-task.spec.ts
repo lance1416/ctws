@@ -68,6 +68,71 @@ test('Ctrl Shift Enter makes the line a task, and the foot opens it', async ({ p
   await expect(page.getByRole('complementary', { name: 'Inspector' })).toContainText('Ask Sam')
 })
 
+for (const when of ['before the editor has arrived', 'in the editor'])
+  test(`the key pressed ${when} waits for the projects to be known`, async ({ page }) => {
+    await registerFreshUser(page)
+    const { id } = await apiPost(page, '/notes', { title: 'Prep', body: '' })
+    const hold = async (url: RegExp) => {
+      let release = () => {}
+      const held = new Promise<void>((r) => (release = r))
+      await page.route(url, async (route) => {
+        await held
+        await route.continue()
+      })
+      return release
+    }
+    const arrive = await hold(/MarkdownEditor/)
+    const tell = await hold(/\/api\/v1\/projects(\?|$)/)
+    await page.goto(`/notes/${id}`)
+    await page.locator('textarea[aria-label="Note"]').click()
+    await page.keyboard.type('Buy boxes')
+    const text = page.locator('.cm-content[aria-label="Note"]')
+    if (when === 'in the editor') {
+      arrive()
+      await expect(text).toBeFocused()
+    }
+    await page.keyboard.press('ControlOrMeta+Shift+Enter')
+    arrive()
+    await expect(text).toBeFocused()
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('Then rest')
+    tell()
+    await expect.poll(() => names(page)).toEqual(['Buy boxes'])
+    await expect
+      .poll(async () => {
+        const res = await page.request.get(`/api/v1/notes/${id}`, { headers: WEB })
+        return ((await res.json()) as { body: string }).body
+      })
+      .toMatch(/^Buy boxes \[@Buy boxes\]\(ctws:\/\/task\/[\da-f-]{36}\)\nThen rest$/)
+  })
+
+test('with the projects unread the key says so, and Try again reads them', async ({ page }) => {
+  await registerFreshUser(page)
+  const { id } = await apiPost(page, '/notes', { title: 'Prep', body: 'Buy boxes' })
+  let isDown = true
+  let reads = 0
+  await page.route(/\/api\/v1\/projects(\?|$)/, (route) => {
+    reads += 1
+    return isDown ? route.fulfill({ status: 500 }) : route.continue()
+  })
+  await page.goto(`/notes/${id}`)
+  await page.locator('.cm-content[aria-label="Note"]').click()
+  await page.keyboard.press('ControlOrMeta+Shift+Enter')
+  const again = page.getByRole('button', { name: 'Try again', exact: true })
+  await expect(page.getByText('Couldn’t save')).toBeVisible({ timeout: 15_000 })
+  // Still unread, it says so again: each read is tried twice before it has failed.
+  const before = reads
+  await again.click()
+  await expect.poll(() => reads, { timeout: 15_000 }).toBe(before + 2)
+  await expect(page.getByText('Couldn’t save')).toBeVisible({ timeout: 15_000 })
+  expect(await names(page)).toEqual([])
+  isDown = false
+  await again.click()
+  await expect(page.getByText('Task added to Inbox')).toBeVisible()
+  await expect.poll(() => names(page)).toEqual(['Buy boxes'])
+  await expect(editor(page).getByRole('button', { name: 'Task: Buy boxes' })).toBeVisible()
+})
+
 test('the grip beside the line makes it a task, a heading, a list, or nothing', async ({
   page,
 }) => {

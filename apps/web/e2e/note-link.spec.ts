@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { apiPost, makeProject, makeTask, registerFreshUser } from './helpers'
+import { apiPost, makeProject, makeTask, registerFreshUser, serverTasks } from './helpers'
 
 /**
  * The link button of a note, and Ctrl Shift K: they ask for the address and the name, and what is
@@ -138,6 +138,90 @@ test('on a computer it is over full screen too', async ({ page }) => {
   await page.keyboard.press('Escape')
   await expect(address(page)).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Leave full screen' })).toBeVisible()
+})
+
+/** Full screen with the editor's code held back, so its text box stands in till `arrive`. */
+async function openHeld(page: Page) {
+  let release = () => {}
+  const held = new Promise<void>((r) => (release = r))
+  await page.route(/MarkdownEditor/, async (route) => {
+    await held
+    await route.continue()
+  })
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Move')
+  const task = await makeTask(page, pid, 'Pick a mover')
+  await page.goto(`/projects/${pid}?task=${task}`)
+  await page.getByRole('button', { name: 'Full screen' }).click()
+  await expect(page.locator('textarea[aria-label="Writing"]')).toBeFocused()
+  const kept = async () => {
+    const res = await page.request.get(`/api/v1/tasks/${task}`)
+    return ((await res.json()) as { notes: string }).notes
+  }
+  return { pid, kept, text: page.locator('.cm-content[aria-label="Writing"]'), arrive: release }
+}
+
+test.describe('a key pressed before the editor has arrived', () => {
+  test('for a link, it asks once it has', async ({ page }) => {
+    const { text, arrive } = await openHeld(page)
+    await page.keyboard.type('Pay ')
+    await page.keyboard.press('ControlOrMeta+Shift+K')
+    arrive()
+    await expect(address(page)).toBeFocused()
+    await page.keyboard.type(PAY)
+    await page.keyboard.press('Enter')
+    await expect(text).toBeFocused()
+    await page.keyboard.type(' now')
+    await expect(text).toHaveText(`Pay ${PAY} now`)
+  })
+
+  test('for a link, and words after it: the writing goes on, and nothing asks', async ({
+    page,
+  }) => {
+    const { text, arrive } = await openHeld(page)
+    await page.keyboard.type('Pay')
+    await page.keyboard.press('ControlOrMeta+Shift+K')
+    await page.keyboard.type(' the bill')
+    arrive()
+    await expect(text).toBeFocused()
+    // Into the text, and not into what asks.
+    await page.keyboard.type(' now')
+    await expect(text).toHaveText('Pay the bill now')
+    await expect(asks(page)).toHaveCount(0)
+  })
+
+  test('for a task, its line becomes one with the words put after', async ({ page }) => {
+    const { pid, kept, text, arrive } = await openHeld(page)
+    await page.keyboard.type('Buy boxes')
+    await page.keyboard.press('ControlOrMeta+Shift+Enter')
+    await page.keyboard.type(' today')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('Then rest')
+    arrive()
+    await expect(text).toBeFocused()
+    await expect
+      .poll(async () => (await serverTasks(page, pid)).map((t) => t.title).sort())
+      .toEqual(['Buy boxes today', 'Pick a mover'])
+    await expect
+      .poll(kept)
+      .toMatch(/^Buy boxes today \[@Buy boxes today\]\(ctws:\/\/task\/[\da-f-]{36}\)\nThen rest$/)
+  })
+
+  for (const { presses, becomes } of [
+    { presses: 1, becomes: 'Pay **now**!' },
+    { presses: 2, becomes: 'Pay now!' },
+  ])
+    test(`for bold, ${presses} of them: ${becomes}`, async ({ page }) => {
+      const { kept, text, arrive } = await openHeld(page)
+      await page.keyboard.type('Pay now')
+      for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+ArrowLeft')
+      for (let i = 0; i < presses; i++) await page.keyboard.press('ControlOrMeta+b')
+      arrive()
+      await expect(text).toBeFocused()
+      await page.keyboard.press('End')
+      await page.keyboard.type('!')
+      await expect.poll(kept).toBe(becomes)
+    })
 })
 
 test('a link asked for in a form does not send the form', async ({ page }) => {
