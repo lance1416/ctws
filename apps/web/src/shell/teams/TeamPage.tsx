@@ -2,6 +2,7 @@ import type { MeResponse, Team } from '@ctws/contracts'
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
+import { leaveTeamPage } from '../../platform/http/outOfTeam'
 import { refusalText } from '../../platform/http/retry'
 import { Button } from '../../platform/ui/Button'
 import { DeleteConfirm } from '../../platform/ui/DeleteConfirm'
@@ -12,7 +13,7 @@ import { useMe } from '../auth'
 import { PhoneBackTo } from '../layout/PhoneBackTo'
 import { SettingsPage } from '../settings/parts'
 import { settingsPath } from '../settings/paths'
-import { isNotAMember, leaveTeam, openPrivate } from './api'
+import { isNotAMember, leaveTeam } from './api'
 import { TeamDetails } from './TeamDetails'
 import { TeamMark } from './TeamMark'
 import { TeamMembers } from './TeamMembers'
@@ -64,10 +65,10 @@ function LeaveTeam({ team }: { team: Team }) {
     mutationFn: () => leaveTeam(team.id),
     // The page is loaded anew.
     meta: { refresh: false, ownsError: true },
-    onSuccess: openPrivate,
+    onSuccess: () => leaveTeamPage(team),
     onError: (e) => {
       // Out already: what was asked for.
-      if (isNotAMember(e)) return openPrivate()
+      if (isNotAMember(e)) return leaveTeamPage(team)
       setAsking(false)
       say.failed(() => leave.mutate(), refusalText(e), `Couldn’t leave ${team.name}.`)
     },

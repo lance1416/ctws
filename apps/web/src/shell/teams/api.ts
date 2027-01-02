@@ -70,6 +70,3 @@ export const removeMember = (team: WorkspaceId, userId: UserId) =>
   call(api.teams.removeMember, { params: { userId } }, { workspace: team })
 
 export const leaveTeam = (team: WorkspaceId) => call(api.teams.leave, {}, { workspace: team })
-
-/** Left, nothing read for the team holds: the private workspace is loaded anew. */
-export const openPrivate = () => window.location.replace('/')

@@ -297,6 +297,7 @@ test('a member sees who is in the team, and can leave it', async ({ page, newCon
   await leave.click()
   await question(owen).getByRole('button', { name: 'Leave' }).click()
   await expect(owen).toHaveURL(/\/$/)
+  await expect(owen.getByText(`You are not in ${NAME} any more.`)).toBeVisible()
   await owen.goto('/settings')
   await expect(sections(owen)).toHaveText(SECTIONS)
 
@@ -325,6 +326,7 @@ test('who leaves a team they are out of already is not stopped', async ({ page, 
   await removeBySomeoneElse(people)
   await question(owen).getByRole('button', { name: 'Leave' }).click()
   await expect(owen).toHaveURL(/\/$/)
+  await expect(owen.getByText(`You are not in ${NAME} any more.`)).toBeVisible()
 })
 
 test('a new team is made with the keyboard alone', async ({ page }) => {
