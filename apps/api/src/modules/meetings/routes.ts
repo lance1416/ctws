@@ -90,19 +90,21 @@ export const meetingRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = 
     on(api.meetings.update, async (req) => {
       const series = await updateSeries(app.db, actorOf(req), req.params.id, req.body)
       const parts = await partsOf(app.db, currentUser(req).workspaceId, req.params.id)
-      return { ...toSeriesResponse(series, parts), change: series.change }
+      const { change, replaced } = series
+      return { ...toSeriesResponse(series, parts), change, ...(replaced && { replaced }) }
     }),
 
     on(api.meetings.updateOccurrence, async (req) => {
       const { id, recurrenceId } = req.params
-      return toOccurrenceResponse(
-        await updateOccurrence(app.db, actorOf(req), id, recurrenceId, req.body),
-      )
+      const one = await updateOccurrence(app.db, actorOf(req), id, recurrenceId, req.body)
+      const { replaced } = one
+      return { ...toOccurrenceResponse(one), ...(replaced && { replaced }) }
     }),
 
     on(api.meetings.continueAs, async (req) => {
       const first = await continueSeries(app.db, actorOf(req), req.params.id, req.body)
-      return { ...toOccurrenceResponse(first), change: first.change }
+      const { change, replaced } = first
+      return { ...toOccurrenceResponse(first), change, ...(replaced && { replaced }) }
     }),
 
     on(api.meetings.lost, (req) => lostBy(app.db, readerOf(req), req.params.id, req.body)),

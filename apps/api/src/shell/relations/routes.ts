@@ -6,12 +6,14 @@ import { actorOf, currentUser, readerOf } from '../auth/authenticated'
 import { type Endpoint, exists, idsOf } from '../links/read'
 import type { LinkRegistry } from '../links/registry'
 import type { ProjectGraves } from '../projects'
+import { replacedBy } from '../members'
 import { forgetAddresses } from '../resources'
 import { goesWith, NOTHING_GOES } from './goes'
 import { relationsOf } from './read'
 import {
   addRelation,
   getRelation,
+  lockLine,
   MentionIsReadOnly,
   noteRelation,
   removeRelation,
@@ -72,13 +74,17 @@ export const relationRoutes: FastifyPluginAsyncZod<{
       return toRelationResponse(relation)
     }),
 
-    on(api.relations.update, async (req) =>
-      toRelationResponse(
-        await app.db
-          .transaction((tx) => noteRelation(tx, actorOf(req), req.params.id, req.body.note))
-          .catch(readOnly),
-      ),
-    ),
+    on(api.relations.update, async (req) => {
+      const ctx = actorOf(req)
+      const { row, ...said } = await app.db
+        .transaction(async (tx) => {
+          const was = await lockLine(tx, ctx, req.params.id)
+          const row = await noteRelation(tx, ctx, req.params.id, req.body.note)
+          return { row, ...(was && replacedBy(ctx, { note: req.body.note }, { note: was.note })) }
+        })
+        .catch(readOnly)
+      return { ...toRelationResponse(row), ...said }
+    }),
 
     on(api.relations.remove, async (req) => {
       await app.db

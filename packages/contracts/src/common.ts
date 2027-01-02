@@ -129,6 +129,14 @@ export const patchOf = <Shape extends z.ZodRawShape>(shape: Shape) =>
 export const ifStillOf = <Shape extends z.ZodRawShape>(shape: Shape) =>
   z.object(shape).partial().strict()
 
+/**
+ * `replaced` of the answer to a change in a team: what each field that it names was just before. The
+ * page may have shown an older value, and an Undo gives back this one.
+ */
+export const replacedOf = <Shape extends z.ZodRawShape>(shape: Shape) => ({
+  replaced: z.object(shape).partial().optional(),
+})
+
 /** The `type` of that refusal; its `by` is the name of who it was, null when nobody is known. */
 export const CHANGED_SINCE = 'urn:ctws:problem:changed-since'
 

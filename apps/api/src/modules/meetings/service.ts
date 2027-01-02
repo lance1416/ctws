@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import {
+  type changedSeries,
   type CreateMeetingBody,
   type DeletedResponse,
   type LostBody,
@@ -21,7 +22,7 @@ import { replaceRows } from '../../platform/db/replace'
 import { type Actor, type Reader, scoped, within } from '../../platform/db/scope'
 import { eventLog } from '../../shell/events'
 import { madeBefore } from '../../shell/made'
-import { assertStill, inTheLog, isOfField } from '../../shell/members'
+import { assertStill, inTheLog, isOfField, replacedBy } from '../../shell/members'
 import { assertProjectsVisible } from '../../shell/projects'
 import { assertPeopleVisible } from '../people'
 import { recomputeBounds } from './bounds'
@@ -677,13 +678,30 @@ const assertOccurrenceStill = (
     whoseIn(tx, ctx, series),
   )
 
+type ReplacedOfSeries = Pick<z.input<typeof changedSeries>, 'replaced'>
+
+/** A change of when it starts can change its rule too, which its Undo then gives back with it. */
+const replacedOfSeries = (
+  ctx: Actor,
+  { rrule, ...patch }: UpdateSeriesBody,
+  series: SeriesRow,
+): ReplacedOfSeries => {
+  const isDated = rrule !== undefined || patch.startsLocal !== undefined
+  const { attendees: _, members, ...was } = series
+  return replacedBy(
+    ctx,
+    { ...patch, ...(isDated && { startsLocal: true, rrule: true }) },
+    { ...was, ...(members && { members: chosenOf(members) }) },
+  ) as ReplacedOfSeries
+}
+
 /** Changes the whole series. */
 export async function updateSeries(
   db: Queryable,
   ctx: Actor,
   id: MeetingId,
   patch: UpdateSeriesBody,
-): Promise<SeriesRow & Pick<EditedAll, 'change'>> {
+): Promise<SeriesRow & Pick<EditedAll, 'change'> & ReplacedOfSeries> {
   const { workspaceId } = ctx
   return db.transaction(async (tx) => {
     const series = await lockMeeting(tx, ctx, id)
@@ -697,7 +715,7 @@ export async function updateSeries(
     const edit = { tx, ctx, series, fields, at, attendeeIds, members, projectId, stop }
     const { change } = await editAll({ ...edit, recurrenceId: undefined })
     await recomputeBounds(tx, id)
-    return { ...(await getMeeting(tx, ctx, id)), change }
+    return { ...(await getMeeting(tx, ctx, id)), change, ...replacedOfSeries(ctx, patch, series) }
   })
 }
 
@@ -710,10 +728,13 @@ export async function updateOccurrence(
   ctx: Actor,
   id: MeetingId,
   recurrenceId: LocalTime,
-  { ifStill, ...fields }: UpdateOccurrenceBody,
-): Promise<OccurrenceRow> {
+  patch: UpdateOccurrenceBody,
+): Promise<OccurrenceRow & { replaced?: Partial<UpdateOccurrenceBody> }> {
+  const { ifStill, ...fields } = patch
   return db.transaction(async (tx) => {
     const series = await lockMeeting(tx, ctx, id)
+    const was = occurrenceIn(series, recurrenceId)
+    const replaced = was && replacedBy(ctx, patch, was)
     if (ifStill) await assertOccurrenceStill(tx, ctx, series, ifStill, fields, recurrenceId)
     // Neither changes a rule, which alone could run on past the next part.
     const others = { attendeeIds: undefined, members: undefined, projectId: undefined }
@@ -721,13 +742,13 @@ export async function updateOccurrence(
     if (series.rrule) {
       const moved = await editOne(edit)
       await recomputeBounds(tx, id)
-      return moved
+      return { ...moved, ...replaced }
     }
     assertOccurs(series, recurrenceId)
     await editAll({ ...edit, at: recurrenceId })
     await recomputeBounds(tx, id)
     const after = await getMeeting(tx, ctx, id)
-    return getOccurrence(tx, ctx, id, after.startsLocal)
+    return { ...(await getOccurrence(tx, ctx, id, after.startsLocal)), ...replaced }
   })
 }
 
@@ -740,7 +761,7 @@ export async function continueSeries(
   ctx: Actor,
   id: MeetingId,
   { from, ...patch }: SuccessorBody,
-): Promise<OccurrenceRow & Pick<EditedAll, 'change'>> {
+): Promise<OccurrenceRow & Pick<EditedAll, 'change'> & ReplacedOfSeries> {
   const { workspaceId } = ctx
   return db.transaction(async (tx) => {
     const series = await lockMeeting(tx, ctx, id)
@@ -768,7 +789,11 @@ export async function continueSeries(
     assertOccurs(series, from)
     const { named, change } = await editAll({ ...edit, at: from })
     await recomputeBounds(tx, id)
-    return { ...(await getOccurrence(tx, ctx, id, named)), change }
+    return {
+      ...(await getOccurrence(tx, ctx, id, named)),
+      change,
+      ...replacedOfSeries(ctx, patch, series),
+    }
   })
 }
 

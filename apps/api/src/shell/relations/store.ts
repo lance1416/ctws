@@ -174,6 +174,15 @@ export async function noteRelation(
   return writeNote(tx, ctx, id, note)
 }
 
+export async function lockLine(tx: Tx, ctx: Actor, id: RelationId): Promise<Relation | undefined> {
+  const [row] = await tx
+    .select()
+    .from(relations)
+    .where(within(scoped(relations, ctx.workspaceId), eq(relations.id, id)))
+    .for('update')
+  return row
+}
+
 /** Locks a relation and throws when its line of why is not as the change that `next` undoes left it. */
 export async function assertLineStill(
   tx: Tx,
@@ -182,11 +191,7 @@ export async function assertLineStill(
   ifStill: { note: string | null },
   next: { note?: string | null },
 ): Promise<void> {
-  const [row] = await tx
-    .select()
-    .from(relations)
-    .where(within(scoped(relations, ctx.workspaceId), eq(relations.id, id)))
-    .for('update')
+  const row = await lockLine(tx, ctx, id)
   if (!row) return
   await assertStill(tx, ctx, { ifStill, next, now: row }, () => Promise.resolve(row.notedById))
 }

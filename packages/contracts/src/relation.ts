@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { instant } from './common'
+import { instant, replacedOf } from './common'
 import { objectId, relationId } from './id'
 import { thingWith } from './link'
 import { objectType } from './object'
@@ -44,6 +44,9 @@ export const relationResponse = z.object({
   createdAt: instant,
 })
 export type RelationResponse = z.infer<typeof relationResponse>
+export const notedRelationResponse = relationResponse.extend(
+  replacedOf({ note: z.string().nullable() }),
+)
 
 /** The thing at the other end of a relation, named by its kind, with the relation itself. */
 const relatedObject = thingWith({

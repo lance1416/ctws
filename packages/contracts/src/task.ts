@@ -18,6 +18,7 @@ import {
   instant,
   ifStillOf,
   patchOf,
+  replacedOf,
   titleText,
   viewQuery,
   writtenFrom,
@@ -180,6 +181,38 @@ export const taskResponse = z.object({
   createdAt: instant,
   updatedAt: instant,
 })
+
+/** The leaf that got its first subtask, as it was: it holds neither of its own from then on. */
+const parentBefore = { parent: taskResponse.pick({ id: true, status: true, scheduledOn: true }) }
+
+export const madeTaskResponse = taskResponse.extend(replacedOf(parentBefore))
+export type MadeTaskResponse = z.infer<typeof madeTaskResponse>
+
+const { title: titleWas, status, scheduledOn, dueAt, stageId: stageWas } = taskResponse.shape
+export const changedTaskResponse = taskResponse.extend({
+  ...replacedOf({
+    title: titleWas,
+    status,
+    scheduledOn,
+    dueAt,
+    stageId: stageWas,
+    repeat: taskResponse.shape.repeat,
+    assigneeId: userId.nullable(),
+    /** Of a move: where it was, and the one it stood before; null for the last. */
+    projectId,
+    parentId: taskId.nullable(),
+    beforeId: taskId.nullable(),
+    /** The stages that it and those under it had, which another project does not keep. */
+    stages: z.array(z.object({ id: taskId, stageId })),
+    ...parentBefore,
+  }),
+  /**
+   * In a team, of a repeating task opened again whose next one stays because of somebody else: their
+   * name, where it is known.
+   */
+  nextKept: z.object({ by: z.string().nullable() }).optional(),
+})
+export type ChangedTaskResponse = z.infer<typeof changedTaskResponse>
 
 /**
  * Why a PATCH to a parent's status or planned day is refused: a task with subtasks takes its
