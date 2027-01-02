@@ -1,3 +1,4 @@
+import { useAccessEnded } from '../http/access'
 import { ApiError, isOtherAccount, OutdatedPageError } from '../http/api'
 import { isOffline, NoAnswerError } from '../http/online'
 import { useOutOfTeam } from '../http/outOfTeam'
@@ -10,10 +11,9 @@ import { BUTTON } from '../ui/buttonStyles'
  * and another try, unless none could save it.
  */
 export function SaveFailed({ state, onRetry }: { state: DraftState; onRetry: () => void }) {
-  const isOut = useOutOfTeam() !== null
+  const isSaid = useSaidAbove()
   const why = saveFailedText(state)
-  // The line over the page says why, and that there is no other try.
-  if (!why || isOut) return null
+  if (!why || isSaid) return null
   return (
     <div className="flex items-center gap-2">
       <p role="alert" className="text-ui text-stop-t">
@@ -28,10 +28,16 @@ export function SaveFailed({ state, onRetry }: { state: DraftState; onRetry: () 
   )
 }
 
+/** Whether the line over the page says why nothing is saved, and what can be done. */
+function useSaidAbove(): boolean {
+  const isOut = useOutOfTeam() !== null
+  return useAccessEnded() || isOut
+}
+
 /** How the saving of a note goes, beside what else is said of it. */
 export function SavingSays({ state }: { state: DraftState }) {
-  const isOut = useOutOfTeam() !== null
-  return isOut && state.error ? (
+  const isSaid = useSaidAbove()
+  return isSaid && state.error ? (
     <span className="text-warn-t not-italic">Not saved</span>
   ) : (
     savingWords(state)

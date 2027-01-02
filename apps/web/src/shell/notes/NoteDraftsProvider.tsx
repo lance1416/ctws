@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react'
+import { onAccessBack } from '../../platform/http/access'
 import {
   ApiError,
   call,
@@ -81,7 +82,11 @@ export function NoteDraftsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const back = () => drafts.retry()
     window.addEventListener('online', back)
-    return () => window.removeEventListener('online', back)
+    const stop = onAccessBack(back)
+    return () => {
+      window.removeEventListener('online', back)
+      stop()
+    }
   }, [drafts])
   const standing = useSyncExternalStore(drafts.subscribe, () => drafts.standing())
   const why = useSyncExternalStore(

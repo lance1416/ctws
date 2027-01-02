@@ -10,6 +10,7 @@ import { browserZone } from '../../platform/time/dates'
 import { meKey, useMe, useRegistrationOpen } from './useMe'
 import { SignUpsClosed } from './SignUpsClosed'
 import { GATED, LINK } from '../../platform/ui/buttonStyles'
+import { AccessEnded } from '../../platform/ui/AccessEnded'
 import { Button } from '../../platform/ui/Button'
 import { setPageTitle } from '../../platform/ui/pageTitle'
 import { draftsAre } from '../../platform/ui/drafts'
@@ -222,41 +223,44 @@ export function Login({ how }: { how: 'login' | 'register' }) {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center px-4 py-10">
-      <div className="w-full max-w-[20rem]">
-        <div className="flex items-center gap-2.5">
-          <span aria-hidden="true" className="h-7 w-[3px] rounded-full bg-ink" />
-          {making ? <p className="text-title">CTWS</p> : <h1 className="text-title">CTWS</h1>}
-        </div>
-        {making ? (
-          <h1 className="mt-10 text-subject">Create an account</h1>
-        ) : (
-          <p className="mt-2 text-ui text-muted">Your personal workbench</p>
-        )}
-
-        {making && !open ? <SignUpsClosed id={id('closed')} className="mt-4" /> : form}
-        <div className="mt-4">
-          <div className="flex items-baseline gap-2 text-ui text-muted">
-            {question}
-            {making || open ? (
-              <Link to={to} state={{ ...ended, email }} replace className={way}>
-                {other}
-              </Link>
-            ) : (
-              // Greyed, not hidden, while sign-ups are closed: the note under it says why.
-              <button
-                type="button"
-                aria-disabled="true"
-                aria-describedby={id('closed')}
-                className={`${way} ${GATED}`}
-              >
-                {other}
-              </button>
-            )}
+    <div className="flex min-h-screen flex-col">
+      <AccessEnded />
+      <main className="flex flex-1 items-center justify-center px-4 py-10">
+        <div className="w-full max-w-[20rem]">
+          <div className="flex items-center gap-2.5">
+            <span aria-hidden="true" className="h-7 w-[3px] rounded-full bg-ink" />
+            {making ? <p className="text-title">CTWS</p> : <h1 className="text-title">CTWS</h1>}
           </div>
-          {!making && !open && <SignUpsClosed id={id('closed')} className="mt-1.5" />}
+          {making ? (
+            <h1 className="mt-10 text-subject">Create an account</h1>
+          ) : (
+            <p className="mt-2 text-ui text-muted">Your personal workbench</p>
+          )}
+
+          {making && !open ? <SignUpsClosed id={id('closed')} className="mt-4" /> : form}
+          <div className="mt-4">
+            <div className="flex items-baseline gap-2 text-ui text-muted">
+              {question}
+              {making || open ? (
+                <Link to={to} state={{ ...ended, email }} replace className={way}>
+                  {other}
+                </Link>
+              ) : (
+                // Greyed, not hidden, while sign-ups are closed: the note under it says why.
+                <button
+                  type="button"
+                  aria-disabled="true"
+                  aria-describedby={id('closed')}
+                  className={`${way} ${GATED}`}
+                >
+                  {other}
+                </button>
+              )}
+            </div>
+            {!making && !open && <SignUpsClosed id={id('closed')} className="mt-1.5" />}
+          </div>
         </div>
-      </div>
-    </main>
+      </main>
+    </div>
   )
 }

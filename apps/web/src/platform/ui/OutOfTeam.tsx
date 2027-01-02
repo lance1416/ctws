@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useBlocker } from 'react-router-dom'
 import { askBeforeGoing, goUnasked } from '../http/leaving'
 import { leaveTeamPage, useOutOfTeam } from '../http/outOfTeam'
+import { AccessEnded } from './AccessEnded'
 import { Button } from './Button'
 import { copyText } from './copyText'
 import { CopyTextIcon, WarnIcon } from './icons'
@@ -11,6 +12,7 @@ import { isTextUnsaved, unsavedText } from './unsavedText'
 /**
  * On a page that stays for a text which its team does not take any more: why, the text for the
  * clipboard, and the way on. Once more as a box inside whatever covers the page with such a text.
+ * In the same places, when that is not so: that the person is signed out in front of the server.
  */
 function OutOfTeam({ isBox }: { isBox: boolean }) {
   const out = useOutOfTeam()
@@ -20,7 +22,7 @@ function OutOfTeam({ isBox }: { isBox: boolean }) {
   useEffect(() => {
     if (isBox && out) line.current?.scrollIntoView({ block: 'nearest' })
   }, [isBox, out])
-  if (!out) return null
+  if (!out) return <AccessEnded isBox={isBox} />
   const { team } = out
   const copy = async () =>
     say.note(

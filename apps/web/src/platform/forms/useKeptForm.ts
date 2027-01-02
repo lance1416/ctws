@@ -2,7 +2,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 import { useLocation } from 'react-router-dom'
-import { ApiError, OutdatedPageError, problemText } from '../http/api'
+import { useAccessEnded } from '../http/access'
+import { ApiError, isSignedOut, OutdatedPageError, problemText } from '../http/api'
 import { NoAnswerError } from '../http/online'
 import { useOutOfTeam } from '../http/outOfTeam'
 import { refusalText } from '../http/retry'
@@ -16,7 +17,6 @@ import {
   formShown,
   type FormSave,
   formState,
-  isSignedOut,
   keepForm,
   type KeptForm,
   saveForm,
@@ -113,6 +113,7 @@ export function useFormSave<V extends object, S>(
   const { pathname, search, state: carried } = useLocation()
   const [opened, setOpened] = useState(form.opened)
   const isOut = useOutOfTeam() !== null
+  const hasEnded = useAccessEnded()
   const state = useSyncExternalStore(subscribeToForms, () => formState(key))
   // A field taken as it is elsewhere is asked about no more.
   const [taken, setTaken] = useState<{ of: object | null; labels: string[] }>({
@@ -148,8 +149,8 @@ export function useFormSave<V extends object, S>(
   return {
     busy: state.busy,
     opened,
-    // Out of the page's team: the line that stands says so, and what can be done.
-    error: isOut ? null : formError(state.error),
+    // Then a line that stands says so, and what can be done.
+    error: isOut || hasEnded ? null : formError(state.error),
     again: state.error !== null && !isSignedOut(state.error) && refusalText(state.error) === null,
     unsaved: dirty && !state.busy && !state.done,
     send: (also) => {

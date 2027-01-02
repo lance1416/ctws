@@ -290,9 +290,9 @@ describe('a failed write nobody says', () => {
     })
     const me = watch(qc, ['me'])
     await settle()
-    const refuse = (status: number) =>
+    const refuse = (status: number, type?: string) =>
       new MutationObserver(qc, {
-        mutationFn: () => Promise.reject(new ApiError(status, 'no')),
+        mutationFn: () => Promise.reject(new ApiError(status, 'no', undefined, type)),
         meta: { changes: ['task'], ownsError: true },
       })
         .mutate()
@@ -300,7 +300,7 @@ describe('a failed write nobody says', () => {
     await refuse(409)
     await settle()
     expect(me.read).toHaveBeenCalledTimes(1)
-    await refuse(401)
+    await refuse(401, 'urn:ctws:problem:session-required')
     await settle()
     expect(me.read).toHaveBeenCalledTimes(2)
     me.stop()

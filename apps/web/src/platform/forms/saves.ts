@@ -1,6 +1,7 @@
 import type { QueryClient, Register } from '@tanstack/react-query'
 import type { ReactElement } from 'react'
-import { ApiError, isOtherAccount, problemText } from '../http/api'
+import { AccessEndedError } from '../http/access'
+import { ApiError, isOtherAccount, isSignedOut, problemText } from '../http/api'
 import { isClosed } from '../http/outOfTeam'
 import { newUuid } from '../http/saveEditor'
 import { draftKeys, forgetDraft, heldForAccount, isOf, keepDraft, keptDraft } from '../ui/drafts'
@@ -74,8 +75,8 @@ type Held = {
   dismissed: boolean
 }
 
-/** A write refused because nobody is signed in any more. */
-export const isSignedOut = (error: unknown) => error instanceof ApiError && error.status === 401
+/** Refused because a session had ended, that of CTWS or the one in front of it. */
+const hasSessionEnded = (error: unknown) => isSignedOut(error) || error instanceof AccessEndedError
 
 const held = new Map<string, Held>()
 const listeners = new Set<() => void>()
@@ -168,7 +169,7 @@ export function formSeen(key: string, seen: boolean): void {
   if (!seen || !h.failed) return
   h.failed = null
   // The session it ended with is over: they are in again.
-  if (isSignedOut(h.state.error)) h.state = IDLE
+  if (hasSessionEnded(h.state.error)) h.state = IDLE
   changed()
 }
 
@@ -191,7 +192,7 @@ export function formShown<S>(
     // The session ended with it: said once they are in again. A value that said here that it is not
     // saved says it at the foot from now on.
     const isStillSaid = h.inPlace && !h.state.busy && h.values !== null
-    if (h.asked && (isSignedOut(h.state.error) || isStillSaid)) {
+    if (h.asked && (hasSessionEnded(h.state.error) || isStillSaid)) {
       const { name, back } = h.asked
       h.failed = { name, back, at: ++count, why: null }
       return changed()

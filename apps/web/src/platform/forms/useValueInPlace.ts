@@ -2,6 +2,7 @@ import { type Register, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useLocation } from 'react-router-dom'
 import { askBeforeGoing } from '../http/leaving'
+import { isSignedOut } from '../http/api'
 import { isOffline, offlineRefusal, useOnline } from '../http/online'
 import { refusalText } from '../http/retry'
 import { keptDraft } from '../ui/drafts'
@@ -11,7 +12,6 @@ import {
   formSeen,
   formShown,
   formState,
-  isSignedOut,
   type KeptForm,
   saveForm,
   subscribeToForms,

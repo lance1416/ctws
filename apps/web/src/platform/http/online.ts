@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useAccessEndedWhy } from './access'
 import { useOutOfTeam } from './outOfTeam'
 
 /**
@@ -44,17 +45,24 @@ export const OFFLINE_WHY = 'Offline. Nothing can be saved until the connection i
 const OUT_WHY = 'You are not in this team any more. Nothing can be saved here.'
 
 /**
- * A button that saves, greyed while offline or out of the page's team: `aria-disabled` rather than
- * `disabled`, so hovering it still says why, and its press does nothing. Spread `props` on the
- * button, wrap its handler in `gate`, and give it `aria-disabled:` styles.
+ * A button that saves, greyed while offline, signed out in front of the server or out of the page's
+ * team: `aria-disabled` rather than `disabled`, so hovering it still says why, and its press does
+ * nothing. Spread `props` on the button, wrap its handler in `gate`, and give it `aria-disabled:`
+ * styles.
  */
 export function useSaveGate() {
-  const online = useOnline()
+  const isOnline = useOnline()
+  const ended = useAccessEndedWhy()
   const isOut = useOutOfTeam() !== null
-  const canSave = online && !isOut
+  const unreached = isOnline ? ended : OFFLINE_WHY
+  const why = isOut ? OUT_WHY : unreached
+  const canSave = why === null
   return {
-    online,
-    props: canSave ? {} : { 'aria-disabled': true as const, title: isOut ? OUT_WHY : OFFLINE_WHY },
+    /** Whether the server can be asked. */
+    online: unreached === null,
+    /** Why it cannot. */
+    unreached: unreached ?? undefined,
+    props: canSave ? {} : { 'aria-disabled': true as const, title: why },
     gate:
       <A extends unknown[]>(run: (...args: A) => void) =>
       (...args: A) => {

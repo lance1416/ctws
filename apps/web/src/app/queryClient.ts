@@ -1,6 +1,7 @@
 import { matchQuery, QueryCache, QueryClient } from '@tanstack/react-query'
 import type { MeResponse } from '@ctws/contracts'
-import { isSignedOut } from '../platform/forms/saves'
+import { hasAccessEnded, onAccessBack } from '../platform/http/access'
+import { isSignedOut } from '../platform/http/api'
 import { readAgainEvery } from '../platform/http/everySoOften'
 import { isClosed } from '../platform/http/outOfTeam'
 import { refreshAfterWrites } from '../platform/http/refresh'
@@ -70,6 +71,8 @@ export const queryClient: QueryClient = new QueryClient({
   mutationCache: refreshAfterWrites(() => queryClient, registry.staleFor, meKey),
 })
 readAgainOnReturn(queryClient)
+// What could not be read while something in front of the server asked for a sign-in.
+onAccessBack(() => void queryClient.invalidateQueries())
 
 /** How soon a change that another member made shows. */
 const SHOWN_WITHIN_MS = 20_000
@@ -83,13 +86,18 @@ const isInATeam = () =>
 
 function keepUp(): () => void {
   const hands = watchHands()
-  const stop = readAgainEvery(queryClient, SHOWN_WITHIN_MS, isInATeam, {
-    // Who is signed in is asked at addresses that the edge lets through only so many times a minute.
-    never: meKey,
-    isBusy: hands.areBusy,
-    writtenIn: hands.writtenIn,
-    put: inPlace,
-  })
+  const stop = readAgainEvery(
+    queryClient,
+    SHOWN_WITHIN_MS,
+    () => isInATeam() && !hasAccessEnded(),
+    {
+      // Who is signed in is asked at addresses that the edge lets through only so many times a minute.
+      never: meKey,
+      isBusy: hands.areBusy,
+      writtenIn: hands.writtenIn,
+      put: inPlace,
+    },
+  )
   return () => {
     stop()
     hands.stop()

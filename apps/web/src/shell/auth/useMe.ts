@@ -10,7 +10,7 @@ import { avatarInitials } from '@ctws/core'
 import { useEffect } from 'react'
 import type { PhotoWrites } from '../photos/Photo'
 import { asKept, choiceSent, instantNow, withChoices, type Choice } from './choices'
-import { accountShown, ApiError, call, isOtherAccount } from '../../platform/http/api'
+import { accountShown, call, isOtherAccount, isSignedOut } from '../../platform/http/api'
 import { teamPageIs } from '../../platform/http/outOfTeam'
 import { setVimKeys } from '../../platform/editor/vim'
 import { draftsAre } from '../../platform/ui/drafts'
@@ -53,8 +53,8 @@ function copyToPage({
 export const meKey = ['me'] as const
 
 /**
- * The signed-in user, or null when there is no valid session. Only a 401 means signed out; any
- * other failure throws, so the shell can say the server is unreachable.
+ * The signed-in user, or null when there is no valid session. Only the server's own
+ * word means signed out; any other failure throws, so the shell can say what it is.
  */
 export const meQuery = () =>
   queryOptions<MeResponse | null>({
@@ -73,7 +73,7 @@ export const meQuery = () =>
         if (me.theme === null) unchosenTheme = readTheme()
         return me
       } catch (error) {
-        if (error instanceof ApiError && error.status === 401) return null
+        if (isSignedOut(error)) return null
         throw error
       }
     },

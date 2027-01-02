@@ -1,5 +1,6 @@
 import { QueryClient } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { AccessEndedError } from '../http/access'
 import { ApiError } from '../http/api'
 import { isClosed } from '../http/outOfTeam'
 import { forgetDrafts } from '../ui/drafts'
@@ -107,9 +108,12 @@ describe('saving a form', () => {
     expect(failedForms()).toEqual([])
   })
 
-  it('says it again after signing in when the session ended under the form', async () => {
+  it.each([
+    ['', new ApiError(401, 'no', undefined, 'urn:ctws:problem:session-required')],
+    [' in front of the server', new AccessEndedError()],
+  ])('says it again after signing in when the session%s ended under the form', async (_, why) => {
     const hide = formShown('f', () => {})
-    await save({ write: async () => Promise.reject(refused(401)) })
+    await save({ write: async () => Promise.reject(why) })
     expect(failedForms()).toEqual([])
     hide()
     expect(failedForms()).toHaveLength(1)

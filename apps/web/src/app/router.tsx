@@ -91,7 +91,7 @@ export const router = createBrowserRouter(
     {
       // A throw while drawing shows a way on instead of a blank page: a page's inside the frame,
       // the frame's or sign-in's on its own.
-      errorElement: <RouteError />,
+      errorElement: <RouteError alone />,
       children: [
         // Keyed, so nothing but the email goes from one to the other.
         { path: '/login', element: <Login key="login" how="login" /> },

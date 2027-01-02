@@ -11,6 +11,16 @@ import {
   type WorkspaceId,
 } from '@ctws/contracts'
 import { z } from 'zod'
+import {
+  AccessEndedError,
+  accessEndedWhy,
+  AS_ITSELF,
+  findAccessEnded,
+  frontAnswered,
+  isFronts,
+  serverAnswered,
+  turnNow,
+} from './access'
 import { isOffline, NoAnswerError, OFFLINE_WHY } from './online'
 import { isClosed, outOfTeam } from './outOfTeam'
 import { space } from './space'
@@ -52,6 +62,10 @@ export class OutdatedPageError extends Error {
 export const isOtherAccount = (error: unknown): boolean =>
   error instanceof ApiError && error.type === 'urn:ctws:problem:other-account'
 
+/** Refused because nobody is signed in to CTWS: what stands in front of it has a 401 of its own. */
+export const isSignedOut = (error: unknown): boolean =>
+  error instanceof ApiError && error.type === 'urn:ctws:problem:session-required'
+
 /** Said when a request got no answer while there is a connection, or only the proxy's. */
 export const UNREACHABLE = 'Can’t reach the server. Try again.'
 
@@ -74,7 +88,8 @@ function wordless(status: number): string {
  */
 export function problemText(error: unknown): string | null {
   if (!(error instanceof Error)) return null
-  if (error instanceof NoAnswerError) return isOffline() ? OFFLINE_WHY : UNREACHABLE
+  if (error instanceof NoAnswerError)
+    return isOffline() ? OFFLINE_WHY : (accessEndedWhy() ?? UNREACHABLE)
   return error instanceof ApiError ? (error.detail ?? error.message) : error.message
 }
 
@@ -229,7 +244,7 @@ async function ask<E extends Endpoint, T>(
     query?: object
     body?: unknown
   }
-  const headers = new Headers()
+  const headers = new Headers(AS_ITSELF.headers)
   // The client half of the CSRF check: the API refuses unsafe methods without it.
   headers.set('x-ctws-client', 'web')
   if (body !== undefined) headers.set('content-type', 'application/json')
@@ -252,11 +267,13 @@ async function ask<E extends Endpoint, T>(
 
   let res: Response
   let refused: string
+  const turn = turnNow()
   if (keepalive) onTheirWay += size
   try {
     res = await fetch(`${API_BASE}${href(endpoint, params, query)}`, {
       method: endpoint.method,
       headers,
+      redirect: AS_ITSELF.redirect,
       // The browser knows an answer by its address, which is the same in every workspace: going
       // back to a page, it would take the other workspace's for this one's.
       ...(endpoint.space && endpoint.space !== 'account' ? { cache: 'no-store' } : {}),
@@ -264,15 +281,28 @@ async function ask<E extends Endpoint, T>(
       ...(keepalive ? { keepalive } : {}),
       ...(options?.signal ? { signal: options.signal } : {}),
     })
-    if (res.ok) return { status: res.status, answer: await read(res) }
+    if (res.ok) {
+      const answer = await read(res)
+      serverAnswered(res, turn)
+      return { status: res.status, answer }
+    }
     refused = await res.text()
   } catch (error) {
     // What the browser throws for it. One called back (AbortError) is as it was.
-    throw error instanceof TypeError ? new NoAnswerError(error) : error
+    if (!(error instanceof TypeError)) throw error
+    // A file can be turned away while it is still being sent, which looks just so.
+    await findAccessEnded()
+    throw new NoAnswerError(error)
   } finally {
     if (keepalive) onTheirWay -= size
   }
   const refusal = parseProblem(refused)
+  if (isFronts(res, refusal?.type)) {
+    frontAnswered(res, refusal?.type, turn)
+    throw new AccessEndedError()
+  }
+  // Without a problem of the server it may be a proxy's.
+  if (refusal) serverAnswered(res, turn)
   // Taken out of the team, or never in it: this page has nothing to show.
   if (isThisPages && refusal?.type === TEAM_REFUSALS.notAMember) outOfTeam()
   throw new ApiError(

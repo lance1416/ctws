@@ -1,4 +1,5 @@
 import type { ComponentType, ReactNode } from 'react'
+import { useAccessEnded } from '../http/access'
 import { useDelayed } from '../time/useDelayed'
 import { BUTTON } from './buttonStyles'
 import { AlertIcon, KIND_ICON, RetryIcon, type IconComponent, type Kind } from './icons'
@@ -164,7 +165,10 @@ export function SkeletonRows({ rows = 3 }: { rows?: number }) {
   )
 }
 
-/** One block's failure stays in the block, with the way to try again. */
+/**
+ * One block's failure stays in the block, with the way to try again. Signed out in front of the
+ * server it only waits, as it does offline: the page says why, and it is read again by itself.
+ */
 export function BlockFailed({
   what,
   phrase = `the ${what}`,
@@ -176,6 +180,8 @@ export function BlockFailed({
   phrase?: string
   onRetry: () => void
 }) {
+  const ended = useAccessEnded()
+  if (ended) return <SkeletonRows />
   return (
     <div className="flex items-center gap-2.5 px-3.5 py-4">
       <p role="alert" className="flex flex-1 items-start gap-2 text-ui text-stop-t">

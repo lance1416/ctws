@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
+import { useAccessEnded } from '../../platform/http/access'
 import { useOnline } from '../../platform/http/online'
 import { useNow } from '../../platform/time/useNow'
 import { OfflineIcon, OnlineIcon } from '../../platform/ui/icons'
@@ -54,25 +55,31 @@ export function OfflineLine() {
   )
 }
 
-/** Back online: lists reload by themselves, and the note fades after a few seconds. */
+/**
+ * Back online, or signed in again in front of the server: lists reload by themselves, and the note
+ * fades after a few seconds.
+ */
 export function BackOnline() {
   const online = useOnline()
+  const hasEnded = useAccessEnded()
   const qc = useQueryClient()
-  const wasOffline = useRef(false)
-  const [shown, setShown] = useState(false)
+  const was = useRef({ offline: false, ended: false })
+  const [shown, setShown] = useState<string | null>(null)
   useEffect(() => {
-    if (!online) {
-      wasOffline.current = true
-      return
-    }
-    if (!wasOffline.current) return
-    wasOffline.current = false
-    void qc.invalidateQueries()
-    setShown(true)
-    const timer = setTimeout(() => setShown(false), 4000)
+    if (!online) was.current.offline = true
+    if (hasEnded) was.current.ended = true
+    if (!online || hasEnded) return
+    const { offline, ended } = was.current
+    if (!offline && !ended) return
+    was.current = { offline: false, ended: false }
+    // After a sign-in whatever was asked for reads again, on pages without this too.
+    if (offline) void qc.invalidateQueries()
+    setShown(ended ? 'Signed in again' : 'Back online')
+    const timer = setTimeout(() => setShown(null), 4000)
     return () => clearTimeout(timer)
-  }, [online, qc])
-  if (!shown) return null
+  }, [online, hasEnded, qc])
+  // Only the first read after it can say that the sign-in in front of the server is over too.
+  if (!shown || !online || hasEnded) return null
   return (
     <div
       role="status"
@@ -80,7 +87,7 @@ export function BackOnline() {
       className={`absolute bottom-5 left-5 ${LAYER.cover} flex items-center gap-2.5 rounded-container bg-float px-3.5 py-2.5 text-ui shadow-float max-lg:bottom-20`}
     >
       <OnlineIcon size={16} aria-hidden="true" className="text-go" />
-      <span className="font-medium text-ink">Back online</span>
+      <span className="font-medium text-ink">{shown}</span>
       <span className="text-muted">Lists are up to date</span>
     </div>
   )

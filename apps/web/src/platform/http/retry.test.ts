@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { AccessEndedError } from './access'
 import { ApiError, OutdatedPageError } from './api'
 import { NoAnswerError } from './online'
 import { mayHaveLanded, refusalText, retryOnce } from './retry'
@@ -16,6 +17,7 @@ describe('retryOnce', () => {
   it.each([
     ['a missing thing', new ApiError(404, 'Not Found')],
     ['a signed-out session', new ApiError(401, 'Unauthorized')],
+    ['the sign-in in front of the server', new AccessEndedError()],
     ['a refused input', new ApiError(400, 'Bad Request')],
     ['an answer this page cannot read', new OutdatedPageError(false)],
   ])('does not ask again after %s', (_, error) => {
@@ -32,6 +34,7 @@ describe('refusalText', () => {
     expect(refusalText(new ApiError(503, 'HTTP 503'))).toBeNull()
     expect(refusalText(new ApiError(429, 'Too Many Requests'))).toBeNull()
     expect(refusalText(new NoAnswerError())).toBeNull()
+    expect(refusalText(new AccessEndedError())).toBeNull()
   })
 
   it('says a write that went through on an outdated page is not to be sent again', () => {
@@ -43,6 +46,7 @@ describe('refusalText', () => {
 describe('mayHaveLanded', () => {
   it.each([
     ['a refusal', new ApiError(409, ''), false],
+    ['a request stopped in front of the server', new AccessEndedError(), false],
     ['a request that came too slowly', new ApiError(408, ''), true],
     ['a server that failed', new ApiError(500, ''), true],
     ['a proxy that waited too long', new ApiError(524, ''), true],

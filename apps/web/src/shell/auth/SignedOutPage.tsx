@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { problemText } from '../../platform/http/api'
+import { AccessEnded } from '../../platform/ui/AccessEnded'
 import { Button } from '../../platform/ui/Button'
 import { BUTTON } from '../../platform/ui/buttonStyles'
 import { isFocusFree } from '../../platform/ui/focusFree'
@@ -120,14 +121,17 @@ export function LinkUnread({ error, onRetry }: { error: unknown; onRetry: () => 
 
 function Frame({ children }: { children: ReactNode }) {
   return (
-    <main className="flex min-h-screen justify-center px-4 py-7 lg:items-center lg:py-10">
-      <div className="w-full max-w-[25rem]">
-        <p className="mb-7 flex items-center gap-2 text-row-head">
-          <span aria-hidden="true" className="h-4.5 w-[3px] rounded-full bg-ink" />
-          CTWS
-        </p>
-        {children}
-      </div>
-    </main>
+    <div className="flex min-h-screen flex-col">
+      <AccessEnded />
+      <main className="flex flex-1 justify-center px-4 py-7 lg:items-center lg:py-10">
+        <div className="w-full max-w-[25rem]">
+          <p className="mb-7 flex items-center gap-2 text-row-head">
+            <span aria-hidden="true" className="h-4.5 w-[3px] rounded-full bg-ink" />
+            CTWS
+          </p>
+          {children}
+        </div>
+      </main>
+    </div>
   )
 }

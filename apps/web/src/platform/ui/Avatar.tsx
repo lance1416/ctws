@@ -1,5 +1,6 @@
 import { API_BASE } from '@ctws/contracts'
 import { useState } from 'react'
+import { useAccessTurn } from '../http/access'
 import { KIND_ICON } from './icons'
 
 type Size = 16 | 20 | 24 | 28 | 32 | 40 | 56 | 72
@@ -39,15 +40,17 @@ export function Avatar({
   photo?: string | null
   size?: Size
 }) {
-  const [failed, setFailed] = useState<string | null>(null)
-  const shown = photoToShow(photo, failed)
+  // Signed in again in front of the server, one that failed is tried again.
+  const turn = useAccessTurn()
+  const [failed, setFailed] = useState<{ photo: string; turn: number } | null>(null)
+  const shown = photoToShow(photo, failed?.turn === turn ? failed.photo : null)
   const box = `inline-grid shrink-0 place-items-center overflow-hidden rounded-full ${BOX[size]}`
   if (shown)
     return (
       <img
         src={photoUrl(shown)}
         // It gives way to the initials; its empty alt keeps a broken-image mark from showing first.
-        onError={() => setFailed(shown)}
+        onError={() => setFailed({ photo: shown, turn })}
         alt=""
         aria-hidden="true"
         width={size}

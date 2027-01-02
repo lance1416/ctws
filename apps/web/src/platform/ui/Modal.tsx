@@ -15,6 +15,7 @@ import { InCover, LAYER } from './layers'
 import { giveBack, openerNow, type Opener } from './opener'
 import { UnsavedAsk } from './UnsavedAsk'
 import { OutOfTeamBox } from './OutOfTeam'
+import { useAccessEnded } from '../http/access'
 import { useOutOfTeam } from '../http/outOfTeam'
 import { useUnsavedText } from './unsavedText'
 import { usePhone } from './phone'
@@ -78,6 +79,7 @@ export function Modal({
   useUnsavedText(() => (unsaved ? [] : null))
   // Out of the page's team, what is typed is kept nowhere else: only Cancel, which asks, lets it go.
   const isHeld = useOutOfTeam() !== null && unsaved
+  const hasEnded = useAccessEnded()
   const onClose = () => {
     if (!isHeld) close()
   }
@@ -184,8 +186,8 @@ export function Modal({
                 )}
               </div>
             )}
-            {isHeld && (
-              <div className="shrink-0 px-5 pt-4">
+            {(isHeld || (hasEnded && unsaved)) && (
+              <div className="shrink-0 px-5 pt-4 empty:hidden">
                 <OutOfTeamBox />
               </div>
             )}

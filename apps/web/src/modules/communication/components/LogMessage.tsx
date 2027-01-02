@@ -23,7 +23,7 @@ import type { FormSpec } from '../../../platform/forms/kept'
 import { useWrongFields } from '../../../platform/forms/useWrongFields'
 import { WrongFields } from '../../../platform/forms/WrongFields'
 import { useFormGuard, useFormSave, useOpenedForm } from '../../../platform/forms/useKeptForm'
-import { OFFLINE_WHY, useSaveGate } from '../../../platform/http/online'
+import { useSaveGate } from '../../../platform/http/online'
 import { keyLabel } from '../../../platform/keyboard/keys'
 import { useComposing } from '../../../platform/keyboard/composition'
 import {
@@ -555,7 +555,7 @@ export function LogMessage({
             title={title}
             submit="Save"
             disabled={saving.busy}
-            why={gate.online ? undefined : OFFLINE_WHY}
+            why={gate.unreached}
             onCancel={cancel}
           />
         )}

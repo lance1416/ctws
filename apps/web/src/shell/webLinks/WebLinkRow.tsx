@@ -2,7 +2,8 @@ import type { ResourceResponse } from '@ctws/contracts'
 import { useSortable } from '@dnd-kit/sortable'
 import { useState, type ReactNode } from 'react'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { OFFLINE_WHY, useSaveGate } from '../../platform/http/online'
+import { useAccessTurn } from '../../platform/http/access'
+import { useSaveGate } from '../../platform/http/online'
 import { keyLabel } from '../../platform/keyboard/keys'
 import { ICON_BUTTON, KEY } from '../../platform/ui/buttonStyles'
 import { Grip } from '../../platform/ui/Grip'
@@ -86,9 +87,9 @@ export function WebLinkRow({
     useSortable({ id: r.id })
   const name = rowName(r)
   const pinned = r.pinnedRank !== null
-  const { online } = useSaveGate()
+  const { online, unreached } = useSaveGate()
   // Offline, what saves is greyed in the menu and says why.
-  const saves = { disabled: !online, title: online ? undefined : OFFLINE_WHY }
+  const saves = { disabled: !online, title: unreached }
   // On a card, beside the site's name rather than half way down.
   const card = cardOf(r) !== null
   const top = card ? 'self-start' : ''
@@ -337,10 +338,12 @@ function Picture({
   className: string
   otherwise?: ReactNode
 }) {
-  const [failed, setFailed] = useState(false)
-  if (!src || failed) return otherwise
+  // Signed in again in front of the server, one that failed is tried again.
+  const turn = useAccessTurn()
+  const [failed, setFailed] = useState<number | null>(null)
+  if (!src || failed === turn) return otherwise
   return (
-    <img src={src} alt="" draggable={false} onError={() => setFailed(true)} className={className} />
+    <img src={src} alt="" draggable={false} onError={() => setFailed(turn)} className={className} />
   )
 }
 

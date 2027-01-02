@@ -9,6 +9,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { keyRunning, useDocumentKeys } from '../../platform/keyboard/keyTable'
 import { BUTTON, KEY, KEY_ON_INK, LINK } from '../../platform/ui/buttonStyles'
 import { useFormSave, useOpenedForm } from '../../platform/forms/useKeptForm'
+import { useAccessEnded } from '../../platform/http/access'
 import { useOnline } from '../../platform/http/online'
 import { useOutOfTeam } from '../../platform/http/outOfTeam'
 import {
@@ -134,6 +135,7 @@ export function Capture() {
   const phone = usePhone()
   const hasSwitch = useHasSwitch()
   const online = useOnline()
+  const canAsk = !useAccessEnded() && online
   // Where the last line landed, and the page it was said on: another page has moved on.
   const [said, setLanded] = useState<{ name: string; to: string; on: string } | null>(null)
   const { pathname } = useLocation()
@@ -287,7 +289,7 @@ export function Capture() {
   // A "#" alone is a project not yet named.
   const isOut = useOutOfTeam() !== null
   const canAdd =
-    !isOut && title.length > 0 && title !== '#' && target !== null && !add.busy && online
+    !isOut && title.length > 0 && title !== '#' && target !== null && !add.busy && canAsk
   // Enter before the projects are read adds the line once they are, if it is not written on; the
   // box may be closed by then.
   const entered = useRef(false)
@@ -314,7 +316,7 @@ export function Capture() {
     if (e.key === 'Enter' && !e.shiftKey && !composing.composingNow(e)) {
       e.preventDefault()
       if (canAdd) add.send()
-      else entered.current = target === null && title !== '#' && online
+      else entered.current = target === null && title !== '#' && canAsk
     }
   }
 

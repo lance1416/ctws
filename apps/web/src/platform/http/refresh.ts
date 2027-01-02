@@ -7,7 +7,7 @@ import {
   type QueryClient,
   type QueryKey,
 } from '@tanstack/react-query'
-import { ApiError, isOtherAccount } from './api'
+import { isOtherAccount, isSignedOut } from './api'
 import { clearWriteFailure, reportWriteFailure } from './writeFailure'
 
 declare module '@tanstack/react-query' {
@@ -104,8 +104,7 @@ export function refreshAfterWrites(
     onMutate: () => clearWriteFailure(),
     onError: (error, _variables, _context, mutation) => {
       if (!mutation.meta?.ownsError) reportWriteFailure(error)
-      if (session && error instanceof ApiError && error.status === 401)
-        void client().invalidateQueries({ queryKey: session })
+      if (session && isSignedOut(error)) void client().invalidateQueries({ queryKey: session })
     },
     onSuccess: (_data, _variables, _context, mutation) => refresh(mutation.meta, true),
     onSettled: (_data, error, _variables, _context, mutation) =>
