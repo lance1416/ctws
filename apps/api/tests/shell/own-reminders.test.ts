@@ -218,7 +218,7 @@ describe('of a thread', () => {
   it.each(
     (
       [
-        [2, 4, 2],
+        [2, 4, 6],
         [3, 48, 4],
         [4, 400, 5],
       ] as const
