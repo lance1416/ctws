@@ -83,6 +83,21 @@ export function NothingLeft({
   )
 }
 
+/**
+ * The page's address without the link: copied after the link was opened, or kept as a bookmark. The
+ * link may still work.
+ */
+export function LinkMissing({ title }: { title: string }) {
+  return (
+    <NothingLeft
+      title={title}
+      step="link-missing"
+      heading="The link is not complete"
+      about="Open the link from the message again."
+    />
+  )
+}
+
 /** While what the link opens is read, or when it could not be: that says nothing of the link. */
 export function LinkUnread({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   return (

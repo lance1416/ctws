@@ -1,4 +1,4 @@
-import { type Team, workspaceId } from '@ctws/contracts'
+import { type Team, type WorkspaceId, workspaceId } from '@ctws/contracts'
 import { z } from 'zod'
 import { space } from './space'
 
@@ -9,8 +9,8 @@ type LeftTeam = z.infer<typeof left>
 /** Under the account: the next to sign in in this tab may be somebody else. */
 const keyOf = (account: string) => `ctws.left-team.${account}`
 
-/** Whose page this is, and what they call its team. */
-let page: { account: string; name: string | null } | null = null
+/** Whose page this is, their private workspace, and what they call the page's team. */
+let page: { account: string; home: WorkspaceId; name: string | null } | null = null
 let listener: (() => void) | null = null
 let told = false
 
@@ -18,13 +18,27 @@ let told = false
 export const isClosed = () => told
 
 /**
+ * Closes the page. A browser can keep it whole and show it again on Back, with nothing in it that
+ * would ask its team for anything: it then leaves once more.
+ */
+function close(): void {
+  if (told) return
+  told = true
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) window.location.replace('/')
+  })
+}
+
+type Account = { id: string; workspaceId: WorkspaceId; teams?: readonly Team[] }
+
+/**
  * Who reads this page, as the server last said. Of somebody who was taken out it names the team no
  * more, so the name from before is kept. A page that asks its team for nothing ends here too. The
  * answer to a sign-in does not have the teams.
  */
-export function teamPageIs({ id, teams }: { id: string; teams?: readonly Team[] }): void {
+export function teamPageIs({ id, workspaceId: home, teams }: Account): void {
   const team = teams?.find((t) => t.id === space.team)
-  page = { account: id, name: team?.name ?? (page?.account === id ? page.name : null) }
+  page = { account: id, home, name: team?.name ?? (page?.account === id ? page.name : null) }
   if (space.team && teams && !team) outOfTeam()
 }
 
@@ -42,9 +56,11 @@ export function onOutOfTeam(next: () => void): () => void {
 /** Tells that the page is closed to the person, once in its life. */
 export function outOfTeam(): void {
   if (told) return
-  told = true
+  close()
+  // The address of their private workspace, written as a team's: no team was closed to them.
+  const isHome = space.team === page?.home
   if (listener) listener()
-  else leaveTeamPage(space.team && { id: space.team, name: page?.name ?? null })
+  else leaveTeamPage(space.team && !isHome ? { id: space.team, name: page?.name ?? null } : null)
 }
 
 /**
@@ -52,7 +68,7 @@ export function outOfTeam(): void {
  * account. Also for "Leave", from any page.
  */
 export function leaveTeamPage(team: LeftTeam | null): void {
-  told = true
+  close()
   try {
     if (page && team) {
       // Back, or an old address of it, opens a page that has no name: the line keeps the one it had.

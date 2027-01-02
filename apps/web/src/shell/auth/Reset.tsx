@@ -7,7 +7,7 @@ import { mayHaveLanded } from '../../platform/http/retry'
 import { Button } from '../../platform/ui/Button'
 import { newPasswordProblem, PasswordField } from './fields'
 import { isLinkOver, isNoLink, useLinkToken } from './link'
-import { LinkUnread, NothingLeft, SignedOutPage } from './SignedOutPage'
+import { LinkMissing, LinkUnread, NothingLeft, SignedOutPage } from './SignedOutPage'
 import { useForgetAccount } from './useForgetAccount'
 import { readMeNow } from './useMe'
 
@@ -66,6 +66,7 @@ export function Reset() {
         <SignInNew />
       </NothingLeft>
     )
+  if (token === null && !isTried) return <LinkMissing title={TITLE} />
   if (token === null || isNoLink(look.error) || isLinkOver(set.error))
     return isTried ? (
       <NothingLeft

@@ -182,6 +182,19 @@ test('a page that asks its team for nothing is closed too', async ({ page }) => 
   expect(pathOf(page)).toBe('/')
 })
 
+test('the private workspace, opened as a team, is opened as itself and says nothing', async ({
+  page,
+}) => {
+  await registerFreshUser(page, '/')
+  const me = await page.request.get('/api/v1/auth/me', { headers: WEB })
+  const { workspaceId } = (await me.json()) as { workspaceId: string }
+  await page.goto(`/t/${workspaceId}/tasks`)
+  await expect.poll(() => pathOf(page)).toBe('/')
+  await expect(page.getByTestId('current-user')).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  await expect(foot(page)).toHaveCount(0)
+})
+
 test('the page that is being left does not say it, however long the next one takes', async ({
   page,
 }) => {

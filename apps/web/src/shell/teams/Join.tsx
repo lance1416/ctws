@@ -14,7 +14,7 @@ import { LockIcon, OwnServerIcon, TeamIcon } from '../../platform/ui/icons'
 import { emailProblem, newPasswordProblem, PasswordField, TextField } from '../auth/fields'
 import { isLinkOver, isNoLink, useLinkToken } from '../auth/link'
 import type { Joining, Tried } from '../auth/Login'
-import { LinkUnread, NothingLeft, SignedOutPage } from '../auth/SignedOutPage'
+import { LinkMissing, LinkUnread, NothingLeft, SignedOutPage } from '../auth/SignedOutPage'
 import { useForgetAccount } from '../auth/useForgetAccount'
 import { initialsOf, readMeNow, useMe } from '../auth/useMe'
 import { TeamMark } from './TeamMark'
@@ -83,6 +83,7 @@ export function Join() {
   }, [joined])
 
   if (joined) return <LinkUnread error={null} onRetry={() => {}} />
+  if (token === null && !tried) return <LinkMissing title={TITLE} />
   const isDead = token === null || isOver || isNoLink(look.error)
   // Not in the team, as last read: a read on its way may say otherwise.
   const isAsking = me.data === undefined || me.isError || (me.data !== null && me.isFetching)

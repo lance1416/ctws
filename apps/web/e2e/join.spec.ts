@@ -265,7 +265,7 @@ test.describe('an invitation', () => {
     const withdrawn = await team.invite()
     await team.withdraw(withdrawn)
     const cut = (await team.invite()).token.slice(0, 20)
-    for (const token of [withdrawn.token, cut, 'x'.repeat(300), '']) {
+    for (const token of [withdrawn.token, cut, 'x'.repeat(300)]) {
       await page.goto(`/join/${token}`)
       await expect(heading(page, OVER)).toBeVisible()
       await expect(page.getByText('It was used, withdrawn, or older than 7 days.')).toBeVisible()
@@ -273,6 +273,24 @@ test.describe('an invitation', () => {
     }
     await page.getByRole('link', { name: 'Sign in' }).click()
     await expect(page).toHaveURL(/\/login$/)
+  })
+
+  test('whose address was copied after it was opened asks for the link again', async ({
+    page,
+    request,
+    newContext,
+    baseURL,
+  }) => {
+    const { token } = await (await teamOf(request)).invite()
+    await page.goto(`/join/${token}`)
+    await expect(box(page, 'Name')).toBeVisible()
+    const other = await (await newContext({ baseURL: baseURL! })).newPage()
+    await other.goto(page.url())
+    await expect(heading(other, 'The link is not complete')).toBeVisible()
+    await expect(other.getByText('Open the link from the message again.')).toBeVisible()
+    await expect(heading(other, OVER)).toHaveCount(0)
+    await other.goto(`/join/${token}`)
+    await expect(box(other, 'Name')).toBeVisible()
   })
 
   test('withdrawn while the form was filled in says so, and makes no account', async ({

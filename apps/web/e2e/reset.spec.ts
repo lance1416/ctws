@@ -164,11 +164,17 @@ test('a link that does not work says the same, whatever the reason', async ({
   const { link } = await accountOn(elsewhere, admin)
   const replaced = await link()
   const live = await link()
-  for (const token of [replaced, live.slice(0, 20), 'x'.repeat(300), '']) {
+  for (const token of [replaced, live.slice(0, 20), 'x'.repeat(300)]) {
     await page.goto(`/reset/${token}`)
     await expect(heading(page, OVER)).toBeVisible()
     await expect(page.getByText('Ask for a new one.')).toBeVisible()
   }
+  // Without the link there is nothing to say of it: it may still work.
+  await page.goto(`/reset/${live}`)
+  await expect(password(page)).toBeVisible()
+  await elsewhere.goto(page.url())
+  await expect(heading(elsewhere, 'The link is not complete')).toBeVisible()
+  await expect(elsewhere.getByText('Open the link from the message again.')).toBeVisible()
   // Used elsewhere while this page was open.
   await page.goto(`/reset/${live}`)
   await password(page).fill(NEW)
