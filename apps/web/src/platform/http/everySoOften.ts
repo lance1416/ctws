@@ -14,11 +14,14 @@ import {
 import { TEAM_REFUSALS } from '@ctws/contracts'
 import { ApiError, forThisAccount, isOtherAccount } from './api'
 import { isGone } from './gone'
+import { NoAnswerError } from './online'
 
 /** How soon it is looked at again, when a turn has come and something is in its way. */
 const SOON_MS = 1_000
 /** The longest it waits between turns while the server does not answer, in turns. */
 const MOST_TURNS = 6
+/** A read with no answer by then is given up: on a connection that hangs there may never be one. */
+const READ_MS = 15_000
 
 export type Quietly = {
   /** Read by other ways only, whatever shows it. */
@@ -67,6 +70,8 @@ export function readAgainEvery(
   /** Turns in a row that the server did not answer, and the read that was tried last. */
   let misses = 0
   let missed: Query | null = null
+  /** How long the page's own reads have been in the way. */
+  let waited = 0
   /** Counts the writes: an answer from before one may be older than what the write shows. */
   let writes = 0
 
@@ -79,7 +84,13 @@ export function readAgainEvery(
   async function look(): Promise<void> {
     // Shown or online again, the page reads everything by itself.
     if (!isOn() || !isShown()) return next(ms)
-    if (qc.isMutating() > 0 || qc.isFetching() > 0 || isBusy()) return next(SOON_MS)
+    if (qc.isMutating() > 0 || isBusy()) return next(SOON_MS)
+    // One that hangs does not keep the others from being read.
+    if (qc.isFetching() > 0 && waited < ms) {
+      waited += SOON_MS
+      return next(SOON_MS)
+    }
+    waited = 0
     isReading = true
     try {
       misses = (await turn()) ? 0 : misses + 1
@@ -96,7 +107,9 @@ export function readAgainEvery(
     const queries = qc.getQueryCache().findAll({
       type: 'active',
       predicate: (q) =>
-        q.state.data !== undefined && !(never && matchQuery({ queryKey: never }, q)),
+        q.state.data !== undefined &&
+        q.state.fetchStatus === 'idle' &&
+        !(never && matchQuery({ queryKey: never }, q)),
     })
     // The one that failed goes last, so that it cannot hold back the others for ever.
     const [first, ...rest] = queries.sort((a, b) => Number(a === missed) - Number(b === missed))
@@ -119,10 +132,11 @@ export function readAgainEvery(
   }
 
   function putIn(answers: Answer[]): void {
-    // It would be taken away under their hands, and the next keys would go to the page.
-    if (writtenIn().some((id) => answers.some((answer) => hasLost(id, answer)))) return
+    const written = writtenIn()
     const changes = answers.flatMap((answer) => {
       const { query, was } = answer
+      // It would be taken away under their hands, and the next keys would go to the page.
+      if (written.some((id) => hasLost(id, answer))) return []
       // Signed out meanwhile, nothing of that account may come back.
       if (query.state !== was || qc.getQueryCache().get(query.queryHash) !== query) return []
       if ('data' in answer) {
@@ -176,21 +190,26 @@ async function readBeside(beside: QueryClient, query: Query): Promise<Answer> {
   if (typeof queryFn !== 'function') return { query, was, data: was.data }
   // A list in pages is read up to where it was.
   beside.setQueryData(query.queryKey, was.data)
+  const over = new AbortController()
+  const timer = setTimeout(() => over.abort(), READ_MS)
+  const never = new Promise<never>((_, reject) =>
+    over.signal.addEventListener('abort', () => reject(new NoAnswerError())),
+  )
   try {
-    const data = await beside.fetchQuery({
+    const read = beside.fetchQuery({
       ...options,
       queryKey: query.queryKey,
       queryFn: (context: QueryFunctionContext) =>
-        queryFn(
-          Object.assign({}, context, { signal: forThisAccount(new AbortController().signal) }),
-        ),
+        queryFn(Object.assign({}, context, { signal: forThisAccount(over.signal) })),
       staleTime: 0,
       gcTime: Infinity,
       retry: false,
       networkMode: 'always',
     })
-    return { query, was, data }
+    return { query, was, data: await Promise.race([read, never]) }
   } catch (error) {
     return { query, was, error }
+  } finally {
+    clearTimeout(timer)
   }
 }

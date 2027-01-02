@@ -373,6 +373,10 @@ test('a note that is open says that it was deleted', async ({ page, newContext, 
   await opened(page, `/t/${team}/notes/${id}`)
   await owen('DELETE', `/notes/${id}`)
   await aTurn(page)
+  // It opens with the caret in its text, which is not taken away while that is so.
+  await expect(page.getByText('Bring them')).toBeVisible()
+  await page.getByRole('link', { name: 'Skip to content' }).focus()
+  await aTurn(page)
   await expect(page.locator('[data-deleted-notice]')).toContainText('This note was deleted')
 })
 
@@ -399,6 +403,153 @@ test('notes are not taken away while they are written in, though their task is',
   await aTurn(page)
   await aTurn(page)
   expect(await editorText(notes)).toBe('Two coats, white')
+})
+
+const pane = (page: Page) => page.getByRole('dialog', { name: 'Task details' })
+const withinPane = (page: Page) => pane(page).evaluate((el) => el.contains(document.activeElement))
+
+test('a task that is read stays open as another moves it, until it is closed', async ({
+  page,
+  newContext,
+  baseURL,
+}) => {
+  const { team, owen } = await twoMembers(page, newContext, baseURL)
+  const { id, tasks } = await project(owen, ['Paint', 'Book the van'])
+  const garden = await owen('POST', '/projects', { name: 'Garden' })
+  await opened(page, `/t/${team}/projects/${id}`)
+  await row(page, 'Paint').locator('[data-row-title]').click()
+  await expect(pane(page)).toBeVisible()
+  await owen('PATCH', `/tasks/${tasks['Paint']}`, { projectId: garden.id, parentId: null })
+  await aTurn(page)
+  await expect(row(page, 'Paint')).toHaveCount(0)
+  await expect(pane(page).locator('[data-detail-path]')).toHaveText('Garden')
+  expect(await withinPane(page)).toBe(true)
+  // It goes on by its own read.
+  await owen('PATCH', `/tasks/${tasks['Paint']}`, { title: 'Paint the fence' })
+  await aTurn(page)
+  await expect(pane(page).locator('[data-detail-title]')).toHaveValue('Paint the fence')
+  await page.keyboard.press('Escape')
+  await expect(pane(page)).toHaveCount(0)
+  await aTurn(page)
+  await expect(pane(page)).toHaveCount(0)
+})
+
+test('a task that the person moves or deletes themselves closes', async ({
+  page,
+  newContext,
+  baseURL,
+}) => {
+  const { team, owen } = await twoMembers(page, newContext, baseURL)
+  const { id, tasks } = await project(owen, ['Paint', 'Book the van', 'Order'])
+  const garden = await owen('POST', '/projects', { name: 'Garden' })
+  await opened(page, `/t/${team}/projects/${id}?task=${tasks['Paint']}`)
+  const more = async (name: string) => {
+    await pane(page).getByRole('button', { name: 'More', exact: true }).click()
+    await page.getByRole('menuitem', { name }).click()
+  }
+  await more('Move to…')
+  await page
+    .getByRole('dialog', { name: /^Move “/ })
+    .getByRole('option', { name: 'Garden' })
+    .click()
+  await expect(pane(page)).toHaveCount(0)
+  await expect(page.locator('[data-toast]')).toContainText('Moved to Garden')
+
+  // One that stayed as another moved it closes as it is deleted here.
+  await aTurn(page)
+  await row(page, 'Book the van').locator('[data-row-title]').click()
+  await expect(pane(page)).toBeVisible()
+  await owen('PATCH', `/tasks/${tasks['Book the van']}`, { projectId: garden.id, parentId: null })
+  await aTurn(page)
+  await expect(pane(page).locator('[data-detail-path]')).toHaveText('Garden')
+  await more('Delete')
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: /^Delete/ })
+    .click()
+  await expect(pane(page)).toHaveCount(0)
+  await expect(page.locator('[data-toast]').getByRole('button', { name: 'Undo' })).toBeVisible()
+})
+
+test('a task that another deletes closes, and the foot says so after what it has to say', async ({
+  page,
+  newContext,
+  baseURL,
+}) => {
+  const { team, owen } = await twoMembers(page, newContext, baseURL)
+  const { id, tasks } = await project(owen, ['Paint', 'Book the van'])
+  await opened(page, `/t/${team}/projects/${id}`)
+  await page.getByRole('button', { name: /^Status of “Book the van”/ }).click()
+  await page.getByRole('menuitem', { name: 'Done', exact: true }).click()
+  const foot = page.locator('[data-toast]')
+  const undo = foot.getByRole('button', { name: 'Undo' })
+  await row(page, 'Paint').locator('[data-row-title]').click()
+  await expect(pane(page)).toBeVisible()
+  await undo.hover()
+  await owen('DELETE', `/tasks/${tasks['Paint']}`)
+  await aTurn(page)
+  await expect(pane(page)).toHaveCount(0)
+  await expect(undo).toBeVisible()
+  // No other task has the keys.
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+  await page.mouse.move(5, 5)
+  await page.clock.runFor(12_000)
+  await expect(foot).toHaveText('“Paint” was deleted.')
+})
+
+test('who thinks for a while in the notes of a task goes on in them', async ({
+  page,
+  newContext,
+  baseURL,
+}) => {
+  const { team, owen } = await twoMembers(page, newContext, baseURL)
+  const { id, tasks } = await project(owen, ['Paint', 'Book the van'])
+  const garden = await owen('POST', '/projects', { name: 'Garden' })
+  await opened(page, `/t/${team}/projects/${id}?task=${tasks['Paint']}`)
+  const notes = await taskNotes(page)
+  await notes.click()
+  await page.keyboard.type('Two coats')
+  const task = (title: string) =>
+    owen<{ notes: string; status: string }>('GET', `/tasks/${tasks[title]}`)
+  await page.clock.runFor(1000)
+  await expect.poll(async () => (await task('Paint')).notes).toBe('Two coats')
+  await owen('PATCH', `/tasks/${tasks['Paint']}`, { projectId: garden.id, parentId: null })
+  const was = await task('Book the van')
+  await aTurn(page)
+  await aTurn(page)
+  await aTurn(page)
+  await expect(notes).toBeFocused()
+  await page.keyboard.type(' xd')
+  await page.clock.runFor(1000)
+  await expect.poll(async () => (await task('Paint')).notes).toBe('Two coats xd')
+  expect(await task('Book the van')).toEqual(was)
+})
+
+test('a text that is not saved stays as its writer is taken out, and the team is asked no more', async ({
+  page,
+  newContext,
+  baseURL,
+}) => {
+  const { team, his, robin, owen } = await twoMembers(page, newContext, baseURL)
+  const { id } = await owen('POST', '/notes', { title: 'Keys', body: 'First line' })
+  const me = await asking(his, null)<{ id: string }>('GET', '/auth/me')
+  await his.clock.install()
+  await opened(his, `/t/${team}/notes/${id}`)
+  await his.route('**/api/v1/**', (route) =>
+    route.request().method() === 'GET' ? route.fallback() : route.abort(),
+  )
+  await his.getByText('First line').click()
+  await his.keyboard.press('ControlOrMeta+End')
+  await his.keyboard.type(' and his')
+  await his.clock.runFor(1000)
+  await robin('DELETE', `/teams/this/members/${me.id}`)
+  await aTurn(his)
+  await expect(his.locator('[data-out-of-team]')).toContainText('This text is not saved.')
+  const sent = asked(his)
+  await aTurn(his)
+  await aTurn(his)
+  await expect(his.getByRole('main')).toContainText('First line and his')
+  expect(sent.map((r) => `${r.method()} ${r.url()}`)).toEqual([])
 })
 
 for (const where of ['the private workspace', 'a page of the team'])

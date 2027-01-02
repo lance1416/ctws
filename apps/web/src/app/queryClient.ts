@@ -1,4 +1,4 @@
-import { QueryCache, QueryClient } from '@tanstack/react-query'
+import { matchQuery, QueryCache, QueryClient } from '@tanstack/react-query'
 import type { MeResponse } from '@ctws/contracts'
 import { isSignedOut } from '../platform/forms/saves'
 import { readAgainEvery } from '../platform/http/everySoOften'
@@ -81,8 +81,7 @@ const SHOWN_WITHIN_MS = 20_000
 const isInATeam = () =>
   !isClosed() && (queryClient.getQueryData<MeResponse | null>(meKey)?.teams?.length ?? 0) > 0
 
-/** Keeps what the page shows up to date with the other members, until what is returned is called. */
-export function keepUpWithTeams(): () => void {
+function keepUp(): () => void {
   const hands = watchHands()
   const stop = readAgainEvery(queryClient, SHOWN_WITHIN_MS, isInATeam, {
     // Who is signed in is asked at addresses that the edge lets through only so many times a minute.
@@ -94,5 +93,28 @@ export function keepUpWithTeams(): () => void {
   return () => {
     stop()
     hands.stop()
+  }
+}
+
+/**
+ * Keeps what the page shows up to date with the other members, until what is returned is called.
+ * Nothing runs for an account that is in no team.
+ */
+export function keepUpWithTeams(): () => void {
+  let stop: (() => void) | null = null
+  const check = () => {
+    if (isInATeam()) stop ??= keepUp()
+    else {
+      stop?.()
+      stop = null
+    }
+  }
+  const unwatch = queryClient.getQueryCache().subscribe(({ query }) => {
+    if (matchQuery({ queryKey: meKey }, query)) check()
+  })
+  check()
+  return () => {
+    unwatch()
+    stop?.()
   }
 }

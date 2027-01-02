@@ -1,9 +1,8 @@
+import { pageTitle } from './focusAfter'
 import { isFocusFree } from './focusFree'
 
 /** How long the hands have to be still before the page may change under them. */
 const STILL_MS = 2_000
-/** How long after the last key somebody still writes in an editor: they think of the next words. */
-const WRITING_MS = 30_000
 /** How long the page is kept in its place after a change: its parts are drawn one after another. */
 const KEPT_MS = 1_000
 
@@ -26,14 +25,26 @@ const OPEN = [
 const SCROLLS = '.overflow-y-auto'
 const IDS = /[0-9a-f]{8}-[0-9a-f-]{27}/g
 
-const isTextBox = (el: unknown): el is HTMLInputElement | HTMLTextAreaElement =>
-  el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && el.type !== 'search')
+/** What holds words that are written: not a tick, a range, or what is searched for. */
+const TEXT_TYPES = ['text', 'email', 'url', 'tel', 'password', 'number']
+type TextBox = HTMLInputElement | HTMLTextAreaElement
+const isTextBox = (el: unknown): el is TextBox =>
+  el instanceof HTMLTextAreaElement ||
+  (el instanceof HTMLInputElement && TEXT_TYPES.includes(el.type))
+
+/** A text is selected, to be copied or replaced. What is selected in a box only the box knows. */
+function isSelected(): boolean {
+  const at = document.activeElement
+  if (isTextBox(at) && at.selectionStart !== at.selectionEnd) return true
+  return document.getSelection()?.isCollapsed === false
+}
 
 /**
  * Watches whether the person is in the middle of something: their hands moved just now, a button or
- * a finger is down, an IME composes, something is open over the page, or a box has words that they
- * typed and have not sent. An editor of long text is not such a box, as it takes in others' words:
- * `writtenIn` has the ids that the address names while somebody writes in one.
+ * a finger is down, an IME composes, something is open over the page, a text is selected, or a box
+ * has words that they typed and have not sent, or had a name as they came to it. An editor of long
+ * text is not such a box, as it takes in others' words: `writtenIn` has the ids that the address
+ * names while the focus is in one.
  */
 export function watchHands(): {
   areBusy: () => boolean
@@ -47,8 +58,9 @@ export function watchHands(): {
   let movedAt = -STILL_MS
   let isDown = false
   let isComposing = false
-  let writtenAt = -WRITING_MS
-  let typedIn: HTMLInputElement | HTMLTextAreaElement | null = null
+  let typedIn: TextBox | null = null
+  /** A box that had words as it was come to: they are being changed, also once it is empty. */
+  let named: TextBox | null = null
 
   for (const type of MOVES) on(type, () => (movedAt = performance.now()))
   on('pointerdown', () => (isDown = true))
@@ -62,14 +74,19 @@ export function watchHands(): {
   on('pointercancel', (e) => (isDown = (e as PointerEvent).pointerType === 'touch'))
   on('compositionstart', () => (isComposing = true))
   on('compositionend', () => (isComposing = false))
+  // Of a box that was taken away while it composed, the end is never heard of.
+  for (const type of ['keydown', 'input', 'focusin'])
+    on(type, (e) => {
+      if (!(e as KeyboardEvent).isComposing) isComposing = false
+    })
+  on('focusin', ({ target }) => (named = isTextBox(target) && target.value !== '' ? target : null))
   on('input', (e) => {
-    writtenAt = performance.now()
     if (isTextBox(e.target)) typedIn = e.target
   })
   on('keydown', (e) => {
     // Sent, or given up. In a box of several lines a new line is typed again at once.
     const { key, isComposing } = e as KeyboardEvent
-    if (!isComposing && (key === 'Enter' || key === 'Escape')) typedIn = null
+    if (!isComposing && (key === 'Enter' || key === 'Escape')) typedIn = named = null
   })
 
   const isTyped = () => {
@@ -83,11 +100,11 @@ export function watchHands(): {
       isComposing ||
       performance.now() - movedAt < STILL_MS ||
       isTyped() ||
+      (named !== null && named === document.activeElement) ||
+      isSelected() ||
       document.querySelector(OPEN) !== null,
     writtenIn: () =>
-      performance.now() - writtenAt < WRITING_MS && document.activeElement?.closest('.cm-editor')
-        ? (window.location.href.match(IDS) ?? [])
-        : [],
+      document.activeElement?.closest('.cm-editor') ? (window.location.href.match(IDS) ?? []) : [],
     stop: () => stopping.abort(),
   }
 }
@@ -149,7 +166,8 @@ const ROWS = ['data-handle-id', 'data-today-row'] as const
 function keepFocus(): Keeper | null {
   const at = document.activeElement
   const box = at?.closest(SCROLLS)
-  if (!at || !box) return null
+  // A layer that closes gives the focus back itself.
+  if (!at || !box || at.closest('[role="dialog"]')) return null
   const row = ROWS.find((name) => at.hasAttribute(name))
   const like = [
     ...box.querySelectorAll<HTMLElement>(row ? `[${row}]` : 'a[href], button, [tabindex="0"]'),
@@ -164,8 +182,9 @@ function keepFocus(): Keeper | null {
       // After the page's own way to go on from it.
       setTimeout(() => {
         if (!isFocusFree(null)) return
-        const to =
-          near.find((el) => el.isConnected) ?? document.querySelector<HTMLElement>('main h1')
+        const row = near.find((el) => el.isConnected)
+        const to = row ?? pageTitle()
+        if (!row && to && !to.hasAttribute('tabindex')) to.tabIndex = -1
         to?.focus({ preventScroll: true })
       }, 50)
     },

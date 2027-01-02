@@ -190,9 +190,10 @@ it('waits while the person is busy, both to ask and to put in', async () => {
   expect(put).toHaveBeenCalledTimes(1)
 })
 
-it('does not take away what the person writes in, until they have stopped', async () => {
+it('does not take away what the person writes in, until they have stopped; the rest shows', async () => {
   let writes = true
   const list = shown('list', (n) => (n === 1 ? [{ id: 'a' }, { id: 'b' }] : [{ id: 'b', n }]))
+  const other = shown('other', (n) => n)
   const one = shown('a', (n) => {
     if (n > 1) throw new ApiError(404, 'Not found')
     return { id: 'a' }
@@ -202,10 +203,41 @@ it('does not take away what the person writes in, until they have stopped', asyn
   expect(list.read).toHaveBeenCalledTimes(3)
   expect(list.now().data).toHaveLength(2)
   expect(one.now().error).toBeNull()
+  expect(other.now().data).toBe(3)
   writes = false
   await pass(MS)
   expect(list.now().data).toHaveLength(1)
   expect(one.now().error).toMatchObject({ status: 404 })
+})
+
+it('gives up a read that is never answered, and goes on', async () => {
+  const given: AbortSignal[] = []
+  let hangs = false
+  const read = vi.fn(({ signal }: { signal: AbortSignal }) => {
+    given.push(signal)
+    return hangs ? new Promise<number>(() => {}) : Promise.resolve(given.length)
+  })
+  const observer = new QueryObserver(qc, { queryKey: ['hung'], queryFn: read })
+  stops.push(observer.subscribe(() => {}))
+  start()
+  await pass(100)
+  hangs = true
+  await pass(MS)
+  expect(read).toHaveBeenCalledTimes(2)
+  await pass(MS)
+  expect(given[1]!.aborted).toBe(true)
+  hangs = false
+  await pass(2 * MS)
+  expect(observer.getCurrentResult().data).toBeGreaterThan(2)
+})
+
+it('is not held for ever by a read of the page that is never answered', async () => {
+  const list = shown('list', (n) => n)
+  start()
+  await pass(100)
+  shown('hung', () => new Promise(() => {}))
+  await pass(2 * MS + 2000)
+  expect(list.now().data).toBe(2)
 })
 
 it('brings back nothing that was taken off the page since, as at a sign-out', async () => {
