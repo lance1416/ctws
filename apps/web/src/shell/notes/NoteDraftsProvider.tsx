@@ -16,7 +16,7 @@ import {
   outlives,
 } from '../../platform/http/api'
 import { askBeforeGoing, useLeaving } from '../../platform/http/leaving'
-import { refusalText, retryOnce } from '../../platform/http/retry'
+import { mayHaveLanded, refusalText, retryOnce } from '../../platform/http/retry'
 import {
   type DraftState,
   type NoteDraft,
@@ -67,12 +67,7 @@ export function NoteDraftsProvider({ children }: { children: ReactNode }) {
         isMissing: (e) => e instanceof ApiError && e.status === 404,
         outlives,
         isOffline: () => navigator.onLine === false,
-        // A refusal by the server did nothing. A gateway that gave up waiting, a line that dropped
-        // and an answer this page cannot read say nothing of what was done.
-        mayHaveLanded: (e, offline) =>
-          e instanceof ApiError
-            ? e.status >= 500 || e.status === 408
-            : e instanceof OutdatedPageError || !offline,
+        mayHaveLanded,
         failed: (error, retry) => say.failed(retry, refusalText(error)),
         after: (ms, run) => {
           const timer = setTimeout(run, ms)

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { ApiError, call, isOtherAccount, problemText } from '../../platform/http/api'
+import { mayHaveLanded } from '../../platform/http/retry'
 import { addressIn } from '../../platform/http/space'
 import { browserZone } from '../../platform/time/dates'
 import { Avatar } from '../../platform/ui/Avatar'
@@ -11,7 +12,7 @@ import { Button } from '../../platform/ui/Button'
 import { BUTTON, LINK } from '../../platform/ui/buttonStyles'
 import { LockIcon, OwnServerIcon, TeamIcon } from '../../platform/ui/icons'
 import { emailProblem, newPasswordProblem, PasswordField, TextField } from '../auth/fields'
-import { isLinkOver, isNoLink, mayBeDone, useLinkToken } from '../auth/link'
+import { isLinkOver, isNoLink, useLinkToken } from '../auth/link'
 import type { Joining, Tried } from '../auth/Login'
 import { LinkUnread, NothingLeft, SignedOutPage } from '../auth/SignedOutPage'
 import { useForgetAccount } from '../auth/useForgetAccount'
@@ -56,7 +57,7 @@ function useAfterFailure(token: string, tried: Tried, onOver: () => void) {
   const navigate = useNavigate()
   const kept = useKept().tried
   return async (e: Error) => {
-    const isUnsure = mayBeDone(e)
+    const isUnsure = mayHaveLanded(e)
     if (isUnsure) void navigate('/join', { replace: true, state: { token, tried } })
     if (isUnsure || kept || isOtherAccount(e)) await readMeNow(qc)
     if (isLinkOver(e)) onOver()
@@ -83,7 +84,9 @@ export function Join() {
 
   if (joined) return <LinkUnread error={null} onRetry={() => {}} />
   const isDead = token === null || isOver || isNoLink(look.error)
-  if (isDead && tried && (me.data === undefined || me.isError))
+  // Not in the team, as last read: a read on its way may say otherwise.
+  const isAsking = me.data === undefined || me.isError || (me.data !== null && me.isFetching)
+  if (isDead && tried && isAsking)
     return <LinkUnread error={me.error} onRetry={() => void me.refetch()} />
   if (isDead && tried && me.data === null)
     return (
@@ -406,7 +409,7 @@ function JoinForm({
         <p role="alert" className="text-ui text-stop-t">
           {error instanceof ApiError && error.status === 400
             ? unreadable
-            : unsure && mayBeDone(error)
+            : unsure && mayHaveLanded(error)
               ? unsure
               : problemText(error)}
         </p>

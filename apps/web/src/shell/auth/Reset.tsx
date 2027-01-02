@@ -3,9 +3,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { call, problemText } from '../../platform/http/api'
+import { mayHaveLanded } from '../../platform/http/retry'
 import { Button } from '../../platform/ui/Button'
 import { newPasswordProblem, PasswordField } from './fields'
-import { isLinkOver, isNoLink, mayBeDone, useLinkToken } from './link'
+import { isLinkOver, isNoLink, useLinkToken } from './link'
 import { LinkUnread, NothingLeft, SignedOutPage } from './SignedOutPage'
 import { useForgetAccount } from './useForgetAccount'
 import { readMeNow } from './useMe'
@@ -42,7 +43,8 @@ export function Reset() {
     },
     onError: (e) => {
       // With the entry, as a reload would otherwise find a link that is over.
-      if (mayBeDone(e)) void navigate('/reset', { replace: true, state: { token, tried: true } })
+      if (mayHaveLanded(e))
+        void navigate('/reset', { replace: true, state: { token, tried: true } })
     },
   })
   const submit = () => {

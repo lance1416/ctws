@@ -2,6 +2,7 @@ import { WORKSPACE_HEADER } from '@ctws/contracts'
 import { type APIRequestContext, expect, type Page } from '@playwright/test'
 import {
   freshEmail,
+  gate,
   makeTeam,
   PASSWORD,
   registerFreshUser,
@@ -67,14 +68,21 @@ async function account(request: APIRequestContext): Promise<string> {
   return email
 }
 
-/** The server does what it is asked, and its answer never arrives; once. */
-async function loseAnswer(page: Page, path: string, then?: () => Promise<void>) {
+/**
+ * The server does what it is asked, and its answer never arrives; once. With `status`, that is what
+ * comes in its place: from a proxy that waited too long, or from a server that failed after it.
+ */
+async function loseAnswer(
+  page: Page,
+  path: string,
+  { then, status }: { then?: () => Promise<void>; status?: number | undefined } = {},
+) {
   await page.route(
     `**/api/v1${path}`,
     async (route) => {
       expect((await route.fetch()).ok()).toBe(true)
       await then?.()
-      await route.abort()
+      await (status ? route.fulfill({ status, body: '<html></html>' }) : route.abort())
     },
     { times: 1 },
   )
@@ -306,14 +314,18 @@ test.describe('an invitation', () => {
     expect(await team.members()).toEqual(['Robin Hale', 'Owen Park'])
   })
 
-  test('opens the team when the answer to a new account was lost', async ({ page, request }) => {
-    const team = await teamOf(request)
-    await page.goto(`/join/${(await team.invite()).token}`)
-    await fillNew(page, freshEmail())
-    await loseAnswer(page, '/auth/register')
-    await press(page, 'Create account and join')
-    await inTeam(page, team.id)
-  })
+  for (const status of [undefined, 500, 524])
+    test(`opens the team when the answer to a new account was ${status ?? 'lost'}`, async ({
+      page,
+      request,
+    }) => {
+      const team = await teamOf(request)
+      await page.goto(`/join/${(await team.invite()).token}`)
+      await fillNew(page, freshEmail())
+      await loseAnswer(page, '/auth/register', { status })
+      await press(page, 'Create account and join')
+      await inTeam(page, team.id)
+    })
 
   test('sends who was not signed in by the lost answer to sign in, and on to the team', async ({
     page,
@@ -324,7 +336,7 @@ test.describe('an invitation', () => {
     const email = freshEmail()
     await page.goto(`/join/${(await team.invite()).token}`)
     await fillNew(page, email)
-    await loseAnswer(page, '/auth/register', () => context.clearCookies())
+    await loseAnswer(page, '/auth/register', { then: () => context.clearCookies() })
     await press(page, 'Create account and join')
     await expect(page.getByRole('alert')).toHaveText(
       'No answer from the server. Your account may be ready. Try again, or sign in.',
@@ -396,6 +408,32 @@ test.describe('an invitation', () => {
       }
       await inTeam(page, team.id)
     })
+
+  test('does not wait for a server that answers nothing, and still opens the team later', async ({
+    page,
+    request,
+  }) => {
+    const team = await teamOf(request)
+    await registerFreshUser(page, '/')
+    await named(page, 'Owen', 'Park')
+    await page.goto(`/join/${(await team.invite()).token}`)
+    await expect(page.getByText('Owen Park')).toBeVisible()
+    const answer = gate()
+    await page.route('**/api/v1/auth/me', async (route) => {
+      await answer.wait
+      await route.continue()
+    })
+    await loseAnswer(page, '/invitations/join')
+    await press(page, `Join ${TEAM}`)
+    await expect(page.getByRole('alert')).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByRole('button', { name: `Join ${TEAM}` })).toBeEnabled()
+    // Pressed again, the invitation is used up: not called over while that answer is awaited.
+    await press(page, `Join ${TEAM}`)
+    await expect(page.locator('[aria-busy="true"]')).toBeVisible({ timeout: 10_000 })
+    await expect(heading(page, OVER)).toHaveCount(0)
+    answer.open()
+    await inTeam(page, team.id)
+  })
 
   test('that could not be read is not called over', async ({ page, request }) => {
     const team = await teamOf(request)

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError, OutdatedPageError } from './api'
 import { NoAnswerError } from './online'
-import { refusalText, retryOnce } from './retry'
+import { mayHaveLanded, refusalText, retryOnce } from './retry'
 
 describe('retryOnce', () => {
   it.each([
@@ -37,5 +37,24 @@ describe('refusalText', () => {
   it('says a write that went through on an outdated page is not to be sent again', () => {
     const outdated = new OutdatedPageError(true)
     expect(refusalText(outdated)).toBe(outdated.message)
+  })
+})
+
+describe('mayHaveLanded', () => {
+  it.each([
+    ['a refusal', new ApiError(409, ''), false],
+    ['a request that came too slowly', new ApiError(408, ''), true],
+    ['a server that failed', new ApiError(500, ''), true],
+    ['a proxy that waited too long', new ApiError(524, ''), true],
+    ['an answer this page cannot read', new OutdatedPageError(true), true],
+    ['no answer', new NoAnswerError(), true],
+  ])('%s: whether it may have been done', (_, error, may) => {
+    expect(mayHaveLanded(error)).toBe(may)
+  })
+
+  it('was not sent at all without a connection', () => {
+    expect(mayHaveLanded(new NoAnswerError(), true)).toBe(false)
+    expect(mayHaveLanded(new ApiError(502, ''), true)).toBe(true)
+    expect(mayHaveLanded(new OutdatedPageError(true), true)).toBe(true)
   })
 })
