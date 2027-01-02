@@ -191,6 +191,24 @@ test('a new link shows before the list with it is read', async ({ page }) => {
   await expect(row(page, 'Open')).toHaveCount(1)
 })
 
+test('a link whose answer was lost is in the list, to be withdrawn', async ({ page }) => {
+  const team = await ownerOf(page)
+  await page.goto(`/settings/teams/${team}`)
+  await expect(links(page)).toContainText('None yet')
+  await page.route(INVITATIONS, async (route) => {
+    if (route.request().method() === 'GET') return route.continue()
+    expect((await route.fetch()).status()).toBe(201)
+    await route.abort()
+  })
+  await makeLink(page).click()
+  await expect(foot(page)).toContainText('Couldn’t make a link.')
+  await row(page, 'Open')
+    .getByRole('button', { name: /^Withdraw/ })
+    .click()
+  await expect(foot(page)).toContainText('Link withdrawn')
+  await expect(row(page, 'Open')).toHaveCount(0)
+})
+
 test('a link is made again only from its own page', async ({ page }) => {
   const team = await ownerOf(page)
   const write = gate()
