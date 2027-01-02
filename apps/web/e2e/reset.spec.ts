@@ -39,6 +39,7 @@ test('a link sets a new password, and the account is signed out everywhere', asy
   page.on('request', (r) => addresses.push(r.url(), r.headers().referer ?? ''))
   await page.goto(`/reset/${token}`)
   await expect(heading(page, 'Set a new password')).toBeVisible()
+  await expect(password(page)).toBeFocused()
   await expect(page).toHaveURL((url) => url.pathname === '/reset')
   await page.reload()
   await expect(password(page)).toHaveAttribute('autocomplete', 'new-password')
@@ -63,7 +64,7 @@ test('a link sets a new password, and the account is signed out everywhere', asy
   expect(await signedIn(page)).toBe(false)
   expect(await signedIn(elsewhere)).toBe(false)
 
-  await page.getByRole('link', { name: 'Sign in' }).click()
+  await page.getByRole('button', { name: 'Sign in' }).click()
   const signIn = async (secret: string) => {
     await page.getByLabel('Email').fill(email)
     await page.getByLabel('Password', { exact: true }).fill(secret)
@@ -88,8 +89,69 @@ test('in a browser that is signed in, the page lets go of the account', async ({
   await page.getByRole('button', { name: 'Set password' }).click()
   await expect(heading(page, 'Your new password is set')).toBeVisible()
   expect(await page.evaluate(() => sessionStorage.getItem('ctws.draft.task'))).toBeNull()
-  await page.getByRole('link', { name: 'Sign in' }).click()
+  await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.getByLabel('Email')).toHaveValue('')
+})
+
+for (const isRead of [true, false])
+  test(`somebody else who is signed in keeps what is theirs until "Sign in"${isRead ? '' : ', also when that cannot be read'}`, async ({
+    page,
+    newContext,
+    baseURL,
+  }) => {
+    const elsewhere = await (await newContext({ baseURL: baseURL! })).newPage()
+    const admin = await (await newContext({ baseURL: baseURL! })).newPage()
+    const { email, link } = await accountOn(elsewhere, admin)
+    await registerFreshUser(page, '/')
+    await page.goto(`/reset/${await link()}`)
+    const draft = () => page.evaluate(() => sessionStorage.getItem('ctws.draft.task'))
+    await page.evaluate(() => sessionStorage.setItem('ctws.draft.task', '"Ask for a rise"'))
+    await password(page).fill(NEW)
+    if (!isRead) await page.route('**/api/v1/auth/me', (route) => route.abort())
+    await page.getByRole('button', { name: 'Set password' }).click()
+    await expect(heading(page, 'Your new password is set')).toBeVisible()
+    expect(await draft()).toBe('"Ask for a rise"')
+    expect(await signedIn(page)).toBe(true)
+    await page.unroute('**/api/v1/auth/me')
+
+    await page.getByRole('button', { name: 'Sign in' }).click()
+    await expect(page).toHaveURL(/\/login$/)
+    expect(await signedIn(page)).toBe(false)
+    expect(await draft()).toBeNull()
+    await page.getByLabel('Email').fill(email)
+    await page.getByLabel('Password', { exact: true }).fill(NEW)
+    await page.getByLabel('Password', { exact: true }).press('Enter')
+    await expect(page.getByTestId('current-user')).toHaveAccessibleName(`Account: ${email}`)
+  })
+
+test('a password whose answer was lost is not called a link that is over', async ({
+  page,
+  newContext,
+  baseURL,
+}) => {
+  const elsewhere = await (await newContext({ baseURL: baseURL! })).newPage()
+  const admin = await (await newContext({ baseURL: baseURL! })).newPage()
+  const { link } = await accountOn(elsewhere, admin)
+  await page.goto(`/reset/${await link()}`)
+  await password(page).fill(NEW)
+  await page.route(
+    '**/api/v1/auth/reset',
+    async (route) => {
+      expect((await route.fetch()).ok()).toBe(true)
+      await route.abort()
+    },
+    { times: 1 },
+  )
+  await page.getByRole('button', { name: 'Set password' }).click()
+  await expect(page.getByRole('alert')).toHaveText('Can’t reach the server. Try again.')
+  await page.getByRole('button', { name: 'Set password' }).click()
+  const maybe = heading(page, 'Your new password may be set')
+  await expect(maybe).toBeFocused()
+  await page.reload()
+  await expect(maybe).toBeVisible()
+  await expect(page.getByText('Ask for a new one.')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page).toHaveURL(/\/login$/)
 })
 
 test('a link that does not work says the same, whatever the reason', async ({

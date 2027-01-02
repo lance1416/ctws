@@ -1,25 +1,25 @@
 import { api, type InvitationLook, type MeResponse, type ProjectColor } from '@ctws/contracts'
 import { cityOf } from '@ctws/core/clock'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { ApiError, call, isOtherAccount, problemText } from '../../platform/http/api'
 import { addressIn } from '../../platform/http/space'
 import { browserZone } from '../../platform/time/dates'
 import { Avatar } from '../../platform/ui/Avatar'
 import { Button } from '../../platform/ui/Button'
-import { LINK } from '../../platform/ui/buttonStyles'
+import { BUTTON, LINK } from '../../platform/ui/buttonStyles'
 import { LockIcon, OwnServerIcon, TeamIcon } from '../../platform/ui/icons'
 import { emailProblem, newPasswordProblem, PasswordField, TextField } from '../auth/fields'
-import { isLinkOver, isNoLink, useLinkToken } from '../auth/link'
-import type { Joining } from '../auth/Login'
+import { isLinkOver, isNoLink, mayBeDone, useLinkToken } from '../auth/link'
+import type { Joining, Tried } from '../auth/Login'
 import { LinkUnread, NothingLeft, SignedOutPage } from '../auth/SignedOutPage'
 import { useForgetAccount } from '../auth/useForgetAccount'
-import { initialsOf, meKey, useMe } from '../auth/useMe'
+import { initialsOf, readMeNow, useMe } from '../auth/useMe'
 import { TeamMark } from './TeamMark'
 
 const TITLE = 'Invitation'
-const WAY = `-mx-1 rounded-control px-1 py-0.5 ${LINK}`
+const WAY = `-mx-1 rounded-control px-1 py-0.5 max-lg:tap ${LINK}`
 
 /** A lookup, not a template: Tailwind only emits classes it can see. */
 const TEXT: Record<ProjectColor, string> = {
@@ -37,6 +37,32 @@ const TEXT: Record<ProjectColor, string> = {
 const openTeam = (team: Parameters<typeof addressIn>[0]) =>
   window.location.replace(addressIn(team, '/'))
 
+/** What the history entry has besides the token. */
+type Kept = { email?: string; tried?: Tried }
+const useKept = () => (useLocation().state as Kept | null) ?? {}
+
+/** The team that the attempt without an answer joined after all, if it did. */
+const joinedBy = (me: MeResponse, { email, before, team }: Tried) =>
+  me.email === email.trim().toLowerCase()
+    ? me.teams.find((t) => t.name === team && !before.includes(t.id))
+    : undefined
+
+/**
+ * After an attempt that failed: one that got no answer is kept with the entry, as the account may
+ * be in the team all the same, with the invitation used up. Who is signed in then says so.
+ */
+function useAfterFailure(token: string, tried: Tried, onOver: () => void) {
+  const qc = useQueryClient()
+  const navigate = useNavigate()
+  const kept = useKept().tried
+  return async (e: Error) => {
+    const isUnsure = mayBeDone(e)
+    if (isUnsure) void navigate('/join', { replace: true, state: { token, tried } })
+    if (isUnsure || kept || isOtherAccount(e)) await readMeNow(qc)
+    if (isLinkOver(e)) onOver()
+  }
+}
+
 /** What an invitation to a team opens, for somebody with an account and for somebody without. */
 export function Join() {
   const token = useLinkToken()
@@ -49,8 +75,38 @@ export function Join() {
   })
   /** It stopped working after the page was read. */
   const [isOver, setOver] = useState(false)
+  const { tried } = useKept()
+  const joined = tried && me.data ? joinedBy(me.data, tried) : undefined
+  useEffect(() => {
+    if (joined) openTeam(joined.id)
+  }, [joined])
 
-  if (token === null || isOver || isNoLink(look.error))
+  if (joined) return <LinkUnread error={null} onRetry={() => {}} />
+  const isDead = token === null || isOver || isNoLink(look.error)
+  if (isDead && tried && (me.data === undefined || me.isError))
+    return <LinkUnread error={me.error} onRetry={() => void me.refetch()} />
+  if (isDead && tried && me.data === null)
+    return (
+      <NothingLeft
+        title={TITLE}
+        step="invitation-maybe"
+        heading="Your account may be ready"
+        about="The invitation was used, but the answer did not arrive. Sign in with the email and the password you chose. If that does not work, ask for a new link."
+      >
+        <Link
+          to="/login"
+          replace
+          state={{
+            joining: { token: token ?? '', team: tried.team, color: tried.color, tried },
+            email: tried.email,
+          }}
+          className={`mt-5 w-full justify-center ${BUTTON.primary}`}
+        >
+          Sign in
+        </Link>
+      </NothingLeft>
+    )
+  if (isDead)
     return (
       <NothingLeft
         title={TITLE}
@@ -75,6 +131,7 @@ export function Join() {
     <SignedOutPage
       title={TITLE}
       step={me.data ? 'join' : 'join-new'}
+      isForm={me.data?.name === null}
       top={
         <div className="mb-3">
           <TeamMark color={color} size={48} />
@@ -119,7 +176,7 @@ type Opened = { token: string; look: InvitationLook; onOver: () => void }
 
 /** Makes an account, which is in the team from the start. */
 function NewAccount({ token, look, onOver }: Opened) {
-  const typed = (useLocation().state as { email?: string } | null)?.email
+  const { email: typed, tried } = useKept()
   const [name, setName] = useState('')
   const [email, setEmail] = useState(typed ?? '')
   const [password, setPassword] = useState('')
@@ -127,6 +184,11 @@ function NewAccount({ token, look, onOver }: Opened) {
     Partial<Record<'name' | 'email' | 'password', string | undefined>>
   >({})
   const timezone = browserZone()
+  const afterFailure = useAfterFailure(
+    token,
+    { email, before: [], team: look.team, color: look.color },
+    onOver,
+  )
 
   const make = useMutation({
     mutationFn: async () => {
@@ -139,9 +201,7 @@ function NewAccount({ token, look, onOver }: Opened) {
     },
     meta: { refresh: false, ownsError: true },
     onSuccess: openTeam,
-    onError: (e) => {
-      if (isLinkOver(e)) onOver()
-    },
+    onError: afterFailure,
   })
   const submit = () => {
     if (make.isPending || make.isSuccess) return
@@ -154,12 +214,13 @@ function NewAccount({ token, look, onOver }: Opened) {
     make.reset()
     if (!next.name && !next.email && !next.password) make.mutate()
   }
-  const joining: Joining = { token, team: look.team, color: look.color }
+  const joining: Joining = { token, team: look.team, color: look.color, tried }
   return (
     <>
       <JoinForm
         onSubmit={submit}
         error={make.error}
+        unsure="No answer from the server. Your account may be ready. Try again, or sign in."
         unreadable="Check your name, email and password."
         press="Create account and join"
         busy={make.isPending || make.isSuccess}
@@ -191,6 +252,7 @@ function NewAccount({ token, look, onOver }: Opened) {
             value={password}
             onChange={setPassword}
             wrong={wrong.password}
+            rule
           />
           <WhatTheySee timezone={timezone} />
         </div>
@@ -213,6 +275,16 @@ function JoinAs({ me, token, look, onOver }: Opened & { me: MeResponse }) {
   const [name, setName] = useState('')
   const [wrong, setWrong] = useState<string>()
   const asksName = me.name === null
+  const afterFailure = useAfterFailure(
+    token,
+    {
+      email: me.email,
+      before: me.teams.map((t) => t.id),
+      team: look.team,
+      color: look.color,
+    },
+    onOver,
+  )
 
   const join = useMutation({
     mutationFn: () =>
@@ -224,10 +296,7 @@ function JoinAs({ me, token, look, onOver }: Opened & { me: MeResponse }) {
       ),
     meta: { refresh: false, ownsError: true },
     onSuccess: ({ workspaceId }) => openTeam(workspaceId),
-    onError: (e) => {
-      if (isLinkOver(e)) onOver()
-      if (isOtherAccount(e)) void qc.invalidateQueries({ queryKey: meKey })
-    },
+    onError: afterFailure,
   })
   const signOut = useMutation({
     mutationFn: () => call(api.auth.logout),
@@ -307,6 +376,7 @@ function WhatTheySee({ timezone }: { timezone: string }) {
 function JoinForm({
   onSubmit,
   error,
+  unsure,
   unreadable,
   press,
   busy,
@@ -314,6 +384,8 @@ function JoinForm({
 }: {
   onSubmit: () => void
   error: Error | null
+  /** Said when no answer came, in place of the failure's own words. */
+  unsure?: string
   /** Said when the server cannot read what was typed, in place of the validator's words. */
   unreadable: string
   press: string
@@ -332,7 +404,11 @@ function JoinForm({
       {children}
       {error && (
         <p role="alert" className="text-ui text-stop-t">
-          {error instanceof ApiError && error.status === 400 ? unreadable : problemText(error)}
+          {error instanceof ApiError && error.status === 400
+            ? unreadable
+            : unsure && mayBeDone(error)
+              ? unsure
+              : problemText(error)}
         </p>
       )}
       <Button look="primary" type="submit" disabled={busy} className="w-full justify-center">

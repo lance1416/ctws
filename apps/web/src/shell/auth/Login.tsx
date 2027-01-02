@@ -1,4 +1,4 @@
-import { api, type ProjectColor } from '@ctws/contracts'
+import { api, type ProjectColor, type WorkspaceId } from '@ctws/contracts'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useLayoutEffect, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
@@ -30,7 +30,15 @@ export type SessionEnded = {
 type Handed = Partial<SessionEnded> & { email?: string; joining?: Joining }
 
 /** What an invitation hands over to sign in on the way to its team; it is gone back to after. */
-export type Joining = { token: string; team: string; color: ProjectColor }
+export type Joining = {
+  token: string
+  team: string
+  color: ProjectColor
+  tried?: Tried | undefined
+}
+
+/** An attempt to join that got no answer: whose it was, and the teams they were in before it. */
+export type Tried = { email: string; before: WorkspaceId[]; team: string; color: ProjectColor }
 
 const COPY = {
   login: { submit: 'Sign in', other: 'Create an account', ask: 'First time?', to: '/signup' },
@@ -51,7 +59,7 @@ export function Login({ how }: { how: 'login' | 'register' }) {
   const joining = how === 'login' ? ended?.joining : undefined
   // Signing in joins nobody: the invitation is there again, for its own button.
   const [from, state] = joining
-    ? ['/join', { token: joining.token }]
+    ? ['/join', { token: joining.token, tried: joining.tried }]
     : [ended?.from ?? WORKBENCH_PATH, null]
   const me = useMe()
   const open = useRegistrationOpen()
@@ -124,7 +132,7 @@ export function Login({ how }: { how: 'login' | 'register' }) {
   const making = how === 'register'
   const { submit, other, ask: question, to } = COPY[how]
   const id = (part: string) => `${how}-${part}`
-  const way = `-mx-1 rounded-control px-1 py-0.5 ${LINK}`
+  const way = `-mx-1 rounded-control px-1 py-0.5 max-lg:tap ${LINK}`
 
   const form = (
     <form
@@ -176,11 +184,12 @@ export function Login({ how }: { how: 'login' | 'register' }) {
   )
 
   if (joining) {
-    const invitation = { to: '/join', replace: true, state: { token: joining.token, email } }
+    const invitation = { to: '/join', replace: true, state: { ...state, email } }
     return (
       <SignedOutPage
         title={submit}
         step="sign-in-to-join"
+        isForm
         top={
           <>
             <Link

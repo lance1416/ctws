@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
-import { textbox } from '../../platform/ui/formStyles'
+import { field } from '../../platform/ui/formStyles'
 import { AlertIcon, HideIcon, ShowIcon } from '../../platform/ui/icons'
 
 /** Something, an @, something, a dot, something: enough to catch a slip, as the server's is the rule. */
@@ -50,7 +50,7 @@ export function TextField({
         id={id}
         type={type}
         autoComplete={autoComplete}
-        className={`mt-1.5 w-full bg-panel ${textbox}`}
+        className={`mt-1.5 ${field}`}
         value={value}
         aria-invalid={wrong ? true : undefined}
         aria-describedby={wrong ? `${id}-wrong` : about}
@@ -81,7 +81,7 @@ export function PasswordField({
           id={id}
           type={shown ? 'text' : 'password'}
           autoComplete={autoComplete}
-          className={`w-full bg-panel pr-10 max-lg:pr-12 ${textbox}`}
+          className={`pr-10 max-lg:pr-12 ${field}`}
           value={value}
           aria-invalid={wrong ? true : undefined}
           aria-describedby={wrong ? `${id}-wrong` : hint ? `${id}-rule` : undefined}

@@ -7,12 +7,13 @@ import { isFocusFree } from '../../platform/ui/focusFree'
 import { setPageTitle } from '../../platform/ui/pageTitle'
 import { Waiting } from '../../platform/ui/Waiting'
 
-/** The step that was drawn last. On the first one of a visit the focus is the browser's to place. */
+/** The step that was drawn last. */
 let lastStep: string | null = null
 
 /**
  * The frame of the pages that a link opens, and of the sign-in on the way from one. What was
- * pressed to go on goes with its step: the focus is then put on the new step's heading.
+ * pressed to go on goes with its step: the focus is then put in the new step's first empty field,
+ * or on its heading when it has none.
  */
 export function SignedOutPage({
   title,
@@ -20,6 +21,7 @@ export function SignedOutPage({
   top,
   heading,
   about,
+  isForm = false,
   children,
 }: {
   /** In the browser's title. */
@@ -30,14 +32,20 @@ export function SignedOutPage({
   top?: ReactNode
   heading: ReactNode
   about?: string
+  /** Its field is what it is for: it has the focus on a first visit too. */
+  isForm?: boolean
   children: ReactNode
 }) {
   const h1 = useRef<HTMLHeadingElement>(null)
   useLayoutEffect(() => setPageTitle(title), [title])
   useEffect(() => {
-    if (lastStep !== null && lastStep !== step && isFocusFree(null)) h1.current?.focus()
+    const isNext = lastStep !== null && lastStep !== step
     lastStep = step
-  }, [step])
+    if (!(isNext || isForm) || !isFocusFree(null)) return
+    const fields = h1.current?.parentElement?.querySelectorAll('input') ?? []
+    const empty = [...fields].find((field) => field.value === '')
+    ;(empty ?? h1.current)?.focus()
+  }, [step, isForm])
   return (
     <Frame>
       {top}
@@ -50,23 +58,27 @@ export function SignedOutPage({
   )
 }
 
-/** A link that works no more, or has done its work: the way on is to sign in. */
+/** Nothing is left to do here but to sign in: with `children`, in a way of their own. */
 export function NothingLeft({
   title,
   step,
   heading,
   about,
+  children,
 }: {
   title: string
   step: string
   heading: string
   about: string
+  children?: ReactNode
 }) {
   return (
     <SignedOutPage title={title} step={step} heading={heading} about={about}>
-      <Link to="/login" replace className={`mt-5 w-full justify-center ${BUTTON.primary}`}>
-        Sign in
-      </Link>
+      {children ?? (
+        <Link to="/login" replace className={`mt-5 w-full justify-center ${BUTTON.primary}`}>
+          Sign in
+        </Link>
+      )}
     </SignedOutPage>
   )
 }

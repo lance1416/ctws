@@ -80,6 +80,13 @@ export const meQuery = () =>
     retry: false,
   })
 
+/**
+ * Reads who is signed in again, or undefined when that cannot be read: with no connection too, where
+ * a read would else wait for one, and the press that asked with it.
+ */
+export const readMeNow = (qc: QueryClient) =>
+  qc.fetchQuery({ ...meQuery(), staleTime: 0, networkMode: 'always' }).catch(() => undefined)
+
 export function useMe() {
   return useQuery(meQuery())
 }

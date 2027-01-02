@@ -67,6 +67,25 @@ async function account(request: APIRequestContext): Promise<string> {
   return email
 }
 
+/** The server does what it is asked, and its answer never arrives; once. */
+async function loseAnswer(page: Page, path: string, then?: () => Promise<void>) {
+  await page.route(
+    `**/api/v1${path}`,
+    async (route) => {
+      expect((await route.fetch()).ok()).toBe(true)
+      await then?.()
+      await route.abort()
+    },
+    { times: 1 },
+  )
+}
+
+async function fillNew(page: Page, email: string) {
+  await box(page, 'Name').fill('Owen Park')
+  await box(page, 'Email').fill(email)
+  await box(page, 'Password').fill(PASSWORD)
+}
+
 /** The team's own Workbench, and nothing of the invitation left to go back to. */
 async function inTeam(page: Page, id: string) {
   await expect(page).toHaveURL((url) => url.pathname === `/t/${id}/`)
@@ -85,6 +104,7 @@ test.describe('an invitation', () => {
     await expect(
       page.getByText('The team sees your name and your time zone, Toronto.'),
     ).toBeVisible()
+    await expect(box(page, 'Password')).toHaveAccessibleDescription('At least 12 characters.')
     for (const [name, fills] of [
       ['Name', 'name'],
       ['Email', 'username'],
@@ -160,11 +180,13 @@ test.describe('an invitation', () => {
     await page.goto(`/join/${token}`)
     await box(page, 'Email').fill(email)
     await page.getByRole('link', { name: 'Sign in' }).click()
-    await expect(heading(page, `Sign in to join ${TEAM}`)).toBeFocused()
-    // What was typed comes along, both ways.
+    await expect(heading(page, `Sign in to join ${TEAM}`)).toBeVisible()
+    // What was typed comes along, both ways, and the focus is on what is left to type.
     await expect(box(page, 'Email')).toHaveValue(email)
+    await expect(box(page, 'Password')).toBeFocused()
     await page.getByRole('link', { name: 'Invitation' }).click()
-    await expect(heading(page, INVITES)).toBeFocused()
+    await expect(heading(page, INVITES)).toBeVisible()
+    await expect(box(page, 'Name')).toBeFocused()
     await expect(box(page, 'Email')).toHaveValue(email)
     await page.getByRole('link', { name: 'Sign in' }).click()
     await page.reload()
@@ -177,6 +199,7 @@ test.describe('an invitation', () => {
     expect(await team.members()).toEqual(['Robin Hale'])
 
     // The account has no name yet: it is asked for, and there is no joining without it.
+    await expect(box(page, 'Name')).toBeFocused()
     await press(page, `Join ${TEAM}`)
     await expect(page.getByRole('alert')).toHaveText('Enter your name.')
     expect(await team.members()).toEqual(['Robin Hale'])
@@ -208,7 +231,8 @@ test.describe('an invitation', () => {
     await page.goto(`/join/${token}`)
     await press(page, 'Use another account')
     await expect(box(page, 'Password')).toBeVisible()
-    await expect(heading(page, INVITES)).toBeFocused()
+    await expect(heading(page, INVITES)).toBeVisible()
+    await expect(box(page, 'Name')).toBeFocused()
     expect((await page.request.get('/api/v1/auth/me', { headers: WEB })).status()).toBe(401)
     expect(await team.members()).toEqual(['Robin Hale'])
   })
@@ -258,6 +282,120 @@ test.describe('an invitation', () => {
     await expect(heading(page, OVER)).toBeFocused()
     expect((await page.request.get('/api/v1/auth/me', { headers: WEB })).status()).toBe(401)
   })
+
+  test('is still good after an email that is taken, by signing in with it', async ({
+    page,
+    request,
+    newContext,
+    baseURL,
+  }) => {
+    const email = await account(request)
+    const team = await teamOf((await newContext({ baseURL: baseURL! })).request)
+    await page.goto(`/join/${(await team.invite()).token}`)
+    await fillNew(page, email)
+    await press(page, 'Create account and join')
+    await expect(page.getByRole('alert')).toHaveText('That email is already registered')
+    await page.getByRole('link', { name: 'Sign in' }).click()
+    await expect(heading(page, `Sign in to join ${TEAM}`)).toBeVisible()
+    await expect(box(page, 'Email')).toHaveValue(email)
+    await box(page, 'Password').fill(PASSWORD)
+    await press(page, 'Sign in')
+    await box(page, 'Name').fill('Owen Park')
+    await press(page, `Join ${TEAM}`)
+    await inTeam(page, team.id)
+    expect(await team.members()).toEqual(['Robin Hale', 'Owen Park'])
+  })
+
+  test('opens the team when the answer to a new account was lost', async ({ page, request }) => {
+    const team = await teamOf(request)
+    await page.goto(`/join/${(await team.invite()).token}`)
+    await fillNew(page, freshEmail())
+    await loseAnswer(page, '/auth/register')
+    await press(page, 'Create account and join')
+    await inTeam(page, team.id)
+  })
+
+  test('sends who was not signed in by the lost answer to sign in, and on to the team', async ({
+    page,
+    context,
+    request,
+  }) => {
+    const team = await teamOf(request)
+    const email = freshEmail()
+    await page.goto(`/join/${(await team.invite()).token}`)
+    await fillNew(page, email)
+    await loseAnswer(page, '/auth/register', () => context.clearCookies())
+    await press(page, 'Create account and join')
+    await expect(page.getByRole('alert')).toHaveText(
+      'No answer from the server. Your account may be ready. Try again, or sign in.',
+    )
+    await press(page, 'Create account and join')
+    const ready = heading(page, 'Your account may be ready')
+    await expect(ready).toBeFocused()
+    // A reload knows it too, as the invitation itself is over.
+    await page.reload()
+    await expect(ready).toBeVisible()
+    await page.getByRole('link', { name: 'Sign in' }).click()
+    await expect(box(page, 'Email')).toHaveValue(email)
+    await box(page, 'Password').fill(PASSWORD)
+    await press(page, 'Sign in')
+    await inTeam(page, team.id)
+  })
+
+  test('makes the account at the second press when the first never arrived', async ({
+    page,
+    request,
+  }) => {
+    const team = await teamOf(request)
+    await page.goto(`/join/${(await team.invite()).token}`)
+    await fillNew(page, freshEmail())
+    await page.route('**/api/v1/auth/register', (route) => route.abort(), { times: 1 })
+    await press(page, 'Create account and join')
+    await expect(page.getByRole('alert')).toContainText('Your account may be ready.')
+    await press(page, 'Create account and join')
+    await inTeam(page, team.id)
+  })
+
+  test('says so when the connection goes with the press', async ({ page, context, request }) => {
+    const team = await teamOf(request)
+    await page.goto(`/join/${(await team.invite()).token}`)
+    await fillNew(page, freshEmail())
+    await page.route(
+      '**/api/v1/auth/register',
+      async (route) => {
+        await context.setOffline(true)
+        await route.abort()
+      },
+      { times: 1 },
+    )
+    await press(page, 'Create account and join')
+    await expect(page.getByRole('alert')).toContainText('Your account may be ready.')
+    await context.setOffline(false)
+    await press(page, 'Create account and join')
+    await inTeam(page, team.id)
+  })
+
+  for (const isReadToo of [true, false])
+    test(`opens the team when the answer to "Join" was lost${isReadToo ? '' : ', and the next one'}`, async ({
+      page,
+      request,
+    }) => {
+      const team = await teamOf(request)
+      await registerFreshUser(page, '/')
+      await named(page, 'Owen', 'Park')
+      // Another team they are in already is not taken for this one.
+      await makeTeam(page, TEAM)
+      await page.goto(`/join/${(await team.invite()).token}`)
+      await expect(page.getByText('Owen Park')).toBeVisible()
+      await loseAnswer(page, '/invitations/join')
+      if (!isReadToo) await page.route('**/api/v1/auth/me', (route) => route.abort(), { times: 1 })
+      await press(page, `Join ${TEAM}`)
+      if (!isReadToo) {
+        await expect(page.getByRole('alert')).toHaveText('Can’t reach the server. Try again.')
+        await press(page, `Join ${TEAM}`)
+      }
+      await inTeam(page, team.id)
+    })
 
   test('that could not be read is not called over', async ({ page, request }) => {
     const team = await teamOf(request)
