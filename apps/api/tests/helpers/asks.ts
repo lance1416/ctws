@@ -310,6 +310,8 @@ export const ASKS: Record<Name, (theirs: Ids, mine: Ids) => readonly Ask[]> = {
     ...forWords(t, { notes: 'true' }),
   ],
   'review.counts': () => [{ query: WINDOW }],
+  'hub.today': () => [{}],
+  'hub.ready': () => [{}],
   'cities.search': () => [{ query: { q: 'Oxford' } }],
 
   'tasks.board': (t, m) => [

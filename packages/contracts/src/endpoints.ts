@@ -87,6 +87,7 @@ import {
 } from './communication'
 import { citiesResponse, citySearchQuery } from './city'
 import { endpoint, href } from './endpoint'
+import { hubReadyResponse, hubTodayResponse } from './hub'
 import { candidatesQuery, candidatesResponse } from './link'
 import {
   createMeetingBody,
@@ -1143,6 +1144,24 @@ export const api = {
       query: weekCountsQuery,
       ok: 200,
       response: weekCountsResponse,
+    }),
+  },
+
+  /** A private workspace joined with the person’s part of each of their teams. */
+  hub: {
+    today: endpoint({
+      method: 'GET',
+      path: '/hub/today',
+      summary: 'My tasks of today, from my private workspace and my teams.',
+      ok: 200,
+      response: hubTodayResponse,
+    }),
+    ready: endpoint({
+      method: 'GET',
+      path: '/hub/ready',
+      summary: 'My tasks that could be started now, from all my workspaces; new ones first.',
+      ok: 200,
+      response: hubReadyResponse,
     }),
   },
 

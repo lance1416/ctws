@@ -7,7 +7,6 @@ import { SAVE_HEADER, saveOf } from '../../platform/http/saveOrder'
 import { LONG_SAVE, on, serve } from '../../platform/http/serve'
 import { actorOf, currentUser, readerOf, todayOf } from '../../shell/auth'
 import { nextAbout, type LinkRegistry } from '../../shell/links'
-import { signersOf, whoAre } from '../../shell/members'
 import { relatedAmong } from '../../shell/relations'
 import { reminderDays } from '../../shell/reminders'
 import { pullRequestsOf } from '../../shell/resources'
@@ -19,25 +18,16 @@ import {
   removeDependency,
   updateTask,
 } from './service'
-import {
-  type ReaderAndNames,
-  toCalendarEntry,
-  toReadyResponse,
-  toSearchResponse,
-  toTaskResponse,
-  toTodayResponse,
-} from './mapper'
+import { calendarTasks, readerOfTasks, readyTasks, todayTasks } from './lists'
+import { toSearchResponse, toTaskResponse } from './mapper'
 import { seeTask } from './person'
 import type { Task } from './tables'
 import {
   blockersFor,
   getTask,
   listProjectMovement,
-  listReady,
   listReview,
   listReviewWeeks,
-  listTaskCalendar,
-  listToday,
   projectBoard,
   searchTasks,
   taskDependencyLists,
@@ -60,15 +50,8 @@ const calendarOf = (req: FastifyRequest) => ({
 const ofPerson = (req: FastifyRequest, person: TaskPerson): OfPerson =>
   person === 'me' ? currentUser(req).id : person
 
-/** Who reads these tasks, and the people they name: a second read, and none where there are none. */
-const seenBy = async (
-  q: Queryable,
-  req: FastifyRequest,
-  rows: readonly Task[],
-): Promise<ReaderAndNames> => ({
-  by: currentUser(req).id,
-  who: await whoAre(q, [...rows.map((t) => t.assigneeId), ...signersOf(readerOf(req), rows)]),
-})
+const seenBy = (q: Queryable, req: FastifyRequest, rows: readonly Task[]) =>
+  readerOfTasks(q, actorOf(req), rows)
 
 const taskFor = async (q: Queryable, req: FastifyRequest, task: Task) =>
   toTaskResponse(task, await seenBy(q, req, [task]))
@@ -104,52 +87,17 @@ export const taskRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
       }, BOARD_TX)
     }),
 
-    on(api.tasks.calendar, async (req) => {
-      const user = currentUser(req)
-      const rows = await listTaskCalendar(
-        app.db,
-        user.workspaceId,
-        user.timezone,
-        req.query,
-        app.clock(),
-      )
-      const who = await whoAre(
-        app.db,
-        rows.map((t) => t.assigneeId),
-      )
-      return { entries: rows.map((t) => toCalendarEntry(t, { who })) }
-    }),
+    on(api.tasks.calendar, async (req) => ({
+      entries: await calendarTasks(app.db, actorOf(req), req.query),
+    })),
 
-    on(api.tasks.today, async (req) => {
-      const user = currentUser(req)
-      const rows = await listToday(
-        app.db,
-        user.workspaceId,
-        user.timezone,
-        app.clock(),
-        ofPerson(req, req.query.person),
-      )
-      const seen = await seenBy(app.db, req, rows)
-      const blockers = await blockersFor(
-        app.db,
-        user.workspaceId,
-        rows.map((t) => t.id),
-      )
-      return { tasks: rows.map((t) => toTodayResponse(t, blockers, seen)) }
-    }),
+    on(api.tasks.today, async (req) => ({
+      tasks: await todayTasks(app.db, actorOf(req), ofPerson(req, req.query.person)),
+    })),
 
-    on(api.tasks.ready, async (req) => {
-      const user = currentUser(req)
-      const rows = await listReady(
-        app.db,
-        user.workspaceId,
-        user.timezone,
-        app.clock(),
-        ofPerson(req, req.query.person),
-      )
-      const seen = await seenBy(app.db, req, rows)
-      return { tasks: rows.map((t) => toReadyResponse(t, seen)) }
-    }),
+    on(api.tasks.ready, async (req) => ({
+      tasks: await readyTasks(app.db, actorOf(req), ofPerson(req, req.query.person)),
+    })),
 
     on(api.tasks.reviewWeeks, async (req) => {
       const user = currentUser(req)

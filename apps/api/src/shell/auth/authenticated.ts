@@ -1,4 +1,4 @@
-import { WORKSPACE_HEADER, workspaceId } from '@ctws/contracts'
+import { type UserId, WORKSPACE_HEADER, workspaceId } from '@ctws/contracts'
 import { dayIn } from '@ctws/core'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Actor, Reader } from '../../platform/db/scope'
@@ -96,6 +96,6 @@ export function readerOf(req: FastifyRequest): Reader {
 }
 
 /** The same, with the person and the app clock's now, for a write. */
-export function actorOf(req: FastifyRequest): Actor {
+export function actorOf(req: FastifyRequest): Actor & { by: UserId } {
   return { ...readerOf(req), by: currentUser(req).id, now: req.server.clock() }
 }

@@ -6,6 +6,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import type { ConnectionSource } from './connections'
 import type { Restorable } from './deletions'
 import type { TimelineSource } from './events'
+import type { HubSource } from './hub'
 import type { Linkable } from './links/linkable'
 import type { LinkRegistry } from './links/registry'
 import type { GoesWithProject } from './projects/service'
@@ -81,6 +82,8 @@ export type ApiModule = {
    */
   restorables?: (registry: LinkRegistry) => readonly Restorable[]
   weekCounts?: WeekCounts
+  /** Its part of a person's own day. */
+  hub?: Partial<HubSource>
   /** Its free text, where other things may be named without an @. */
   texts?: TextSource
 }

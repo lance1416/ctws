@@ -18,6 +18,7 @@ import {
 } from './shell/auth'
 import { connectionRoutes } from './shell/connections'
 import { calendarDayRoutes } from './shell/calendar'
+import { hubRoutes } from './shell/hub'
 import { reviewCountRoutes } from './shell/review'
 import { linkRoutes, linkRegistry } from './shell/links'
 import { timelineRoutes } from './shell/events'
@@ -223,6 +224,9 @@ export async function buildApp(opts: {
         await authed.register(calendarDayRoutes)
         await authed.register(reviewCountRoutes, {
           counters: modules.flatMap((m) => (m.weekCounts ? [m.weekCounts] : [])),
+        })
+        await authed.register(hubRoutes, {
+          source: Object.assign({}, ...modules.map((m) => m.hub ?? {})),
         })
         await authed.register(cityRoutes)
         for (const m of modules) {

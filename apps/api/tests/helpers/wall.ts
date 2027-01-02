@@ -541,12 +541,33 @@ function withoutTeams(res: Answer, world: World, asker: Asker): Answer {
   const his = people.map((one) => one['own team'].id).filter((id) => id !== NEVER)
   const { teams, ...rest } = res.json() as { teams: { id: WorkspaceId }[] }
   expect(teams.map(({ id }) => id).sort(), asker).toEqual(his.sort())
+  return saying(res, rest)
+}
+
+/** The same answer with another body. */
+function saying(res: Answer, rest: object): Answer {
   const body = JSON.stringify(rest)
   return Object.create(res, {
     body: { value: body },
     json: { value: () => rest },
     headers: { value: { ...res.headers, 'content-length': String(Buffer.byteLength(body)) } },
   }) as Answer
+}
+
+/** A person's own day is of both his places; each row says which. */
+const isOfHub = (name: Name) => name.startsWith('hub.')
+
+/** What it says of his team is not the same in both worlds, and is taken out here. */
+function withoutTeamRows(res: Answer, person: Person): Answer {
+  const lists = res.json() as Record<string, { workspaceId: WorkspaceId }[]>
+  const own = Object.entries(lists).map(([list, rows]) => [
+    list,
+    rows.filter((row) => {
+      expect([person.private.id, person['own team'].id]).toContain(row.workspaceId)
+      return row.workspaceId === person.private.id
+    }),
+  ])
+  return saying(res, Object.fromEntries(own) as object)
 }
 
 /** As whom a question is sent: with which header, in this world. */
@@ -567,10 +588,17 @@ export async function both(
     const person = world.askers[asker]
     const { res: whole, sent } = await send(as(world, person), name, pick(world, person))
     const isMe = name === 'auth.me' || name === 'auth.updateMe'
-    const res = isMe && whole.statusCode === 200 ? withoutTeams(whole, world, asker) : whole
+    const isRead = whole.statusCode === 200
+    const res =
+      isMe && isRead
+        ? withoutTeams(whole, world, asker)
+        : isOfHub(name) && isRead
+          ? withoutTeamRows(whole, person)
+          : whole
     const mate = MATES[asker]
     const whose = { ...(mate && { mate: world.askers[mate] }), theirs: world.a, mine: person }
-    return { res, sent, answer: scrub(res, whose) }
+    // The rows of his team are looked at too, before they are out of it.
+    return { res: isOfHub(name) ? whole : res, sent, answer: scrub(res, whose) }
   }
   asks += 1
   for (const { clock } of [beside, alone]) clock.set(20_000 + asks)
@@ -578,7 +606,7 @@ export async function both(
   for (const id of near.sent.match(UUID) ?? []) named.get(asker)!.add(id)
   const person = beside.askers[asker]
   const place = person[isForAccount(name) ? 'private' : person.asked]
-  const isOfAny = ACCOUNT_WIDE.includes(name)
+  const isOfAny = ACCOUNT_WIDE.includes(name) || isOfHub(name)
   const places = isRefused ? [] : isOfAny ? WHERE.map((where) => person[where]) : [place]
   const strange = strangeIn(near.res, asker, places)
   const question = `${asker}: ${name} ${near.sent}\n${near.res.body.slice(0, 500)}`
