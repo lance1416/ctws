@@ -1,15 +1,18 @@
 import { api } from '@ctws/contracts'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { NotFound } from '../../platform/errors'
+import type { Reader } from '../../platform/db/scope'
 import { on, serve } from '../../platform/http/serve'
-import { actorOf, currentUser, readerOf } from '../auth/authenticated'
+import { actorOf, readerOf } from '../auth/authenticated'
 import { exists, idsOf } from '../links/read'
 import type { LinkRegistry } from '../links/registry'
+import { inboxId } from '../projects/queries'
 import { unconnected } from './connected'
 import { previewOne } from './preview'
 import { removeResource } from './removal'
 import {
   addResource,
+  type Owner,
   pinnedOnActiveProjects,
   refreshPreview,
   resourcesOf,
@@ -25,6 +28,12 @@ export const resourceRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> =
 ) => {
   const previews = { previews: app.previews !== null }
   const answer = (row: Resource) => toResourceResponse(row, previews)
+  /** A thing's own web links, as its page shows them. */
+  const shownOn = async (reader: Reader, { type, id }: Owner) => {
+    const ids = await idsOf(registry, app.db, reader.workspaceId, { type, id })
+    const rows = await resourcesOf(app.db, reader.workspaceId, { type, id }, ids)
+    return unconnected(registry, app.db, reader, { type, ids }, rows)
+  }
   /**
    * Starts fetching a waiting card at once, without the request waiting for it; the minute's
    * round picks up any this misses (the server stopping halfway, say).
@@ -38,18 +47,18 @@ export const resourceRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> =
   serve(app, [
     on(api.resources.of, async (req) => {
       const reader = readerOf(req)
-      const { workspaceId } = reader
       if (!(await exists(registry, app.db, reader, req.query))) throw new NotFound('Object')
-      const ids = await idsOf(registry, app.db, workspaceId, req.query)
-      const rows = await resourcesOf(app.db, workspaceId, req.query, ids)
-      const owner = { type: req.query.type, ids }
-      const shown = await unconnected(registry, app.db, reader, owner, rows)
-      return { resources: shown.map(answer) }
+      return { resources: (await shownOn(reader, req.query)).map(answer) }
     }),
 
     on(api.resources.pinned, async (req) => {
-      const rows = await pinnedOnActiveProjects(app.db, currentUser(req).workspaceId)
-      return { resources: rows.map(answer) }
+      const reader = readerOf(req)
+      const pinned = await pinnedOnActiveProjects(app.db, reader.workspaceId)
+      if (!reader.isTeam) return { resources: pinned.map(answer) }
+      // A link for the whole team hangs on its Inbox, and needs no digit there.
+      const inbox = await inboxId(app.db, reader.workspaceId)
+      const ofTeam = await shownOn(reader, { type: 'project', id: inbox })
+      return { resources: [...ofTeam, ...pinned.filter((r) => r.ownerId !== inbox)].map(answer) }
     }),
 
     on(api.resources.create, async (req, reply) => {

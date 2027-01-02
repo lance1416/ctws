@@ -1045,7 +1045,7 @@ export const api = {
       method: 'GET',
       path: '/resources/pinned',
       summary:
-        "What the projects still worked on pin in their heads: the workbench's pinned links, by project, then by digit.",
+        "What the projects still worked on pin in their heads: the workbench's pinned links, by project, then by digit. In a team, all the links of its Inbox come first, in their order.",
       ok: 200,
       response: resourcesResponse,
       space: 'any',

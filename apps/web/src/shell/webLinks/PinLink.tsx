@@ -10,13 +10,14 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useMatch } from 'react-router-dom'
 import { call } from '../../platform/http/api'
+import { space } from '../../platform/http/space'
 import { refusalText } from '../../platform/http/retry'
 import { DialogFooter } from '../../platform/ui/DialogFooter'
 import { forgetDraft, keepDraft, keptDraft } from '../../platform/ui/drafts'
 import { KIND_ICON } from '../../platform/ui/icons'
 import { Modal } from '../../platform/ui/Modal'
 import { useInspector } from '../layout/inspectorAddress'
-import { ProjectPicker, ProjectSquare, useEveryProject } from '../projects'
+import { inboxOf, ProjectPicker, ProjectSquare, useEveryProject } from '../projects'
 import { addWebLink, pinOnProject, webLinkKeys } from './api'
 import { LinkFields } from './LinkFields'
 import { WebLinkIcon } from './WebLinkIcon'
@@ -27,8 +28,8 @@ type Draft = { url: string; name: string; project: ProjectId | null }
 /**
  * N L, pin a link, hung where you are. A task open in the inspector takes it in its Web links
  * (Add); a project's page, with nothing in the inspector, pins it in its head at the first free
- * digit (Pin); anywhere else it asks which project to pin it on. Esc closes and keeps what was
- * typed.
+ * digit (Pin); anywhere else it asks which project to pin it on. In a team a link is for everybody
+ * in it unless a project is picked, and hangs on the Inbox. Esc closes and keeps what was typed.
  */
 export function PinLink({
   onClose,
@@ -47,8 +48,11 @@ export function PinLink({
   const [picked, setPicked] = useState<ProjectId | null>(kept?.project ?? null)
 
   const task = !pick && inspected?.type === 'task' ? idFrom(taskIdSchema, inspected.id) : null
-  const here = !pick && !inspected && onProject ? idFrom(projectIdSchema, onProject) : null
-  const project = here ?? picked
+  const inbox = space.team ? inboxOf(projects)?.id : undefined
+  const at = !pick && !inspected && onProject ? idFrom(projectIdSchema, onProject) : null
+  const here = at === inbox ? null : at
+  const project = here ?? picked ?? inbox ?? null
+  const forTeam = !task && project !== null && project === inbox
   const taskTitle = useQuery({
     queryKey: ['task', 'title', task],
     queryFn: ({ signal }) => call(api.tasks.get, { params: { id: task! } }, { signal }),
@@ -64,13 +68,15 @@ export function PinLink({
 
   const owner = task
     ? ({ type: 'task', id: task } as const)
-    : project
+    : // Not before it is known whether it is the team's Inbox, which takes a link without a digit.
+      project && (!space.team || inbox)
       ? ({ type: 'project', id: project } as const)
       : null
   const save = useMutation({
     mutationFn: async () => {
       const webLink = { url: typed, name: name.trim() || null }
       if (task) return (await addWebLink({ type: 'task', id: task }, webLink)).existing
+      if (forTeam) return (await addWebLink({ type: 'project', id: project }, webLink)).existing
       const made = await pinOnProject(project!, webLink)
       if (!made) throw new Error('Nine are pinned on that project, one for each digit')
       return false
@@ -122,8 +128,17 @@ export function PinLink({
                 </>
               ) : (
                 <>
-                  <span className="shrink-0">Pins on</span>{' '}
-                  <ProjectPicker value={picked} onPick={setPicked} none="Choose a project" />
+                  <span className="shrink-0">{space.team ? 'Pins for' : 'Pins on'}</span>{' '}
+                  {space.team ? (
+                    <ProjectPicker
+                      value={forTeam ? null : picked}
+                      onPick={setPicked}
+                      none="Whole team"
+                      inbox={false}
+                    />
+                  ) : (
+                    <ProjectPicker value={picked} onPick={setPicked} none="Choose a project" />
+                  )}
                 </>
               )}
             </p>
@@ -158,7 +173,7 @@ export function PinLink({
         )}
         {save.data === true && (
           <p role="status" className="text-meta text-warn-t">
-            Already in Web links.
+            {forTeam ? 'Already in Pinned links.' : 'Already in Web links.'}
           </p>
         )}
         <DialogFooter

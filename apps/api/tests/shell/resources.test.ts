@@ -1,7 +1,9 @@
 import type { ResourceResponse } from '@ctws/contracts'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createProject, createTask } from '../helpers/builders'
+import { ok, remove, restore } from '../helpers/deletions'
 import { appWithUser, eventsOf, type Harness, secondUser } from '../helpers/harness'
+import { addMember, inTeam, makeTeam } from '../helpers/teams'
 
 /**
  * Resources: an outside address on any thing, with an optional name; a project pins up to nine of
@@ -12,8 +14,8 @@ afterEach(async () => {
   for (const stop of cleanups.splice(0)) await stop()
 })
 
-async function setup() {
-  const ctx = await appWithUser()
+async function setup(teams = false) {
+  const ctx = await appWithUser(undefined, { env: { teams } })
   cleanups.push(ctx.stop)
   const projectId = await createProject(ctx, 'Job hunt')
   const task = await createTask(ctx, projectId, 'Prepare the system design round')
@@ -336,5 +338,82 @@ describe('dragging among the pinned', () => {
     const res = await patch(ctx, b.id, { beforeId: a.id })
     expect(res.statusCode).toBe(200)
     expect(res.json()).toMatchObject({ pinnedRank: null })
+  })
+})
+
+describe('the links of a team', () => {
+  const names = async (who: Harness) =>
+    (await ok<{ resources: ResourceResponse[] }>(who, 'GET', '/resources/pinned')).resources.map(
+      (r) => r.name,
+    )
+  const inboxOf = async (who: Harness) =>
+    (
+      await ok<{ projects: { id: string; isInbox: boolean }[] }>(who, 'GET', '/projects')
+    ).projects.find((p) => p.isInbox)!.id
+  const hang = async (who: Harness, project: string, name: string, pinnedRank?: number) => {
+    const path = name.toLowerCase().replaceAll(' ', '-')
+    const res = await add(
+      who,
+      { type: 'project', id: project },
+      `https://example.com/${path}`,
+      name,
+    )
+    expect(res.statusCode, res.body).toBe(201)
+    const { id } = res.json() as { id: string }
+    if (pinnedRank) await ok(who, 'PATCH', `/resources/${id}`, { pinnedRank })
+    return id
+  }
+  async function twoOf() {
+    const { ctx, projectId } = await setup(true)
+    const id = await makeTeam(ctx, ctx)
+    const other = await secondUser(ctx)
+    await addMember(ctx, id, other)
+    const team = inTeam(ctx, id)
+    return { ctx, projectId, team, member: inTeam(other, id), inbox: await inboxOf(team) }
+  }
+
+  it('are all of its Inbox, in their order, then what its projects pin', async () => {
+    const { team, member, inbox } = await twoOf()
+    const project = await createProject(team, 'The drowned city')
+    await hang(team, project, 'Test build', 2)
+    await hang(team, project, 'Repository', 1)
+    await hang(team, project, 'Not pinned')
+    const twelve = Array.from({ length: 12 }, (_, i) => `Link ${i + 1}`)
+    for (const name of twelve) await hang(team, inbox, name)
+
+    expect(await names(team)).toEqual([...twelve, 'Repository', 'Test build'])
+    expect(await names(member)).toEqual([...twelve, 'Repository', 'Test build'])
+    expect((await listed(member, 'project', inbox)).map((r) => r.name)).toEqual(twelve)
+  })
+
+  it('keep the order they are put in, and a deleted one comes back to its place', async () => {
+    const { team, member, inbox } = await twoOf()
+    const cloud = await hang(team, inbox, 'Cloud folder')
+    await hang(team, inbox, 'Voice chat room')
+    const repository = await hang(team, inbox, 'Repository')
+    await ok(member, 'PATCH', `/resources/${repository}`, { beforeId: cloud })
+    expect(await names(team)).toEqual(['Repository', 'Cloud folder', 'Voice chat room'])
+
+    const undo = await remove(member, `/resources/${cloud}`)
+    expect(await names(team)).toEqual(['Repository', 'Voice chat room'])
+    await restore(member, undo)
+    expect(await names(team)).toEqual(['Repository', 'Cloud folder', 'Voice chat room'])
+  })
+
+  it('hold one link of the Inbox once, also one with a digit of its own', async () => {
+    const { team, inbox } = await twoOf()
+    await hang(team, inbox, 'Cloud folder')
+    await hang(team, inbox, 'Repository', 1)
+    expect(await names(team)).toEqual(['Cloud folder', 'Repository'])
+  })
+
+  it('leave a private workspace as it was: only what has a digit, also in its Inbox', async () => {
+    const { ctx, projectId, team, inbox } = await twoOf()
+    await hang(team, inbox, 'Of the team')
+    const own = await inboxOf(ctx)
+    await hang(ctx, own, 'Loose')
+    await hang(ctx, own, 'With a digit', 1)
+    await hang(ctx, projectId, 'CV master', 1)
+    expect(await names(ctx)).toEqual(['With a digit', 'CV master'])
   })
 })

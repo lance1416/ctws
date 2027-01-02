@@ -1,3 +1,4 @@
+import { space } from '../../platform/http/space'
 import type { KeyTable } from '../../platform/keyboard/keyTable'
 
 const DIGITS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const
@@ -28,8 +29,11 @@ export const PROJECT_KEYS: KeyTable<ProjectAction> = {
   ],
 }
 
-/** The pinned links' cells: two rows of four, the last cell pinning another. */
-export const PINNED_LINKS_SHOWN = 7
+/**
+ * The pinned links' cells: two rows of four, the last cell pinning another. A team's also hold what
+ * is for everybody in it, so there every digit opens one.
+ */
+export const PINNED_LINKS_SHOWN = space.team ? 9 : 7
 
 /** On the workbench: the pinned links, by the digit on each. */
 export const WORKBENCH_KEYS: KeyTable<OpenDigit> = {

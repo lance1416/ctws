@@ -1,5 +1,6 @@
 import { clockTime } from '@ctws/core/clock'
 import { useRef, type ReactNode } from 'react'
+import { space } from '../../platform/http/space'
 import { longDay, ymd } from '../../platform/time/dates'
 import { useNow } from '../../platform/time/useNow'
 import { useColumns } from '../../platform/ui/columns'
@@ -25,7 +26,7 @@ export function Workbench() {
   const { grid, places } = arrangement(columns)
   const widgets = useRegistry().widgets
   const own: Record<Exclude<Place, keyof typeof widgets>, ReactNode> = {
-    pinnedLinks: <PinnedLinks tall={columns >= 6} />,
+    pinnedLinks: <PinnedLinks tall={columns >= 6 && !space.team} />,
     week: <NextSevenDays />,
   }
 

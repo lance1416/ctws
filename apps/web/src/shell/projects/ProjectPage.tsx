@@ -2,6 +2,7 @@ import { idFrom, projectId, type ProjectId, type ProjectResponse } from '@ctws/c
 import { useQuery } from '@tanstack/react-query'
 import { type RefObject, useEffect, useRef, useState } from 'react'
 import { Navigate, useParams, useSearchParams } from 'react-router-dom'
+import { space } from '../../platform/http/space'
 import { useDocumentKeys } from '../../platform/keyboard/keyTable'
 import { BlockFailed } from '../../platform/ui/Block'
 import { type IconComponent, OpenLinkIcon, TreeIcon } from '../../platform/ui/icons'
@@ -162,6 +163,8 @@ function Under({
       owner={{ type: 'project', id: project.id }}
       title={project.name}
       projectId={project.id}
+      // All links of a team's Inbox are among its pinned links as they are.
+      pinnable={!(project.isInbox && space.team)}
     />
   )
   const unlinked = <MentionedWithoutAt of={thing} />
