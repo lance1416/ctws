@@ -3,7 +3,7 @@ import { eq, sql } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { users, workspaces } from '../../src/shell/auth/tables'
 import { ok, send } from '../helpers/deletions'
-import { appWithUser, type Harness, secondUser } from '../helpers/harness'
+import { appWithUser, databaseErrors, type Harness, secondUser } from '../helpers/harness'
 import { everything } from '../helpers/snapshot'
 import { inTeam, wrongHomes } from '../helpers/teams'
 
@@ -319,8 +319,10 @@ describe('registration with an invitation', () => {
   it('tells that an e-mail is taken only with a link that works, which stays', async () => {
     const { token } = await invite()
     const before = await counts()
+    const errors = databaseErrors(a)
     const taken = await invited(token, 'quill77@example.com')
     expect([taken.statusCode, taken.json().type]).toEqual([409, 'urn:ctws:problem:email-taken'])
+    expect(errors).toEqual([])
     for (const email of ['quill77@example.com', EMAIL]) {
       const res = await invited('guess', email)
       expect(res.json()).toEqual(LINK_OVER)
@@ -328,6 +330,18 @@ describe('registration with an invitation', () => {
     }
     expect(await counts()).toEqual(before)
     expect((await invited(token)).statusCode).toBe(201)
+  })
+
+  it('makes one account of two links used at once with one e-mail', async () => {
+    const [one, other] = [await invite(), await invite()]
+    const errors = databaseErrors(a)
+    const answers = await Promise.all([invited(one.token), invited(other.token)])
+    expect(codesOf(answers).sort()).toEqual([201, 409])
+    expect(answers.find((r) => r.statusCode === 409)!.json().type).toBe(
+      'urn:ctws:problem:email-taken',
+    )
+    expect(errors).toEqual([])
+    expect((await list()).filter((i) => i.usedBy === null)).toHaveLength(1)
   })
 
   it('makes no account for a name that is none', async () => {

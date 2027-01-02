@@ -11,7 +11,6 @@ import { newId } from '../../platform/db/ids'
 import { and, asc, eq, isNull, sql } from 'drizzle-orm'
 import type { Db, Queryable, Tx } from '../../platform/db/client'
 import { LOCKS, lockFor } from '../../platform/db/locks'
-import { isUniqueViolation } from '../../platform/db/sql'
 import { createInbox } from '../projects/service'
 import { EmailTakenError, RegistrationClosedError } from './errors'
 import { hashPassword, verifyPassword } from './password'
@@ -67,14 +66,14 @@ export async function addAccount(
       createdAt: now,
       role: role ?? sql`case when not exists (select 1 from users) then 'admin' else 'member' end`,
     })
+    // An error would put the address in the database's log. One made at the same time is waited for.
+    .onConflictDoNothing({ target: users.email })
     .returning({ role: users.role })
-    .catch((error: unknown) => {
-      throw isUniqueViolation(error) ? new EmailTakenError() : error
-    })
+  if (!user) throw new EmailTakenError()
   await tx.insert(workspaces).values({ id: workspaceId, createdAt: now, movedAt: now })
   await tx.insert(workspaceMembers).values({ workspaceId, userId, role: 'owner', joinedAt: now })
   await createInbox(tx, { workspaceId, now })
-  return { userId, workspaceId, role: user!.role }
+  return { userId, workspaceId, role: user.role }
 }
 
 /**

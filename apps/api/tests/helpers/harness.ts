@@ -160,6 +160,22 @@ export async function expectBlockedWhile<T>(
   return pending
 }
 
+/**
+ * The codes of the errors that the database answers with from now on. It writes each in its own log,
+ * with the values in it: "Key (email)=(…) already exists".
+ */
+export function databaseErrors(ctx: Pick<Harness, 'db'>): string[] {
+  const codes: string[] = []
+  const heard = new WeakSet<object>()
+  ctx.db.$client.on('acquire', (client) => {
+    const { connection } = client as unknown as { connection: NodeJS.EventEmitter }
+    if (heard.has(connection)) return
+    heard.add(connection)
+    connection.on('errorMessage', (e: { code: string }) => codes.push(e.code))
+  })
+  return codes
+}
+
 /** The headers a browser sends; the CSRF guard refuses a write without them. */
 export const web = (ctx: Harness) => ({ ...ctx.authed, 'x-ctws-client': 'web' })
 

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { LastAdminError } from '../../src/shell/admin/errors'
 import { updateUser } from '../../src/shell/admin/service'
 import { withApp } from '../helpers/app'
+import { databaseErrors } from '../helpers/harness'
 
 type Ctx = Awaited<ReturnType<typeof withApp>>
 
@@ -176,9 +177,11 @@ describe('POST /admin/users', () => {
       timezone: 'UTC',
       role: 'member',
     }
+    const errors = databaseErrors(ctx)
     const res = await call(ctx, admin.cookie, 'POST', '/admin/users', payload)
     expect(res.statusCode).toBe(409)
     expect(res.headers['content-type']).toContain('application/problem+json')
+    expect(errors).toEqual([])
 
     const rows = await ctx.db.execute(sql`select count(*)::int as n from workspaces`)
     expect((rows.rows as { n: number }[])[0]!.n).toBe(1)
