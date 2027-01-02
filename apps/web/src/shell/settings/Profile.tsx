@@ -201,7 +201,12 @@ function NameBlock({ me }: { me: MeResponse }) {
   )
 
   return (
-    <form aria-label="Name and username" onSubmit={submit} noValidate>
+    <form
+      aria-label="Name and username"
+      data-saved={!dirty || undefined}
+      onSubmit={submit}
+      noValidate
+    >
       <SettingsBlock icon={SETTINGS_ICON.profile} title="Name and username">
         <Rows>
           <SettingRow

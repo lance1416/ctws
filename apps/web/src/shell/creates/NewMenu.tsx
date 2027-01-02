@@ -132,6 +132,7 @@ export function NewMenu({
             }}
             placeholder={`New in ${projectName}`}
             aria-label="What to make"
+            data-finds
             data-bare
             className="min-w-0 flex-1 bg-transparent text-ui text-ink placeholder:text-muted"
           />

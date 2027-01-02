@@ -7,6 +7,7 @@ import { textbox } from '../../platform/ui/formStyles'
 import { NewIcon } from '../../platform/ui/icons'
 import { LAYER } from '../../platform/ui/layers'
 import { webLinkKeys, type WebLinkOwner } from './api'
+import { useUnsavedText } from '../../platform/ui/unsavedText'
 import { PhoneCover } from '../../platform/ui/PhoneCover'
 import { AddressLabel, NameLabel } from './LinkFields'
 import { WebLinkIcon } from './WebLinkIcon'
@@ -55,6 +56,8 @@ export function WebLinkAdd({
     document.addEventListener('mousedown', onDown)
     return () => document.removeEventListener('mousedown', onDown)
   }, [open])
+  // Kept while the float is closed, as by a press outside it.
+  useUnsavedText(() => (url.trim() || name.trim() ? [url, name] : null))
   const typed = url.trim()
   const followed = typedUrl(typed)
   const recognised = followed ? resourceLook(followed) : null

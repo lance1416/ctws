@@ -4,8 +4,8 @@ import { PhoneBack } from './PhoneBack'
 import { useNoteDrafts } from '../notes'
 import { useFollowPlace } from '../deletions'
 import { PinLink } from '../webLinks/PinLink'
-import { useMutation } from '@tanstack/react-query'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Navigate, Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom'
 import { accountIsShown, call } from '../../platform/http/api'
 import { goUnasked } from '../../platform/http/leaving'
@@ -18,9 +18,14 @@ import {
   stayOnPage,
   useOutOfTeam,
 } from '../../platform/http/outOfTeam'
-import { finishValues } from '../../platform/forms/saves'
+import { finishValues, finishWrites } from '../../platform/forms/saves'
 import { OutOfTeamLine, StaysForText } from '../../platform/ui/OutOfTeam'
-import { isLineUnsaved, isTextUnsaved, useTextInBox } from '../../platform/ui/unsavedText'
+import {
+  isLineUnsaved,
+  isTextUnsaved,
+  letGoOfForms,
+  useTextInBoxes,
+} from '../../platform/ui/unsavedText'
 import { useUndo } from '../../platform/ui/undo'
 import type { SessionEnded } from '../auth/Login'
 import { useForgetAccount } from '../auth/useForgetAccount'
@@ -71,6 +76,8 @@ const Landing = lazyPage(() => import('../landing').then((m) => m.Landing))
 
 /** The longest signing out waits for the last words written to be saved. */
 const LAST_SAVES_MS = 3000
+/** How long a question about them still waits for an answer that makes it needless. */
+const LATE_SAVES_MS = 600_000
 
 /**
  * The frame, five regions: the top bar; the icon bar; the module's sidebar; the main
@@ -86,7 +93,27 @@ export function Layout() {
   const leaveGuard: LeaveGuard = useRef(null)
   const drafts = useNoteDrafts()
   const [asking, setAsking] = useState<WayOut['unsaved'] | null>(null)
-  useTextInBox()
+  // The one on the page now: a save that lands late closes no other.
+  const asked = useRef<WayOut['unsaved'] | null>(null)
+  const ask = (unsaved: WayOut['unsaved'] | null) => {
+    asked.current = unsaved
+    setAsking(unsaved)
+  }
+  useTextInBoxes()
+  const qc = useQueryClient()
+  /** Waits for what is being saved; whether nothing of it is left. */
+  const finishAll = useCallback(
+    async (most: number, withValues: boolean) => {
+      const saved = await Promise.all([
+        drafts.finish(most),
+        finishLines(most),
+        ...(withValues ? [finishValues(most), finishWrites(qc, most)] : []),
+      ])
+      // A line that was typed and never added has no save to wait for.
+      return saved.every(Boolean) && !(withValues && isLineUnsaved())
+    },
+    [drafts, qc],
+  )
 
   const wasIn = useRef(false)
   if (me.data) wasIn.current = true
@@ -111,19 +138,24 @@ export function Layout() {
   // What was typed a moment ago is saved while the session still may be used; what could not be
   // saved asks first, as an open form with unsaved edits does.
   const leaveBy = async ({ go, unsaved, withValues = false }: WayOut) => {
+    const withAll = withValues || isClosed()
     // An open form with unsaved edits asks first, and runs this if let go.
-    const out = async () => {
-      const saved = await Promise.all([
-        drafts.finish(LAST_SAVES_MS),
-        finishLines(LAST_SAVES_MS),
-        !withValues || finishValues(LAST_SAVES_MS),
-      ])
-      // A line that was typed and never added has no save to wait for.
-      const isLeft = (withValues || isClosed()) && isLineUnsaved()
-      if (saved.every(Boolean) && !isLeft) go()
-      else setAsking(unsaved)
+    const formAsks = () =>
+      leaveGuard.current?.(() => {
+        letGoOfForms()
+        void out(true)
+      }) ?? false
+    const out = async (isLetGo: boolean) => {
+      const isSaved = await finishAll(LAST_SAVES_MS, withAll)
+      // One that was on its way then, and was refused, has its words to lose again.
+      if (withAll && !isLetGo && formAsks()) return
+      if (isSaved) return go()
+      ask(unsaved)
+      if (!(await finishAll(LATE_SAVES_MS, withAll)) || asked.current !== unsaved) return
+      ask(null)
+      go()
     }
-    if (!leaveGuard.current?.(() => void out())) await out()
+    if (!formAsks()) await out(false)
   }
   const signOut = () =>
     void leaveBy({
@@ -141,16 +173,12 @@ export function Layout() {
   useEffect(
     () =>
       onOutOfTeam((team) => {
-        void Promise.all([
-          drafts.finish(LAST_SAVES_MS),
-          finishLines(LAST_SAVES_MS),
-          finishValues(LAST_SAVES_MS),
-        ]).then(() =>
+        void finishAll(LAST_SAVES_MS, true).then(() =>
           // A choice that was refused, such as a colour, is no text: nothing to ask about.
           isTextUnsaved() ? stayOnPage(team) : goUnasked(() => leaveTeamPage(team)),
         )
       }),
-    [drafts],
+    [finishAll],
   )
 
   if (me.isLoading)
@@ -192,10 +220,10 @@ export function Layout() {
               back="Keep writing"
               busy={false}
               onConfirm={() => {
-                setAsking(null)
+                ask(null)
                 asking.go()
               }}
-              onCancel={() => setAsking(null)}
+              onCancel={() => ask(null)}
             />
           )}
         </RemindProvider>
