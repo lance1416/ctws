@@ -14,36 +14,32 @@ import { DeletedMark } from './DeletedMark'
 import { isSoon, leftWords, whatWords } from './words'
 
 /**
- * Lookups, not templates: Tailwind only emits classes it can see. A team's list has one column more,
- * so where it is not at its full width a row says the rest under the name.
+ * Lookups, not templates: Tailwind only emits classes it can see. Where the list is not at its full
+ * width, a row says the rest under the name.
  */
 const COLS = {
-  own: 'grid-cols-[minmax(0,1.1fr)_minmax(0,1.2fr)_6rem_4.5rem_8.5rem]',
-  owner:
-    'grid-cols-[minmax(0,1fr)_auto] @min-[880px]/table:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)_8rem_5rem_4.5rem_8.5rem]',
-  member:
-    'grid-cols-[minmax(0,1fr)_auto] @min-[880px]/table:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)_8rem_5rem_4.5rem_5.5rem]',
+  own: '@min-[880px]/table:grid-cols-[minmax(0,1.1fr)_minmax(0,1.2fr)_6rem_4.5rem_8.5rem]',
+  owner: '@min-[880px]/table:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)_8rem_5rem_4.5rem_8.5rem]',
+  member: '@min-[880px]/table:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)_8rem_5rem_4.5rem_5.5rem]',
 }
+const NARROW = 'grid-cols-[minmax(0,1fr)_auto]'
 /** Only a reader hears the head of a column that is under the name. */
 const UNDER = '@max-[879px]/table:sr-only'
 
 /** Whose list it is: the person's own, or a team's, where only its owner deletes for ever. */
 export type DeletedOf = keyof typeof COLS
 
-export function deletedTable(of: DeletedOf): { cols: string; heads: readonly ListHead[] } {
-  const shows = of === 'own' ? undefined : UNDER
-  return {
-    cols: COLS[of],
-    heads: [
-      ['Name'],
-      ['What', shows],
-      ...(of === 'own' ? [] : [['By', shows] as const]),
-      ['Deleted', shows],
-      ['Left', shows],
-      ['Actions', undefined, true],
-    ],
-  }
-}
+export const deletedTable = (of: DeletedOf): { cols: string; heads: readonly ListHead[] } => ({
+  cols: `${NARROW} ${COLS[of]}`,
+  heads: [
+    ['Name'],
+    ['What', UNDER],
+    ...(of === 'own' ? [] : [['By', UNDER] as const]),
+    ['Deleted', UNDER],
+    ['Left', UNDER],
+    ['Actions', undefined, true],
+  ],
+})
 
 /** What of a row takes the focus once another row has gone. */
 export const RESTORE = 'data-restore'
@@ -108,29 +104,22 @@ function RestoreButton({
 
 function DeletionLine({ deletion: d, of, says, busy, onRestore, onForEver }: Drawn) {
   const at = useRef<HTMLDivElement>(null)
-  const own = of === 'own'
   return (
     <div
       ref={at}
       role="row"
       data-deletion={d.id}
-      className={`grid min-h-11 items-center gap-x-3 border-b border-line px-3 text-ui last:border-b-0 hover:bg-hover ${own ? '' : '@max-[879px]/table:py-1.5'} ${COLS[of]}`}
+      className={`grid min-h-11 items-center gap-x-3 border-b border-line px-3 text-ui last:border-b-0 hover:bg-hover @max-[879px]/table:py-1.5 ${NARROW} ${COLS[of]}`}
     >
       <span role="rowheader" className="flex min-w-0 items-center gap-2.5">
         <DeletedMark deletion={d} />
         <OneLine className="font-medium text-ink">{d.title}</OneLine>
       </span>
-      <span
-        className={
-          own
-            ? 'contents'
-            : 'col-start-1 row-start-2 flex min-w-0 flex-wrap items-center gap-x-4 pl-8.5 @max-[879px]/table:text-meta @min-[880px]/table:contents'
-        }
-      >
+      <span className="col-start-1 row-start-2 flex min-w-0 flex-wrap items-center gap-x-4 pl-8.5 @max-[879px]/table:text-meta @min-[880px]/table:contents">
         <span role="cell" className="flex min-w-0">
           <OneLine className="text-muted">{says.what}</OneLine>
         </span>
-        {!own && (
+        {of !== 'own' && (
           <span role="cell" className="flex min-w-0">
             {d.by && <DoneBy who={d.by} />}
           </span>
@@ -140,12 +129,12 @@ function DeletionLine({ deletion: d, of, says, busy, onRestore, onForEver }: Dra
         </span>
         <span role="cell" className={says.tone}>
           {says.left}
-          {!own && d.daysLeft > 0 && <span className="@min-[880px]/table:hidden"> left</span>}
+          {d.daysLeft > 0 && <span className="@min-[880px]/table:hidden"> left</span>}
         </span>
       </span>
       <span
         role="cell"
-        className={`flex items-center justify-end gap-1 ${own ? '' : '@max-[879px]/table:col-start-2 @max-[879px]/table:row-span-2 @max-[879px]/table:row-start-1'}`}
+        className="flex items-center justify-end gap-1 @max-[879px]/table:col-start-2 @max-[879px]/table:row-span-2 @max-[879px]/table:row-start-1"
       >
         <RestoreButton
           name={d.title}
