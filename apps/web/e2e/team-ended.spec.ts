@@ -586,6 +586,47 @@ test('a web link that is refused keeps the page', async ({ page, newContext, bas
   expect(await copied(member)).toBe('example.com/bell\n\nThe bell')
 })
 
+test('the reason of a reminder that is refused keeps the page', async ({
+  page,
+  newContext,
+  baseURL,
+}) => {
+  const member = await secondPage(newContext, baseURL)
+  const { team, remove } = await teamOfTwo(page, member)
+  await openProject(member, team)
+  await openRow(member, 'Find the lamp')
+  await expect(member.getByRole('dialog', { name: 'Task details' })).toBeVisible()
+  await member.locator('body').click({ position: { x: 1, y: 1 } })
+  await member.keyboard.press('r')
+  const dialog = member.getByRole('dialog', { name: 'Remind me about Find the lamp' })
+  await dialog.getByRole('button', { name: 'Tomorrow' }).click()
+  await dialog.getByLabel('Reason (optional)').fill('Ask Lena first')
+  await remove()
+  await dialog.getByRole('button', { name: 'Remind me' }).click()
+  await expect(line(member)).toContainText(UNSAVED)
+  expect(await copied(member)).toBe('Ask Lena first')
+})
+
+test('a note’s title that is saved while the caret stays in it does not keep the page', async ({
+  page,
+  newContext,
+  baseURL,
+}) => {
+  const member = await secondPage(newContext, baseURL)
+  const { team, remove } = await teamOfTwo(page, member)
+  await openNote(member, team)
+  const saved = member.waitForResponse((r) => r.request().method() === 'PATCH')
+  const title = member.getByRole('textbox', { name: 'Title' })
+  await title.fill('The keeper’s log')
+  expect((await saved).ok()).toBe(true)
+  await member.waitForLoadState('networkidle')
+  await expect(title).toBeFocused()
+  await remove()
+  await comeBack(member)
+  await expect(foot(member)).toHaveText(OUT)
+  expect(pathOf(member)).toBe('/')
+})
+
 test('a stage’s name that is refused keeps the page', async ({ page, newContext, baseURL }) => {
   const member = await secondPage(newContext, baseURL)
   const { team, remove } = await teamOfTwo(page, member)
