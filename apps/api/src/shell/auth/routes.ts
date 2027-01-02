@@ -3,7 +3,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { on, serve } from '../../platform/http/serve'
 import { currentUser } from './authenticated'
 import { clearSessionCookie, SESSION_COOKIE, setSessionCookie } from './cookie'
-import { InvalidCredentialsError, WrongPasswordError } from './errors'
+import { InvalidCredentialsError, LinkOverError, WrongPasswordError } from './errors'
 import { signInLimits } from './limits'
 import {
   authenticate,
@@ -20,9 +20,10 @@ import { profileOf, setProfile } from './profile'
 import { changePassword, checkResetLink, resetPassword } from './reset'
 import { createSession, createSessionIfUnchanged, revokeSession } from './session'
 import { migrationPending } from '../migration'
+import { lookAt, registerByInvitation } from '../teams/invitations'
 import type { Account } from './service'
 
-/** Registration, sign-in, sign-out and a new password by a link: reachable without a session. */
+/** Registration, sign-in and sign-out, and what a link opens: reachable without a session. */
 export const publicAuthRoutes: FastifyPluginAsyncZod = async (app) => {
   const authLimit = signInLimits(app)
 
@@ -35,11 +36,16 @@ export const publicAuthRoutes: FastifyPluginAsyncZod = async (app) => {
       api.auth.register,
       async (req, reply) => {
         const { env, db } = app
-        // Closed: only the first account gets through.
-        const { userId, workspaceId, role } = await registerUser(db, req.body, {
-          now: app.clock(),
-          onlyIfFirst: env.authRegistration === 'closed',
-        })
+        const { invitation: token, name, ...account } = req.body
+        if (token !== undefined && !env.teams) throw new LinkOverError()
+        // Closed: only the first account gets through, and who is invited.
+        const { userId, workspaceId, role } =
+          token !== undefined && name !== undefined
+            ? await registerByInvitation(db, account, { token, name }, app.clock())
+            : await registerUser(db, account, {
+                now: app.clock(),
+                onlyIfFirst: env.authRegistration === 'closed',
+              })
         const session = await createSession(db, userId, {
           ttlDays: env.sessionTtlDays,
           now: app.clock(),
@@ -91,6 +97,15 @@ export const publicAuthRoutes: FastifyPluginAsyncZod = async (app) => {
     ),
 
     on(api.auth.reset, async (req) => resetPassword(app.db, req.body, app.clock()), authLimit),
+
+    on(
+      api.invitations.look,
+      async (req) => {
+        if (!app.env.teams) throw new LinkOverError()
+        return lookAt(app.db, req.body.token, app.clock())
+      },
+      authLimit,
+    ),
   ])
 }
 

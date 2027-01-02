@@ -105,7 +105,7 @@ export const otherThan = (where: Where): Where => (where === 'private' ? 'own te
 const ACCOUNT_WIDE: readonly Name[] = ['files.get', 'photos.get']
 /** The endpoints that do not read which workspace the page shows. */
 export const isForAccount = (name: Name) =>
-  name.startsWith('auth.') || ENDPOINTS[name].space === 'account'
+  name.startsWith('auth.') || name === 'invitations.look' || ENDPOINTS[name].space === 'account'
 
 type Filling = (own: Harness, mark: string) => Promise<Ids>
 
@@ -136,6 +136,10 @@ export async function personOf(
   const places = {
     private: { ...nothing('private'), id: me.workspaceId, ...(inPrivate && { ids: inPrivate }) },
     'own team': team ? { ...team, by: team.ids.user } : nothing('own team'),
+  }
+  if (team) {
+    const to = inTeam(own, team.id)
+    team.ids.invitation = (await ok<{ id: string }>(to, 'POST', '/teams/this/invitations')).id
   }
   clock.set(start + 1500)
   // The one thing of the private place that the account's own page tells.
@@ -403,6 +407,7 @@ function scrub(res: Answer, whose: Record<string, Places>) {
   const body = isPicture(res) ? res.rawPayload.toString('base64') : res.body && res.json()
   const text = JSON.stringify({ status: res.statusCode, headers, body }, inOrder)
     .replace(/ctws_session=[\w-]{43}/g, 'ctws_session=<token>')
+    .replace(/"token":"[\w-]{43}"/g, '"token":"<token>"')
     .replace(UUID, (id) => {
       if (!names.has(id)) names.set(id, `<${(others += 1)}>`)
       return names.get(id)!
@@ -522,6 +527,8 @@ const REFUSED: Record<string, number> = {
   'auth.login 0': 401,
   'auth.register 0': 409,
   // A link that never was.
+  'invitations.look 0': 404,
+  'invitations.join 0': 404,
   'auth.resetLook 0': 404,
   'auth.reset 0': 404,
   'photos.restoreMine 1': 409,

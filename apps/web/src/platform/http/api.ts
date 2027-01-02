@@ -108,6 +108,7 @@ const OF_NO_ACCOUNT: readonly Endpoint[] = [
   api.auth.logout,
   api.auth.resetLook,
   api.auth.reset,
+  api.invitations.look,
 ]
 
 /** Whose a write is: refused if the browser has signed in as another since. A read is anyone's. */

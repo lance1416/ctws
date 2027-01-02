@@ -46,6 +46,8 @@ const KINDS = [
   'resourceDeletion',
   /** Where a task goes that has no project to go back to. */
   'inbox',
+  /** Of a team only. */
+  'invitation',
 ] as const
 
 /**
@@ -254,6 +256,12 @@ export const ASKS: Record<Name, (theirs: Ids, mine: Ids) => readonly Ask[]> = {
   'teams.members': () => [{}],
   'teams.removeMember': (t) => [{ params: { userId: t.user } }],
   'teams.leave': () => [{}],
+  'teams.invite': () => [{}],
+  'teams.invitations': () => [{}],
+  'teams.withdraw': (t) => [{ params: { id: t.invitation } }],
+
+  'invitations.look': () => [{ body: { token: 'guess' } }],
+  'invitations.join': () => [{ body: { token: 'guess', yourName: 'Robin' } }],
 
   'tombstones.get': (t) => [
     ...ofEach(t, (params) => ({ params })),

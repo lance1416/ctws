@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { circleId, noteFolderId, type WorkspaceId } from '@ctws/contracts'
 import { eq, sql } from 'drizzle-orm'
 import type { ObjectStore } from '../../src/platform/storage'
@@ -335,6 +335,8 @@ export async function fill(ctx: Harness, mark: string, shared: string): Promise<
     meetingDeletion,
     resourceDeletion,
     inbox,
+    // Only a team has one, made when this has become one.
+    invitation: randomUUID(),
     mark,
     shared,
   }

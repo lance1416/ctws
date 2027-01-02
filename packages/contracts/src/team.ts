@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { instant, nameText, patchOf } from './common'
-import { fileId, userId, workspaceId } from './id'
+import { instant, linkBody, nameText, patchOf } from './common'
+import { fileId, invitationId, userId, workspaceId } from './id'
 import { projectColor } from './project'
 
 /** A private workspace is one account's own; a team is shared by its members. */
@@ -63,3 +63,34 @@ export type TeamMember = z.infer<typeof teamMember>
 export const teamMembersResponse = z.array(teamMember)
 
 export const teamMemberParams = z.object({ userId }).strict()
+
+/** The token is in this answer only: the server keeps a hash of it. */
+export const inviteResponse = z.object({ id: invitationId, token: z.string(), expiresAt: instant })
+
+const invitation = z.object({
+  id: invitationId,
+  madeAt: instant,
+  expiresAt: instant,
+  /** The name of who came in by it; null while it is open. */
+  usedBy: z.string().nullable(),
+})
+export type Invitation = z.infer<typeof invitation>
+
+/** Those that are open and those that were used, the newest first. */
+export const invitationsResponse = z.array(invitation)
+
+export const invitationParams = z.object({ id: invitationId }).strict()
+
+/** What a person sees before they join. */
+export const invitationLookResponse = z.object({
+  team: z.string(),
+  color: projectColor,
+  invitedBy: z.string(),
+  expiresAt: instant,
+})
+export type InvitationLook = z.infer<typeof invitationLookResponse>
+
+/** `yourName` as where a team is made. */
+export const joinBody = linkBody.extend({ yourName: nameText.optional() })
+
+export const joinResponse = z.object({ workspaceId })

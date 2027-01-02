@@ -8,6 +8,7 @@ const PUBLIC = new Set([
   '/api/v1/auth/login',
   '/api/v1/auth/reset/look',
   '/api/v1/auth/reset',
+  '/api/v1/invitations/look',
 ])
 let ctx: Awaited<ReturnType<typeof withApp>>
 type Operation = {

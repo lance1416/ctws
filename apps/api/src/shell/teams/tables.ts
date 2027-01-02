@@ -1,4 +1,4 @@
-import type { UserId, WorkspaceId } from '@ctws/contracts'
+import type { InvitationId, UserId, WorkspaceId } from '@ctws/contracts'
 import { pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import { users, workspaces } from '../auth/tables'
 
@@ -9,7 +9,7 @@ import { users, workspaces } from '../auth/tables'
 export const invitations = pgTable(
   'invitations',
   {
-    id: uuid('id').primaryKey(),
+    id: uuid('id').$type<InvitationId>().primaryKey(),
     workspaceId: uuid('workspace_id')
       .$type<WorkspaceId>()
       .notNull()
