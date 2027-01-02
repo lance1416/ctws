@@ -145,6 +145,40 @@ describe('an invitation', () => {
   })
 })
 
+describe('a member who kept a second link', () => {
+  const remove = (id: UserId) => send(inTeam(a, team), 'DELETE', `/teams/this/members/${id}`)
+
+  it('is not let in by it after the owner removed them, nor is anybody', async () => {
+    await invite()
+    now = new Date(START.getTime() + 8 * DAY)
+    const [used, second, third] = [await invite(), await invite(), await invite()]
+    const ofOther = await invite(await anotherTeam())
+    await join(b, used.token, 'Bo')
+    const res = await remove((await meOf(b)).id)
+    // Neither the one that was used nor the one that was over.
+    expect([res.statusCode, res.json()]).toEqual([200, { withdrawn: 2 }])
+    for (const { token } of [second, third]) {
+      expect((await join(b, token)).json()).toEqual(LINK_OVER)
+    }
+    expect(await teamsOf(b)).toEqual([])
+    expect((await list()).map((i) => i.id)).toEqual([used.id])
+    expect((await look(ofOther.token)).statusCode).toBe(200)
+  })
+
+  it('may come back by it after they left', async () => {
+    const [used, second] = [await invite(), await invite()]
+    await join(b, used.token, 'Bo')
+    expect((await send(inTeam(b, team), 'POST', '/teams/this/leave')).statusCode).toBe(204)
+    expect((await join(b, second.token)).statusCode).toBe(200)
+  })
+
+  it('ends no link when the removal is refused', async () => {
+    const { token } = await invite()
+    expect((await remove((await meOf(a)).id)).statusCode).toBe(409)
+    expect((await look(token)).statusCode).toBe(200)
+  })
+})
+
 describe('POST /invitations/look', () => {
   it('tells who invites to what, and does not use the link', async () => {
     const { token, expiresAt } = await invite()

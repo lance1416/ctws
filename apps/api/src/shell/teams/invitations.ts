@@ -73,6 +73,10 @@ export async function invitationsOf(
   }))
 }
 
+/** Neither used, nor withdrawn, nor over. */
+const isLive = (now: Date) =>
+  and(isNull(invitations.usedAt), isNull(invitations.withdrawnAt), gt(invitations.expiresAt, now))
+
 /** One that was used is not found, so that nobody takes the person for shut out. */
 export async function withdrawInvitation(
   db: Queryable,
@@ -95,13 +99,21 @@ export async function withdrawInvitation(
   if (withdrawn.length === 0) throw new NotFound('Invitation')
 }
 
+/**
+ * Withdraws every open link of the team, and says how many: whoever was removed from it may hold
+ * one more.
+ */
+export async function withdrawOpen(tx: Tx, workspaceId: WorkspaceId, now: Date): Promise<number> {
+  const withdrawn = await tx
+    .update(invitations)
+    .set({ withdrawnAt: now })
+    .where(and(eq(invitations.workspaceId, workspaceId), isLive(now)))
+    .returning({ id: invitations.id })
+  return withdrawn.length
+}
+
 const isOpen = (token: string, now: Date) =>
-  and(
-    eq(invitations.tokenHash, digest(token)),
-    isNull(invitations.usedAt),
-    isNull(invitations.withdrawnAt),
-    gt(invitations.expiresAt, now),
-  )
+  and(eq(invitations.tokenHash, digest(token)), isLive(now))
 
 /** What a link opens. One query for all the reasons why it may not work. */
 const openedBy = (db: Queryable, token: string, now: Date) =>
@@ -141,42 +153,31 @@ export async function lookAt(db: Queryable, token: string, now: Date): Promise<I
 
 /**
  * The team that a link opens, held open until the transaction ends, and the link with it: whoever
- * else would use or withdraw it waits. Null when it does not work.
+ * else would use or withdraw it waits.
  */
-async function holdInvitation(tx: Tx, token: string, now: Date): Promise<WorkspaceId | null> {
+async function holdInvitation(tx: Tx, token: string, now: Date): Promise<WorkspaceId> {
   const [team] = await openedBy(tx, token, now).for('share', { of: workspaces })
   const [link] = await tx
     .select({ id: invitations.id })
     .from(invitations)
     .where(isOpen(token, now))
     .for('no key update')
-  return team && link ? team.workspaceId : null
+  if (!team || !link) throw new LinkOverError()
+  return team.workspaceId
 }
 
-/**
- * Locks the row and uses it; null when it is used, over, withdrawn or never was, or its team is not
- * open.
- */
-async function useInvitation(
+/** Uses a link that is held, and puts the person in its team. */
+async function enter(
   tx: Tx,
-  token: string,
-  by: UserId,
+  { token, workspaceId }: { token: string; workspaceId: WorkspaceId },
+  userId: UserId,
   now: Date,
-): Promise<WorkspaceId | null> {
-  const workspaceId = await holdInvitation(tx, token, now)
-  if (!workspaceId) return null
+): Promise<void> {
   await tx
     .update(invitations)
-    .set({ usedAt: now, usedById: by })
+    .set({ usedAt: now, usedById: userId })
     .where(eq(invitations.tokenHash, digest(token)))
-  return workspaceId
-}
-
-async function enter(tx: Tx, token: string, userId: UserId, now: Date): Promise<WorkspaceId> {
-  const workspaceId = await useInvitation(tx, token, userId, now)
-  if (!workspaceId) throw new LinkOverError()
   await join(tx, workspaceId, userId, now)
-  return workspaceId
 }
 
 /** Makes an account a member by a link; for one who is in the team already, the link stays. */
@@ -199,24 +200,27 @@ export async function joinByInvitation(
       .where(
         and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, userId)),
       )
-    return member ? workspaceId : enter(tx, token, userId, now)
+    if (member) return workspaceId
+    await holdInvitation(tx, token, now)
+    await enter(tx, { token, workspaceId }, userId, now)
+    return workspaceId
   })
 }
 
 /** Makes an account and puts it in the team of a link, or does neither. */
 export async function registerByInvitation(
   db: Db,
-  input: { email: string; password: string; timezone: string },
+  { password, ...input }: { email: string; password: string; timezone: string },
   { token, name }: { token: string; name: string },
   now: Date,
 ): Promise<{ userId: UserId; workspaceId: WorkspaceId; role: Role }> {
-  const passwordHash = await hashPassword(input.password)
+  const passwordHash = await hashPassword(password)
   return db.transaction(async (tx) => {
     // First of all, as an e-mail that is taken is told only to who has a link that works.
-    if (!(await holdInvitation(tx, token, now))) throw new LinkOverError()
+    const workspaceId = await holdInvitation(tx, token, now)
     const made = await addAccount(tx, { ...input, passwordHash }, { now, role: 'member' })
     await needName(tx, made.userId, name)
-    await enter(tx, token, made.userId, now)
+    await enter(tx, { token, workspaceId }, made.userId, now)
     return made
   })
 }

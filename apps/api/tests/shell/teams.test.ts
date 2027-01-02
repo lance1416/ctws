@@ -244,13 +244,13 @@ describe('the members', () => {
     const id = await joins(b, team)
     const asks = () => answerOf(inTeam(b, team), 'GET', '/projects')
     expect(await asks()).toEqual({ status: 200 })
-    expect(await removal(team, id)).toEqual({ status: 204 })
+    expect(await removal(team, id)).toEqual({ status: 200 })
     expect(await asks()).toEqual({ status: 403, type: notAMember })
     expect(await answerOf(b, 'GET', '/projects')).toEqual({ status: 200 })
     expect((await meOf(b)).teams).toEqual([])
     // Somebody who is out already, and an account that never was, read the same.
-    expect(await removal(team, id)).toEqual({ status: 204 })
-    expect(await removal(team, NEVER as string as UserId)).toEqual({ status: 204 })
+    expect(await removal(team, id)).toEqual({ status: 200 })
+    expect(await removal(team, NEVER as string as UserId)).toEqual({ status: 200 })
   })
 
   it('may leave, and the others stay', async () => {
@@ -350,7 +350,7 @@ describe('two at the same time', () => {
     const team = await teamOfA()
     const id = await joins(b, team)
     const answers = await Promise.all([removal(team, id), removal(team, id), leave(b, team)])
-    expect(answers.slice(0, 2)).toEqual([{ status: 204 }, { status: 204 }])
+    expect(answers.slice(0, 2)).toEqual([{ status: 200 }, { status: 200 }])
     // Who leaves may find the door closed already.
     expect([204, 403]).toContain(answers[2]!.status)
     expect(await membersOf(team)).toEqual([[await idOf(a), 'owner']])
@@ -365,7 +365,7 @@ describe('two at the same time', () => {
       (tx) => join(tx, team, id, now),
       () => removal(team, id),
     )
-    expect(removed).toEqual({ status: 204 })
+    expect(removed).toEqual({ status: 200 })
     expect(await membersOf(team)).toEqual([[await idOf(a), 'owner']])
   })
 

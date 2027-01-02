@@ -204,6 +204,7 @@ import {
   inviteResponse,
   joinBody,
   joinResponse,
+  memberRemovedResponse,
   teamMemberParams,
   teamMembersResponse,
   teamResponse,
@@ -876,9 +877,10 @@ export const api = {
       path: '/teams/this/members/:userId',
       summary:
         'Take somebody out of the team; what they wrote stays. Somebody who is not in it is out ' +
-        'already. The owner stays.',
+        'already. The owner stays. Every open invitation of the team ends.',
       params: teamMemberParams,
-      ok: 204,
+      ok: 200,
+      response: memberRemovedResponse,
       refusals: [409],
       space: 'team',
       owner: true,

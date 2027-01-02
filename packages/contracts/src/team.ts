@@ -64,6 +64,9 @@ export const teamMembersResponse = z.array(teamMember)
 
 export const teamMemberParams = z.object({ userId }).strict()
 
+/** How many open invitations of the team ended with the removal. */
+export const memberRemovedResponse = z.object({ withdrawn: z.number().int().nonnegative() })
+
 /** The token is in this answer only: the server keeps a hash of it. */
 export const inviteResponse = z.object({ id: invitationId, token: z.string(), expiresAt: instant })
 

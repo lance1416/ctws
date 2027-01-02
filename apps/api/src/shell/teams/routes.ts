@@ -7,7 +7,13 @@ import { LinkOverError } from '../auth/errors'
 import { signInLimits } from '../auth/limits'
 import { needName } from '../auth/profile'
 import { TeamsOffError } from './errors'
-import { invitationsOf, joinByInvitation, makeInvitation, withdrawInvitation } from './invitations'
+import {
+  invitationsOf,
+  joinByInvitation,
+  makeInvitation,
+  withdrawInvitation,
+  withdrawOpen,
+} from './invitations'
 import { createTeam, endMembership, membersOf, updateTeam } from './service'
 
 export const teamRoutes: FastifyPluginAsyncZod = async (app) => {
@@ -30,7 +36,11 @@ export const teamRoutes: FastifyPluginAsyncZod = async (app) => {
 
     on(api.teams.removeMember, async (req) => {
       const { workspaceId } = currentUser(req)
-      await app.db.transaction((tx) => endMembership(tx, workspaceId, req.params.userId))
+      return app.db.transaction(async (tx) => {
+        await endMembership(tx, workspaceId, req.params.userId)
+        // Who was removed may hold another link. The team is locked by now, so no join is under way.
+        return { withdrawn: await withdrawOpen(tx, workspaceId, app.clock()) }
+      })
     }),
 
     on(api.teams.leave, async (req) => {

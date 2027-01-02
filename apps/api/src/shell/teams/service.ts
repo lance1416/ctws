@@ -19,8 +19,9 @@ import { OwnerStaysError } from './errors'
 
 /*
  * Whatever changes who is in a team takes its locks in one order: the account, then the workspace,
- * then the membership. A join shares the workspace with other joins; the end of a membership does
- * not share it, so it waits for a join of the same person, and sees it.
+ * then an invitation, then the membership. Only a registration makes its account after it holds the
+ * link. A join shares the workspace with other joins; the end of a membership does not share it, so
+ * it waits for a join of the same person, and sees it.
  */
 
 /**
