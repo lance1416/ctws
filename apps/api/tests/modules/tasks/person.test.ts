@@ -237,6 +237,16 @@ describe('who finished a task', () => {
     expect(await doneBy(id)).toBe(cy.id)
   })
 
+  it('is not told of an open task, which a version without persons opened again', async () => {
+    const id = await make('Paint')
+    await patch(bo, id, { status: 'done' })
+    await root.db.execute(sql`
+      update tasks set status = 'todo', completed_at = null where id = ${id}`)
+    await patch(ada, id, { status: 'done' })
+    expect((await eventsOf(root, id)).at(-1)!.payload).toEqual({ from: 'todo', to: 'done' })
+    expect(await rowOf(id)).toMatchObject({ completed_by_id: ada.id })
+  })
+
   it('is, for a parent, who finished its last subtask', async () => {
     const parent = await make('Boss room')
     const child = await make('Draw', {}, parent)
@@ -480,6 +490,23 @@ describe('when the person leaves', () => {
         }
       },
     )
+
+    it('and when it is who finishes that Postgres refuses, he does not hear of it', async () => {
+      const parent = await make('Move', { assigneeId: bo.id })
+      const id = await make('Pack', { assigneeId: bo.id }, parent)
+      const lock = (tx: Tx, task: TaskId) =>
+        tx.execute(sql`select 1 from tasks where id = ${task} for no key update`)
+      // As the leave locks them, with the edit in between: who waits first is looked at first.
+      const done = await against(
+        (tx) => lock(tx, parent),
+        () => send(ada.at, 'PATCH', `/tasks/${id}`, { status: 'done' }),
+        (tx) => lock(tx, id),
+      )
+      expect(done.statusCode).toBe(200)
+      expect(await taskOf(ada.at, parent)).toMatchObject({ status: 'done' })
+      const said = (await eventsOf(root, id)).filter((e) => e.type === 'status_changed')
+      expect(said).toHaveLength(1)
+    })
 
     it('he leaves first: his task is restored without him', async () => {
       const id = await make('Paint', { assigneeId: bo.id })
