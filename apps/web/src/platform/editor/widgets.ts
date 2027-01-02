@@ -2,6 +2,7 @@ import type { ObjectType } from '@ctws/contracts'
 import { type EditorState, Facet } from '@codemirror/state'
 import { type EditorView, WidgetType } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
+import { FORMULA } from '../notes/formula'
 import { OPEN_ARROW } from '../notes/openArrow'
 import type { Drawing } from '../notes/drawDiagram'
 import { isLetter } from '../notes/webAddress'
@@ -203,7 +204,7 @@ export class MathWidget extends WidgetType {
       katex.render(this.source, el, {
         throwOnError: false,
         displayMode: this.display,
-        trust: false,
+        ...FORMULA,
       }),
     )
     return el

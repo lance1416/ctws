@@ -110,6 +110,21 @@ describe("a note's own Markdown", () => {
     expect(bad).not.toMatch(/<script|<img|onerror|javascript:/)
   })
 
+  it('reads what is under many a <br> once, not once for each of them', () => {
+    const html = render(`${'<br>\n'.repeat(5000)}**Mira**`)
+    expect(html.match(/<br\/>/g)).toHaveLength(5000)
+    expect(html).toContain('<strong>Mira</strong>')
+    // With a heading between, each is read again: to a limit, and the rest is there as words.
+    const long = render('<br>\n# One\n'.repeat(3000) + 'Mira')
+    expect(long).toContain('One</h1>')
+    expect(long).toContain('Mira')
+  })
+
+  it('shows a note that is too deep to draw as it is written', () => {
+    const html = render(`${'>'.repeat(4000)}<b>x`)
+    expect(html).toContain(`${'&gt;'.repeat(4000)}&lt;b&gt;x`)
+  })
+
   it('lets no attribute in with a br', () => {
     const html = render('a<br onclick="alert(1)">b')
     expect(html).not.toContain('onclick')

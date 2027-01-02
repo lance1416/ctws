@@ -18,6 +18,7 @@ import remarkMath from 'remark-math'
 import type { PluggableList } from 'unified'
 import { addressIn, space } from '../http/space'
 import { MERMAID_LANG, noteFeatures } from './features'
+import { FORMULA } from './formula'
 import { remarkBr } from './lineBreaks'
 import { MentionContext, mentionOf, taggedLine } from './mention'
 import { OPEN_ARROW } from './openArrow'
@@ -240,7 +241,7 @@ export default function NoteMarkdown({ source }: { source: string }): ReactNode 
         // KaTeX's self-hosted stylesheet, fetched only with this chunk.
         import('katex/dist/katex.min.css'),
       ])
-      if (live) setKatex([mod.default])
+      if (live) setKatex([[mod.default, FORMULA]])
     })()
     return () => {
       live = false
@@ -269,6 +270,13 @@ export default function NoteMarkdown({ source }: { source: string }): ReactNode 
       live = false
     }
   }, [features.highlight, hljs])
+
+  if (features.tooMuch)
+    return (
+      <p data-note-md className="max-w-full whitespace-pre-wrap">
+        {source}
+      </p>
+    )
 
   // Until a renderer arrives, the block shows the note's plain text.
   const rehypePlugins = [...BASE_REHYPE, ...(katex ?? []), ...(hljs ?? [])]
