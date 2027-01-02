@@ -1,5 +1,5 @@
 {
-  "id": "089ba5fa-f5ce-4e1e-a7c4-12e4dbc56bd7",
+  "id": "ccf41432-7f81-4c14-aaf0-4b6409a0794a",
   "prevId": "065fd71a-b1fb-4bc6-b953-17c61aefd273",
   "version": "7",
   "dialect": "postgresql",
@@ -788,12 +788,12 @@
         }
       },
       "foreignKeys": {
-        "meeting_members_meeting_id_meetings_id_fk": {
-          "name": "meeting_members_meeting_id_meetings_id_fk",
+        "meeting_members_meeting_fk": {
+          "name": "meeting_members_meeting_fk",
           "tableFrom": "meeting_members",
           "tableTo": "meetings",
-          "columnsFrom": ["meeting_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": ["workspace_id", "meeting_id"],
+          "columnsTo": ["workspace_id", "id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1032,7 +1032,13 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "meetings_workspace_id_id_key": {
+          "name": "meetings_workspace_id_id_key",
+          "nullsNotDistinct": false,
+          "columns": ["workspace_id", "id"]
+        }
+      },
       "policies": {},
       "checkConstraints": {
         "meetings_duration_positive": {

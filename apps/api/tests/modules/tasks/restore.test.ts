@@ -524,6 +524,29 @@ describe('a repeating task that was skipped', () => {
     expect(await all(ctx, project)).toHaveLength(1)
   })
 
+  it('takes the place of its next also when those the next named have left', async () => {
+    const { ctx } = await setup()
+    const { project, id } = await rent(ctx)
+    const { deletion } = await skipped(ctx, project, id)
+    const { id: user } = await ok<{ id: string }>(ctx, 'GET', '/auth/me')
+    // The copy has them, and the task that it was made of has nobody any more.
+    const named = {
+      assignee_id: user,
+      assigned_by_id: user,
+      assignee_seen_at: '2026-12-28T09:00:00Z',
+      completed_by_id: user,
+    }
+    await ctx.db.execute(sql`
+      update deletions set kept = jsonb_set(kept, '{made}', (
+        select jsonb_agg(case when g ->> 'table' = 'tasks'
+          then jsonb_set(g, '{rows,0}', (g #> '{rows,0}') || ${JSON.stringify(named)}::jsonb)
+          else g end)
+        from jsonb_array_elements(kept -> 'made') g))
+      where id = ${deletion}`)
+    expect(await again(ctx, deletion)).toBe(false)
+    expect(await all(ctx, project)).toHaveLength(1)
+  })
+
   it('has its repeat again after "Delete and stop"', async () => {
     const { ctx } = await setup()
     const { id } = await rent(ctx)

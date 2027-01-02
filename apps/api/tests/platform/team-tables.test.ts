@@ -56,6 +56,8 @@ async function writeAsBefore(db: Database): Promise<{ user: string; workspace: s
 const WHO: [table: string, column: string][] = [
   ['events', 'by_id'],
   ['deletions', 'by_id'],
+  ['tasks', 'assigned_by_id'],
+  ['tasks', 'completed_by_id'],
   ...['tasks', 'notes', 'meetings'].flatMap((table): [string, string][] => [
     [table, 'made_by_id'],
     [table, 'changed_by_id'],
@@ -324,6 +326,16 @@ describe('the migration for the things of a team', () => {
           (workspace_id, object_type, object_id, user_id, on_day, created_at)
         values (${team}, 'meeting', ${meeting}, ${stays}, '2026-12-29', ${AT})`),
     ).rejects.toMatchObject(refused('member_reminders_member_fk'))
+  })
+
+  it('has no member of a team in the meeting of another workspace', async () => {
+    const { db, other, goes, meeting } = await teamOfTwo()
+    // He is in both, but the meeting is not.
+    await expect(
+      db.execute(sql`
+        update meeting_members set workspace_id = ${other}
+        where meeting_id = ${meeting} and user_id = ${goes}`),
+    ).rejects.toMatchObject({ cause: { constraint: 'meeting_members_meeting_fk' } })
   })
 
   it('gives what was there nobody', async () => {

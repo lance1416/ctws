@@ -214,8 +214,16 @@ async function taskIn(ctx: Harness, project: ProjectId): Promise<TaskId> {
 }
 
 const NO_WORKSPACE = '00000000-0000-7000-8000-000000000000'
-const workspaceOf = async (ctx: Harness) =>
-  (await ok<{ workspaceId: string }>(ctx, 'GET', '/auth/me')).workspaceId
+/** The account, which what it made and where it takes part name. */
+const NO_USER = '00000000-0000-7000-8000-000000000001'
+/** What a saved copy has in place of the ids of its account and workspace, and those. */
+async function placesOf(ctx: Harness): Promise<[placeholder: string, id: string][]> {
+  const me = await ok<{ id: string; workspaceId: string }>(ctx, 'GET', '/auth/me')
+  return [
+    [NO_WORKSPACE, me.workspaceId],
+    [NO_USER, me.id],
+  ]
+}
 
 async function setup() {
   return setupWith(cleanups, undefined, {
@@ -238,7 +246,8 @@ async function copyOf(ctx: Harness, kind: DeletedKind): Promise<{ id: DeletionId
       (select coalesce(jsonb_agg(jsonb_build_object('type', object_type, 'id', object_id)), '[]')
        from tombstones where deletion_id = d.id) as things
     from deletions d where id = ${id}`)
-  const text = JSON.stringify(rows[0]).replaceAll(await workspaceOf(ctx), NO_WORKSPACE)
+  let text = JSON.stringify(rows[0])
+  for (const [placeholder, own] of await placesOf(ctx)) text = text.replaceAll(own, placeholder)
   return { id, saved: JSON.parse(text) as Saved }
 }
 
@@ -295,8 +304,10 @@ describe.each([...RESTORABLE])('the tables that point at those of a %s', (kind) 
 describe('every copy saved before', () => {
   it.each(files)('%s comes back on the database of now', async (file) => {
     const ctx = await setup()
-    const workspaceId = await workspaceOf(ctx)
-    let text = JSON.stringify(read(file)).replaceAll(NO_WORKSPACE, workspaceId)
+    const places = await placesOf(ctx)
+    const workspaceId = places[0]![1]
+    let text = JSON.stringify(read(file))
+    for (const place of places) text = text.replaceAll(...place)
     const needs = await THERE[read(file).type]?.(ctx, read(file))
     if (needs) text = text.replaceAll(...needs)
     const saved = JSON.parse(text) as Saved
@@ -319,6 +330,7 @@ describe('every copy saved before', () => {
     const { rows: outward } = await ctx.db.execute(sql`
       select distinct conrelid::regclass::text as name from pg_constraint
       where contype = 'f' and confdeltype = 'c' and confrelid::regclass::text <> 'workspaces'
+        and confrelid::regclass::text <> 'workspace_members'
         and confrelid::regclass::text <> all(${sql.param(kept.map((g) => g.table))}::text[])`)
     // One that also belongs to a thing outside the copy, as a person's project does, needs that.
     const open = new Set(outward.map((r) => (r as { name: string }).name))

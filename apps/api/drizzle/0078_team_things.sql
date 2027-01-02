@@ -23,7 +23,9 @@ ALTER TABLE "tasks" ADD COLUMN "assignee_id" uuid;--> statement-breakpoint
 ALTER TABLE "tasks" ADD COLUMN "assigned_by_id" uuid;--> statement-breakpoint
 ALTER TABLE "tasks" ADD COLUMN "assignee_seen_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "tasks" ADD COLUMN "completed_by_id" uuid;--> statement-breakpoint
-ALTER TABLE "meeting_members" ADD CONSTRAINT "meeting_members_meeting_id_meetings_id_fk" FOREIGN KEY ("meeting_id") REFERENCES "public"."meetings"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+-- Before the key that points at it.
+ALTER TABLE "meetings" ADD CONSTRAINT "meetings_workspace_id_id_key" UNIQUE("workspace_id","id");--> statement-breakpoint
+ALTER TABLE "meeting_members" ADD CONSTRAINT "meeting_members_meeting_fk" FOREIGN KEY ("workspace_id","meeting_id") REFERENCES "public"."meetings"("workspace_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "meeting_members" ADD CONSTRAINT "meeting_members_member_fk" FOREIGN KEY ("workspace_id","user_id") REFERENCES "public"."workspace_members"("workspace_id","user_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "member_reminders" ADD CONSTRAINT "member_reminders_member_fk" FOREIGN KEY ("workspace_id","user_id") REFERENCES "public"."workspace_members"("workspace_id","user_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "meeting_members_member_idx" ON "meeting_members" USING btree ("workspace_id","user_id");--> statement-breakpoint

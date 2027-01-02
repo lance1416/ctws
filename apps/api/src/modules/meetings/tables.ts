@@ -10,6 +10,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  unique,
   uuid,
 } from 'drizzle-orm/pg-core'
 import { memberKeys, userKeys, workspaceKeys } from '../../shell/auth'
@@ -67,6 +68,7 @@ export const meetings = pgTable(
     index('meetings_workspace_idx').on(t.workspaceId),
     index('meetings_window_idx').on(t.workspaceId, t.lastEndsAt),
     index('meetings_project_idx').on(t.projectId),
+    unique('meetings_workspace_id_id_key').on(t.workspaceId, t.id),
     check('meetings_duration_positive', sql`${t.durationMinutes} > 0`),
     check(
       'meetings_starts_local_shape',
@@ -105,14 +107,17 @@ export const meetingMembers = pgTable(
   'meeting_members',
   {
     workspaceId: uuid('workspace_id').$type<WorkspaceId>().notNull(),
-    meetingId: uuid('meeting_id')
-      .$type<MeetingId>()
-      .notNull()
-      .references(() => meetings.id, { onDelete: 'cascade' }),
+    meetingId: uuid('meeting_id').$type<MeetingId>().notNull(),
     userId: uuid('user_id').$type<UserId>().notNull(),
   },
   (t) => [
     primaryKey({ columns: [t.meetingId, t.userId] }),
+    // The meeting and the member are of one workspace.
+    foreignKey({
+      name: 'meeting_members_meeting_fk',
+      columns: [t.workspaceId, t.meetingId],
+      foreignColumns: [meetings.workspaceId, meetings.id],
+    }).onDelete('cascade'),
     foreignKey({
       name: 'meeting_members_member_fk',
       columns: [t.workspaceId, t.userId],

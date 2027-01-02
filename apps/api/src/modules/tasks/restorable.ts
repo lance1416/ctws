@@ -180,14 +180,15 @@ async function settleSeries(
 
 /**
  * Whether the next one is as it was made, in what its log does not say: its values, its links. A
- * column that came since is not held against it, nor that the account of who made it is gone: what
- * somebody changed is in the values, or in the log.
+ * column that came since is not held against it, nor that someone it named is gone, from the
+ * instance or from the team: what somebody changed is in the values, or in the log.
  */
 async function isAsMade(tx: Tx, made: SavedRow, links: readonly SavedRow[]): Promise<boolean> {
   const [found] = rowsOf(
     await tx.execute(sql`
       select to_jsonb(t) @> (${JSON.stringify(made)}::jsonb
-          - array['updated_at', 'made_by_id', 'changed_by_id'])
+          - array['updated_at', 'made_by_id', 'changed_by_id', 'assignee_id', 'assigned_by_id',
+            'assignee_seen_at', 'completed_by_id'])
         and not exists (
           (select r.url, r.name, r.rank from resources r
            where r.owner_type = 'task' and r.owner_id = t.id
