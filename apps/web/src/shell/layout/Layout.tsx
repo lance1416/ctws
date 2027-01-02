@@ -312,14 +312,16 @@ function useSayLeftTeam() {
   const account = me?.id
   const teams = me?.teams
   useEffect(() => {
-    const team = account ? leftTeam(account) : null
-    if (!account || !team) return
+    // Just after a sign-in the teams are not read yet: the person may be in this one again.
+    if (!account || !teams) return
+    const team = leftTeam(account)
+    if (!team) return
     const forget = () => {
       forgetLeftTeam(account)
       say.stand('team', null)
     }
     // Let in again since.
-    if (teams?.some((t) => t.id === team.id)) return forget()
+    if (teams.some((t) => t.id === team.id)) return forget()
     say.stand('team', {
       said:
         team.name === null ? 'You are not in this team.' : `You are not in ${team.name} any more.`,

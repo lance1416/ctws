@@ -1,7 +1,8 @@
-import { api, TEAM_REFUSALS } from '@ctws/contracts'
+import { api, TEAM_REFUSALS, type WorkspaceId } from '@ctws/contracts'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-const T = '0190a7c2-6f00-7000-8000-00000000000a'
+const T = '0190a7c2-6f00-7000-8000-00000000000a' as WorkspaceId
+const B = '0190a7c2-6f00-7000-8000-00000000000b' as WorkspaceId
 const ME = 'user-1'
 const OTHER = 'user-2'
 const TEAM = { id: T, name: '死亡无效', color: 'teal', role: 'member' } as never
@@ -95,7 +96,7 @@ it('has no name for who signed in just now, until their teams are read', async (
 it('is kept for its account until it is closed', async () => {
   const page = await pageAt('/settings')
   page.teamPageIs({ id: ME, teams: [TEAM] })
-  page.leaveTeamPage('死亡无效')
+  page.leaveTeamPage({ id: T, name: '死亡无效' })
   const next = await pageAt('/')
   next.teamPageIs({ id: ME, teams: [] })
   expect(next.leftTeam(OTHER)).toBeNull()
@@ -103,6 +104,28 @@ it('is kept for its account until it is closed', async () => {
   next.forgetLeftTeam(ME)
   expect(next.leftTeam(ME)).toBeNull()
   expect(replace).toHaveBeenCalledTimes(1)
+})
+
+it('keeps the name when an old address of the team is opened after it', async () => {
+  const page = await pageAt(`/t/${T}/tasks`)
+  page.teamPageIs({ id: ME, teams: [TEAM] })
+  await page.call(api.projects.list).catch(() => {})
+  const back = await pageAt(`/t/${T}/tasks`)
+  back.teamPageIs({ id: ME, teams: [] })
+  expect(back.leftTeam(ME)).toEqual({ id: T, name: '死亡无效' })
+  const other = await pageAt(`/t/${B}/tasks`)
+  other.teamPageIs({ id: ME, teams: [] })
+  expect(other.leftTeam(ME)).toEqual({ id: B, name: null })
+})
+
+it.each([
+  ['the private settings', '/settings/teams'],
+  ['the settings of another team', `/t/${T}/settings/teams`],
+])('is about the team that was left, from %s', async (_, pathname) => {
+  const page = await pageAt(pathname)
+  page.teamPageIs({ id: ME, teams: [TEAM] })
+  page.leaveTeamPage({ id: B, name: 'Marsh Lane' })
+  expect(page.leftTeam(ME)).toEqual({ id: B, name: 'Marsh Lane' })
 })
 
 it('still loads the private workspace where the browser keeps nothing', async () => {

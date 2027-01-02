@@ -1,12 +1,9 @@
-import type { Team } from '@ctws/contracts'
+import { type Team, workspaceId } from '@ctws/contracts'
 import { z } from 'zod'
 import { space } from './space'
 
-/**
- * The team that was closed to the person: no id when they left it from another page, no name when
- * the page never had it.
- */
-const left = z.object({ id: z.string().nullable(), name: z.string().nullable() })
+/** The team that was closed to the person; no name when the page never had it. */
+const left = z.object({ id: workspaceId, name: z.string().nullable() })
 type LeftTeam = z.infer<typeof left>
 
 /** Under the account: the next to sign in in this tab may be somebody else. */
@@ -44,18 +41,22 @@ export function outOfTeam(): void {
   if (told) return
   told = true
   if (listener) listener()
-  else leaveTeamPage(page?.name ?? null)
+  else leaveTeamPage(space.team && { id: space.team, name: page?.name ?? null })
 }
 
 /**
- * Loads the private workspace, which says so once: the name goes through sessionStorage, under the
- * account. Also for "Leave".
+ * Loads the private workspace, which says so once: the team goes through sessionStorage, under the
+ * account. Also for "Leave", from any page.
  */
-export function leaveTeamPage(name: string | null): void {
+export function leaveTeamPage(team: LeftTeam | null): void {
   told = true
   try {
-    const kept: LeftTeam = { id: space.team, name }
-    if (page) window.sessionStorage.setItem(keyOf(page.account), JSON.stringify(kept))
+    if (page && team) {
+      // Back, or an old address of it, opens a page that has no name: the line keeps the one it had.
+      const before = leftTeam(page.account)
+      const name = team.name ?? (before?.id === team.id ? before.name : null)
+      window.sessionStorage.setItem(keyOf(page.account), JSON.stringify({ id: team.id, name }))
+    }
   } catch {
     // Refused: the workspace opens without the line.
   }
