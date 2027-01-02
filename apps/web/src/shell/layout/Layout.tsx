@@ -8,7 +8,19 @@ import { useMutation } from '@tanstack/react-query'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Navigate, Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom'
 import { accountIsShown, call } from '../../platform/http/api'
-import { forgetLeftTeam, isClosed, leftTeam } from '../../platform/http/outOfTeam'
+import { goUnasked } from '../../platform/http/leaving'
+import {
+  forgetLeftTeam,
+  isClosed,
+  leaveTeamPage,
+  leftTeam,
+  onOutOfTeam,
+  stayOnPage,
+  useOutOfTeam,
+} from '../../platform/http/outOfTeam'
+import { finishValues } from '../../platform/forms/saves'
+import { OutOfTeamLine, StaysForText } from '../../platform/ui/OutOfTeam'
+import { isLineUnsaved, isTextUnsaved, useTextInBox } from '../../platform/ui/unsavedText'
 import { useUndo } from '../../platform/ui/undo'
 import type { SessionEnded } from '../auth/Login'
 import { useForgetAccount } from '../auth/useForgetAccount'
@@ -37,13 +49,16 @@ import { Shortcuts } from '../shortcuts/Shortcuts'
 import { MentionChip } from '../links/MentionChip'
 import { MentionContext, type Mention } from '../../platform/notes/mention'
 import { OutsidePicturesOffered } from '../../platform/notes/ShowPictures'
+import { usePhone } from '../../platform/ui/phone'
 import { Waiting } from '../../platform/ui/Waiting'
 import { useRegistry } from '../registry'
-import { SignOutContext } from './signOut'
+import { LeaveByContext, SignOutContext, type WayOut } from './signOut'
+import { SpaceBar } from './SpaceBar'
 import { Sidebar } from './Sidebar'
 import { SETTINGS_PATH, SettingsSidebar } from '../settings'
 import { RemindProvider, useRemind } from '../reminders/remind'
 import { SubjectProvider, useLinkSubject, useSubject } from './subject'
+import { FrameTop } from './FrameTop'
 import { TopBar } from './TopBar'
 import { Unreached } from './Unreached'
 import { TrailKeeper } from './useTrail'
@@ -70,7 +85,8 @@ export function Layout() {
   const { pathname } = useLocation()
   const leaveGuard: LeaveGuard = useRef(null)
   const drafts = useNoteDrafts()
-  const [askSignOut, setAskSignOut] = useState(false)
+  const [asking, setAsking] = useState<WayOut['unsaved'] | null>(null)
+  useTextInBox()
 
   const wasIn = useRef(false)
   if (me.data) wasIn.current = true
@@ -85,16 +101,57 @@ export function Layout() {
   const logout = useMutation({
     mutationFn: () => call(api.auth.logout),
     meta: { refresh: false },
-    onSuccess: forgetAccount,
+    onSuccess: () => {
+      forgetAccount()
+      // A page that is closed to them would stay so for whoever signs in on it.
+      if (isClosed()) goUnasked(() => window.location.replace('/login'))
+    },
   })
 
   // What was typed a moment ago is saved while the session still may be used; what could not be
   // saved asks first, as an open form with unsaved edits does.
-  const signOut = async () => {
-    const saved = await Promise.all([drafts.finish(LAST_SAVES_MS), finishLines(LAST_SAVES_MS)])
-    if (saved.every(Boolean)) logout.mutate()
-    else setAskSignOut(true)
+  const leaveBy = async ({ go, unsaved, withValues = false }: WayOut) => {
+    // An open form with unsaved edits asks first, and runs this if let go.
+    const out = async () => {
+      const saved = await Promise.all([
+        drafts.finish(LAST_SAVES_MS),
+        finishLines(LAST_SAVES_MS),
+        !withValues || finishValues(LAST_SAVES_MS),
+      ])
+      // A line that was typed and never added has no save to wait for.
+      const isLeft = (withValues || isClosed()) && isLineUnsaved()
+      if (saved.every(Boolean) && !isLeft) go()
+      else setAsking(unsaved)
+    }
+    if (!leaveGuard.current?.(() => void out())) await out()
   }
+  const signOut = () =>
+    void leaveBy({
+      go: () => logout.mutate(),
+      unsaved: {
+        label: 'Sign out',
+        message: 'Something you wrote isn’t saved. Signing out discards what isn’t saved.',
+        confirm: 'Sign out anyway',
+        go: () => logout.mutate(),
+      },
+    })
+
+  // Out of the page's team: what is on its way is refused first, and a text that is not saved keeps
+  // the page.
+  useEffect(
+    () =>
+      onOutOfTeam((team) => {
+        void Promise.all([
+          drafts.finish(LAST_SAVES_MS),
+          finishLines(LAST_SAVES_MS),
+          finishValues(LAST_SAVES_MS),
+        ]).then(() =>
+          // A choice that was refused, such as a colour, is no text: nothing to ask about.
+          isTextUnsaved() ? stayOnPage(team) : goUnasked(() => leaveTeamPage(team)),
+        )
+      }),
+    [drafts],
+  )
 
   if (me.isLoading)
     return (
@@ -122,28 +179,23 @@ export function Layout() {
         <RemindProvider>
           <ConnectProvider>
             <OutsidePicturesOffered value={me.data.outsidePictures}>
-              <Frame
-                leaveGuard={leaveGuard}
-                onLogout={() => {
-                  const out = () => void signOut()
-                  // An open form with unsaved edits asks first, and runs this if let go.
-                  if (!leaveGuard.current?.(out)) out()
-                }}
-              />
+              <LeaveByContext.Provider value={leaveBy}>
+                <Frame leaveGuard={leaveGuard} onLogout={signOut} />
+              </LeaveByContext.Provider>
             </OutsidePicturesOffered>
           </ConnectProvider>
-          {askSignOut && (
+          {asking && (
             <DeleteConfirm
-              label="Sign out"
-              message="Something you wrote isn’t saved. Signing out discards what isn’t saved."
-              confirm="Sign out anyway"
+              label={asking.label}
+              message={asking.message}
+              confirm={asking.confirm}
               back="Keep writing"
               busy={false}
               onConfirm={() => {
-                setAskSignOut(false)
-                logout.mutate()
+                setAsking(null)
+                asking.go()
               }}
-              onCancel={() => setAskSignOut(false)}
+              onCancel={() => setAsking(null)}
             />
           )}
         </RemindProvider>
@@ -173,6 +225,8 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
   useAdoptBrowserTheme()
   useSayLeftTeam()
   useFocusOnArrival()
+  const phone = usePhone()
+  const out = useOutOfTeam()
   const place = placeOf(pathname)
   // The settings' sections are their own list, always beside them: the page has nothing else.
   const inSettings = pathname === SETTINGS_PATH || pathname.startsWith(`${SETTINGS_PATH}/`)
@@ -215,13 +269,19 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
           <PageTitle />
           <SkipLink />
           <div className="flex h-dvh flex-col">
-            <div className="contents max-lg:hidden">
-              <TopBar
-                onSearch={() => setSearching(true)}
-                onHelp={() => setHelp(true)}
-                onLogout={onLogout}
-              />
-            </div>
+            <FrameTop>
+              {/* On a phone over the bar: its buttons are what a thumb wants next. */}
+              {phone && <OutOfTeamLine />}
+              <div className="max-lg:hidden">
+                <TopBar
+                  onSearch={() => setSearching(true)}
+                  onHelp={() => setHelp(true)}
+                  onLogout={onLogout}
+                />
+              </div>
+              {phone ? <SpaceBar /> : <OutOfTeamLine />}
+            </FrameTop>
+            {out && <StaysForText />}
             <OfflineLine />
             <div className="flex min-h-0 flex-1">
               <div className="contents max-lg:hidden">

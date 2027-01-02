@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useLeaving } from '../http/leaving'
+import { useUnsavedText } from '../ui/unsavedText'
 
 /**
  * Saves what is written in a box once: as it is finished, as the box goes from the page, and as the
@@ -31,6 +32,9 @@ export function useSaveOnce<V>({
     sent.current = was.current = next
     onSave(next, going, before)
   }
+  useUnsavedText(() =>
+    finished.current || typeof now !== 'string' || isSame(now, sent.current) ? null : [now],
+  )
   const leave = useRef(() => {})
   leave.current = () => save(now)
   useEffect(() => () => leave.current(), [])

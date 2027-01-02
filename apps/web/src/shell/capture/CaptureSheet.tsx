@@ -5,6 +5,7 @@ import { radioKeys } from '../../platform/ui/choiceKeys'
 import { BottomSheet } from '../../platform/ui/BottomSheet'
 import { BUTTON } from '../../platform/ui/buttonStyles'
 import { InboxIcon, KIND_ICON } from '../../platform/ui/icons'
+import { OutOfTeamBox } from '../../platform/ui/OutOfTeam'
 import { MoveToProject } from '../projects/MoveToProject'
 import { ProjectSquare } from '../projects/ProjectSquare'
 
@@ -66,6 +67,7 @@ export function CaptureSheet({
       aboutBeside
     >
       <div className="flex flex-col gap-3 px-4 pt-1 pb-4">
+        <OutOfTeamBox />
         <CaptureLine
           {...line}
           rows={3}

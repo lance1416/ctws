@@ -26,6 +26,7 @@ import {
 } from '../../platform/notes/noteDrafts'
 import { canRetry, saveFailedAway } from '../../platform/notes/SaveFailed'
 import { useUndo } from '../../platform/ui/undo'
+import { useUnsavedText } from '../../platform/ui/unsavedText'
 import { meKey } from '../auth/useMe'
 
 const Drafts = createContext<NoteDrafts | null>(null)
@@ -76,6 +77,7 @@ export function NoteDraftsProvider({ children }: { children: ReactNode }) {
       }),
   )
   useLeaving(() => drafts.leave())
+  useUnsavedText(() => drafts.unsavedText())
   useEffect(() => {
     const back = () => drafts.retry()
     window.addEventListener('online', back)

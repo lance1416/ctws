@@ -682,6 +682,17 @@ describe('whether words would be lost with the page', () => {
     expect(drafts.wouldLose()).toBe(false)
   })
 
+  it('are all there to be copied until the server has them', async () => {
+    const { drafts, asked, open, type } = setUp()
+    const d = open(noteOf(A, 'One', 'The bell'))
+    open(noteOf(B, 'Two'))
+    expect(drafts.unsavedText()).toBeNull()
+    type(d, 'One two')
+    expect(drafts.unsavedText()).toEqual(['The bell\n\nOne two'])
+    await asked[0]!.answer()
+    expect(drafts.unsavedText()).toBeNull()
+  })
+
   it('once their save has failed, until one lands', async () => {
     const { drafts, asked, open, type } = setUp()
     const d = open(noteOf(A, 'One'))

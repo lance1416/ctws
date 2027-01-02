@@ -5,6 +5,7 @@ import { askBeforeGoing } from '../http/leaving'
 import { isOffline, offlineRefusal, useOnline } from '../http/online'
 import { refusalText } from '../http/retry'
 import { keptDraft } from '../ui/drafts'
+import { useUnsavedText } from '../ui/unsavedText'
 import { type FormSpec, sameJson } from './kept'
 import {
   forgetForm,
@@ -17,6 +18,7 @@ import {
   subscribeToForms,
   unsavedValues,
 } from './saves'
+import { textsIn } from './textsIn'
 import { formError } from './useKeptForm'
 
 /** A save is said to be on its way only when it is slow. */
@@ -67,6 +69,7 @@ export function useValueInPlace<V>({
   is,
   write,
   read,
+  isPicked = false,
   meta,
 }: {
   /** Its own among all values and forms: `organisation:<id>:website`. */
@@ -82,6 +85,8 @@ export function useValueInPlace<V>({
    * changed somewhere else since is not written over until the person has seen it.
    */
   read?: () => Promise<{ value: V } | null>
+  /** Chosen from a list: refused, no text of anybody's is lost. */
+  isPicked?: boolean
   meta: NonNullable<Register['mutationMeta']>
 }): ValueInPlace<V> {
   const qc = useQueryClient()
@@ -99,6 +104,10 @@ export function useValueInPlace<V>({
   }, [isThere, key])
   const left = written !== null && !busy && !isThere ? written : null
   const isLeft = left !== null
+  useUnsavedText(() => {
+    const texts = isPicked ? [] : textsIn((unsavedValues(key) as Kept<V> | null)?.value, is)
+    return texts.length > 0 ? texts : null
+  })
   useEffect(() => (isLeft ? askBeforeGoing(() => true) : undefined), [isLeft])
 
   const saving = useSlow(busy)

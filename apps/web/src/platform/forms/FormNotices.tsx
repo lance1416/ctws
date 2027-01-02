@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { OutOfTeamBox } from '../ui/OutOfTeam'
 import { UnsavedAsk } from '../ui/UnsavedAsk'
 import type { UnsavedGuard } from '../ui/unsavedGuard'
 import { ChangedElsewhere } from './ChangedElsewhere'
@@ -21,6 +22,12 @@ export function FormNotices({
   }, [said])
   return (
     <>
+      {/* A form's own page on a phone: its bar lies over the frame's line. */}
+      {guard && (
+        <div className="empty:hidden lg:hidden">
+          <OutOfTeamBox />
+        </div>
+      )}
       {guard?.asking && <UnsavedAsk guard={guard} />}
       {said && (
         <div ref={head} className="flex scroll-mt-20 flex-col gap-3">

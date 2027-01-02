@@ -675,6 +675,13 @@ export class NoteDrafts {
     return [...this.#drafts].some((d) => isUnsaved(d.state))
   }
 
+  /** What is written and not known to be on the server, note by note; null when all of it is. */
+  unsavedText(): string[] | null {
+    const all = [...this.#drafts].map((d) => d.state).filter(isUnsaved)
+    if (all.length === 0) return null
+    return all.map(({ text: { title, body } }) => [title.trim(), body].filter(Boolean).join('\n\n'))
+  }
+
   /**
    * Whether something written would go with the page: too long, its save failed, or no connection
    * to send it by. Not a save that waits or is on its way, which outlives the page. Nor the words

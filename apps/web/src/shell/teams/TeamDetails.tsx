@@ -153,6 +153,7 @@ function useTeamValue<K extends 'name' | 'color'>(team: Team, key: K, said: stri
     key: `team:${team.id}:${key}`,
     name: team.name,
     is: team[key],
+    isPicked: key === 'color',
     write: async (next, going, was) => {
       const isSaved = await send(next, going ? { keepalive: true } : undefined)
       if (isSaved) say.offer({ said, undo: () => takeBack.mutateAsync(was) })

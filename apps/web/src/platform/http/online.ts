@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useOutOfTeam } from './outOfTeam'
 
 /**
  * Whether the browser has a connection. The browser's own word for it: it turns false when the
@@ -40,21 +41,24 @@ export const offlineRefusal = () => new NoAnswerError()
 
 /** Why a save does nothing while offline, said where it is hovered. */
 export const OFFLINE_WHY = 'Offline. Nothing can be saved until the connection is back.'
+const OUT_WHY = 'You are not in this team any more. Nothing can be saved here.'
 
 /**
- * A button that saves, greyed while offline: `aria-disabled` rather than `disabled`, so hovering
- * it still says why, and its press does nothing. Spread `props` on the button, wrap its handler in
- * `gate`, and give it `aria-disabled:` styles.
+ * A button that saves, greyed while offline or out of the page's team: `aria-disabled` rather than
+ * `disabled`, so hovering it still says why, and its press does nothing. Spread `props` on the
+ * button, wrap its handler in `gate`, and give it `aria-disabled:` styles.
  */
 export function useSaveGate() {
   const online = useOnline()
+  const isOut = useOutOfTeam() !== null
+  const canSave = online && !isOut
   return {
     online,
-    props: online ? {} : { 'aria-disabled': true as const, title: OFFLINE_WHY },
+    props: canSave ? {} : { 'aria-disabled': true as const, title: isOut ? OUT_WHY : OFFLINE_WHY },
     gate:
       <A extends unknown[]>(run: (...args: A) => void) =>
       (...args: A) => {
-        if (online) run(...args)
+        if (canSave) run(...args)
       },
   }
 }

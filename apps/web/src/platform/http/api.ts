@@ -12,7 +12,7 @@ import {
 } from '@ctws/contracts'
 import { z } from 'zod'
 import { isOffline, NoAnswerError, OFFLINE_WHY } from './online'
-import { outOfTeam } from './outOfTeam'
+import { isClosed, outOfTeam } from './outOfTeam'
 import { space } from './space'
 import { validatorWords } from './validatorWords'
 
@@ -219,6 +219,11 @@ async function ask<E extends Endpoint, T>(
   if (account) headers.set('x-ctws-account', account)
   const workspace = workspaceFor(endpoint, options)
   if (workspace) headers.set(WORKSPACE_HEADER, workspace)
+  const isThisPages = workspace !== null && workspace === space.team
+  // Out of its team, the page is as it was until it is left: no answer may take the place of a text
+  // on it, not even that somebody else is signed in.
+  if (space.team && isClosed() && (isThisPages || endpoint.method === 'GET'))
+    throw new ApiError(403, 'You are not in this team.', undefined, TEAM_REFUSALS.notAMember)
   if (options?.save) headers.set('x-ctws-save', options.save)
   const file = options?.file
   if (file) headers.set('content-type', file.type || 'application/octet-stream')
@@ -251,7 +256,6 @@ async function ask<E extends Endpoint, T>(
   }
   const refusal = parseProblem(refused)
   // Taken out of the team, or never in it: this page has nothing to show.
-  const isThisPages = workspace !== null && workspace === space.team
   if (isThisPages && refusal?.type === TEAM_REFUSALS.notAMember) outOfTeam()
   throw new ApiError(
     res.status,

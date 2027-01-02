@@ -10,10 +10,10 @@ import {
   useState,
 } from 'react'
 import type { EditorHandle } from '../../../platform/editor/MarkdownEditor'
-import { NEW_NOTE, savingWords } from '../../../platform/notes/noteDrafts'
+import { NEW_NOTE } from '../../../platform/notes/noteDrafts'
 import { useFitText } from '../../../platform/forms/useFitText'
 import { useComposing } from '../../../platform/keyboard/composition'
-import { SaveFailed } from '../../../platform/notes/SaveFailed'
+import { SaveFailed, SavingSays } from '../../../platform/notes/SaveFailed'
 import { standIn } from '../../../platform/ui/formStyles'
 import { caretPoint } from '../../../platform/ui/caretPoint'
 import { usePhone } from '../../../platform/ui/phone'
@@ -336,7 +336,7 @@ export function NoteEditor({
             <FolderTag folderId={note?.folderId ?? folderId} noteId={note?.id ?? null} />
             {note && <ReminderChip thing={{ type: 'note', id: note.id, title: titleOf(note) }} />}
             <p className="text-meta text-muted max-lg:ml-auto" aria-live="polite">
-              {savingWords(state)}
+              <SavingSays state={state} />
             </p>
           </div>
           {finding !== null && (

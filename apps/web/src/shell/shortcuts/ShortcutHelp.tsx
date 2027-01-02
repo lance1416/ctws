@@ -214,6 +214,7 @@ export function ShortcutHelp({ onClose }: { onClose: () => void }) {
               onChange={(e) => setFilter(e.target.value)}
               placeholder="Filter keys"
               aria-label="Filter keys"
+              data-finds
               className="min-w-0 flex-1 bg-transparent text-ui text-ink placeholder:text-muted"
             />
           </label>

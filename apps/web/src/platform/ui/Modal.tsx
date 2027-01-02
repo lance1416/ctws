@@ -14,6 +14,9 @@ import { BUTTON } from './buttonStyles'
 import { InCover, LAYER } from './layers'
 import { giveBack, openerNow, type Opener } from './opener'
 import { UnsavedAsk } from './UnsavedAsk'
+import { OutOfTeamBox } from './OutOfTeam'
+import { useOutOfTeam } from '../http/outOfTeam'
+import { useUnsavedText } from './unsavedText'
 import { usePhone } from './phone'
 import type { UnsavedGuard } from './unsavedGuard'
 
@@ -26,7 +29,7 @@ const TABBABLE =
  */
 export function Modal({
   title,
-  onClose,
+  onClose: close,
   initialFocus,
   dismissLabel = 'Close',
   unsaved = false,
@@ -72,7 +75,13 @@ export function Modal({
     return exitOverlay
   }, [])
 
-  const guard = useCloseGuard(unsaved, onClose)
+  useUnsavedText(() => (unsaved ? [] : null))
+  // Out of the page's team, what is typed is kept nowhere else: only Cancel, which asks, lets it go.
+  const isHeld = useOutOfTeam() !== null && unsaved
+  const onClose = () => {
+    if (!isHeld) close()
+  }
+  const guard = useCloseGuard(unsaved, close)
   const layer = useContext(InCover) ? LAYER.cover : LAYER.pane
   // On a phone a picker, search or a form takes the whole screen, over a sheet it came from.
   const full = usePhone() && (picker || steps || (palette && !narrow))
@@ -173,6 +182,11 @@ export function Modal({
                 {dismissLabel !== null && (
                   <Dialog.Close className={BUTTON.inline}>{dismissLabel}</Dialog.Close>
                 )}
+              </div>
+            )}
+            {isHeld && (
+              <div className="shrink-0 px-5 pt-4">
+                <OutOfTeamBox />
               </div>
             )}
             {guard.asking && (

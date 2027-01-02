@@ -3,9 +3,11 @@ import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { useLocation } from 'react-router-dom'
 import { askBeforeGoing } from '../http/leaving'
 import { useOnline } from '../http/online'
+import { useUnsavedText } from '../ui/unsavedText'
 import { type ListChange, withWritten, type Written } from './listChange'
 import { itemKey, saveInList, writtenIn } from './listSaves'
 import { forgetForm, formSeen, formShown, formsTurn, subscribeToForms } from './saves'
+import { textsIn } from './textsIn'
 import { useSlow, type ValueInPlace, whyNot } from './useValueInPlace'
 
 export type ListInPlace<T extends { id: string }> = {
@@ -82,6 +84,17 @@ export function useListInPlace<T extends { id: string }>({
   const isLeft = left.length > 0
   useEffect(() => (isLeft ? askBeforeGoing(() => true) : undefined), [isLeft])
   const slow = useSlow(busy.length > 0)
+  useUnsavedText(() => {
+    const texts = writtenIn(key, is).flatMap(({ value: { item, isGone } }) =>
+      isGone
+        ? []
+        : textsIn(
+            item,
+            is.find((x) => x.id === item.id),
+          ),
+    )
+    return texts.length > 0 ? texts : null
+  })
 
   const save = (value: Written<T>) =>
     void saveInList(qc, key, value, {

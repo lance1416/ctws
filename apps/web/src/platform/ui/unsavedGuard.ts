@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { useBlocker } from 'react-router-dom'
 import { LeaveGuardContext } from './leaveGuard'
+import { useUnsavedText } from './unsavedText'
 
 /**
  * One in-pane question for every way to lose an edit: closing, navigating, or logging out (asked
@@ -29,6 +30,7 @@ export function useUnsavedGuard(dirty: boolean): UnsavedGuard {
   // A ref, so the router reads the current answer at the moment it navigates.
   const dirtyNow = useRef(dirty)
   dirtyNow.current = dirty
+  useUnsavedText(() => (dirtyNow.current ? [] : null))
   // Set by Discard, so the navigation it causes is not blocked again; spent once the form is
   // clean, so the next edit in the same sheet is guarded afresh.
   const released = useRef(false)

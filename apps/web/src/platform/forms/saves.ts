@@ -357,6 +357,27 @@ export function leaveForms(): void {
   for (const { state, leave } of held.values()) if (state.busy) leave?.().catch(() => {})
 }
 
+/**
+ * Waits for the saves on their way, at most so long; whether every value written in place is saved.
+ * A form with a Save of its own asks by itself (`leaveGuard`).
+ */
+export async function finishValues(most: number): Promise<boolean> {
+  const isBusy = () => [...held.values()].some((h) => h.state.busy)
+  if (isBusy())
+    await new Promise<void>((done) => {
+      const end = () => {
+        clearTimeout(timer)
+        stop()
+        done()
+      }
+      const timer = setTimeout(end, most)
+      const stop = subscribeToForms(() => {
+        if (!isBusy()) end()
+      })
+    })
+  return ![...held.values()].some((h) => h.asked?.stays && h.values !== null && !h.landed)
+}
+
 /** A thing as it is now, null once it is not there. */
 export async function orGone<T>(asked: Promise<T>): Promise<T | null> {
   try {

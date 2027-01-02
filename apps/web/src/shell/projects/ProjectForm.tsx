@@ -13,6 +13,7 @@ import {
   useFormSave,
   useOpenedForm,
 } from '../../platform/forms/useKeptForm'
+import { useOutOfTeam } from '../../platform/http/outOfTeam'
 import { keyLabel } from '../../platform/keyboard/keys'
 import { BUTTON, KEY_ON_INK } from '../../platform/ui/buttonStyles'
 import { boxed, field, label } from '../../platform/ui/formStyles'
@@ -110,7 +111,7 @@ function ProjectForm({
   chosen: ProjectColor
 }) {
   const guard = useFormGuard(saving)
-  const { busy } = saving
+  const busy = useOutOfTeam() !== null || saving.busy
   const ids = useId()
   const initials = shownInitials(draft)
   const color = draft.color ?? chosen

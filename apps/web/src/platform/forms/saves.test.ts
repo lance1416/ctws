@@ -6,6 +6,7 @@ import type { FormSpec } from './kept'
 import {
   dismissFailedForms,
   failedForms,
+  finishValues,
   forgetForm,
   forgetForms,
   type FormSave,
@@ -161,6 +162,28 @@ describe('a value written in place', () => {
     expect(unsavedValues('f')).toBeNull()
     leave()
     expect(failedForms()).toEqual([])
+  })
+
+  it('is waited for before the page is left, but not for ever', async () => {
+    vi.useFakeTimers()
+    expect(await finishValues(3000)).toBe(true)
+    let answer = (_: string) => {}
+    const write = () => new Promise<string>((done) => (answer = done))
+    const first = save({ write, ...written('Yan') })
+    const finished = finishValues(3000)
+    await vi.advanceTimersByTimeAsync(0)
+    answer('saved')
+    expect(await finished).toBe(true)
+    await first
+    const second = save({ write, ...written('Yann') })
+    const waited = finishValues(3000)
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(await waited).toBe(false)
+    vi.useRealTimers()
+    answer('saved')
+    await second
+    await save({ write: () => Promise.reject(refused(500)), ...written('Y') })
+    expect(await finishValues(3000)).toBe(false)
   })
 
   it('is sent at once as the page goes, on its way or waiting, and not when it is saved', async () => {

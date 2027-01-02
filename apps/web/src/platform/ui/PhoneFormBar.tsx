@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useOnline } from '../http/online'
+import { useOutOfTeam } from '../http/outOfTeam'
 import { BUTTON, GATED } from './buttonStyles'
 
 /**
@@ -49,6 +50,7 @@ export function PhoneFormBar({
 }) {
   const top = useVisibleTop()
   const online = useOnline()
+  const isOut = useOutOfTeam() !== null
   const cancel = '-ml-2 flex min-h-11 items-center px-2 text-prose text-muted'
   let back: ReactNode = null
   if (cancelTo)
@@ -84,7 +86,7 @@ export function PhoneFormBar({
       </div>
       <button
         type="submit"
-        disabled={disabled && !why}
+        disabled={isOut || (disabled && !why)}
         {...(why ? { 'aria-disabled': true, title: why } : {})}
         onClick={(e) => {
           if (why) e.preventDefault()
