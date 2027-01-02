@@ -52,7 +52,7 @@ import {
 } from '../../shell/projects'
 import { assertStill, isPersonLeftSql, nameOfOther } from '../../shell/members'
 import { moveLaterLinks, syncMentions } from '../../shell/relations'
-import { reminderOf } from '../../shell/reminders'
+import { isReminded } from '../../shell/reminders'
 import {
   BothNeighboursError,
   DependencyCycleError,
@@ -1006,7 +1006,7 @@ export async function takeBackNext(tx: Tx, ctx: Actor, row: Task, cal: Calendar)
     z.object({ n: z.number() }),
   ) as [{ n: number }]
   if (n !== 0 || (await childStatuses(tx, next.id)).length > 0) return false
-  if (await reminderOf(tx, ctx.workspaceId, { type: 'task', id: next.id })) return false
+  if (await isReminded(tx, ctx, { type: 'task', id: next.id })) return false
   if (!repeatsAsMade(row, next, cal)) return false
   // Another series' later one may link to it in place of this task: that link comes back.
   await moveLaterLinks(tx, ctx, next, { type: 'task', id: row.id })

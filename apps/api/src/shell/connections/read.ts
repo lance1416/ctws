@@ -7,31 +7,24 @@ import {
   type ConnectionsQuery,
   type ConnectionsResponse,
   type ObjectType,
-  type WorkspaceId,
 } from '@ctws/contracts'
 import type { Queryable } from '../../platform/db/client'
 import { pageOf, spanOf } from '../../platform/db/page'
 import { type Endpoint, idsOf } from '../links/read'
-import type { LinkRegistry } from '../links/registry'
 import { relationsAmong } from '../relations/read'
 import {
   type ConnectionFieldSource,
   type ConnectionSource,
   type Edge,
   named,
-  type ReadAt,
   type Whole,
+  type Writer,
 } from './source'
 
 export type ConnectionSources = ReadonlyMap<ObjectType, ConnectionSource>
 
-/** What every read of connections needs. */
-export type Reader = {
-  registry: LinkRegistry
-  sources: ConnectionSources
-  workspaceId: WorkspaceId
-  at: ReadAt
-}
+/** Who asks, with all that a read or a write of connections needs. */
+export type Asking = Writer & { sources: ConnectionSources }
 
 const PAGE_ORDER: readonly ObjectType[] = [
   'project',
@@ -117,10 +110,10 @@ function said(reasons: readonly ConnectionReason[]): ConnectionReason[] {
 }
 
 /** Everything that joins `own` to another thing, that thing once with all its reasons. */
-async function joinedTo(r: Reader, q: Queryable, own: Whole): Promise<Joined[]> {
+async function joinedTo(r: Asking, q: Queryable, own: Whole): Promise<Joined[]> {
   const found = await Promise.all([
-    ...[...r.sources.values()].map((s) => s.edges(q, r.workspaceId, own, r.at)),
-    relationsAmong(q, r.workspaceId, own),
+    ...[...r.sources.values()].map((s) => s.edges(q, r.ctx.workspaceId, own, r.ctx)),
+    relationsAmong(q, r.ctx.workspaceId, own),
   ])
   const edges: Edge[] = found.flat()
   const shown = new Map<string, string>()
@@ -128,7 +121,7 @@ async function joinedTo(r: Reader, q: Queryable, own: Whole): Promise<Joined[]> 
     if (!source.shownAs) continue
     const ids = [...new Set(edges.flatMap((e) => (e.type === type ? [e.id] : [])))]
     if (ids.length === 0) continue
-    for (const [id, as] of await source.shownAs(q, r.workspaceId, ids, r.at)) {
+    for (const [id, as] of await source.shownAs(q, r.ctx.workspaceId, ids, r.ctx)) {
       shown.set(keyOf({ type, id }), as)
     }
   }
@@ -149,8 +142,8 @@ async function joinedTo(r: Reader, q: Queryable, own: Whole): Promise<Joined[]> 
 }
 
 /** What a field or a link connects to a thing: connecting those again would say nothing new. */
-export async function connectedTo(r: Reader, q: Queryable, of: Endpoint): Promise<Endpoint[]> {
-  const own: Whole = { type: of.type, ids: await idsOf(r.registry, q, r.workspaceId, of) }
+export async function connectedTo(r: Asking, q: Queryable, of: Endpoint): Promise<Endpoint[]> {
+  const own: Whole = { type: of.type, ids: await idsOf(r.registry, q, r.ctx.workspaceId, of) }
   return (await joinedTo(r, q, own)).filter(({ reasons }) =>
     reasons.some((x) => x.how === 'field' || x.how === 'linked'),
   )
@@ -185,11 +178,12 @@ function whyHas(reasons: readonly ConnectionReason[], text: string): boolean {
 const EVERY = 2 ** 31 - 1
 
 export async function connectionsOf(
-  r: Reader,
+  r: Asking,
   q: Queryable,
   asked: ConnectionsQuery,
 ): Promise<ConnectionsResponse> {
-  const { registry, sources, workspaceId, at } = r
+  const { registry, sources, ctx } = r
+  const { workspaceId } = ctx
   const { type, id, kind, q: text } = asked
   const own: Whole = { type, ids: await idsOf(registry, q, workspaceId, { type, id }) }
   const all = await joinedTo(r, q, own)
@@ -200,7 +194,7 @@ export async function connectionsOf(
     order.map(async (far) => {
       const mine = new Map(joined.filter((j) => j.type === far).map((j) => [j.id, j]))
       const inOrder =
-        mine.size === 0 ? [] : await sources.get(far)!.order(q, workspaceId, [...mine.keys()], at)
+        mine.size === 0 ? [] : await sources.get(far)!.order(q, workspaceId, [...mine.keys()], ctx)
       // Who worked there before comes after who does now.
       const isOver = (x: string) => isPast(mine.get(x)!.reasons)
       const ids = [...inOrder.filter((x) => !isOver(x)), ...inOrder.filter(isOver)]
@@ -216,7 +210,7 @@ export async function connectionsOf(
         if (text) {
           const byName = await registry
             .of(far)
-            .rows(q, { workspaceId, zone: at.timezone }, { text, limit: EVERY })
+            .rows(q, ctx, { text, limit: EVERY })
             .then((rows) => new Set(rows.map((x) => x.id)))
           found = ids.filter((x) => byName.has(x) || whyHas(mine.get(x)!.reasons, text))
         }
@@ -224,12 +218,9 @@ export async function connectionsOf(
           ? found.slice(span.offset, span.offset + asked.limit)
           : found.slice(0, found.length > CONNECTIONS_SHOWN + 1 ? CONNECTIONS_SHOWN : undefined)
         const rows = new Map(
-          (page.length === 0
-            ? []
-            : await sources
-                .get(far)!
-                .rows(registry, q, { workspaceId, zone: at.timezone }, page, at)
-          ).map((x) => [x.id, x]),
+          (page.length === 0 ? [] : await sources.get(far)!.rows(registry, q, ctx, page)).map(
+            (x) => [x.id, x],
+          ),
         )
         const taken = isTaken(sources, type, far)
         const items = page.flatMap((x): Connection[] => {
@@ -258,12 +249,13 @@ export async function connectionsOf(
 
 /** How two things are connected, and the field that can connect them. */
 export async function pairOf(
-  r: Reader,
+  r: Asking,
   q: Queryable,
   a: Endpoint,
   b: Endpoint,
 ): Promise<ConnectionPairResponse> {
-  const { registry, sources, workspaceId, at } = r
+  const { registry, sources, ctx } = r
+  const { workspaceId } = ctx
   const [own, far] = await wholesOf(r, q, a, b)
   const joined = await joinedTo(r, q, own)
   const reasons = joined.find((j) => j.type === far.type && far.ids.includes(j.id))?.reasons ?? []
@@ -278,9 +270,7 @@ export async function pairOf(
   }
   // A thing deleted since leaves the field as good as empty.
   const [holds] =
-    field.one && held.length > 0
-      ? await named(registry, q, { workspaceId, zone: at.timezone }, value.type, [held[0]!.value])
-      : []
+    field.one && held.length > 0 ? await named(registry, q, ctx, value.type, [held[0]!.value]) : []
   return {
     ...pair,
     field: {
@@ -296,10 +286,10 @@ export async function pairOf(
  * are shown as one, else the one row that was pressed. A thread's page has its connections as one;
  * a project lists its messages, and is connected to each.
  */
-export const wholesOf = async (r: Reader, q: Queryable, a: Endpoint, b: Endpoint) => {
+export const wholesOf = async (r: Asking, q: Queryable, a: Endpoint, b: Endpoint) => {
   const isOneRow = r.sources.get(b.type)?.shownAs !== undefined
   return [
-    { type: a.type, ids: await idsOf(r.registry, q, r.workspaceId, a) },
-    { type: b.type, ids: isOneRow ? await idsOf(r.registry, q, r.workspaceId, b) : [b.id] },
+    { type: a.type, ids: await idsOf(r.registry, q, r.ctx.workspaceId, a) },
+    { type: b.type, ids: isOneRow ? await idsOf(r.registry, q, r.ctx.workspaceId, b) : [b.id] },
   ] as const
 }

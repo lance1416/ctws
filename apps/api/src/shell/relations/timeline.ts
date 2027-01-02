@@ -46,11 +46,10 @@ export const relatedStageChanges = (registry: LinkRegistry): TimelineSource => (
     if (rows.length === 0) return []
     const ids = [...new Set(rows.map((r) => r.objectId))]
     const tasks = new Map(
-      (
-        await registry
-          .of('task')
-          .rows(q, { workspaceId, zone: span.timezone }, { ids, limit: ids.length })
-      ).map((t) => [t.id, t]),
+      (await registry.of('task').rows(q, span.reader, { ids, limit: ids.length })).map((t) => [
+        t.id,
+        t,
+      ]),
     )
     return rows.flatMap((r): TimelineEntry[] => {
       const task = tasks.get(r.objectId)
@@ -90,7 +89,7 @@ export const mentionSource = (
   read: async (q, workspaceId, subject, span) => {
     const there = others.flatMap((source) => {
       if (span.kinds && !span.kinds.includes(source.kind)) return []
-      return source.things?.(workspaceId, subject, span.timezone) ?? []
+      return source.things?.(workspaceId, subject, span.reader.zone) ?? []
     })
     const rows = await q
       .select()
@@ -117,7 +116,7 @@ export const mentionSource = (
       const ids = rows.filter((r) => r.fromType === type).map((r) => r.fromId)
       for (const thing of await registry
         .of(type as ObjectType)
-        .rows(q, { workspaceId, zone: span.timezone }, { ids, limit: ids.length })) {
+        .rows(q, span.reader, { ids, limit: ids.length })) {
         titles.set(`${type}:${thing.id}`, thing.title)
       }
     }

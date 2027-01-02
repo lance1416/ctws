@@ -226,7 +226,6 @@ const withDay = (
 async function insertMessage(
   tx: Tx,
   ctx: Actor,
-  zone: string,
   body: CreateCommunicationBody,
 ): Promise<Communication> {
   const parties = once(body.parties)
@@ -251,7 +250,7 @@ async function insertMessage(
       attachments: body.attachments ?? [],
       ...storing(
         body.direction,
-        withDay(turn, body.followUpOn, { channel: body.channel, occurredAt }, zone),
+        withDay(turn, body.followUpOn, { channel: body.channel, occurredAt }, ctx.zone),
       ),
       createdAt: ctx.now,
       updatedAt: ctx.now,
@@ -282,7 +281,6 @@ export async function createCommunication(
   registry: LinkRegistry,
   db: Db,
   ctx: Actor,
-  zone: string,
   body: CreateCommunicationBody,
 ): Promise<CommunicationRow> {
   return db.transaction(async (tx) => {
@@ -292,7 +290,7 @@ export async function createCommunication(
     await assertPartiesVisible(registry, tx, ctx, body.parties)
     if (body.projectId) await assertProjectsVisible(tx, ctx.workspaceId, [body.projectId])
     if (body.threadId) await lockThread(tx, ctx.workspaceId, body.threadId)
-    const row = await insertMessage(tx, ctx, zone, body)
+    const row = await insertMessage(tx, ctx, body)
     return getCommunication(tx, ctx.workspaceId, row.id)
   })
 }
@@ -305,7 +303,6 @@ export async function replyTo(
   registry: LinkRegistry,
   db: Db,
   ctx: Actor,
-  zone: string,
   id: CommunicationId,
   body: ReplyBody,
 ): Promise<CommunicationRow> {
@@ -331,7 +328,7 @@ export async function replyTo(
     await assertPartiesVisible(registry, tx, ctx, parties)
     const project = body.projectId === undefined ? answered.projectId : body.projectId
     if (body.projectId) await assertProjectsVisible(tx, ctx.workspaceId, [body.projectId])
-    const row = await insertMessage(tx, ctx, zone, {
+    const row = await insertMessage(tx, ctx, {
       ...body,
       threadId: answered.threadId,
       direction,
@@ -372,7 +369,6 @@ export async function updateCommunication(
   registry: LinkRegistry,
   db: Queryable,
   ctx: Actor,
-  zone: string,
   id: CommunicationId,
   asked: UpdateCommunicationBody,
 ): Promise<CommunicationRow> {
@@ -469,7 +465,7 @@ export async function updateCommunication(
     const next =
       turn === said.turn && turn !== 'nobody' && turn !== null
         ? { turn, on: given ?? null }
-        : withDay(turn, given, { channel, occurredAt: set.occurredAt ?? row.occurredAt }, zone)
+        : withDay(turn, given, { channel, occurredAt: set.occurredAt ?? row.occurredAt }, ctx.zone)
     for (const [field, from, to] of [
       ['turn', said.turn, next.turn],
       ['followUpOn', said.on, next.on],

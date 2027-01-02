@@ -92,7 +92,7 @@ export function todayOf(req: FastifyRequest): string {
 /** The request's workspace, read in the zone of the person who asks. */
 export function readerOf(req: FastifyRequest): Reader {
   const { workspaceId, timezone } = currentUser(req)
-  return { workspaceId, zone: timezone }
+  return { workspaceId, isTeam: req.isTeam ?? false, zone: timezone }
 }
 
 /** The same, with the person and the app clock's now, for a write. */

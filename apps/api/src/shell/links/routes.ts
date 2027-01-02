@@ -1,9 +1,8 @@
 import { api } from '@ctws/contracts'
-import type { FastifyRequest } from 'fastify'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { NotFound } from '../../platform/errors'
 import { on, serve } from '../../platform/http/serve'
-import { currentUser, readerOf } from '../auth/authenticated'
+import { actorOf, readerOf } from '../auth/authenticated'
 import { connectedTo, type ConnectionSources } from '../connections/read'
 import { inboxId } from '../projects/queries'
 import { candidatesFor, exists } from './read'
@@ -31,7 +30,6 @@ export const linkRoutes: FastifyPluginAsyncZod<{
   registry: LinkRegistry
   sources: ConnectionSources
 }> = async (app, { registry, sources }) => {
-  const atOf = (req: FastifyRequest) => ({ now: app.clock(), timezone: currentUser(req).timezone })
   serve(app, [
     on(api.links.candidates, async (req) => {
       const reader = readerOf(req)
@@ -43,7 +41,7 @@ export const linkRoutes: FastifyPluginAsyncZod<{
       const but =
         of && req.query.connected === 'without'
           ? [
-              ...(await connectedTo({ registry, sources, workspaceId, at: atOf(req) }, app.db, of)),
+              ...(await connectedTo({ registry, sources, ctx: actorOf(req) }, app.db, of)),
               { type: 'project' as const, id: await inboxId(app.db, workspaceId) },
             ]
           : []

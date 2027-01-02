@@ -40,7 +40,13 @@ let ctx: Harness
 let team: WorkspaceId
 let A: Person
 let B: Person
-const by = (who: Person): Actor => ({ workspaceId: team, zone: who.zone, by: who.id, now })
+const by = (who: Person): Actor => ({
+  workspaceId: team,
+  isTeam: true,
+  zone: who.zone,
+  by: who.id,
+  now,
+})
 const calendarOf = (who: Person) => ({ today: dayIn(now, who.zone), zone: who.zone })
 
 beforeEach(async () => {
@@ -287,7 +293,7 @@ describe('the zone', () => {
     // Its meeting was deleted, and it keeps the day it was of.
     await ctx.db.update(notes).set({ heldAt: now }).where(eq(notes.id, note.id))
     const titleFor = async (who: Person) => {
-      const reader = { workspaceId: team, zone: who.zone }
+      const reader = { workspaceId: team, isTeam: true, zone: who.zone }
       const want = { ids: [note.id], limit: 1 }
       return (await registry.of('note').rows(ctx.db, reader, want))[0]!.title
     }

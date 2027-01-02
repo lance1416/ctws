@@ -724,6 +724,7 @@ export const api = {
       query: remindersListQuery,
       ok: 200,
       response: remindersResponse,
+      space: 'any',
     }),
     due: endpoint({
       method: 'GET',
@@ -732,6 +733,7 @@ export const api = {
       query: remindersDueQuery,
       ok: 200,
       response: remindersResponse,
+      space: 'any',
     }),
     calendar: endpoint({
       method: 'GET',
@@ -740,6 +742,7 @@ export const api = {
       query: calendarView,
       ok: 200,
       response: calendarEntriesResponse,
+      space: 'any',
     }),
     of: endpoint({
       method: 'GET',
@@ -749,6 +752,7 @@ export const api = {
       ok: 200,
       response: reminderOfResponse,
       refusals: [404],
+      space: 'any',
     }),
     set: endpoint({
       method: 'PUT',
@@ -759,6 +763,7 @@ export const api = {
       ok: 200,
       response: reminderResponse,
       refusals: [404, 422],
+      space: 'any',
     }),
     dismiss: endpoint({
       method: 'DELETE',
@@ -766,6 +771,7 @@ export const api = {
       summary: "Take a thing's reminder away; the thing itself is not touched.",
       params: reminderParams,
       ok: 204,
+      space: 'any',
     }),
     restore: endpoint({
       method: 'POST',
@@ -776,6 +782,7 @@ export const api = {
       ok: 200,
       response: reminderResponse,
       refusals: [404],
+      space: 'any',
     }),
   },
   files: {

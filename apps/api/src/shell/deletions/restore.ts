@@ -14,10 +14,12 @@ import type { Db, Tx } from '../../platform/db/client'
 import { lockDeletions } from '../../platform/db/locks'
 import { rowsOf } from '../../platform/db/raw'
 import { type Actor, scoped, within } from '../../platform/db/scope'
+import { ident } from '../../platform/db/sql'
 import { NotFound } from '../../platform/errors'
 import { stillIn, whoAre } from '../members'
 import { sayPersonLeft } from '../members/left'
 import { takeRemindersBack } from '../reminders/lent'
+import { reminderTable } from '../reminders/mine'
 import { DeletedAgainError, IsBackError, RestoreExpiredError, TooOldError } from './errors'
 import { forget } from './forget'
 import { takeHeldBack } from './held'
@@ -172,7 +174,7 @@ export async function restoreDeletion(
     const missing = await partLinks(tx, ctx, kept, ours, tables)
     // A thing that is not there has no reminder: one left on it gives way to its own.
     await tx.execute(sql`
-      delete from reminders r using tombstones t
+      delete from ${ident(reminderTable(ctx))} r using tombstones t
       where t.deletion_id = ${row.id} and r.object_type = t.object_type
         and r.object_id = t.object_id`)
     // Those by mention are read again below, from the texts of now.

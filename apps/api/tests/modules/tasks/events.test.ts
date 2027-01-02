@@ -30,7 +30,7 @@ afterAll(async () => {
   await ctx?.stop()
 })
 
-const nobody = () => ({ workspaceId, zone: 'UTC', by: null })
+const nobody = () => ({ workspaceId, isTeam: false, zone: 'UTC', by: null })
 
 const logOf = (tx: Tx) => taskLog(tx, { ...nobody(), now: new Date() })
 

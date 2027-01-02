@@ -620,7 +620,7 @@ export async function communicationsWith(
   const named =
     party.type === 'project'
       ? eq(communications.projectId, idFrom(projectId, party.id))
-      : sql`${communications.id} = any(array(${communicationIdsWith(workspaceId, party, span.timezone)}))`
+      : sql`${communications.id} = any(array(${communicationIdsWith(workspaceId, party, span.reader.zone)}))`
   const rows = await q
     .select()
     .from(communications)

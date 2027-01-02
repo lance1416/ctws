@@ -11,8 +11,11 @@ declare const confined: unique symbol
  */
 export type Scope = SQL & { readonly [confined]: true }
 
-/** Whose rows are read, and the zone in which the person who reads them has his days. */
-export type Reader = { workspaceId: WorkspaceId; zone: string }
+/**
+ * Whose rows are read, and the zone in which the person who reads them has his days. In a team some
+ * things are each member's own, and are kept in tables of their own.
+ */
+export type Reader = { workspaceId: WorkspaceId; isTeam: boolean; zone: string }
 
 /**
  * Who a write acts for and when it happens: the person, his workspace and zone, and the instant

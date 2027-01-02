@@ -399,7 +399,13 @@ describe('when the person leaves', () => {
   describe('at the moment of another change', () => {
     const weekly = { kind: 'rule', rule: 'FREQ=WEEKLY' } as const
     const cal = { today: TODAY, zone: 'UTC' }
-    const by = (who: Person): Actor => ({ workspaceId: team, zone: 'UTC', by: who.id, now })
+    const by = (who: Person): Actor => ({
+      workspaceId: team,
+      isTeam: true,
+      zone: 'UTC',
+      by: who.id,
+      now,
+    })
     /** The service takes the transaction for its database, and runs inside it. */
     const change = (tx: Tx, who: Person, id: TaskId, body: Parameters<typeof updateTask>[3]) =>
       updateTask(tx as unknown as Db, by(who), id, body, cal)

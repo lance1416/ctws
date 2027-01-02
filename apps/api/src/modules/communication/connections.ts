@@ -59,19 +59,19 @@ const inProject: ConnectionFieldSource = {
           ),
         )
     ).flatMap(({ holder, value }) => (value ? [{ holder, value }] : [])),
-  put: async (tx, { registry, ctx, timezone }, holder, value) => {
+  put: async (tx, { registry, ctx }, holder, value) => {
     const patch = { projectId: value.id as ProjectId }
-    await updateCommunication(registry, tx, ctx, timezone, holder as CommunicationId, patch)
+    await updateCommunication(registry, tx, ctx, holder as CommunicationId, patch)
   },
-  take: async (tx, { registry, ctx, timezone }, holder) => {
+  take: async (tx, { registry, ctx }, holder) => {
     const patch = { projectId: null }
-    await updateCommunication(registry, tx, ctx, timezone, holder as CommunicationId, patch)
+    await updateCommunication(registry, tx, ctx, holder as CommunicationId, patch)
     return {}
   },
 }
 
 export const communicationConnections: ConnectionSource = {
-  async edges(q, workspaceId, { type, ids }, { timezone }) {
+  async edges(q, workspaceId, { type, ids }, { zone }) {
     const own = anyOf(ids)
     const live = scoped(communications, workspaceId, 'c')
     if (type === 'project') {
@@ -114,7 +114,7 @@ export const communicationConnections: ConnectionSource = {
       join communications c on c.id = p.communication_id
       where ${live} and r.workspace_id = ${workspaceId}
         and ${type === 'organisation' ? sql`r.organisation_id` : sql`c.id`} = ${own}
-        and ${heldIn(sql`c.occurred_at`, since(timezone), until(timezone))}
+        and ${heldIn(sql`c.occurred_at`, since(zone), until(zone))}
       group by 1, h.id, h.name, p.role
       order by h.name, h.id`)
     return [
@@ -139,8 +139,8 @@ export const communicationConnections: ConnectionSource = {
       z.object({ id: z.string() }),
     ).map((r) => r.id),
 
-  async rows(registry, q, reader, ids, { now, timezone }) {
-    const { workspaceId } = reader
+  async rows(registry, q, reader, ids) {
+    const { workspaceId, now, zone } = reader
     const [things, messages, lasts] = await Promise.all([
       named(registry, q, reader, 'communication', ids),
       communicationsOf(q, workspaceId, ids),
@@ -155,7 +155,7 @@ export const communicationConnections: ConnectionSource = {
     return things.flatMap((t) => {
       const m = byId.get(t.id)
       if (!m) return []
-      const days = waitingOn(m, now, timezone)
+      const days = waitingOn(m, now, zone)
       const { turn, on } = m.said
       const all = name(m.parties)
       const other = otherPartyOf(m.direction, all)

@@ -10,6 +10,7 @@ import {
 import { and, asc, eq, sql } from 'drizzle-orm'
 import type { Queryable, Tx } from '../../platform/db/client'
 import { newId } from '../../platform/db/ids'
+import { lockDeletions } from '../../platform/db/locks'
 import type { Actor } from '../../platform/db/scope'
 import { NotFound } from '../../platform/errors'
 import { NotAMemberError } from '../auth/errors'
@@ -26,6 +27,11 @@ import { OwnerStaysError } from './errors'
  * then an invitation, then the membership. Only a registration makes its account after it holds the
  * link. A join shares the workspace with other joins; the end of a membership does not share it, so
  * it waits for a join of the same person, and sees it.
+ *
+ * The end of a membership takes two more. Before the workspace, that of the deletions: whatever
+ * deletes, restores or reminds in the team has it too, and so writes no reminder of somebody who has
+ * just left. Between the workspace and the membership, the tasks of the person; and once more after
+ * the membership, for those given to them in the meantime.
  */
 
 /**
@@ -94,6 +100,7 @@ export async function join(tx: Tx, team: WorkspaceId, userId: UserId, now: Date)
  */
 export async function endMembership(tx: Tx, ctx: Actor, userId: UserId): Promise<void> {
   const team = ctx.workspaceId
+  await lockDeletions(tx, team)
   const [open] = await tx
     .select({ id: workspaces.id })
     .from(workspaces)

@@ -305,7 +305,13 @@ describe('what waits for a row in more than one copy', () => {
         insert into note_folders (id, workspace_id, name, created_at, updated_at)
         values (${outer}, ${workspaceId}, 'Outer', now(), now()),
                (${inner}, ${workspaceId}, 'Inner', now(), now())`)
-      const ctx = { workspaceId, zone: 'UTC', by: null, now: new Date('2026-12-28T10:00:00Z') }
+      const ctx = {
+        workspaceId,
+        isTeam: false,
+        zone: 'UTC',
+        by: null,
+        now: new Date('2026-12-28T10:00:00Z'),
+      }
       await bringBackWaiting(tx, ctx, 'notes', [id])
     })
     expect((await noteOf(ctx, id)).folderId).toBe(inner)

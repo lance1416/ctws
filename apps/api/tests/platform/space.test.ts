@@ -358,6 +358,13 @@ describe('the endpoints that answer for a team', () => {
     'noteFolders.create',
     'noteFolders.update',
     'noteFolders.remove',
+    'reminders.list',
+    'reminders.due',
+    'reminders.calendar',
+    'reminders.of',
+    'reminders.set',
+    'reminders.dismiss',
+    'reminders.restore',
   ]
 
   it('are these', () => {
@@ -455,6 +462,10 @@ describe('the endpoints that answer for a team', () => {
       'unlinked.dismiss': place,
       'relations.create': [
         { body: { from: { type: 'task', id: task }, to: { type: 'meeting', id: meeting } } },
+      ],
+      // The app has the clock of the day it runs, and a reminder is for a day to come.
+      'reminders.set': [
+        { params: { type: 'task', id: task }, body: { onDay: '2999-12-31', why: 'Why' } },
       ],
       'relations.update': [{ params: { id: other }, body: { note: 'Changed' } }],
       'relations.remove': [{ params: { id: other } }],

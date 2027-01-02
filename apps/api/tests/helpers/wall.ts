@@ -200,9 +200,17 @@ async function joinMates(
   { c, e }: World['askers'],
 ): Promise<void> {
   await addMember(ctx, c['own team'].id, e.ctx)
-  await removeMember(ctx, e['own team'].id, e.ctx)
-  await addMember(ctx, e['own team'].id, e.ctx)
-  await addMember(ctx, e['own team'].id, c.ctx, 'owner')
+  const team = e['own team'].id
+  // E's reminders go with the membership, and are to be there when E is in again.
+  const { rows } = await ctx.db.execute(
+    sql`select * from member_reminders where workspace_id = ${team}`,
+  )
+  await removeMember(ctx, team, e.ctx)
+  await addMember(ctx, team, e.ctx)
+  await ctx.db.execute(sql`
+    insert into member_reminders
+    select * from jsonb_populate_recordset(null::member_reminders, ${JSON.stringify(rows)}::jsonb)`)
+  await addMember(ctx, team, c.ctx, 'owner')
   // After all that was made, and at the same time in both instances.
   clock.set(19_000)
   // Each has a task from the other in the team that he asks in.

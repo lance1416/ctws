@@ -219,7 +219,7 @@ const edgeRow = z.object({
 })
 
 export const meetingConnections: ConnectionSource = {
-  async edges(q, workspaceId, { type, ids }, { timezone }) {
+  async edges(q, workspaceId, { type, ids }, { zone }) {
     const live = scoped(meetings, workspaceId, 'm')
     const own = anyOf(ids)
     const queries: Partial<Record<typeof type, ReturnType<typeof sql>>> = {
@@ -244,7 +244,7 @@ export const meetingConnections: ConnectionSource = {
         reason: byField(r.field),
       })),
       ...(type === 'meeting' || type === 'organisation'
-        ? await byAttendees(q, workspaceId, type, ids, timezone)
+        ? await byAttendees(q, workspaceId, type, ids, zone)
         : []),
     ]
   },
@@ -282,8 +282,8 @@ export const meetingConnections: ConnectionSource = {
       .map((m) => m.id)
   },
 
-  async rows(registry, q, reader, ids, { now }) {
-    const { workspaceId } = reader
+  async rows(registry, q, reader, ids) {
+    const { workspaceId, now } = reader
     const [things, read] = await Promise.all([
       named(registry, q, reader, 'meeting', ids),
       seriesOf(q, workspaceId, ids),

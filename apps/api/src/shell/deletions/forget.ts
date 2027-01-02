@@ -4,16 +4,17 @@ import { z } from 'zod'
 import type { Db, Tx } from '../../platform/db/client'
 import { lockDeletions } from '../../platform/db/locks'
 import { rowsOf } from '../../platform/db/raw'
-import type { Actor, Moment } from '../../platform/db/scope'
+import type { Actor } from '../../platform/db/scope'
 import { sqlValues } from '../../platform/db/sql'
 import { instant } from '../../platform/db/time'
 import { keepLent } from '../reminders/lent'
+import type { Everybody } from '../reminders/mine'
 import { MoreThanAskedError } from './errors'
 import { handOnHeld } from './held'
 import { canComeBack, ofWorkspace } from './keep'
 
 /** What was lent by the things of these deletes is of those that have it: they do not come back. */
-async function keepTheirs(tx: Tx, ctx: Moment, deletions: readonly string[]): Promise<void> {
+async function keepTheirs(tx: Tx, ctx: Everybody, deletions: readonly string[]): Promise<void> {
   for (const type of ['communication', 'meeting'] as const) {
     const gone = rowsOf(
       await tx.execute(sql`
@@ -113,20 +114,23 @@ export async function emptyDeletions(
 }
 
 /**
- * Takes the copy and the names out of what can no longer be brought back, in every workspace, and
- * the bare rows after as long again.
+ * Takes the copy and the names out of what can no longer be brought back, each workspace in a
+ * transaction of its own, and the bare rows after as long again. A workspace that fails does not
+ * keep the others, and is tried again the next time.
  */
 export async function sweepDeletions(db: Db, now: Date): Promise<void> {
   const isOver = sql`d.until < ${instant(now)}
     and (d.kept is not null or d.facts is not null or d.title <> '')`
   const found = rowsOf(
     await db.execute(sql`
-      select distinct d.workspace_id::text as id from deletions d where ${isOver}`),
-    z.object({ id: workspaceId }),
+      select distinct d.workspace_id::text as id, w.kind = 'team' as "isTeam"
+      from deletions d join workspaces w on w.id = d.workspace_id where ${isOver}`),
+    z.object({ id: workspaceId, isTeam: z.boolean() }),
   )
-  for (const { id } of found) {
-    const ctx = { workspaceId: id, now }
-    await db.transaction(async (tx) => {
+  const failed: unknown[] = []
+  for (const { id, isTeam } of found) {
+    const ctx = { workspaceId: id, isTeam, now }
+    const empty = async (tx: Tx) => {
       await lockDeletions(tx, id)
       const over = rowsOf(
         await tx.execute(sql`
@@ -139,13 +143,20 @@ export async function sweepDeletions(db: Db, now: Date): Promise<void> {
       await tx.execute(sql`
         update deletions set kept = null, facts = null, title = ''
         where id = any(${sql.param(over)}::uuid[])`)
-    })
+    }
+    await db.transaction(empty).catch((err) => failed.push(err))
   }
   await db.execute(sql`
     with old as (
       select id from deletions
-      where until < ${instant(now)} and (restored_at is not null
+      where until < ${instant(now)} and kept is null and (restored_at is not null
         or until < ${instant(now)} - make_interval(days => ${RESTORE_DAYS}::int))
       for update skip locked)
     delete from deletions d using old where d.id = old.id`)
+  if (failed.length > 0) {
+    throw new AggregateError(
+      failed,
+      `What was deleted in ${failed.length} of ${found.length} workspaces was not cleaned up`,
+    )
+  }
 }

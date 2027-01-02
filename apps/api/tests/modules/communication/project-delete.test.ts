@@ -62,7 +62,7 @@ describe('a project being deleted', () => {
       (tx) =>
         deleteProject(
           tx as unknown as Db,
-          { workspaceId, zone: 'UTC', by: null, now: new Date() },
+          { workspaceId, isTeam: false, zone: 'UTC', by: null, now: new Date() },
           project,
           [],
         ),

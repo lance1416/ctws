@@ -351,31 +351,18 @@ export const communicationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry
     ),
 
     on(api.communication.create, async (req) => {
-      const { timezone } = currentUser(req)
-      return one(req, await createCommunication(registry, app.db, actorOf(req), timezone, req.body))
+      return one(req, await createCommunication(registry, app.db, actorOf(req), req.body))
     }),
 
     on(api.communication.update, async (req) => {
-      const { timezone } = currentUser(req)
       return one(
         req,
-        await updateCommunication(
-          registry,
-          app.db,
-          actorOf(req),
-          timezone,
-          req.params.id,
-          req.body,
-        ),
+        await updateCommunication(registry, app.db, actorOf(req), req.params.id, req.body),
       )
     }),
 
     on(api.communication.reply, async (req) => {
-      const { timezone } = currentUser(req)
-      return one(
-        req,
-        await replyTo(registry, app.db, actorOf(req), timezone, req.params.id, req.body),
-      )
+      return one(req, await replyTo(registry, app.db, actorOf(req), req.params.id, req.body))
     }),
 
     on(api.communication.remove, async (req) => {

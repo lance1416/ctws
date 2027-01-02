@@ -3,22 +3,25 @@ import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Tx } from '../../platform/db/client'
 import { rowsOf } from '../../platform/db/raw'
-import type { Actor, Moment } from '../../platform/db/scope'
-import { sqlValues } from '../../platform/db/sql'
+import type { Actor } from '../../platform/db/scope'
+import { ident, sqlValues } from '../../platform/db/sql'
 import { lockDeletions } from '../../platform/db/locks'
+import { groupBy } from '../../platform/values'
 import { canComeBack, ofWorkspace, SCHEMA } from '../deletions/keep'
 import type { SavedRow } from '../deletions/kept'
 import { putBack } from '../deletions/rows'
 import { handTo } from '../deletions/waits'
+import { type Everybody, reminderTable, remindersOf } from './mine'
 
 /**
  * A thing has one reminder. Where a message of a thread or a part of a series is deleted and others
  * of it stay, its reminder goes to one of those, and the two are one there: the sooner day. That
  * one keeps both as its `parts`, each with the thing it is of, so a restore takes its own out
- * whatever else was deleted or came back since, and the rest is summed again.
+ * whatever else was deleted or came back since, and the rest is summed again. In a team all of this
+ * is so for each member by himself, whoever deletes: theirs are never one.
  */
 
-/** The reminder of `holder` that these are together, or null for none. */
+/** The reminder of `holder` that these of one person are together, or null for none. */
 function madeOf(parts: readonly SavedRow[], holder: string): SavedRow | null {
   const [first] = parts
   if (!first) return null
@@ -44,29 +47,46 @@ function partsOf({ parts, ...own }: SavedRow): SavedRow[] {
 
 const saved = z.record(z.string(), z.unknown())
 
-const put = async (tx: Tx, row: SavedRow) =>
-  void (await putBack(tx, { schema: 0, table: 'reminders', rows: [row] }, false))
+/** One of a member who has left is not put back. */
+const put = async (tx: Tx, ctx: Everybody, row: SavedRow) =>
+  void (await putBack(tx, { schema: 0, table: reminderTable(ctx), rows: [row] }, false))
 
-async function takeRows(tx: Tx, type: ObjectType, ids: readonly string[]): Promise<SavedRow[]> {
+/** Takes the reminders of these things away: those of everybody, or only of `user`. */
+async function takeRows(
+  tx: Tx,
+  ctx: Everybody,
+  type: ObjectType,
+  ids: readonly string[],
+  user?: unknown,
+): Promise<SavedRow[]> {
   return rowsOf(
     await tx.execute(sql`
-      delete from reminders t where t.object_type = ${type} and t.object_id in (${sqlValues(ids)})
+      delete from ${ident(reminderTable(ctx))} t
+      where t.object_type = ${type} and t.object_id in (${sqlValues(ids)})
+        ${user === undefined ? sql`` : sql`and t.user_id = ${user}`}
       returning to_jsonb(t) as row`),
     z.object({ row: saved }),
   ).map((r) => r.row)
 }
 
-/** Gives the reminder of a thing, with all it holds of others, to another. */
+/** Gives the reminder of a thing, with all it holds of others, to another: that of each person. */
 export async function lendReminder(
   tx: Tx,
+  ctx: Everybody,
   type: ObjectType,
   goneId: string,
   keptId: string,
 ): Promise<void> {
-  const rows = await takeRows(tx, type, [goneId, keptId])
-  const of = (id: string) => rows.filter((r) => r.object_id === id).flatMap(partsOf)
-  const made = madeOf([...of(keptId), ...of(goneId)], keptId)
-  if (made) await put(tx, made)
+  const byPerson = groupBy(
+    await takeRows(tx, ctx, type, [goneId, keptId]),
+    (row) => row.user_id,
+    (row) => row,
+  )
+  for (const rows of byPerson.values()) {
+    const of = (id: string) => rows.filter((r) => r.object_id === id).flatMap(partsOf)
+    const made = madeOf([...of(keptId), ...of(goneId)], keptId)
+    if (made) await put(tx, ctx, made)
+  }
 }
 
 /**
@@ -75,7 +95,7 @@ export async function lendReminder(
  */
 async function eachHolding(
   tx: Tx,
-  ctx: Moment,
+  ctx: Everybody,
   type: ObjectType,
   ids: readonly string[],
   change: (parts: SavedRow[], holder: string, isDeleted: boolean) => SavedRow[],
@@ -88,7 +108,7 @@ async function eachHolding(
   const showing = rowsOf(
     await tx.execute(sql`
       select r.row from (
-        select to_jsonb(t) as row from reminders t
+        select to_jsonb(t) as row from ${ident(reminderTable(ctx))} t
         where t.workspace_id = ${ctx.workspaceId} and t.object_type = ${type}
           and t.parts is not null for update) r
       where exists ${given}`),
@@ -99,9 +119,9 @@ async function eachHolding(
     return madeOf(change(partsOf(row), holder, isDeleted), holder)
   }
   for (const { row } of showing) {
-    await takeRows(tx, type, [String(row.object_id)])
+    await takeRows(tx, ctx, type, [String(row.object_id)], row.user_id)
     const now = next(row, false)
-    if (now) await put(tx, now)
+    if (now) await put(tx, ctx, now)
   }
 
   const copied = rowsOf(
@@ -109,7 +129,7 @@ async function eachHolding(
       select d.id::text as deletion, g.n::int - 1 as at, g.of -> 'rows' as rows
       from deletions d, jsonb_array_elements(d.kept -> 'rows') with ordinality g(of, n)
       where ${ofWorkspace(ctx.workspaceId)} and ${canComeBack(ctx.now)}
-        and d.object_type = ${type} and g.of ->> 'table' = 'reminders'
+        and d.object_type = ${type} and g.of ->> 'table' = ${reminderTable(ctx)}
         and exists (
           select 1 from jsonb_array_elements(g.of -> 'rows') r(row) where exists ${given})`),
     z.object({ deletion: z.string(), at: z.number(), rows: z.array(saved) }),
@@ -142,14 +162,14 @@ async function takeLent(
   return taken
 }
 
-/** These things are back: each has its own reminder again. */
+/** These things are back: each has its own reminder again, and that of every member. */
 export async function takeRemindersBack(
   tx: Tx,
   ctx: Actor,
   type: ObjectType,
   ids: readonly string[],
 ): Promise<void> {
-  for (const row of await takeLent(tx, ctx, type, ids)) await put(tx, row)
+  for (const row of await takeLent(tx, ctx, type, ids)) await put(tx, ctx, row)
 }
 
 /**
@@ -158,14 +178,16 @@ export async function takeRemindersBack(
  */
 export async function keepLent(
   tx: Tx,
-  ctx: Moment,
+  ctx: Everybody,
   type: ObjectType,
   ids: readonly string[],
 ): Promise<void> {
   const gone = new Set(ids)
   await eachHolding(tx, ctx, type, ids, (parts, holder, isDeleted) => {
-    const its = parts.filter((p) => p.object_id === holder)
     const theirs = parts.filter((p) => gone.has(String(p.object_id)))
+    // A copy can have other reminders beside one that holds a part of theirs.
+    if (theirs.length === 0) return parts
+    const its = parts.filter((p) => p.object_id === holder)
     const rest = parts.filter((p) => !its.includes(p) && !theirs.includes(p))
     if (isDeleted && its.length > 0) return [...its, ...rest]
     const { parts: _, ...own } = madeOf([...its, ...theirs], holder)!
@@ -176,7 +198,7 @@ export async function keepLent(
 /** Puts a part into the copy of the thing it is of, to come back with that, where it still can. */
 export async function sendHome(
   tx: Tx,
-  ctx: Moment,
+  ctx: Everybody,
   part: SavedRow,
   { schema, but = [] }: { schema: number; but?: readonly string[] },
 ): Promise<void> {
@@ -188,7 +210,8 @@ export async function sendHome(
         and d.id <> all(${sql.param([...but])}::uuid[])`),
     z.object({ id: z.string() }),
   )
-  if (home) await handTo(tx, ctx, home.id, { rows: [{ schema, table: 'reminders', rows: [part] }] })
+  const rows = [{ schema, table: reminderTable(ctx), rows: [part] }]
+  if (home) await handTo(tx, ctx, home.id, { rows })
 }
 
 /**
@@ -203,10 +226,11 @@ export async function partWithHidden(
   next: { onDay: string; why: string | null } | null,
 ): Promise<void> {
   await lockDeletions(tx, ctx.workspaceId)
+  const { table, his } = remindersOf(ctx)
   const [found] = rowsOf(
     await tx.execute(sql`
-      select to_jsonb(t) as row, ${SCHEMA} as schema from reminders t
-      where t.workspace_id = ${ctx.workspaceId} and t.object_type = ${type} and t.object_id = ${id}
+      select to_jsonb(t) as row, ${SCHEMA} as schema from ${ident(table)} t
+      where ${his} and t.object_type = ${type} and t.object_id = ${id}
         and t.parts is not null for update of t`),
     z.object({ row: saved, schema: z.number() }),
   )

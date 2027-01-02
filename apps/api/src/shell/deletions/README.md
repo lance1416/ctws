@@ -68,9 +68,9 @@ step a restore of an older copy is refused, and the saved copies in `tests/fixtu
 No test sees a value that only means something else: that one is yours to remember.
 A new column needs a default and a new saved copy, and no step.
 
-The rows of `reminders` are in a second place too: `parts` of a reminder has them as they were on
-other things, in the table and in the copies. The migration changes those in the table as well, and
-the step those in the copies.
+The rows of `reminders` and `member_reminders` are in a second place too: `parts` of a reminder has
+them as they were on other things, in the table and in the copies. The migration changes those in
+the table as well, and the step those in the copies.
 
 ## What a thing is held for
 
@@ -86,6 +86,9 @@ they are given on. So nothing notes where they went:
   restore takes its own part out and the rest is summed again (`reminders/lent.ts`). A reminder that
   a person changes has no parts any more: it is of the thing it is on. A part that did not show
   then goes home, into the copy of its own thing (`partWithHidden`).
+- In a team a reminder is of a member, in `member_reminders` (`reminders/mine.ts` has the choice). A
+  delete and a restore are for those of all members, each summed with that person's own only. One of
+  somebody who has left the team does not come back.
 - What is deleted for ever, or after 30 days, takes nothing of others with it (`handOnHeld`), and
   leaves what it lent to those that have it. Only a reminder is one a thing: where the one that has
   it is deleted too, that one's own comes back, not the lent one (`keepLent`).

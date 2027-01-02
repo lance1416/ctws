@@ -175,6 +175,33 @@ describe('the days it can be brought back', () => {
     expect(await rows()).toEqual([])
     expect((await send(ctx, 'POST', `/deletions/${id}/restore`)).statusCode).toBe(404)
   })
+
+  it('end in every other workspace when one of them fails', async () => {
+    const { ctx, at, now } = await setup()
+    const all = [ctx, await secondUser(ctx), await secondUser(ctx, 'third@example.com')]
+    const ids = []
+    for (const who of all) {
+      const task = await createTask(who, await createProject(who), 'Gone')
+      ids.push(await remove(who, `/tasks/${task}`))
+    }
+    // No way leads to this: a copy whose clean-up the database refuses, whichever is the first.
+    await ctx.db.execute(
+      sql.raw(`
+      create function refuse() returns trigger language plpgsql as $$
+        begin raise 'not this one'; end $$;
+      create trigger refuse before update on deletions
+        for each row when (old.id = '${ids[0]}'::uuid) execute function refuse()`),
+    )
+    at('2027-01-28T00:00:00Z')
+    await expect(sweepDeletions(ctx.db, now())).rejects.toThrow('1 of 3')
+    const left = async () =>
+      (await ctx.db.select().from(table)).filter((r) => r.kept !== null).map((r) => r.id)
+    expect(await left()).toEqual([ids[0]])
+    // The bare rows go all the same, and not one whose copy is still to be looked at.
+    at('2027-02-28T00:00:00Z')
+    await expect(sweepDeletions(ctx.db, now())).rejects.toThrow('1 of 1')
+    expect((await ctx.db.select().from(table)).map((r) => r.id)).toEqual([ids[0]])
+  })
 })
 
 describe('a restore asked for twice', () => {
