@@ -103,7 +103,8 @@ export async function join(tx: Tx, team: WorkspaceId, userId: UserId, now: Date)
 
 /**
  * Takes the person out of the team of `ctx`, and says whether they were in it; refused for its
- * owner. Who is not in it is out already. The database takes them off their tasks, and the history of each says so.
+ * owner. Who is not in it is out already. The database takes them off their tasks, and the history
+ * of each says so.
  */
 export async function endMembership(tx: Tx, ctx: Actor, userId: UserId): Promise<boolean> {
   const team = ctx.workspaceId
