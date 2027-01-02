@@ -2,8 +2,9 @@ import { z } from 'zod'
 import { calendarEntry, WINDOW_REFUSED, windowIsBounded } from './calendar'
 import { calendarDate, instant } from './common'
 import { projectId, taskId, workspaceId } from './id'
+import { projectColor } from './project'
 import { reminderResponse } from './reminder'
-import { dayTaskMove, readyTaskResponse, todayTaskResponse } from './task'
+import { childCounts, dayTaskMove, readyTaskResponse, stageMove, todayTaskResponse } from './task'
 
 /**
  * A person's own day, out of the private workspace and each team: what these answer is joined from
@@ -20,8 +21,14 @@ export const hubWindowQuery = z
 
 export const hubTodayResponse = z.object({ tasks: z.array(todayTaskResponse.extend(ofOne)) })
 
-/** Those that are new to the person first. */
-export const hubReadyResponse = z.object({ tasks: z.array(readyTaskResponse.extend(ofOne)) })
+/**
+ * Those that are new to the person first. Such a one is here until they open it, whatever else is
+ * said of it: one that is waiting, or in the backlog, or planned for a later day (`scheduledOn`),
+ * and a parent too, which nobody starts by itself: `children` is null on a leaf only.
+ */
+export const hubReadyResponse = z.object({
+  tasks: z.array(readyTaskResponse.extend({ ...ofOne, children: childCounts.nullable() })),
+})
 
 const hubEntry = calendarEntry.extend(ofOne)
 export const hubCalendarResponse = z.object({
@@ -69,6 +76,36 @@ export const hubFinishedResponse = z.object({
   started: z.array(myWork.shape.started.element.extend(ofOne)),
   dropped: z.array(myWork.shape.dropped.element.extend(ofOne)),
   moved: z.array(myWork.shape.moved.element.extend(ofOne)),
+})
+
+/** A window of one team, for the review of one of its members. */
+const teamReview = z.object({
+  /** Every project that is not archived, in the order of the team; its inbox is one of them. */
+  projects: z.array(
+    z.object({
+      id: projectId,
+      name: z.string(),
+      initials: z.string(),
+      color: projectColor,
+      isInbox: z.boolean(),
+      /** Anybody in the team finished, started or dropped something of it in the window. */
+      moved: z.boolean(),
+      /** How many leaves of it the person finished, as `hubFinishedResponse` lists them. */
+      finished: z.number().int().nonnegative(),
+    }),
+  ),
+  /** Each time the person gave a task a stage, newest first. */
+  stagesMoved: z.array(stageMove),
+})
+export type TeamReview = z.infer<typeof teamReview>
+
+/** The teams' part of a review, which has the private one from its own reads. */
+export const hubReviewResponse = z.object({
+  projects: z.array(teamReview.shape.projects.element.extend(ofOne)),
+  stagesMoved: z.array(stageMove.extend(ofOne)),
+  /** Of the meetings that the person takes part in, those that have begun. */
+  meetingsHeld: z.number().int().nonnegative(),
+  meetingsWithNotes: z.number().int().nonnegative(),
 })
 
 /**

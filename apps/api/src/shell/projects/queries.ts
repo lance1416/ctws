@@ -46,9 +46,10 @@ export const inLiveProject = (workspaceId: WorkspaceId, projectId: SQL): Scope =
 export async function unarchivedProjects(
   q: Queryable,
   workspaceId: WorkspaceId,
-): Promise<{ id: ProjectId; name: string }[]> {
+): Promise<Pick<Project, 'id' | 'name' | 'initials' | 'color' | 'isInbox'>[]> {
+  const { id, name, initials, color, isInbox } = projects
   return q
-    .select({ id: projects.id, name: projects.name })
+    .select({ id, name, initials, color, isInbox })
     .from(projects)
     .where(within(scoped(projects, workspaceId), isNull(projects.archivedAt)))
     .orderBy(...LIST_ORDER)

@@ -559,13 +559,16 @@ const isOfHub = (name: Name) => name.startsWith('hub.')
 
 /** What it says of his team is not the same in both worlds, and is taken out here. */
 function withoutTeamRows(res: Answer, person: Person): Answer {
-  const lists = res.json() as Record<string, { workspaceId: WorkspaceId }[]>
+  const lists = res.json() as Record<string, { workspaceId: WorkspaceId }[] | number>
   const own = Object.entries(lists).map(([list, rows]) => [
     list,
-    rows.filter((row) => {
-      expect([person.private.id, person['own team'].id]).toContain(row.workspaceId)
-      return row.workspaceId === person.private.id
-    }),
+    // A number is of his teams alone.
+    typeof rows === 'number'
+      ? null
+      : rows.filter((row) => {
+          expect([person.private.id, person['own team'].id]).toContain(row.workspaceId)
+          return row.workspaceId === person.private.id
+        }),
   ])
   return saying(res, Object.fromEntries(own) as object)
 }
@@ -707,6 +710,7 @@ const IMPERSONAL: readonly Name[] = [
   'files.get',
   // It is of his teams only, and that is taken out of it.
   'hub.finished',
+  'hub.review',
   'hub.weeks',
   'outside.picture',
   'people.birthdayPreview',

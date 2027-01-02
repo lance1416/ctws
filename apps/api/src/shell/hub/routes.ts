@@ -3,6 +3,7 @@ import { joinReady, joinToday } from '@ctws/core'
 import type { FastifyRequest } from 'fastify'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { on, serve } from '../../platform/http/serve'
+import { daysUpTo } from '../../platform/zone'
 import { actorOf, currentUser } from '../auth/authenticated'
 import type { LinkRegistry } from '../links/registry'
 import { everyReminder } from '../reminders'
@@ -13,6 +14,8 @@ const by =
   <T>(key: (row: T) => string) =>
   (a: T, b: T): number =>
     key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0
+
+const later = by((row: { at: string }) => row.at)
 
 /**
  * A person's own day: the private workspace joined with what is theirs in each team. Each read is
@@ -77,6 +80,28 @@ export const hubRoutes: FastifyPluginAsyncZod<{
         started: lists.flatMap((l) => l.started),
         dropped: lists.flatMap((l) => l.dropped),
         moved: lists.flatMap((l) => l.moved),
+      }
+    }),
+
+    on(api.hub.review, async (req) => {
+      const { from, to } = req.query
+      const lists = await fromTeams(app.db, askerOf(req), async (q, at) => {
+        const { projects, stagesMoved } = await source.review(q, at, { from, to })
+        const window = daysUpTo(from, to, at.zone, at.now)
+        const noted = await source.noted(q, at, window)
+        const attended = await source.attended(q, at, noted)
+        return {
+          projects: rowsAt(at, projects),
+          stagesMoved: rowsAt(at, stagesMoved),
+          held: await source.held(q, at, window),
+          withNotes: noted.filter((id) => attended.has(id)).length,
+        }
+      })
+      return {
+        projects: lists.flatMap((l) => l.projects),
+        stagesMoved: lists.flatMap((l) => l.stagesMoved).sort((a, b) => later(b, a)),
+        meetingsHeld: lists.reduce((n, l) => n + l.held, 0),
+        meetingsWithNotes: lists.reduce((n, l) => n + l.withNotes, 0),
       }
     }),
 

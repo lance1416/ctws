@@ -3,7 +3,14 @@ import type { Queryable } from '../../platform/db/client'
 import type { Mine } from '../../shell/hub'
 import { signersOf, whoAre } from '../../shell/members'
 import { type ReaderAndNames, toCalendarEntry, toReadyResponse, toTodayResponse } from './mapper'
-import { blockersFor, listReady, listTaskCalendar, listToday, type OfPerson } from './queries'
+import {
+  blockersFor,
+  listReady,
+  listTaskCalendar,
+  listToday,
+  type OfPerson,
+  type ReadyTask,
+} from './queries'
 import type { Task } from './tables'
 
 /*
@@ -38,10 +45,10 @@ export async function readyTasks(
   at: Mine,
   person: OfPerson,
   isForHub = false,
-): Promise<ReadyTaskResponse[]> {
+): Promise<(ReadyTaskResponse & Pick<ReadyTask, 'children'>)[]> {
   const rows = await listReady(q, at.workspaceId, at.zone, at.now, person, isForHub)
   const seen = await readerOfTasks(q, at, rows)
-  return rows.map((t) => toReadyResponse(t, seen))
+  return rows.map((t) => ({ ...toReadyResponse(t, seen), children: t.children }))
 }
 
 export async function calendarTasks(

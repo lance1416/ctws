@@ -92,6 +92,7 @@ import {
   hubFinishedResponse,
   hubReadyResponse,
   hubRemindersResponse,
+  hubReviewResponse,
   hubTodayResponse,
   hubWeeksResponse,
   hubWindowQuery,
@@ -1193,6 +1194,14 @@ export const api = {
       query: hubWindowQuery,
       ok: 200,
       response: hubFinishedResponse,
+    }),
+    review: endpoint({
+      method: 'GET',
+      path: '/hub/review',
+      summary: 'A week of my teams: which projects moved, my stages and my meetings.',
+      query: hubWindowQuery,
+      ok: 200,
+      response: hubReviewResponse,
     }),
     weeks: endpoint({
       method: 'GET',

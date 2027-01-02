@@ -32,6 +32,8 @@ const hung: TimelineSource = {
   },
 }
 
+export { noteHub } from './weekCounts'
+
 export const notesModule = fixedModule({
   id: 'notes',
   routes: noteRoutes,

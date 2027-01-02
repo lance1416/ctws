@@ -5,7 +5,9 @@ import {
   taskId,
   type ReviewList,
   type ReviewResponse,
+  type TeamReview,
   type UserId,
+  userId,
   type WorkspaceId,
 } from '@ctws/contracts'
 import { sql } from 'drizzle-orm'
@@ -14,7 +16,9 @@ import type { Queryable } from '../../../platform/db/client'
 import { rowsOf } from '../../../platform/db/raw'
 import { scoped } from '../../../platform/db/scope'
 import { sqlValues } from '../../../platform/db/sql'
+import { groupBy } from '../../../platform/values'
 import { events } from '../../../shell/events'
+import { unarchivedProjects } from '../../../shell/projects'
 import { InvertedWindowError } from '../errors'
 import { localNow } from '../../../platform/db/time'
 import { visibleTasks } from './scope'
@@ -40,6 +44,7 @@ const reviewRow = z.object({
   at: z.string(),
   /** A parent's change, worked out from its children rather than made. */
   derived: z.boolean(),
+  by_id: userId.nullable(),
   parent_id: taskId.nullable(),
   parent_title: z.string().nullable(),
 })
@@ -55,44 +60,23 @@ const stageMovedRow = z.object({
   at: z.string(),
 })
 
-/**
- * What changed state in a window, read from the event log rather than current status, so that a
- * later change does not rewrite it; what was taken back at once is not in it. Grouped by
- * project. `from` and `to` are days in the account's zone, inclusive; the default is this week to
- * today.
- */
-export async function listReview(
+type Window = { from: string; to: string }
+
+/** The instants of the days of a window in the account's zone, both included: `t0`, `t1`. */
+const boundsSql = (timezone: string, { from, to }: Window) => sql`
+  select
+    (${from}::date::timestamp at time zone ${timezone}) as t0,
+    ((${to}::date + 1)::timestamp at time zone ${timezone}) as t1`
+
+/** What was started in a window, and what the window left finished or dropped. */
+async function recounted(
   q: Queryable,
   workspaceId: WorkspaceId,
   timezone: string,
-  range: { from?: string | undefined; to?: string | undefined },
-  now: Date,
-): Promise<ReviewResponse> {
-  const local = localNow(now, timezone)
-  // Both ends as naive local timestamps, converted to instants below; `to` is inclusive.
-  const fromLocal = range.from
-    ? sql`${range.from}::date::timestamp`
-    : sql`date_trunc('week', ${local})`
-  const toLocal = range.to
-    ? sql`(${range.to}::date + 1)::timestamp`
-    : sql`(date_trunc('day', ${local}) + interval '1 day')`
-
-  // Asked separately: a week with nothing in it still has a heading.
-  const bounds = await q.execute(sql`
-    select
-      (${fromLocal})::date as from_day,
-      (${toLocal})::date - 1 as to_day
-  `)
-  const edge = rowsOf(bounds, boundsRow)[0]!
-  // The contract compares two given ends; an end left to default is only known here.
-  if (edge.from_day > edge.to_day) throw new InvertedWindowError()
-
+  window: Window,
+): Promise<z.output<typeof reviewRow>[]> {
   const result = await q.execute(sql`
-    with bounds as (
-      select
-        (${fromLocal} at time zone ${timezone}) as t0,
-        (${toLocal} at time zone ${timezone}) as t1
-    )
+    with bounds as (${boundsSql(timezone, window)})
     select
       p.id as project_id,
       p.name as project_name,
@@ -101,6 +85,7 @@ export async function listReview(
       ev.payload ->> 'to' as to_status,
       to_char(ev.occurred_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at,
       coalesce((ev.payload ->> 'derived')::boolean, false) as derived,
+      ev.by_id,
       t.parent_id,
       pt.title as parent_title
     from ${statusChanges(
@@ -119,9 +104,109 @@ export async function listReview(
       and ${visibleTasks(workspaceId, { task: 't', project: 'p' })}
     order by p.rank, p.id, ev.occurred_at desc, ev.id desc
   `)
+  return rowsOf(result, reviewRow)
+}
 
+/** Each time a task was given a stage in a window, by anybody or by one person; newest first. */
+async function listStagesMoved(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  timezone: string,
+  window: Window,
+  by?: UserId,
+): Promise<ReviewResponse['stagesMoved']> {
+  const stages = await q.execute(sql`
+    with bounds as (${boundsSql(timezone, window)})
+    select
+      t.id as task_id, t.title, p.id as project_id, p.name as project_name,
+      ev.payload ->> 'to' as to_stage,
+      to_char(ev.occurred_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at
+    from ${standingEvents(workspaceId)} ev
+    join bounds b on true
+    join tasks t on t.id = ev.object_id
+    join projects p on p.id = t.project_id
+    where ${scoped(events, workspaceId, 'ev')}
+      and ev.object_type = 'task'
+      and ev.type = 'stage_changed'
+      and ev.payload ->> 'to' is not null
+      and ev.occurred_at >= b.t0
+      and ev.occurred_at < b.t1
+      and ${by ? sql`ev.by_id = ${by}` : sql`true`}
+      and ${visibleTasks(workspaceId, { task: 't', project: 'p' })}
+    order by ev.occurred_at desc, ev.id desc
+  `)
+  return rowsOf(stages, stageMovedRow).map((r) => ({
+    taskId: r.task_id,
+    title: r.title,
+    projectId: r.project_id,
+    projectName: r.project_name,
+    to: r.to_stage,
+    at: r.at,
+  }))
+}
+
+/** A window of a team for one of its members (see `hubReviewResponse`). */
+export async function listTeamReview(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  timezone: string,
+  window: Window,
+  by: UserId,
+): Promise<TeamReview> {
+  const projects = await unarchivedProjects(q, workspaceId)
+  const changes = await recounted(q, workspaceId, timezone, window)
+  const moved = new Set(changes.map((c) => c.project_id))
+  const mine = changes.filter((c) => c.to_status === 'done' && c.by_id === by && !c.derived)
+  const finished = groupBy(
+    mine,
+    (c) => c.project_id,
+    (c) => c.task_id,
+  )
+  return {
+    projects: projects.map((p) => ({
+      ...p,
+      moved: moved.has(p.id),
+      finished: finished.get(p.id)?.length ?? 0,
+    })),
+    stagesMoved: await listStagesMoved(q, workspaceId, timezone, window, by),
+  }
+}
+
+/**
+ * What changed state in a window, read from the event log rather than current status, so that a
+ * later change does not rewrite it; what was taken back at once is not in it. Grouped by
+ * project. `from` and `to` are days in the account's zone, inclusive; the default is this week to
+ * today.
+ */
+export async function listReview(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  timezone: string,
+  range: { from?: string | undefined; to?: string | undefined },
+  now: Date,
+): Promise<ReviewResponse> {
+  const local = localNow(now, timezone)
+  // Both ends as naive local timestamps; `to` is inclusive.
+  const fromLocal = range.from
+    ? sql`${range.from}::date::timestamp`
+    : sql`date_trunc('week', ${local})`
+  const toLocal = range.to
+    ? sql`(${range.to}::date + 1)::timestamp`
+    : sql`(date_trunc('day', ${local}) + interval '1 day')`
+
+  // Asked separately: a week with nothing in it still has a heading.
+  const bounds = await q.execute(sql`
+    select
+      (${fromLocal})::date as from_day,
+      (${toLocal})::date - 1 as to_day
+  `)
+  const edge = rowsOf(bounds, boundsRow)[0]!
+  // The contract compares two given ends; an end left to default is only known here.
+  if (edge.from_day > edge.to_day) throw new InvertedWindowError()
+
+  const window = { from: edge.from_day, to: edge.to_day }
   const byProject = new Map<string, ReviewProject>()
-  for (const r of rowsOf(result, reviewRow)) {
+  for (const r of await recounted(q, workspaceId, timezone, window)) {
     let group = byProject.get(r.project_id)
     if (!group) {
       group = {
@@ -148,37 +233,7 @@ export async function listReview(
       list.push({ id: r.task_id, title: r.title, at: r.at, parent })
   }
 
-  const stages = await q.execute(sql`
-    with bounds as (
-      select
-        (${fromLocal} at time zone ${timezone}) as t0,
-        (${toLocal} at time zone ${timezone}) as t1
-    )
-    select
-      t.id as task_id, t.title, p.id as project_id, p.name as project_name,
-      ev.payload ->> 'to' as to_stage,
-      to_char(ev.occurred_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at
-    from ${standingEvents(workspaceId)} ev
-    join bounds b on true
-    join tasks t on t.id = ev.object_id
-    join projects p on p.id = t.project_id
-    where ${scoped(events, workspaceId, 'ev')}
-      and ev.object_type = 'task'
-      and ev.type = 'stage_changed'
-      and ev.payload ->> 'to' is not null
-      and ev.occurred_at >= b.t0
-      and ev.occurred_at < b.t1
-      and ${visibleTasks(workspaceId, { task: 't', project: 'p' })}
-    order by ev.occurred_at desc, ev.id desc
-  `)
-  const stagesMoved = rowsOf(stages, stageMovedRow).map((r) => ({
-    taskId: r.task_id,
-    title: r.title,
-    projectId: r.project_id,
-    projectName: r.project_name,
-    to: r.to_stage,
-    at: r.at,
-  }))
+  const stagesMoved = await listStagesMoved(q, workspaceId, timezone, window)
 
   return { from: edge.from_day, to: edge.to_day, projects: [...byProject.values()], stagesMoved }
 }

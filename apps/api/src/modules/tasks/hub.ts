@@ -1,12 +1,12 @@
-import type { HubSource, Mine } from '../../shell/hub'
+import type { HubPart, Mine } from '../../shell/hub'
 import { calendarTasks, readyTasks, todayTasks } from './lists'
-import { givenAt, listMyWork, listReviewWeeks } from './queries'
+import { givenAt, listMyWork, listReviewWeeks, listTeamReview } from './queries'
 
 /** Of a team, the tasks with the person's name; of a private workspace all, which have no person. */
 const his = (at: Mine) => (at.isTeam ? at.by : undefined)
 
 /** The tasks of a person's own day. */
-export const taskHub: Omit<HubSource, 'meetings'> = {
+export const taskHub: HubPart<'today' | 'ready' | 'tasks' | 'work' | 'review' | 'weeks'> = {
   today: (q, at) => todayTasks(q, at, his(at)),
 
   ready: async (q, at) => {
@@ -22,6 +22,8 @@ export const taskHub: Omit<HubSource, 'meetings'> = {
   tasks: (q, at, range) => calendarTasks(q, at, range, his(at)),
 
   work: (q, at, range) => listMyWork(q, at.workspaceId, at.zone, range, at.by),
+
+  review: (q, at, range) => listTeamReview(q, at.workspaceId, at.zone, range, at.by),
 
   weeks: async (q, at) => {
     const weeks = await listReviewWeeks(q, at.workspaceId, at.zone, at.now, his(at))

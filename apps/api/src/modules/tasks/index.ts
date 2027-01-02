@@ -4,12 +4,13 @@ import { taskLog } from './log'
 import { tasks } from './tables'
 import { fixedModule } from '../../shell/module'
 import { taskConnections } from './connections'
-import { taskHub } from './hub'
 import { taskLinkable } from './linkable'
 import { openTaskCountSql, parentTaskCountSql } from './queries'
 import { taskRestorable } from './restorable'
 import { taskRoutes } from './routes'
 import { goesWithProject } from './service'
+
+export { taskHub } from './hub'
 
 export const tasksModule = fixedModule({
   id: 'tasks',
@@ -21,7 +22,6 @@ export const tasksModule = fixedModule({
     [PARENT_TASKS_COLUMN]: parentTaskCountSql(),
   },
   goesWithProject,
-  hub: taskHub,
   restorables: () => [taskRestorable],
   texts: textSourceOf({
     type: 'task',

@@ -1,5 +1,5 @@
 import { buildApp } from '../../src/app'
-import { apiModules, type ModuleDeps } from '../../src/modules'
+import { apiModules, hubSource, type ModuleDeps } from '../../src/modules'
 import { parseEnv, type Env } from '../../src/platform/config'
 import type { KeysOf } from '../../src/platform/http/access'
 import type { ObjectStore } from '../../src/platform/storage'
@@ -33,6 +33,7 @@ export async function withApp(
     env,
     db: database.db,
     modules,
+    hub: hubSource,
     ...(clock ? { clock } : {}),
     ...(storage ? { storage } : {}),
     ...(previews ? { previews } : {}),

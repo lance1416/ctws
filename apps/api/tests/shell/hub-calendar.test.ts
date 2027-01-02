@@ -1,6 +1,14 @@
-import type { CalendarEntry, MeetingOccurrence, MyWork, TaskId, WorkspaceId } from '@ctws/contracts'
+import type {
+  CalendarEntry,
+  MeetingOccurrence,
+  hubReviewResponse,
+  MyWork,
+  TaskId,
+  WorkspaceId,
+} from '@ctws/contracts'
 import { describe, expect, it, onTestFinished } from 'vitest'
-import { createMeeting, createTask } from '../helpers/builders'
+import type { z } from 'zod'
+import { createMeeting, createProject, createTask } from '../helpers/builders'
 import { ok, remove, restore } from '../helpers/deletions'
 import { hubWorld, type HubWorld } from '../helpers/hub'
 import { removeMember } from '../helpers/teams'
@@ -24,6 +32,13 @@ const listening = () => {
   const heard = world.wire()
   onTestFinished(heard.stop)
   return heard
+}
+
+/** The two stages that the project is given. */
+const stagesIn = async (at: Person['at'], project: string) => {
+  const named = [{ name: 'First stage' }, { name: 'Second stage' }]
+  const { stages } = await ok(at, 'PUT', `/projects/${project}/stages`, { stages: named })
+  return stages as { id: string; name: string }[]
 }
 
 type At = { workspaceId: WorkspaceId }
@@ -289,6 +304,31 @@ describe('the work of a person in his teams', () => {
     expect(rest).toEqual({ started: [], dropped: [], moved: [] })
   })
 
+  it('has what he started, also when another finished it, and the stage that he gave', async () => {
+    const { ada, bo, at, teams, task } = await start()
+    const begun = await task(ada, teams[0], 'begun')
+    const staged = await task(ada, teams[0], 'staged')
+    const { projectId } = await ok(at(ada, teams[0]), 'GET', `/tasks/${staged}`)
+    const stages = await stagesIn(at(ada, teams[0]), projectId)
+    later(5)
+    await set(bo, begun, 'in_progress')
+    await ok(at(bo, teams[0]), 'PATCH', `/tasks/${staged}`, { stageId: stages[0]!.id })
+    later(5)
+    await set(ada, begun, 'done')
+    const his = await workOf(bo)
+    expect(his.started.map((t) => t.title)).toEqual(['begun'])
+    expect(his.finished).toEqual([])
+    expect(his.moved).toEqual([
+      expect.objectContaining({
+        title: 'staged',
+        status: 'todo',
+        fromStatus: null,
+        stage: { from: null, to: stages[0]!.name },
+      }),
+    ])
+    expect(await listsOf(ada)).toEqual({ ...NOTHING, finished: ['begun'] })
+  })
+
   it('is on the day it was where the reader is', async () => {
     const { ada, bo, teams, task } = await start({ zoneOfBo: 'America/Vancouver' })
     const id = await task(ada, teams[0], 'done')
@@ -340,5 +380,141 @@ describe('the work of a person in his teams', () => {
       (own.weeks as object[]).map((w) => ({ ...w, workspaceId: bo.home })),
     )
     expect(heard.two()).toEqual([])
+  })
+  it('puts a finish on the edge of a week in the week of the reader', async () => {
+    const { ada, bo, teams, task } = await start({ zoneOfBo: 'America/Vancouver' })
+    const ids = [await task(ada, teams[0], 'of Ada'), await task(ada, teams[0], 'of Bo')]
+    // Monday in UTC, and still Sunday in Vancouver.
+    now = new Date('2026-11-02T05:00:00Z')
+    await set(ada, ids[0]!, 'done')
+    await set(bo, ids[1]!, 'done')
+    const weeksOf = async (who: Person) =>
+      (await ok(who.at, 'GET', '/hub/weeks')).weeks
+        .filter((w: At) => w.workspaceId === teams[0])
+        .map((w: { from: string; finished: number }) => [w.from, w.finished])
+    expect(await weeksOf(ada)).toEqual([['2026-11-02', 1]])
+    expect(await weeksOf(bo)).toEqual([['2026-10-26', 1]])
+  })
+})
+
+describe('the review of a week', () => {
+  const WEEK = { from: '2026-10-19', to: '2026-10-25' }
+  const reviewOf = (who: Person, { from, to } = WEEK) =>
+    ok<HubReview>(who.at, 'GET', `/hub/review?from=${from}&to=${to}`)
+  type HubReview = z.infer<typeof hubReviewResponse>
+
+  it('says of each project of his teams whether anybody moved it, and what he finished', async () => {
+    const { ada, bo, at, teams, task } = await start()
+    const team = at(ada, teams[0])
+    const made = (name: string) => createProject(team, name)
+    const [still, staged, byBo, archived] = [
+      await made('Still'),
+      await made('Staged'),
+      await made('By Bo'),
+      await made('Archived'),
+    ]
+    await createTask(team, still, 'made this week')
+    const inStage = await createTask(team, staged, 'in a stage')
+    const ofBo = await createTask(team, byBo, 'of Bo')
+    const gone = await createTask(team, archived, 'in the archived')
+    const mine = await task(ada, teams[1], 'mine')
+    later(5)
+    const stages = await stagesIn(team, staged)
+    await ok(team, 'PATCH', `/tasks/${inStage}`, { stageId: stages[0]!.id })
+    for (const id of [ofBo, gone])
+      await ok(at(bo, teams[0]), 'PATCH', `/tasks/${id}`, { status: 'done' })
+    await ok(at(ada, teams[1]), 'PATCH', `/tasks/${mine}`, { status: 'done' })
+    await ok(team, 'PATCH', `/projects/${archived}`, { archived: true })
+    const heard = listening()
+    const said = async (who: Person, week = WEEK) =>
+      (await reviewOf(who, week)).projects
+        .filter((p) => !p.isInbox)
+        .map((p) => [p.name, p.moved, p.finished])
+    // A stage is no movement of a project, as in the review of the private ones.
+    expect(await said(ada)).toEqual([
+      ['Still', false, 0],
+      ['Staged', false, 0],
+      ['By Bo', true, 0],
+      ['Project', true, 1],
+    ])
+    expect(await said(bo)).toEqual([
+      ['Still', false, 0],
+      ['Staged', false, 0],
+      ['By Bo', true, 1],
+      ['Project', true, 0],
+    ])
+    const none = (await said(ada, { from: '2026-10-12', to: '2026-10-18' })).map(([, ...p]) => p)
+    expect(none).toEqual([0, 0, 0, 0].map((n) => [false, n]))
+    const { projects } = await reviewOf(ada)
+    const own = (await ok(team, 'GET', '/projects')).projects.find(
+      (p: { id: string }) => p.id === byBo,
+    )
+    expect(projects.find((p) => p.id === byBo)).toMatchObject({
+      workspaceId: teams[0],
+      initials: own.initials,
+      color: own.color,
+    })
+    expect(projects.filter((p) => p.isInbox)).toHaveLength(2)
+    // What he did in the archived one stands in the list of what he finished.
+    const { finished } = await ok(bo.at, 'GET', `/hub/finished?from=${WEEK.from}&to=${WEEK.to}`)
+    expect(finished.map((t: { title: string }) => t.title).sort()).toEqual([
+      'in the archived',
+      'of Bo',
+    ])
+    expect(heard.two()).toEqual([])
+  })
+
+  it('has each stage he gave, newest first, of a task finished since too', async () => {
+    const { ada, bo, at, teams } = await start()
+    const team = at(ada, teams[0])
+    const project = await createProject(team, 'Staged')
+    const [one, two] = await stagesIn(team, project)
+    const id = await createTask(team, project, 'task')
+    const give = (who: Person, stageId: string) =>
+      ok(at(who, teams[0]), 'PATCH', `/tasks/${id}`, { stageId })
+    later(5)
+    await give(ada, one!.id)
+    later(5)
+    await give(bo, two!.id)
+    later(5)
+    await give(ada, one!.id)
+    later(5)
+    await ok(team, 'PATCH', `/tasks/${id}`, { status: 'done' })
+    const moved = (await reviewOf(ada)).stagesMoved
+    expect(moved.map((s) => [s.title, s.to, s.at, s.workspaceId])).toEqual([
+      ['task', one!.name, '2026-10-22T09:15:00.000000Z', teams[0]],
+      ['task', one!.name, '2026-10-22T09:05:00.000000Z', teams[0]],
+    ])
+    expect((await reviewOf(bo)).stagesMoved.map((s) => s.to)).toEqual([two!.name])
+  })
+
+  it('counts the meetings he takes part in that have begun, and those with notes', async () => {
+    const { ada, bo, at, teams } = await start()
+    const team = at(ada, teams[0])
+    const meet = async (title: string, startsLocal: string, members: 'team' | string[]) => {
+      const { meetingId } = await createMeeting(team, {
+        title,
+        startsLocal,
+        members: members as never,
+      })
+      const anchor = { type: 'meeting', id: meetingId, occurrenceId: startsLocal }
+      for (const body of ['One.', 'Two.']) await ok(team, 'POST', '/notes', { body, anchor })
+    }
+    await meet('whole team', '2026-10-20T09:00', 'team')
+    await meet('of Bo', '2026-10-21T09:00', [bo.id])
+    await meet('later today', '2026-10-22T15:00', 'team')
+    await createMeeting(team, {
+      title: 'without notes',
+      startsLocal: '2026-10-22T08:00',
+      members: 'team',
+    })
+    // A private one is of his own workspace, which counts it itself.
+    await createMeeting(ada.at, { title: 'mine', startsLocal: '2026-10-20T09:00' })
+    const counts = async (who: Person) => {
+      const { meetingsHeld, meetingsWithNotes } = await reviewOf(who)
+      return [meetingsHeld, meetingsWithNotes]
+    }
+    expect(await counts(ada)).toEqual([2, 1])
+    expect(await counts(bo)).toEqual([3, 2])
   })
 })

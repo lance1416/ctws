@@ -1,5 +1,5 @@
 import { buildApp } from './app'
-import { apiModules } from './modules'
+import { apiModules, hubSource } from './modules'
 import { endSplitSeries } from './modules/meetings'
 import { closeDb, createDb, REQUEST_LIMITS } from './platform/db/client'
 import { holdInUse } from './platform/db/inUse'
@@ -23,6 +23,7 @@ const app = await buildApp({
   env,
   db,
   modules: apiModules(process.env),
+  hub: hubSource,
   storage: storage ? s3Store(storage) : null,
   previews: env.linkCards && fetches ? outsidePreviewer() : null,
   // Not LINK_CARDS: a person presses for each, and the server visits nothing by itself.

@@ -3,7 +3,7 @@ import { sql } from 'drizzle-orm'
 import { Client } from 'pg'
 import { afterEach, describe, expect, it } from 'vitest'
 import { buildApp } from '../../src/app'
-import { apiModules } from '../../src/modules'
+import { apiModules, hubSource } from '../../src/modules'
 import { parseEnv } from '../../src/platform/config'
 import { closeDb, createDb, type Limits } from '../../src/platform/db/client'
 import { withDatabase } from '../helpers/db'
@@ -74,7 +74,7 @@ async function setup() {
     await closeDb(db)
   })
   const env = { ...parseEnv({ DATABASE_URL: proxy.url }), authRegistration: 'open' as const }
-  const app = await buildApp({ env, db, modules: apiModules({}) })
+  const app = await buildApp({ env, db, modules: apiModules({}), hub: hubSource })
   await app.ready()
   cleanups.push(() => app.close())
   const registered = await app.inject({

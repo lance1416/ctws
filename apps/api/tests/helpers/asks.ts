@@ -315,6 +315,7 @@ export const ASKS: Record<Name, (theirs: Ids, mine: Ids) => readonly Ask[]> = {
   'hub.calendar': () => [{ query: WINDOW }],
   'hub.reminders': () => [{}],
   'hub.finished': () => [{ query: WINDOW }],
+  'hub.review': () => [{ query: WINDOW }],
   'hub.weeks': () => [{}],
   'cities.search': () => [{ query: { q: 'Oxford' } }],
 

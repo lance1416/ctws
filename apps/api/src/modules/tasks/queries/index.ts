@@ -7,7 +7,7 @@ export { BOARD_TX, projectBoard } from './list'
 export { listProjectMovement } from './movement'
 export { listAllTasks } from './all'
 export { givenAt, listReady, type ReadyTask } from './ready'
-export { listReview, listReviewWeeks } from './review'
+export { listReview, listReviewWeeks, listTeamReview } from './review'
 export {
   getTask,
   lockTask,

@@ -207,7 +207,7 @@ export type RollupResponse = z.infer<typeof rollupResponse>
  * many are done, how many count (neither in the backlog nor cancelled), and how many wait in the
  * backlog.
  */
-const childCounts = z.object({
+export const childCounts = z.object({
   done: z.number().int().min(0),
   counted: z.number().int().min(0),
   backlog: z.number().int().min(0),
@@ -321,6 +321,16 @@ const reviewTask = z.object({
   parent: z.object({ id: taskId, title: z.string() }).nullable(),
 })
 
+/** A task was given a stage. */
+export const stageMove = z.object({
+  taskId,
+  title: z.string(),
+  projectId,
+  projectName: z.string(),
+  to: z.string(),
+  at: instant,
+})
+
 export const reviewResponse = z.object({
   /** The window's own bounds, as days in the account's zone. */
   from: calendarDate,
@@ -338,16 +348,7 @@ export const reviewResponse = z.object({
     }),
   ),
   /** The nodes whose stage changed in the window, newest first. */
-  stagesMoved: z.array(
-    z.object({
-      taskId,
-      title: z.string(),
-      projectId,
-      projectName: z.string(),
-      to: z.string(),
-      at: instant,
-    }),
-  ),
+  stagesMoved: z.array(stageMove),
 })
 export type ReviewResponse = z.infer<typeof reviewResponse>
 

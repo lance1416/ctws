@@ -429,9 +429,23 @@ export async function occurrencesBegun(
   q: Queryable,
   whose: Whose,
   window: Window,
+  /** Only those that this person takes part in. */
+  userId?: UserId,
 ): Promise<number> {
   const series = await hydrate(q, whose, await selectSeries(q, whose.workspaceId, window))
-  return series
+  return (userId ? series.filter(takesPart(userId)) : series)
     .flatMap((s) => expand(s, window))
     .filter((o) => o.startsAt >= window.from && o.startsAt < window.to).length
+}
+
+/** Which of these meetings are for the whole team; one that is deleted is not in the answer. */
+export async function wholeTeamOf(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  ids: readonly MeetingId[],
+): Promise<{ id: MeetingId; wholeTeam: boolean }[]> {
+  return q
+    .select({ id: meetings.id, wholeTeam: meetings.wholeTeam })
+    .from(meetings)
+    .where(within(scoped(meetings, workspaceId), sql`${meetings.id} = ${anyOf(ids)}`))
 }

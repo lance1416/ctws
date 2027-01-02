@@ -1,6 +1,8 @@
 import type { TaskId, TodayTaskResponse, WorkspaceId } from '@ctws/contracts'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import type { Queryable } from '../../src/platform/db/client'
+import { fromEach } from '../../src/shell/hub/join'
 import { workspaces } from '../../src/shell/auth/tables'
 import * as membership from '../../src/shell/auth/membership'
 import { createProject, createTask } from '../helpers/builders'
@@ -101,7 +103,9 @@ describe('today of a person', () => {
     for (const list of ['today', 'ready'] as const) {
       const { tasks } = await ok(cy.at, 'GET', `/tasks?view=${list}`)
       expect(tasks.length).toBeGreaterThan(3)
-      const own = (tasks as object[]).map((t) => ({ ...t, workspaceId: cy.home }))
+      // Only the hub may have a parent in Ready, so only there each says whether it is one.
+      const more = { workspaceId: cy.home, ...(list === 'ready' && { children: null }) }
+      const own = (tasks as object[]).map((t) => ({ ...t, ...more }))
       expect(await rows(cy, list), list).toEqual(own)
     }
   })
@@ -159,19 +163,42 @@ describe('ready to start', () => {
     const blocked = await task(ada, teams[0], 'blocked', mine)
     await ok(team, 'PUT', `/tasks/${blocked}/dependencies/${await task(ada, teams[0], 'first')}`)
     const later = await task(ada, teams[0], 'in the backlog', { ...mine, status: 'backlog' })
+    const planned = await task(ada, teams[0], 'another day', { ...mine, scheduledOn: '2026-10-30' })
+    const parent = await task(ada, teams[0], 'parent', mine)
+    const { projectId } = await ok(team, 'GET', `/tasks/${parent}`)
+    await createTask(team, projectId, 'child', parent)
+    await createTask(team, projectId, 'done child', parent, { status: 'done' })
     await task(ada, teams[0], 'done', { ...mine, status: 'done' })
-    await task(ada, teams[0], 'another day', { ...mine, scheduledOn: '2026-10-30' })
-    expect((await titles(bo, 'ready')).sort()).toEqual([
-      'blocked',
-      'in the backlog',
-      'in the inbox',
+    const found = await ok<{ tasks: (Row & Pick<TodayTaskResponse, 'children'>)[] }>(
+      bo.at,
+      'GET',
+      '/hub/ready',
+    )
+    const said = found.tasks.map((t) => [t.title, t.isNewToMe, t.scheduledOn, t.children])
+    expect(said.sort()).toEqual([
+      ['another day', true, '2026-10-30', null],
+      ['blocked', true, null, null],
+      ['in the backlog', true, null, null],
+      ['in the inbox', true, null, null],
+      ['parent', true, null, { done: 1, counted: 2, backlog: 0 }],
     ])
-    for (const id of [inInbox, blocked, later])
+    for (const id of [inInbox, blocked, later, planned, parent])
       await ok(at(bo, teams[0]), 'POST', `/tasks/${id}/seen`)
     expect(await titles(bo, 'ready')).toEqual(['in the inbox'])
     // The page of the team says what it said.
     const own = await ok(at(bo, teams[0]), 'GET', '/tasks?view=ready&person=me')
     expect(own.tasks).toEqual([])
+  })
+
+  it('has a new one in progress once in all: a leaf in Today, a parent here', async () => {
+    const { ada, bo, at, teams, task } = await start()
+    const mine = { assigneeId: bo.id }
+    await task(ada, teams[0], 'leaf', { ...mine, status: 'in_progress' })
+    const parent = await task(ada, teams[0], 'parent', mine)
+    const { projectId } = await ok(at(ada, teams[0]), 'GET', `/tasks/${parent}`)
+    await createTask(at(ada, teams[0]), projectId, 'child', parent, { status: 'in_progress' })
+    expect(await titles(bo, 'today')).toEqual(['leaf'])
+    expect(await titles(bo, 'ready')).toEqual(['parent'])
   })
 })
 
@@ -234,6 +261,36 @@ describe('a team that is no more his', () => {
   })
 })
 
+describe('the reads behind one page', () => {
+  it('take three connections at most, however much the page asks at once', async () => {
+    const { root, ada } = await start()
+    for (const name of ['Third', 'Fourth', 'Fifth']) await makeTeam(root, root, name)
+    let busy = 0
+    let most = 0
+    const transaction = root.db.transaction.bind(root.db)
+    const counted: typeof transaction = async (...asked) => {
+      most = Math.max(most, (busy += 1))
+      return transaction(...asked).finally(() => (busy -= 1))
+    }
+    vi.spyOn(root.db, 'transaction').mockImplementation(counted as never)
+    const window = `from=${TODAY}&to=${TODAY}`
+    const paths = ['today', 'ready', 'reminders', `calendar?${window}`, `review?${window}`]
+    await Promise.all(paths.map((path) => ok(ada.at, 'GET', `/hub/${path}`)))
+    expect([most, busy]).toEqual([3, 0])
+  })
+
+  it('run without JIT, which stays as it was for every other', async () => {
+    const { root, ada } = await start()
+    const jit = async (q: Queryable) =>
+      (await q.execute<{ jit: string }>(sql`show jit`)).rows[0]!.jit
+    const before = await jit(root.db)
+    const home = { workspaceId: ada.home, isTeam: false, zone: 'UTC', by: ada.id, now: NOW }
+    const asker = { home, account: { id: ada.id, homeId: ada.home }, teamsOn: true }
+    expect(await fromEach(root.db, asker, jit)).toEqual(['off', 'off', 'off'])
+    expect(await jit(root.db)).toBe(before)
+  })
+})
+
 it('does not answer on the page of a team', async () => {
   const { ada, at, teams } = await start()
   for (const path of [
@@ -242,6 +299,7 @@ it('does not answer on the page of a team', async () => {
     'reminders',
     'weeks',
     `calendar?from=${TODAY}&to=${TODAY}`,
+    `review?from=${TODAY}&to=${TODAY}`,
     `finished?from=${TODAY}&to=${TODAY}`,
   ]) {
     expect((await send(at(ada, teams[0]), 'GET', `/hub/${path}`)).statusCode, path).toBe(403)
