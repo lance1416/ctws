@@ -357,7 +357,7 @@ describe('a dump', () => {
         out,
         tool: broken,
       }),
-    ).rejects.toThrow(/pg_dump failed.*no matching tables/s)
+    ).rejects.toThrow(/^pg_dump failed.*no matching tables/s)
     await expect(check(Readable.from([Buffer.concat(chunks)]), PASSPHRASE, known)).rejects.toThrow()
   })
 
@@ -381,6 +381,50 @@ describe('a dump', () => {
         tool,
       }),
     ).rejects.toThrow('no space left')
+  })
+
+  /** Time for an error nobody listens for to surface, which fails the run. */
+  const afterwards = () => new Promise((resolve) => setTimeout(resolve, 100))
+
+  it('gives one error when the output fails while a part is being written', async () => {
+    // Takes nothing for a while, so that everything before it is full, and then fails.
+    const out = new Writable({
+      write: (_chunk, _enc, done) => void setTimeout(done, 500, new Error('no space left')),
+    })
+    // Each piece fills a part of the database, so the second waits to be taken.
+    const sql = [1, 2, 3].map(() => randomBytes(4 * 1024 * 1024))
+    await expect(
+      writeArchive(out, PASSPHRASE, (archive) => archive.database(Readable.from(sql))),
+    ).rejects.toThrow('The dump could not be written: no space left')
+    await afterwards()
+  })
+
+  it('stops pg_dump at once when the output fails', async () => {
+    const ctx = await instance()
+    // One that has said a little and then says nothing, as while it waits for a lock.
+    const program = "process.stdout.write('-- begun\\n'); setInterval(() => {}, 1000)"
+    let begun!: (child: ReturnType<StartTool>) => void
+    const started = new Promise<ReturnType<StartTool>>((resolve) => (begun = resolve))
+    const out = new Writable({
+      write: (_chunk, _enc, done) => void started.then(() => done(new Error('no space left'))),
+    })
+    const dumping = dump({
+      databaseUrl: ctx.env.databaseUrl,
+      store: null,
+      passphrase: PASSPHRASE,
+      version: 'dev',
+      commit: undefined,
+      out,
+      tool: () => {
+        const child = spawn(process.execPath, ['-e', program])
+        cleanups.push(async () => child.kill('SIGKILL'))
+        begun(child)
+        return child
+      },
+    })
+    await expect(dumping).rejects.toThrow('no space left')
+    const child = await started
+    await expect.poll(() => child.signalCode, { timeout: 5000 }).toBe('SIGTERM')
   })
 })
 

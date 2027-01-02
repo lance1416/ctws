@@ -48,8 +48,9 @@ export async function dump(opts: DumpOptions): Promise<{ manifest: Manifest; mis
     }
 
     let missing = store ? 0 : files.rows.length
-    await writeArchive(opts.out, opts.passphrase, async (archive) => {
+    await writeArchive(opts.out, opts.passphrase, async (archive, stopped) => {
       await archive.manifest(manifest)
+      stopped.throwIfAborted()
       const child = tool(
         'pg_dump',
         [
@@ -63,6 +64,8 @@ export async function dump(opts: DumpOptions): Promise<{ manifest: Manifest; mis
         opts.databaseUrl,
       )
       const done = ended('pg_dump', child)
+      // It may be saying nothing for a while, and would not learn that nobody reads it.
+      stopped.addEventListener('abort', () => child.kill())
       try {
         await Promise.all([archive.database(child.stdout), done])
       } finally {
