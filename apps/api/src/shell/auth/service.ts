@@ -9,13 +9,13 @@ import {
 } from '@ctws/contracts'
 import { newId } from '../../platform/db/ids'
 import { and, asc, eq, isNull, sql } from 'drizzle-orm'
-import type { Db, Queryable } from '../../platform/db/client'
+import type { Db, Queryable, Tx } from '../../platform/db/client'
 import { LOCKS, lockFor } from '../../platform/db/locks'
 import { isUniqueViolation } from '../../platform/db/sql'
 import { createInbox } from '../projects/service'
 import { EmailTakenError, RegistrationClosedError } from './errors'
 import { hashPassword, verifyPassword } from './password'
-import { users, workspaceMembers, workspaces } from './tables'
+import { passwordResets, users, workspaceMembers, workspaces } from './tables'
 
 /** Whether `register` would take a new account now: always when open, the first one when closed. */
 export async function registrationOpen(db: Queryable, mode: 'open' | 'closed'): Promise<boolean> {
@@ -91,7 +91,7 @@ export async function authenticate(
   db: Queryable,
   email: string,
   password: string,
-): Promise<{ userId: UserId } | null> {
+): Promise<{ userId: UserId; passwordHash: string } | null> {
   const [row] = await db
     .select({ id: users.id, passwordHash: users.passwordHash })
     .from(users)
@@ -101,7 +101,8 @@ export async function authenticate(
     await verifyPassword(await getDummyHash(), password)
     return null
   }
-  return (await verifyPassword(row.passwordHash, password)) ? { userId: row.id } : null
+  const { id: userId, passwordHash } = row
+  return (await verifyPassword(passwordHash, password)) ? { userId, passwordHash } : null
 }
 
 /** An account as a request acts for it: who, in which workspace, with which roles. */
@@ -225,22 +226,28 @@ export async function passwordChangedAt(db: Queryable, userId: UserId): Promise<
   return row?.at ?? null
 }
 
-/** A new password, given the current one; false, and nothing changed, when that is not it. */
+/**
+ * A new password, given the current one; false, and nothing changed, when that is not it, or is
+ * not any more once it was checked. A link to set another ends with it.
+ */
 export async function changePassword(
-  db: Queryable,
+  tx: Tx,
   userId: UserId,
   { current, next }: { current: string; next: string },
   now: Date,
 ): Promise<boolean> {
-  const [row] = await db
+  const [row] = await tx
     .select({ passwordHash: users.passwordHash })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1)
   if (!row || !(await verifyPassword(row.passwordHash, current))) return false
-  await db
+  const changed = await tx
     .update(users)
     .set({ passwordHash: await hashPassword(next), passwordChangedAt: now })
-    .where(eq(users.id, userId))
+    .where(and(eq(users.id, userId), eq(users.passwordHash, row.passwordHash)))
+    .returning({ id: users.id })
+  if (changed.length === 0) return false
+  await tx.delete(passwordResets).where(eq(passwordResets.userId, userId))
   return true
 }

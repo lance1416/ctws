@@ -269,6 +269,107 @@ describe('a link that does not work', () => {
   })
 })
 
+describe('a link that was not used', () => {
+  it('ends when the person changes the password', async () => {
+    const t = await setup()
+    const [owens, meis] = [await t.tokenFor(t.owen.id), await t.tokenFor(t.mei.id)]
+    const change = (current: string) =>
+      t.post('/auth/password', { current, next: NEW }, t.owen.cookie)
+    expect((await change('not the password')).statusCode).toBe(403)
+    expect((await t.look(owens)).statusCode).toBe(204)
+    expect((await change(OLD)).statusCode).toBe(204)
+    expect([await t.look(owens), await t.look(meis)].map((r) => r.statusCode)).toEqual([404, 204])
+  })
+
+  it('ends when the account is disabled, also when it is enabled again', async () => {
+    const t = await setup()
+    const [owens, meis] = [await t.tokenFor(t.owen.id), await t.tokenFor(t.mei.id)]
+    for (const disabled of [true, false]) {
+      const res = await t.app.inject({
+        method: 'PATCH',
+        url: `/api/v1/admin/users/${t.owen.id}`,
+        headers: { ...headers, cookie: t.admin.cookie },
+        payload: { disabled },
+      })
+      expect(res.statusCode, res.body).toBe(200)
+    }
+    expect([await t.look(owens), await t.look(meis)].map((r) => r.statusCode)).toEqual([404, 204])
+  })
+})
+
+/**
+ * Each `late` request reads the old password while the new one is being set, and goes on when it
+ * is. The first is held at the last thing it does, the end of a session that the test has locked.
+ */
+describe('what was asked with the old password while a new one is set', () => {
+  async function during<A, B>(
+    t: Awaited<ReturnType<typeof setup>>,
+    first: () => Promise<A>,
+    late: () => Promise<B>,
+  ): Promise<[A, B]> {
+    const waiting = async () =>
+      (
+        await t.db.execute(sql`select 1 from pg_stat_activity
+          where datname = current_database() and wait_event_type = 'Lock'`)
+      ).rows.length
+    const sent = await t.db.transaction(async (tx) => {
+      await tx.execute(sql`select 1 from sessions where user_id = ${t.owen.id} for update`)
+      const one = first()
+      await vi.waitFor(async () => expect(await waiting()).toBe(1), 10_000)
+      let isDone = false
+      const other = late().finally(() => (isDone = true))
+      // It waits too, or it is over already, which is what must not be.
+      await vi.waitFor(async () => expect(isDone || (await waiting()) === 2).toBe(true), 10_000)
+      return [one, other] as const
+    })
+    return Promise.all(sent)
+  }
+
+  const sessionsOf = async (t: Awaited<ReturnType<typeof setup>>) =>
+    (await t.db.execute(sql`select 1 from sessions where user_id = ${t.owen.id}`)).rows.length
+
+  it('is no sign-in, when a link sets it', async () => {
+    const t = await setup()
+    const token = await t.tokenFor(t.owen.id)
+    const [reset, signIn] = await during(
+      t,
+      () => t.reset(token),
+      () => t.signIn(t.owen.email, OLD),
+    )
+    expect([reset.statusCode, signIn.statusCode]).toEqual([204, 401])
+    expect(signIn.json().type).toBe('urn:ctws:problem:invalid-credentials')
+    expect(signIn.headers['set-cookie']).toBeUndefined()
+    expect(await sessionsOf(t)).toBe(0)
+  })
+
+  it('is no sign-in, when the person changes it', async () => {
+    const t = await setup()
+    const here = t.cookieOf(await t.signIn(t.owen.email, OLD))
+    const [change, signIn] = await during(
+      t,
+      () => t.post('/auth/password', { current: OLD, next: NEW }, here),
+      () => t.signIn(t.owen.email, OLD),
+    )
+    expect([change.statusCode, signIn.statusCode]).toEqual([204, 401])
+    expect(await sessionsOf(t)).toBe(1)
+    expect(await t.isSignedIn(here)).toBe(true)
+  })
+
+  it('does not change the password that a link sets', async () => {
+    const t = await setup()
+    const token = await t.tokenFor(t.owen.id)
+    const other = { current: OLD, next: 'of somebody else' }
+    const [reset, change] = await during(
+      t,
+      () => t.reset(token),
+      () => t.post('/auth/password', other, t.owen.cookie),
+    )
+    expect([reset.statusCode, change.statusCode]).toEqual([204, 403])
+    expect((await t.signIn(t.owen.email, other.next)).statusCode).toBe(401)
+    expect((await t.signIn(t.owen.email, NEW)).statusCode).toBe(200)
+  })
+})
+
 describe('whoever tries links', () => {
   it.each(['look', 'reset'] as const)('may ask about one 20 times a minute: %s', async (ask) => {
     const t = await setup()

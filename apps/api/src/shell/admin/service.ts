@@ -4,7 +4,7 @@ import type { Db, Queryable } from '../../platform/db/client'
 import { LOCKS, lockFor } from '../../platform/db/locks'
 import { instant } from '../../platform/db/time'
 import { isoOrNull } from '../../platform/values'
-import { sessions, users } from '../auth/tables'
+import { passwordResets, sessions, users } from '../auth/tables'
 import { LastAdminError } from './errors'
 import { type Page, type PageAsked, pageOf, spanOf } from '../../platform/db/page'
 import { NotFound } from '../../platform/errors'
@@ -73,8 +73,11 @@ export async function updateUser(
     if (!updated) throw new NotFound('User')
 
     // Same transaction as the disable, so there is no window where the account is disabled
-    // but a session still exists.
-    if (patch.disabled === true) await tx.delete(sessions).where(eq(sessions.userId, id))
+    // but a session still exists. A link to set a password would work again once it is enabled.
+    if (patch.disabled === true) {
+      await tx.delete(sessions).where(eq(sessions.userId, id))
+      await tx.delete(passwordResets).where(eq(passwordResets.userId, id))
+    }
 
     // Mutate first, then assert: the check sees the post-change state. Throwing rolls it all back.
     const remaining = await tx

@@ -1,7 +1,7 @@
 import { DAY_MS, type UserId } from '@ctws/contracts'
 import { and, eq, gt, isNull, lt, ne } from 'drizzle-orm'
 import { v4 as uuidv4 } from 'uuid'
-import type { Queryable } from '../../platform/db/client'
+import type { Db, Queryable } from '../../platform/db/client'
 import { digest, newToken } from '../../platform/token'
 import { type Account, ACCOUNT, atHome, HOME_FIRST, IS_HOME } from './service'
 import { sessions, users, workspaceMembers, workspaces } from './tables'
@@ -30,6 +30,22 @@ export async function createSession(
     lastSeenAt: now,
   })
   return { token, expiresAt }
+}
+
+/**
+ * A session for who gave the password that `passwordHash` is of; null when another was set since.
+ * The account's row is held, so that whoever sets one waits, and then ends this session too.
+ */
+export function createSessionIfUnchanged(
+  db: Db,
+  { userId, passwordHash }: { userId: UserId; passwordHash: string },
+  window: Window,
+): Promise<{ token: string; expiresAt: Date } | null> {
+  return db.transaction(async (tx) => {
+    const unchanged = and(eq(users.id, userId), eq(users.passwordHash, passwordHash))
+    const [user] = await tx.select({ id: users.id }).from(users).where(unchanged).for('share')
+    return user ? createSession(tx, userId, window) : null
+  })
 }
 
 /**

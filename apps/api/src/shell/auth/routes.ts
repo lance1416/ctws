@@ -18,7 +18,12 @@ import {
 } from './service'
 import { profileOf, setProfile } from './profile'
 import { checkResetLink, resetPassword } from './reset'
-import { createSession, revokeOtherSessions, revokeSession } from './session'
+import {
+  createSession,
+  createSessionIfUnchanged,
+  revokeOtherSessions,
+  revokeSession,
+} from './session'
 import { migrationPending } from '../migration'
 import type { Account } from './service'
 
@@ -67,10 +72,11 @@ export const publicAuthRoutes: FastifyPluginAsyncZod = async (app) => {
         const user = await loadAccount(db, result.userId)
         if (!user) throw new InvalidCredentialsError()
 
-        const session = await createSession(db, result.userId, {
+        const session = await createSessionIfUnchanged(db, result, {
           ttlDays: env.sessionTtlDays,
           now: app.clock(),
         })
+        if (!session) throw new InvalidCredentialsError()
         setSessionCookie(reply, env, session.token, session.expiresAt)
         return user
       },
@@ -126,11 +132,13 @@ export const sessionRoutes: FastifyPluginAsyncZod = async (app) => {
       api.auth.changePassword,
       async (req) => {
         const account = currentUser(req)
-        if (!(await changePassword(app.db, account.id, req.body, app.clock())))
-          throw new WrongPasswordError()
-        // Anyone signed in elsewhere with the old one is signed out; this session stays.
-        const token = req.cookies[SESSION_COOKIE]
-        if (token) await revokeOtherSessions(app.db, account.id, token)
+        await app.db.transaction(async (tx) => {
+          if (!(await changePassword(tx, account.id, req.body, app.clock())))
+            throw new WrongPasswordError()
+          // Anyone signed in elsewhere with the old one is signed out; this session stays.
+          const token = req.cookies[SESSION_COOKIE]
+          if (token) await revokeOtherSessions(tx, account.id, token)
+        })
       },
       passwordLimit,
     ),
