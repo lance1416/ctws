@@ -1,6 +1,6 @@
-import type { Team } from '@ctws/contracts'
+import type { ProjectColor, Team } from '@ctws/contracts'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useValueInPlace } from '../../platform/forms/useValueInPlace'
 import { ValueBox } from '../../platform/forms/ValueBox'
 import { Block } from '../../platform/ui/Block'
@@ -17,6 +17,7 @@ import { updateTeam } from './api'
 export function TeamDetails({ team }: { team: Team }) {
   const name = useTeamValue(team, 'name', 'Renamed')
   const color = useTeamValue(team, 'color', 'Colour changed')
+  const resting = useRestingChoice<ProjectColor>(color.save)
   const [isEditing, setEditing] = useState(false)
   const [isNameless, setNameless] = useState(false)
   // Its box gone by the keyboard, the focus goes back to the name.
@@ -28,7 +29,11 @@ export function TeamDetails({ team }: { team: Team }) {
     row.current?.querySelector<HTMLElement>('[data-change]')?.focus()
   }, [isEditing])
   return (
-    <Block badge={{ icon: TeamDetailsIcon, tint: 'text-muted' }} title="Team">
+    <Block
+      badge={{ icon: TeamDetailsIcon, tint: 'text-muted' }}
+      title="Team"
+      className="max-lg:rounded-phone"
+    >
       <div className="divide-y divide-line lg:[--value-label:8.5rem]">
         <div ref={row} className="py-1.5 pr-1.5 pl-3">
           <ValueRow
@@ -73,9 +78,13 @@ export function TeamDetails({ team }: { team: Team }) {
             Colour
           </span>
           <div className="flex flex-wrap items-center gap-2 lg:pl-2.5">
-            <fieldset>
+            <fieldset
+              onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget)) resting.settle()
+              }}
+            >
               <legend className="sr-only">Colour</legend>
-              <ColourSwatches color={color.shown} onPick={(next) => color.save(next)} />
+              <ColourSwatches color={resting.at ?? color.shown} onPick={resting.pick} />
             </fieldset>
             <Saving shown={color.saving} />
           </div>
@@ -92,6 +101,30 @@ export function TeamDetails({ team }: { team: Team }) {
       </div>
     </Block>
   )
+}
+
+/** How long a choice stays where it is before it is meant. */
+const RESTS_MS = 500
+
+/**
+ * The arrow keys pass over every choice on the way to one: it is shown at each and saved once,
+ * where they stop, or where they are when it is left.
+ */
+function useRestingChoice<T>(save: (choice: T) => void) {
+  const [at, setAt] = useState<T | null>(null)
+  const settle = () => {
+    if (at === null) return
+    setAt(null)
+    save(at)
+  }
+  const rested = useEffectEvent(settle)
+  useEffect(() => {
+    if (at === null) return
+    const timer = setTimeout(() => rested(), RESTS_MS)
+    return () => clearTimeout(timer)
+  }, [at])
+  useEffect(() => () => rested(), [])
+  return { at, pick: (choice: T) => setAt(() => choice), settle }
 }
 
 /** One value of a team, saved at once, and said at the foot with Undo. */

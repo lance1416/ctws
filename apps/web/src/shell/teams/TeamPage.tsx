@@ -51,7 +51,7 @@ function BackToTeams() {
   const to = settingsPath('teams')
   if (phone) return <PhoneBackTo to={to} label="Teams" />
   return (
-    <Link to={to} className="-ml-0.5 flex items-center gap-1 self-start text-ui text-task-t">
+    <Link to={to} className="mb-1.5 -ml-0.5 flex items-center gap-1 self-start text-ui text-task-t">
       <BackIcon size={14} aria-hidden="true" />
       Teams
     </Link>

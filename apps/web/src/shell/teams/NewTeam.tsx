@@ -1,10 +1,10 @@
 import type { MeResponse, ProjectColor } from '@ctws/contracts'
 import { leastUsedColor } from '@ctws/core'
 import { cityOf } from '@ctws/core/clock'
-import { useMutation } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useId, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { formError } from '../../platform/forms/useKeptForm'
+import { useFormSave, useOpenedForm } from '../../platform/forms/useKeptForm'
 import { useWrongFields } from '../../platform/forms/useWrongFields'
 import { BottomSheet } from '../../platform/ui/BottomSheet'
 import { Button } from '../../platform/ui/Button'
@@ -19,6 +19,10 @@ import { createTeam } from './api'
 
 const TITLE = 'New team'
 
+/** The colour is the one the account has least of until one is picked (`null`). */
+type Draft = { name: string; yourName: string; color: ProjectColor | null }
+const EMPTY: Draft = { name: '', yourName: '', color: null }
+
 /**
  * A new team: its name and its colour, and the person's own name while the account has none, which
  * the others are to see. Made, its page opens.
@@ -27,11 +31,12 @@ export function NewTeam({ me, onClose }: { me: MeResponse; onClose: () => void }
   const phone = usePhone()
   const navigate = useNavigate()
   const ids = useId()
-  const [name, setName] = useState('')
-  const [yourName, setYourName] = useState('')
-  const [color, setColor] = useState<ProjectColor>(() =>
-    leastUsedColor(me.teams.map((t) => t.color)),
-  )
+  const qc = useQueryClient()
+  const kept = useOpenedForm('team:new', EMPTY)
+  const [draft, setDraft] = useState(kept.values)
+  const set = (part: Partial<Draft>) => setDraft((was) => ({ ...was, ...part }))
+  const { name, yourName } = draft
+  const color = draft.color ?? leastUsedColor(me.teams.map((t) => t.color))
   const asksYourName = me.name === null
   const first = useRef<HTMLInputElement>(null)
   const form = useRef<HTMLFormElement>(null)
@@ -43,16 +48,20 @@ export function NewTeam({ me, onClose }: { me: MeResponse; onClose: () => void }
     ...(areYouNameless ? [{ label: 'Your name', at: `${ids}-yours` }] : []),
   ])
 
-  const create = useMutation({
-    mutationFn: () =>
-      createTeam({
+  const saving = useFormSave(kept, {
+    values: draft,
+    dirty: name !== '' || yourName !== '',
+    name: 'the new team',
+    back: { draw: (close) => <NewTeam me={me} onClose={close} /> },
+    write: () =>
+      createTeam(qc, {
         name: name.trim(),
         color,
         ...(asksYourName ? { yourName: yourName.trim() } : {}),
       }),
-    // The account has the team, and the name, before the team's page asks for them.
-    meta: { changes: [], awaits: [meKey], ownsError: true },
-    onSuccess: async (team) => {
+    meta: { changes: [], awaits: [meKey] },
+    saved: async (team) => {
+      onClose()
       await navigate(`${settingsPath('teams')}/${team.id}`)
       // The button that opened this is on the page before.
       setTimeout(() => pageTitle()?.focus())
@@ -64,7 +73,7 @@ export function NewTeam({ me, onClose }: { me: MeResponse; onClose: () => void }
       key="create"
       type="submit"
       look="primary"
-      disabled={create.isPending}
+      disabled={saving.busy}
       className="max-lg:min-h-12 max-lg:justify-center"
     >
       Create
@@ -74,7 +83,11 @@ export function NewTeam({ me, onClose }: { me: MeResponse; onClose: () => void }
     <Button
       key="cancel"
       look="secondary"
-      onClick={onClose}
+      onClick={() => {
+        // One on its way goes on, and the foot says if it fails.
+        if (!saving.busy) saving.forget()
+        onClose()
+      }}
       className="max-lg:min-h-12 max-lg:justify-center"
     >
       Cancel
@@ -86,7 +99,7 @@ export function NewTeam({ me, onClose }: { me: MeResponse; onClose: () => void }
       noValidate
       onSubmit={(e) => {
         e.preventDefault()
-        if (!create.isPending && !wrong.refuse()) create.mutate()
+        if (!saving.busy && !wrong.refuse()) saving.send()
       }}
       className="flex flex-col gap-4 p-5 max-lg:px-4 max-lg:pt-1 max-lg:pb-5"
     >
@@ -101,12 +114,12 @@ export function NewTeam({ me, onClose }: { me: MeResponse; onClose: () => void }
         name="Name"
         box={first}
         value={name}
-        onChange={setName}
+        onChange={(next) => set({ name: next })}
         problem={wrong.asked && isNameless ? 'Give the team a name.' : null}
       />
       <fieldset>
         <legend className={`${label} mb-1.5`}>Colour</legend>
-        <ColourSwatches color={color} onPick={setColor} />
+        <ColourSwatches color={color} onPick={(next) => set({ color: next })} />
       </fieldset>
       {asksYourName && (
         <TextField
@@ -114,14 +127,14 @@ export function NewTeam({ me, onClose }: { me: MeResponse; onClose: () => void }
           name="Your name"
           autoComplete="name"
           value={yourName}
-          onChange={setYourName}
+          onChange={(next) => set({ yourName: next })}
           problem={wrong.asked && areYouNameless ? 'Give your name.' : null}
           hint={`The team sees your name and your time zone, ${cityOf(me.timezone)}.`}
         />
       )}
-      {create.error && (
+      {saving.error && (
         <p role="alert" className="text-ui text-stop-t">
-          {formError(create.error)}
+          {saving.error}
         </p>
       )}
       {/* On a phone the one that acts is first, so Cancel is never under the thumb. */}

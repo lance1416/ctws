@@ -19,7 +19,7 @@ export function Teams() {
   return (
     <SettingsPage
       title="Teams"
-      total={me.teams.length}
+      {...(me.teams.length > 0 && { total: me.teams.length })}
       action={
         me.teamsOffered && (
           <Button look="secondary" onClick={() => setMaking(true)}>
@@ -61,7 +61,14 @@ function TeamRow({ team }: { team: Team }) {
           </span>
           <span className="flex gap-x-3.5 lg:contents">
             <span className="tabular-nums lg:w-24">
-              {members.data && peopleWords(members.data.length)}
+              {members.data
+                ? peopleWords(members.data.length)
+                : members.isError && (
+                    <>
+                      <span aria-hidden="true">–</span>
+                      <span className="sr-only">Couldn’t count the people.</span>
+                    </>
+                  )}
             </span>
             <span className="lg:w-20">{ROLE[team.role]}</span>
           </span>

@@ -48,9 +48,19 @@ export function useMembers(team: WorkspaceId) {
   return members
 }
 
-export const createTeam = (
+/** Shows what became of the account's teams wherever they are read, without asking for them again. */
+const setTeams = (qc: QueryClient, next: (teams: Team[]) => Team[]) =>
+  qc.setQueryData<MeResponse | null>(meKey, (me) => me && { ...me, teams: next(me.teams) })
+
+/** Makes a team, and has it among the account's own at once: its page opens whatever is read next. */
+export async function createTeam(
+  qc: QueryClient,
   body: Pick<Team, 'name' | 'color'> & { yourName?: string },
-): Promise<Team> => call(api.teams.create, { body })
+): Promise<Team> {
+  const made = await call(api.teams.create, { body })
+  setTeams(qc, (teams) => [...teams, made])
+  return made
+}
 
 /** Changes the name or the colour, and shows it wherever the account's teams are. */
 export async function updateTeam(
@@ -60,13 +70,17 @@ export async function updateTeam(
   init: { keepalive?: true } = {},
 ): Promise<void> {
   const next = await call(api.teams.update, { body: patch }, { ...init, workspace: team })
-  qc.setQueryData<MeResponse | null>(
-    meKey,
-    (me) => me && { ...me, teams: me.teams.map((t) => (t.id === team ? next : t)) },
-  )
+  setTeams(qc, (teams) => teams.map((t) => (t.id === team ? next : t)))
 }
 
-export const removeMember = (team: WorkspaceId, userId: UserId) =>
-  call(api.teams.removeMember, { params: { userId } }, { workspace: team })
+/** Takes somebody out, and out of the list at once. */
+export async function removeMember(
+  qc: QueryClient,
+  team: WorkspaceId,
+  userId: UserId,
+): Promise<void> {
+  await call(api.teams.removeMember, { params: { userId } }, { workspace: team })
+  qc.setQueryData(membersQuery(team).queryKey, (all) => all?.filter((m) => m.id !== userId))
+}
 
 export const leaveTeam = (team: WorkspaceId) => call(api.teams.leave, {}, { workspace: team })

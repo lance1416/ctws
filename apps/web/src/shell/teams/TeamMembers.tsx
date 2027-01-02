@@ -1,7 +1,6 @@
 import type { Team, TeamMember, UserId } from '@ctws/contracts'
 import { avatarInitials, splitName } from '@ctws/core'
-import { cityOf, clockTime } from '@ctws/core/clock'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { refusalText } from '../../platform/http/retry'
 import { useNow } from '../../platform/time/useNow'
@@ -14,11 +13,12 @@ import { RemoveMemberIcon, TeamIcon } from '../../platform/ui/icons'
 import { useUndo } from '../../platform/ui/undo'
 import { useDayOf } from '../auth'
 import { invitationsQuery, removeMember, teamKeys, useMembers } from './api'
-import { removeQuestion, ROLE } from './words'
+import { removeQuestion, ROLE, timeThere } from './words'
 
 /** Everybody in the team; its owner can take one of the others out. */
 export function TeamMembers({ team, me }: { team: Team; me: UserId }) {
   const members = useMembers(team.id)
+  const qc = useQueryClient()
   const now = useNow()
   const say = useUndo()
   const [asking, setAsking] = useState<TeamMember | null>(null)
@@ -27,7 +27,7 @@ export function TeamMembers({ team, me }: { team: Team; me: UserId }) {
 
   const remove = useMutation({
     mutationFn: ({ member }: { member: TeamMember; then: () => void }) =>
-      removeMember(team.id, member.id),
+      removeMember(qc, team.id, member.id),
     meta: { changes: [], awaits: [teamKeys.of(team.id)], ownsError: true },
     onSuccess: (_, { then }) => {
       setAsking(null)
@@ -45,6 +45,7 @@ export function TeamMembers({ team, me }: { team: Team; me: UserId }) {
       badge={{ icon: TeamIcon, tint: 'text-muted' }}
       title="Members"
       count={members.data?.length}
+      className="max-lg:rounded-phone"
     >
       {members.data ? (
         <ul ref={list} className="divide-y divide-line">
@@ -95,6 +96,7 @@ function MemberRow({
   onRemove: () => void
 }) {
   const dayOf = useDayOf()
+  const there = timeThere(now, member.timezone)
   const avatar = (
     <Avatar initials={avatarInitials(splitName(member.name))} photo={member.avatarId} size={32} />
   )
@@ -115,8 +117,8 @@ function MemberRow({
         </p>
         <div className="flex gap-x-3.5 lg:contents">
           <span>{ROLE[member.role]}</span>
-          <span className="tabular-nums lg:truncate">
-            {clockTime(now, member.timezone)} in {cityOf(member.timezone)}
+          <span title={there} className="min-w-0 truncate tabular-nums">
+            {there}
           </span>
         </div>
         <span className="tabular-nums">Joined {dayOf(member.joinedAt)}</span>
@@ -154,7 +156,8 @@ function AskRemove({
       label={`Remove ${member.name}`}
       message={removeQuestion(member.name, team.name, hasOpenLinks)}
       confirm="Remove"
-      busy={busy || links.isPending}
+      // Asked again, what was read before may be over.
+      busy={busy || links.isFetching}
       onConfirm={onConfirm}
       onCancel={onCancel}
     />

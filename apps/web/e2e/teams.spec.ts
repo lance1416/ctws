@@ -2,6 +2,8 @@ import { WORKSPACE_HEADER } from '@ctws/contracts'
 import { expect, type Page } from '@playwright/test'
 import {
   comeBackAndRead,
+  gate,
+  holdFirstRead,
   joinTeam,
   makeAdmin,
   makeTeam,
@@ -96,6 +98,7 @@ test('an admin without a name gives one with the first team, and is in it', asyn
   await sections(page).filter({ hasText: 'Teams' }).click()
   await expect(title(page)).toHaveText('Teams')
   await expect(page.getByText('No teams yet.')).toBeVisible()
+  await expect(page.locator('[data-total]')).toHaveCount(0)
 
   await page.getByRole('button', { name: 'New team' }).click()
   const dialog = newTeam(page)
@@ -145,6 +148,65 @@ test('a team that could not be made keeps what was typed', async ({ page }) => {
   await expect(title(page)).toHaveText('Board game night')
 })
 
+test('a new team that failed once closed says so, and Open gives the words back', async ({
+  page,
+}) => {
+  makeAdmin(await registerFreshUser(page, '/'))
+  await nameAccount(page, 'Robin Hale')
+  await page.goto('/settings/teams')
+  const write = gate()
+  await page.route('**/api/v1/teams', async (route) => {
+    await write.wait
+    await route.fulfill({ status: 500, body: '' })
+  })
+  await page.getByRole('button', { name: 'New team' }).click()
+  await newTeam(page).getByLabel('Name', { exact: true }).fill('Board game night')
+  await page.keyboard.press('Enter')
+  await expect(newTeam(page).getByRole('button', { name: 'Create' })).toBeDisabled()
+  await newTeam(page).getByRole('button', { name: 'Cancel' }).click()
+  await sections(page).filter({ hasText: 'Data' }).click()
+  write.open()
+  await expect(foot(page)).toContainText('Couldn’t save the new team')
+  expect(pathOf(page)).toBe('/settings/data')
+  await page.unroute('**/api/v1/teams')
+  await foot(page).getByRole('button', { name: 'Open' }).click()
+  await expect(newTeam(page).getByLabel('Name', { exact: true })).toHaveValue('Board game night')
+  await newTeam(page).getByRole('button', { name: 'Create' }).click()
+  await expect(title(page)).toHaveText('Board game night')
+  await expect(newTeam(page)).toHaveCount(0)
+})
+
+test('a team made once its window is closed takes nobody to it', async ({ page }) => {
+  makeAdmin(await registerFreshUser(page, '/'))
+  await nameAccount(page, 'Robin Hale')
+  await page.goto('/settings/teams')
+  const write = gate()
+  await page.route('**/api/v1/teams', async (route) => {
+    await write.wait
+    await route.continue()
+  })
+  await page.getByRole('button', { name: 'New team' }).click()
+  await newTeam(page).getByLabel('Name', { exact: true }).fill('Board game night')
+  await page.keyboard.press('Enter')
+  await expect(newTeam(page).getByRole('button', { name: 'Create' })).toBeDisabled()
+  await page.keyboard.press('Escape')
+  write.open()
+  await expect(page.locator('[data-team]')).toContainText('Board game night')
+  expect(pathOf(page)).toBe('/settings/teams')
+})
+
+test('a new team opens though the account could not be read after it', async ({ page }) => {
+  makeAdmin(await registerFreshUser(page, '/'))
+  await nameAccount(page, 'Robin Hale')
+  await page.goto('/settings/teams')
+  await page.getByRole('button', { name: 'New team' }).click()
+  await newTeam(page).getByLabel('Name', { exact: true }).fill('Board game night')
+  await page.route('**/api/v1/auth/me', (route) => route.fulfill({ status: 500, body: '' }))
+  await page.keyboard.press('Enter')
+  await expect(title(page)).toHaveText('Board game night')
+  await expect(member(page, 'Robin Hale')).toBeVisible()
+})
+
 test('the list says how many are in each team, and a row opens it', async ({
   page,
   newContext,
@@ -164,6 +226,28 @@ test('the list says how many are in each team, and a row opens it', async ({
   await expect(title(page)).toHaveText(NAME)
   await expect(sections(page).filter({ hasText: 'Teams' })).toHaveAttribute('aria-current', 'page')
   await expect(page).toHaveTitle('Teams, Settings, CTWS')
+})
+
+test('who is in a team, read slowly or not at all', async ({ page }) => {
+  await registerFreshUser(page, '/')
+  const team = await makeTeam(page, NAME)
+  const members = '**/api/v1/teams/this/members'
+  await page.route(members, (route) => route.fulfill({ status: 500, body: '' }))
+  await page.goto('/settings/teams')
+  await expect(page.locator('[data-team]')).toContainText('Couldn’t count the people.')
+  await page.locator('[data-team]').getByRole('link').click()
+  const list = block(page, 'Members')
+  await expect(list.getByRole('alert')).toHaveText('Couldn’t load the members.')
+  await expect(list.locator('[data-count]')).toHaveCount(0)
+  await page.unroute(members)
+  await list.getByRole('button', { name: 'Try again' }).click()
+  await expect(member(page, 'You')).toBeVisible()
+
+  const release = await holdFirstRead(page, members)
+  await page.goto(`/settings/teams/${team}`)
+  await expect(list.locator('[aria-busy]')).toBeVisible()
+  release()
+  await expect(member(page, 'You')).toBeVisible()
 })
 
 test('each member has a role, the time where they are, and the day they joined', async ({
@@ -223,6 +307,29 @@ test('the owner renames a team and changes its colour where they are read', asyn
   await expect(about.getByRole('radio', { name: 'Violet' })).toBeChecked()
 })
 
+test('a colour passed over with the arrow keys is not saved', async ({ page }) => {
+  await registerFreshUser(page, '/')
+  const team = await makeTeam(page, NAME)
+  await page.goto(`/settings/teams/${team}`)
+  const colour = (name: string) => block(page, 'Team').getByRole('radio', { name })
+  await expect(colour('Teal')).toBeChecked()
+  const sent: unknown[] = []
+  page.on('request', (r) => {
+    if (r.method() === 'PATCH') sent.push(r.postDataJSON())
+  })
+  await colour('Teal').focus()
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowRight')
+  const last = await block(page, 'Team').getByRole('radio', { checked: true }).getAttribute('value')
+  await page.keyboard.press('Tab')
+  await expect(foot(page)).toContainText('Colour changed')
+  expect(sent).toEqual([{ color: last }])
+  await foot(page).getByRole('button', { name: 'Undo' }).click()
+  await expect(colour('Teal')).toBeChecked()
+  await expect.poll(() => sent).toEqual([{ color: last }, { color: 'teal' }])
+})
+
 test('the owner removes a member, and the focus goes to the next one', async ({
   page,
   newContext,
@@ -247,6 +354,15 @@ test('the owner removes a member, and the focus goes to the next one', async ({
   await expect(question(page)).toContainText(
     'What they wrote stays, with their name. Open invitation links stop working.',
   )
+  await page.keyboard.press('Escape')
+  await expect(moreFor(page, 'Owen Park')).toBeFocused()
+  // Another tab made one since this was asked: the question waits for what it says.
+  const release = await holdFirstRead(page, '**/api/v1/teams/this/invitations')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
+  await expect(question(page).getByRole('button', { name: 'Remove' })).toBeDisabled()
+  release()
+  await expect(question(page).getByRole('button', { name: 'Remove' })).toBeEnabled()
   await page.keyboard.press('Tab')
   await expect(question(page).getByRole('button', { name: 'Remove' })).toBeFocused()
   await page.keyboard.press('Enter')
