@@ -169,6 +169,13 @@ jobs:
           docker compose up -d --no-build --wait api
           smoke 'the new build again' --account step-back@example.com
           smoke 'the new build again' --account step-back-teams@example.com --teams
+      # The first account is the admin: no spec may become it by chance.
+      - name: register the first account
+        run: |
+          curl --fail --silent --show-error --output /dev/null \
+            -H 'x-ctws-client: web' -H 'content-type: application/json' \
+            -d '{"email":"first@example.com","password":"for this run only","timezone":"UTC"}' \
+            http://localhost:3000/api/v1/auth/register
       - run: pnpm --filter @ctws/web e2e --shard=${{ matrix.part }}/4
       - if: failure()
         run: docker compose --profile pinned logs api api-pinned storage

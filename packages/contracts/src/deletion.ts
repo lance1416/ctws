@@ -80,6 +80,8 @@ const deletion = z.object({
     .nullable(),
   /** For a project only: its square, as it was. */
   square: z.object({ color: z.enum(projectColors), initials: z.string() }).nullable(),
+  /** For a team only: its colour, as it was; null for one that was deleted before this was kept. */
+  color: z.enum(projectColors).nullable(),
   /** How many tasks went with it: a project's, or those under a task. */
   tasks: count,
   /** For a team only: how many members it had, its owner among them. */

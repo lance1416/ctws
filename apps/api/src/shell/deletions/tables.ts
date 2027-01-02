@@ -12,7 +12,10 @@ import { users, workspaces } from '../auth/tables'
 import type { Kept } from './kept'
 
 /** What the list says of an entry beside its name and its days. */
-export type Facts = Pick<Deletion, 'in' | 'meeting' | 'message' | 'square' | 'tasks' | 'people'>
+export type Facts = Pick<
+  Deletion,
+  'in' | 'meeting' | 'message' | 'square' | 'color' | 'tasks' | 'people'
+>
 
 /** An entry with nothing to say; one of an older version may lack a fact that came later. */
 export const NO_FACTS: Facts = {
@@ -20,6 +23,7 @@ export const NO_FACTS: Facts = {
   meeting: null,
   message: null,
   square: null,
+  color: null,
   tasks: 0,
   people: 0,
 }

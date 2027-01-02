@@ -32,9 +32,10 @@ type Say = {
   offer: (done: Undoable) => void
   /**
    * The write failed and the page is as it was. A refusal says why and is final; anything else
-   * offers to try again, in `said` when it was more than one write.
+   * offers to try again, in `said` when it was more than one write. Returns what takes the line
+   * away, for a page that alone could try again.
    */
-  failed: (retry: () => void, refused?: string | null, said?: string) => void
+  failed: (retry: () => void, refused?: string | null, said?: string) => () => void
   /** What came of it, with nothing to do about it. */
   note: (said: Said) => void
   /** What happened out of sight, and one thing to do about it. */
@@ -88,7 +89,9 @@ export function UndoProvider({ children }: { children: ReactNode }) {
   const say = useMemo<Say & { takeBack: () => void }>(() => {
     const failed: Say['failed'] = (retry, refused, said) => {
       pending.current = null
-      setShown({ kind: 'failed', retry, refused: refused ?? null, said, n: ++count.current })
+      const n = ++count.current
+      setShown({ kind: 'failed', retry, refused: refused ?? null, said, n })
+      return () => setShown((now) => (now?.n === n ? null : now))
     }
     const takeBack = () => {
       const last = pending.current
@@ -280,7 +283,7 @@ export function useUndo(): Say {
   return (
     useContext(UndoContext) ?? {
       offer: () => {},
-      failed: () => {},
+      failed: () => () => {},
       note: () => {},
       tell: () => {},
       stand: () => {},

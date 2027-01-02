@@ -1,4 +1,4 @@
-import { zoneAbbreviation } from '@ctws/core/clock'
+import { cityOf, zoneAbbreviation } from '@ctws/core/clock'
 import { browserZone } from '../../../platform/time/dates'
 
 /**
@@ -30,7 +30,7 @@ export const ZONES: readonly string[] = [...new Set([browserZone(), ...COMMON])]
  * season. `at` is required so a meeting is labelled for its own date, not today's.
  */
 export function cityAndZone(at: Date, zone: string): string {
-  const city = zone.split('/').pop()?.replace(/_/g, ' ') ?? zone
+  const city = cityOf(zone)
   try {
     const abbr = zoneAbbreviation(at, zone)
     // "UTC" is both city and abbreviation, so it is said once.

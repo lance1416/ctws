@@ -107,6 +107,14 @@ export const router = createBrowserRouter(
                     title: ({ section }) => SECTIONS.find((s) => s.id === section)?.label ?? null,
                   } satisfies PageHandle,
                 },
+                {
+                  path: `${settingsPath('teams')}/:team`,
+                  element: <Settings />,
+                  handle: {
+                    ...topPage('Settings', SETTINGS_ICON.profile),
+                    title: 'Teams',
+                  } satisfies PageHandle,
+                },
                 { path: MORE_PATH, element: <More />, handle: topPage('More') },
                 {
                   path: '/migration',

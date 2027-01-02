@@ -186,6 +186,7 @@ describe('a deleted team', () => {
         meeting: null,
         message: null,
         square: null,
+        color: 'teal',
         tasks: 0,
         people: 3,
         deletedAt: START.toISOString(),

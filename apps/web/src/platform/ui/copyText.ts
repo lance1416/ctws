@@ -16,7 +16,8 @@ export async function copyText(text: string): Promise<boolean> {
   area.value = text
   area.readOnly = true
   area.style.cssText = 'position:fixed;opacity:0'
-  document.body.append(area)
+  // A window on show keeps the focus in itself: outside it, nothing would be chosen to copy.
+  ;(had?.closest('[role=dialog]') ?? document.body).append(area)
   area.select()
   const copied = document.execCommand('copy')
   area.remove()

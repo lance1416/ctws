@@ -11,6 +11,7 @@ import {
   type IconComponent,
 } from '../../platform/ui/icons'
 import { ProjectSquare } from '../projects/ProjectSquare'
+import { TeamMark } from '../teams/TeamMark'
 import { KIND_TEXT, KIND_TINT } from '../../platform/ui/kinds'
 
 /** A deleted thing's kind, as its filter and its row show it. */
@@ -23,7 +24,7 @@ export const deletedIcon = (type: DeletedKind): IconComponent =>
         ? TeamIcon
         : KIND_ICON[type]
 
-/** What a row starts with: a person's initials, a project's square, a task's open circle, else its kind's badge. */
+/** What a row starts with: a person's initials, a project's square, a team's mark, a task's open circle, else its kind's badge. */
 export function DeletedMark({ deletion: d }: { deletion: Deletion }) {
   if (d.type === 'person') return <Avatar initials={initialsOf(d.title)} size={24} />
   if (d.square)
@@ -32,6 +33,7 @@ export function DeletedMark({ deletion: d }: { deletion: Deletion }) {
         <ProjectSquare project={{ ...d.square, name: d.title, isInbox: false }} />
       </span>
     )
+  if (d.type === 'team' && d.color) return <TeamMark color={d.color} size={24} />
   if (d.type === 'task')
     return (
       <span aria-hidden="true" className="inline-grid size-6 shrink-0 place-items-center">

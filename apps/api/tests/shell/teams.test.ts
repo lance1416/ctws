@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import {
   href,
   type ProjectColor,
@@ -110,6 +111,46 @@ describe('a team', () => {
     // Without it the next start would take the team for one from before the redesign.
     const [row] = await a.db.select().from(workspaces).where(eq(workspaces.id, made.id))
     expect(row).toMatchObject({ kind: 'team', movedAt: now, createdAt: now, deletedUntil: null })
+  })
+
+  it('is made once under the id that its page gave it, however often it is sent', async () => {
+    const body = { ...BODY, id: randomUUID(), yourName: 'Ada North' }
+    const press = () => send(a, 'POST', '/teams', body)
+    const [first, twin] = await Promise.all([press(), press()])
+    expect([first.statusCode, twin.statusCode]).toEqual([201, 201])
+    expect(first.json()).toEqual({ id: body.id, ...BODY, role: 'owner' })
+    expect(twin.json()).toEqual(first.json())
+    const counts = async () =>
+      Promise.all((['workspaces', 'workspace_members', 'projects'] as const).map(countOf))
+    const once = await counts()
+
+    await ok(inTeam(a, body.id as WorkspaceId), 'PATCH', '/teams/this', { name: 'Mill Road' })
+    // As it is now, not as it was asked for.
+    expect((await press()).json()).toEqual({ ...first.json(), name: 'Mill Road' })
+    expect(await counts()).toEqual(once)
+  })
+
+  it('says nothing of an id that is not that of an open team of who asks', async () => {
+    const theirs = await teamOfA()
+    const closed = await teamOfA()
+    await joins(b, theirs)
+    await a.db.execute(sql`update users set role = 'admin' where id = ${await idOf(b)}`)
+    const own = await ok<{ id: WorkspaceId }>(b, 'POST', '/teams', BODY)
+    await ok(inTeam(b, own.id), 'POST', '/teams/this/remove', { name: BODY.name })
+    await ok(inTeam(a, closed), 'POST', '/teams/this/remove', { name: BODY.name })
+    const teams = await countOf('workspaces')
+    const [homeOfA, homeOfB] = [(await meOf(a)).workspaceId, (await meOf(b)).workspaceId]
+
+    const said = []
+    for (const id of [theirs, closed, own.id, homeOfA, homeOfB]) {
+      const res = await send(b, 'POST', '/teams', { ...BODY, id })
+      said.push([res.statusCode, res.json()])
+    }
+    expect(said[0]![0]).toBe(404)
+    for (const each of said) expect(each).toEqual(said[0])
+    expect(JSON.stringify(said)).not.toMatch(/Marsh|Ada/)
+    expect(await countOf('workspaces')).toBe(teams)
+    expect((await meOf(a)).teams.map((t) => t.id)).toEqual([theirs])
   })
 
   it('is renamed by its owner, or given another colour', async () => {

@@ -12,7 +12,7 @@ import type { Queryable, Tx } from '../../platform/db/client'
 import { newId } from '../../platform/db/ids'
 import { NotFound } from '../../platform/errors'
 import { NotAMemberError } from '../auth/errors'
-import { isOpenTeam } from '../auth/membership'
+import { isOpenTeam, teamsOf } from '../auth/membership'
 import { nameForOthers, needName } from '../auth/profile'
 import { HOME_FIRST, IS_HOME } from '../auth/service'
 import { users, workspaceMembers, workspaces } from '../auth/tables'
@@ -50,25 +50,32 @@ async function addMember(
     .onConflictDoNothing({ target: [workspaceMembers.workspaceId, workspaceMembers.userId] })
 }
 
-/** Makes a team with its Inbox; who makes it is its owner, and needs a name. */
+/**
+ * Makes a team with its Inbox; who makes it is its owner, and needs a name. Sent again with the
+ * `id` of one that is there, its answer lost, it answers with that one as it is now; an id of
+ * anything but an open team of this owner is not found.
+ */
 export async function createTeam(
   tx: Tx,
   { by, now }: { by: UserId; now: Date },
-  input: { name: string; color: ProjectColor },
-): Promise<WorkspaceId> {
+  input: { id?: WorkspaceId | undefined; name: string; color: ProjectColor },
+): Promise<Team> {
   await needName(tx, by, undefined)
-  const workspaceId = newId(workspaceIdSchema)
-  await tx.insert(workspaces).values({
-    id: workspaceId,
-    kind: 'team',
-    name: input.name,
-    color: input.color,
-    createdAt: now,
-    movedAt: now,
-  })
+  const { id: workspaceId = newId(workspaceIdSchema), name, color } = input
+  // Of two at once the second waits here until the first is done, and then sees its team.
+  const made = await tx
+    .insert(workspaces)
+    .values({ id: workspaceId, kind: 'team', name, color, createdAt: now, movedAt: now })
+    .onConflictDoNothing({ target: workspaces.id })
+    .returning({ id: workspaces.id })
+  if (made.length === 0) {
+    const own = (await teamsOf(tx, by, true)).find((t) => t.id === workspaceId)
+    if (own?.role !== 'owner') throw new NotFound('Team')
+    return own
+  }
   await addMember(tx, { workspaceId, userId: by, role: 'owner' }, now)
   await createInbox(tx, { workspaceId, now })
-  return workspaceId
+  return { id: workspaceId, name, color, role: 'owner' }
 }
 
 /**
