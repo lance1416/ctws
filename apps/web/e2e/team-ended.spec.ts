@@ -10,6 +10,7 @@ import {
 import {
   comeBack,
   freshEmail,
+  gate,
   makeTeam,
   navLink,
   PASSWORD,
@@ -179,6 +180,42 @@ test('a page that asks its team for nothing is closed too', async ({ page }) => 
   await page.goto(`/t/${randomUUID()}/settings/profile`)
   await expect(foot(page)).toHaveText(NEVER)
   expect(pathOf(page)).toBe('/')
+})
+
+test('the page that is being left does not say it, however long the next one takes', async ({
+  page,
+}) => {
+  await registerFreshUser(page, '/')
+  const next = gate()
+  await page.route(
+    (url) => url.pathname === '/',
+    async (route) => {
+      await next.wait
+      await route.continue()
+    },
+  )
+  // The page tells what it draws by itself: nothing can be asked of it while the next one is awaited.
+  const drawn: string[] = []
+  await page.exposeFunction('isDrawn', (what: string) => drawn.push(what))
+  await page.addInitScript(() => {
+    const tell = (window as unknown as { isDrawn: (what: string) => void }).isDrawn
+    const seen = new Set<string>()
+    new MutationObserver(() => {
+      for (const part of ['[data-testid="current-user"]', '[data-toast]'])
+        if (!seen.has(part) && document.querySelector(part)) {
+          seen.add(part)
+          // What belongs to the same answer is drawn by then.
+          setTimeout(() => tell(`${location.pathname.slice(0, 3)} ${part}`), 100)
+        }
+    }).observe(document, { childList: true, subtree: true })
+  })
+  await page.goto(`/t/${randomUUID()}/settings/profile`, { waitUntil: 'commit' })
+  await expect.poll(() => drawn).toContain('/t/ [data-testid="current-user"]')
+  next.open()
+  await expect(foot(page)).toHaveText(NEVER)
+  expect(pathOf(page)).toBe('/')
+  await expect.poll(() => drawn).toContain('/ [data-toast]')
+  expect(drawn).not.toContain('/t/ [data-toast]')
 })
 
 test('another account that signs in in the same tab does not see it', async ({

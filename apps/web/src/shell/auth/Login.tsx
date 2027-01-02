@@ -1,4 +1,4 @@
-import { api } from '@ctws/contracts'
+import { api, type ProjectColor, type WorkspaceId } from '@ctws/contracts'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useLayoutEffect, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
@@ -9,17 +9,14 @@ import { Waiting } from '../../platform/ui/Waiting'
 import { browserZone } from '../../platform/time/dates'
 import { meKey, useMe, useRegistrationOpen } from './useMe'
 import { SignUpsClosed } from './SignUpsClosed'
-import { GATED, ICON_BUTTON, LINK } from '../../platform/ui/buttonStyles'
+import { GATED, LINK } from '../../platform/ui/buttonStyles'
 import { Button } from '../../platform/ui/Button'
 import { setPageTitle } from '../../platform/ui/pageTitle'
 import { draftsAre } from '../../platform/ui/drafts'
-import { textbox } from '../../platform/ui/formStyles'
-import { AlertIcon, HideIcon, ShowIcon } from '../../platform/ui/icons'
-
-/** Something, an @, something, a dot, something: enough to catch a slip, as the server's is the rule. */
-const WRONG = 'mt-1.5 flex items-center gap-1 text-meta text-stop-t'
-
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+import { BackIcon } from '../../platform/ui/icons'
+import { TeamMark } from '../teams/TeamMark'
+import { emailProblem, newPasswordProblem, PasswordField, TextField } from './fields'
+import { SignedOutPage } from './SignedOutPage'
 
 /** What the frame hands over when it sends someone here to sign in. */
 export type SessionEnded = {
@@ -30,7 +27,18 @@ export type SessionEnded = {
 }
 
 /** What the two pages hand each other besides: the email typed so far. */
-type Handed = Partial<SessionEnded> & { email?: string }
+type Handed = Partial<SessionEnded> & { email?: string; joining?: Joining }
+
+/** What an invitation hands over to sign in on the way to its team; it is gone back to after. */
+export type Joining = {
+  token: string
+  team: string
+  color: ProjectColor
+  tried?: Tried | undefined
+}
+
+/** An attempt to join that got no answer: whose it was, and the teams they were in before it. */
+export type Tried = { email: string; before: WorkspaceId[]; team: string; color: ProjectColor }
 
 const COPY = {
   login: { submit: 'Sign in', other: 'Create an account', ask: 'First time?', to: '/signup' },
@@ -48,15 +56,20 @@ export function Login({ how }: { how: 'login' | 'register' }) {
   const navigate = useNavigate()
   const location = useLocation()
   const ended = location.state as Handed | null
-  const from = ended?.from ?? WORKBENCH_PATH
+  const joining = how === 'login' ? ended?.joining : undefined
+  // Signing in joins nobody: the invitation is there again, for its own button.
+  const [from, state] = joining
+    ? ['/join', { token: joining.token, tried: joining.tried }]
+    : [ended?.from ?? WORKBENCH_PATH, null]
   const me = useMe()
   const open = useRegistrationOpen()
   const [email, setEmail] = useState(ended?.email ?? '')
   const [password, setPassword] = useState('')
-  const [shown, setShown] = useState(false)
   const [error, setError] = useState('')
   // A field's own problem, said under it; `error` is the answer's, under both.
-  const [wrong, setWrong] = useState<{ email?: string; password?: string }>({})
+  const [wrong, setWrong] = useState<{ email?: string | undefined; password?: string | undefined }>(
+    {},
+  )
 
   const act = useMutation({
     mutationFn: () =>
@@ -74,9 +87,10 @@ export function Login({ how }: { how: 'login' | 'register' }) {
       draftsAre(user.id)
       teamPageIs(user)
       // Seed the cache before navigating: Layout reads it and would bounce back to /login
-      // if it still saw the stale null.
-      qc.setQueryData(meKey, user)
-      navigate(from, { replace: true })
+      // if it still saw the stale null. The invitation reads the whole account itself: this answer
+      // does not have its name.
+      if (!joining) qc.setQueryData(meKey, user)
+      navigate(from, { replace: true, state })
     },
     // A form the server could not read is said as the person would put it, never the
     // validator's own words ("body/password Too small…").
@@ -90,19 +104,14 @@ export function Login({ how }: { how: 'login' | 'register' }) {
   /** Asks only once both read right; what does not is said under its box, and nothing is sent. */
   const ask = () => {
     if (act.isPending) return
-    const typed = email.trim()
     const next = {
-      ...(typed === ''
-        ? { email: 'Enter your email.' }
-        : !EMAIL.test(typed)
-          ? { email: 'That doesn’t look like an email address.' }
-          : {}),
-      ...(password === ''
-        ? { password: 'Enter your password.' }
-        : // The account's rule, said before asking: a new password is twelve or more.
-          how === 'register' && password.length < 12
-          ? { password: 'Use at least 12 characters.' }
-          : {}),
+      email: emailProblem(email),
+      password:
+        how === 'register'
+          ? newPasswordProblem(password)
+          : password === ''
+            ? 'Enter your password.'
+            : undefined,
     }
     setWrong(next)
     setError('')
@@ -118,13 +127,99 @@ export function Login({ how }: { how: 'login' | 'register' }) {
         <Waiting />
       </main>
     )
-  if (me.data) return <Navigate to={from} replace />
+  if (me.data) return <Navigate to={from} replace state={state} />
 
   const making = how === 'register'
   const { submit, other, ask: question, to } = COPY[how]
   const id = (part: string) => `${how}-${part}`
-  const hint = making && !wrong.password
-  const way = `-mx-1 rounded-control px-1 py-0.5 ${LINK}`
+  const way = `-mx-1 rounded-control px-1 py-0.5 max-lg:tap ${LINK}`
+
+  const form = (
+    <form
+      // The page says what is wrong, under the box, in its own words.
+      noValidate
+      className={`${making || joining ? 'mt-4' : 'mt-10'} flex flex-col gap-4`}
+      onSubmit={(e) => {
+        e.preventDefault()
+        ask()
+      }}
+    >
+      {ended?.wasIn && (
+        <p role="status" className="text-ui text-ink">
+          Your session ended. Sign in to continue.
+        </p>
+      )}
+      <TextField
+        id={id('email')}
+        label="Email"
+        type="email"
+        autoComplete="username"
+        value={email}
+        onChange={setEmail}
+        wrong={wrong.email}
+      />
+      <PasswordField
+        id={id('password')}
+        label="Password"
+        autoComplete={making ? 'new-password' : 'current-password'}
+        value={password}
+        onChange={setPassword}
+        wrong={wrong.password}
+        rule={making}
+      />
+      {error && (
+        <p role="alert" className="text-ui text-stop-t">
+          {error}
+        </p>
+      )}
+      <Button
+        look="primary"
+        type="submit"
+        disabled={act.isPending}
+        className="mt-2 w-full justify-center"
+      >
+        {submit}
+      </Button>
+    </form>
+  )
+
+  if (joining) {
+    const invitation = { to: '/join', replace: true, state: { ...state, email } }
+    return (
+      <SignedOutPage
+        title={submit}
+        step="sign-in-to-join"
+        isForm
+        top={
+          <>
+            <Link
+              {...invitation}
+              className="mb-3.5 flex w-fit items-center gap-1 text-ui text-task-t hover:underline max-lg:-mt-3 max-lg:mb-2 max-lg:min-h-11 max-lg:text-prose"
+            >
+              <BackIcon size={16} aria-hidden="true" />
+              Invitation
+            </Link>
+            <div className="mb-3">
+              <TeamMark color={joining.color} size={48} />
+            </div>
+          </>
+        }
+        heading={
+          <>
+            Sign in to join <span className="inline-block max-w-full">{joining.team}</span>
+          </>
+        }
+      >
+        {form}
+        <p className="mt-4 flex items-baseline gap-2 text-ui text-muted">
+          {question}
+          <Link {...invitation} className={way}>
+            {other}
+          </Link>
+        </p>
+      </SignedOutPage>
+    )
+  }
 
   return (
     <main className="flex min-h-screen items-center justify-center px-4 py-10">
@@ -139,102 +234,7 @@ export function Login({ how }: { how: 'login' | 'register' }) {
           <p className="mt-2 text-ui text-muted">Your personal workbench</p>
         )}
 
-        {making && !open ? (
-          <SignUpsClosed id={id('closed')} className="mt-4" />
-        ) : (
-          <form
-            // The page says what is wrong, under the box, in its own words.
-            noValidate
-            className={`${making ? 'mt-4' : 'mt-10'} flex flex-col gap-4`}
-            onSubmit={(e) => {
-              e.preventDefault()
-              ask()
-            }}
-          >
-            {ended?.wasIn && (
-              <p role="status" className="text-ui text-ink">
-                Your session ended. Sign in to continue.
-              </p>
-            )}
-            <div>
-              <label htmlFor={id('email')} className="block text-meta text-muted">
-                Email
-              </label>
-              <input
-                id={id('email')}
-                type="email"
-                autoComplete="username"
-                className={`mt-1.5 w-full bg-panel ${textbox}`}
-                value={email}
-                aria-invalid={wrong.email ? true : undefined}
-                aria-describedby={wrong.email ? id('email-wrong') : undefined}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-              {wrong.email && (
-                <p id={id('email-wrong')} role="alert" className={WRONG}>
-                  <AlertIcon size={12} aria-hidden="true" className="shrink-0" />
-                  {wrong.email}
-                </p>
-              )}
-            </div>
-            <div>
-              <label htmlFor={id('password')} className="block text-meta text-muted">
-                Password
-              </label>
-              <div className="relative mt-1.5">
-                <input
-                  id={id('password')}
-                  type={shown ? 'text' : 'password'}
-                  autoComplete={making ? 'new-password' : 'current-password'}
-                  className={`w-full bg-panel pr-10 max-lg:pr-12 ${textbox}`}
-                  value={password}
-                  aria-invalid={wrong.password ? true : undefined}
-                  aria-describedby={
-                    wrong.password ? id('password-wrong') : hint ? id('password-rule') : undefined
-                  }
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-                <button
-                  type="button"
-                  aria-label="Show password"
-                  aria-pressed={shown}
-                  onClick={() => setShown(!shown)}
-                  className={`${ICON_BUTTON} absolute top-1/2 right-0.5 -translate-y-1/2`}
-                >
-                  {shown ? (
-                    <HideIcon size={16} aria-hidden="true" />
-                  ) : (
-                    <ShowIcon size={16} aria-hidden="true" />
-                  )}
-                </button>
-              </div>
-              {hint && (
-                <p id={id('password-rule')} className="mt-1.5 text-meta text-muted">
-                  At least 12 characters.
-                </p>
-              )}
-              {wrong.password && (
-                <p id={id('password-wrong')} role="alert" className={WRONG}>
-                  <AlertIcon size={12} aria-hidden="true" className="shrink-0" />
-                  {wrong.password}
-                </p>
-              )}
-            </div>
-            {error && (
-              <p role="alert" className="text-ui text-stop-t">
-                {error}
-              </p>
-            )}
-            <Button
-              look="primary"
-              type="submit"
-              disabled={act.isPending}
-              className="mt-2 w-full justify-center"
-            >
-              {submit}
-            </Button>
-          </form>
-        )}
+        {making && !open ? <SignUpsClosed id={id('closed')} className="mt-4" /> : form}
         <div className="mt-4">
           <div className="flex items-baseline gap-2 text-ui text-muted">
             {question}

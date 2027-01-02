@@ -14,6 +14,9 @@ let page: { account: string; name: string | null } | null = null
 let listener: (() => void) | null = null
 let told = false
 
+/** This page is closed to the person; the next one is on its way, which can take a while. */
+export const isClosed = () => told
+
 /**
  * Who reads this page, as the server last said. Of somebody who was taken out it names the team no
  * more, so the name from before is kept. A page that asks its team for nothing ends here too. The

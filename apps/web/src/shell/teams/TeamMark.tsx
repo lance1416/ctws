@@ -17,6 +17,7 @@ const SIZE = {
   24: { box: 'size-6', round: 'rounded-control', icon: 14 },
   32: { box: 'size-8', round: 'rounded-control', icon: 16 },
   40: { box: 'size-10', round: 'rounded-container', icon: 22 },
+  48: { box: 'size-12', round: 'rounded-container', icon: 26 },
 }
 
 /** A team's mark: its colour behind the same icon, where a project has its initials. */
