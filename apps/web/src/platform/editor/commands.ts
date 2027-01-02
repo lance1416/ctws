@@ -1,5 +1,4 @@
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
-import { asLinkWords } from '@ctws/core'
 import { insertNewlineContinueMarkupCommand } from '@codemirror/lang-markdown'
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
 import {
@@ -325,7 +324,9 @@ function paired(text: string, open: string, close: string): boolean {
 export function linkText(words: string, address: string): string {
   const whole = !/[<>]/.test(address) && paired(address, '(', ')')
   const at = whole ? address : `<${address.replace(/</g, '%3C').replace(/>/g, '%3E')}>`
-  return `[${paired(words, '[', ']') ? words : asLinkWords(words)}](${at})`
+  // Its words are Markdown: code in them stays code.
+  const said = paired(words, '[', ']') ? words : words.replace(/[\\[\]]/g, '\\$&')
+  return `[${said}](${at})`
 }
 
 /** Whether any of the text from `from` to `to` is a link's, a picture's, or an address. */

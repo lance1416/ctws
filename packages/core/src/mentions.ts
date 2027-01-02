@@ -41,9 +41,12 @@ const SENTENCE_END =
 const LINK = new RegExp(String.raw`${OPEN}(${WORDS})\]\(${ADDRESS}\)`, 'g')
 const CUT_LINK = new RegExp(String.raw`${OPEN}(${WORDS})\]\((?:${ADDRESS})?$`)
 
-/** A name as a link's words, a `\` before each bracket in it; and those words as the name reads. */
-export const asLinkWords = (name: string): string => name.replace(/[\\[\]]/g, '\\$&')
-export const fromLinkWords = (words: string): string => words.replace(/\\([\\[\]])/g, '$1')
+/**
+ * A name as a mention's words, a `\` before each bracket in it, and before what two of in a
+ * paragraph make code or a formula of; and those words as the name reads.
+ */
+export const asLinkWords = (name: string): string => name.replace(/[\\[\]`$]/g, '\\$&')
+export const fromLinkWords = (words: string): string => words.replace(/\\([\\[\]`$])/g, '$1')
 
 /**
  * Text with Markdown links in it as it reads: each link, a mention included, as its words. An

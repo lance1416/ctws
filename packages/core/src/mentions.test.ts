@@ -10,6 +10,8 @@ import {
   mentionAddress,
   mentionsIn,
 } from './mentions'
+import { headingWords } from './notes/headingWords'
+import { untagged } from './notes/lineTask'
 import { unlinkedIn } from './unlinked'
 
 const mira = '0199f1a2-0000-7000-8000-000000000001'
@@ -84,6 +86,28 @@ describe('mentionsIn', () => {
     ])
     expect(linkWords(`Ask ${at} now.`)).toBe('Ask @Mira [ext] Chen now.')
     expect(fromLinkWords(asLinkWords(String.raw`a\[b]\\c`))).toBe(String.raw`a\[b]\\c`)
+  })
+
+  it('holds a name with backticks or dollars in its words, and reads one stored without the `\\`', () => {
+    const name = 'Ship `a` for $5 or $6'
+    const at = mentionLink('person', mira, name)
+    expect(at).toBe(String.raw`[@Ship \`a\` for \$5 or \$6](ctws://person/${mira})`)
+    expect(mentionsIn(`Ask ${at} now.`)).toHaveLength(1)
+    expect(linkWords(at)).toBe(`@${name}`)
+    expect(headingWords(at)).toBe(`@${name}`)
+    expect(headingWords('\\` is no \\`code\\`, `b` is, a\\\\`c` too')).toBe(
+      '` is no `code`, b is, a\\c too',
+    )
+    expect(untagged(`- [ ] Ship for $5 ${mentionLink('task', mira, 'Ship for $5')}`)).toBe(
+      '- [ ] Ship for $5',
+    )
+    const old = `[@${name}](ctws://person/${mira})`
+    expect(mentionsIn(`Ask ${old} now.`)).toHaveLength(1)
+    expect(linkWords(old)).toBe(`@${name}`)
+    expect(untagged(`- [ ] Ship for $5 [@Ship for $5](ctws://task/${mira})`)).toBe(
+      '- [ ] Ship for $5',
+    )
+    expect(fromLinkWords(asLinkWords('\\`\\$'))).toBe('\\`\\$')
   })
 
   it('reads a bracket with a `\\` before it as text', () => {
