@@ -6,9 +6,11 @@ import { useFollowPlace } from '../deletions'
 import { PinLink } from '../webLinks/PinLink'
 import { forgetDrafts } from '../../platform/ui/drafts'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Navigate, Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom'
 import { accountIsShown, call } from '../../platform/http/api'
+import { forgetLeftTeam, leftTeam } from '../../platform/http/outOfTeam'
+import { useUndo } from '../../platform/ui/undo'
 import type { SessionEnded } from '../auth/Login'
 import { meKey, useAdoptBrowserTheme, useMe } from '../auth/useMe'
 import { ActionsProvider } from '../actions'
@@ -175,6 +177,7 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
     () => window.matchMedia('(min-width: 1280px)').matches,
   )
   useAdoptBrowserTheme()
+  useSayLeftTeam()
   useFocusOnArrival()
   const place = placeOf(pathname)
   // The settings' sections are their own list, always beside them: the page has nothing else.
@@ -300,6 +303,31 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
       </NewContext.Provider>
     </SignOutContext.Provider>
   )
+}
+
+/** Says which team was closed to the person, on every page, until they close the line. */
+function useSayLeftTeam() {
+  const say = useUndo()
+  const me = useMe().data
+  const account = me?.id
+  const teams = me?.teams
+  useEffect(() => {
+    const team = account ? leftTeam(account) : null
+    if (!account || !team) return
+    const forget = () => {
+      forgetLeftTeam(account)
+      say.stand('team', null)
+    }
+    // Let in again since.
+    if (teams?.some((t) => t.id === team.id)) return forget()
+    say.stand('team', {
+      said:
+        team.name === null ? 'You are not in this team.' : `You are not in ${team.name} any more.`,
+      action: null,
+      close: forget,
+    })
+  }, [say, account, teams])
+  useEffect(() => () => say.stand('team', null), [say])
 }
 
 const drawMention = (mention: Mention) => <MentionChip {...mention} />

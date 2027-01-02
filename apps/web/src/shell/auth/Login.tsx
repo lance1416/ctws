@@ -4,6 +4,7 @@ import { useLayoutEffect, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { WORKBENCH_PATH } from '../registry'
 import { ApiError, call, problemText } from '../../platform/http/api'
+import { teamPageIs } from '../../platform/http/outOfTeam'
 import { Waiting } from '../../platform/ui/Waiting'
 import { browserZone } from '../../platform/time/dates'
 import { meKey, useMe, useRegistrationOpen } from './useMe'
@@ -71,6 +72,7 @@ export function Login({ how }: { how: 'login' | 'register' }) {
       // this may be someone else.
       qc.clear()
       draftsAre(user.id)
+      teamPageIs(user)
       // Seed the cache before navigating: Layout reads it and would bounce back to /login
       // if it still saw the stale null.
       qc.setQueryData(meKey, user)
