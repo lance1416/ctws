@@ -5,6 +5,7 @@ import {
   type TimelineEntry,
   type TimelineKind,
 } from '@ctws/contracts'
+import { clockTime } from '@ctws/core/clock'
 import { firstLine, fromLinkWords, linkWords, messageName, messageWay } from '@ctws/core'
 import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query'
 import { Fragment, useId, useState, type ReactNode } from 'react'
@@ -28,6 +29,7 @@ import { KIND_TEXT, KIND_TINT } from '../../platform/ui/kinds'
 import { useAccountToday, useTimeZone } from '../auth'
 import type { ChangeLine, RelationContribution } from '../contract'
 import { useRegistry } from '../registry'
+import { DoneBy, MadeBy, type Signed } from '../teams/MadeBy'
 import { messageParties } from './messageParties'
 import { ABOVE_ENTRY, DeletedSince, EntryTitle, ThingNamed } from './ThingNamed'
 
@@ -86,9 +88,19 @@ export function prefetchTimeline(qc: QueryClient, thing: Thing): void {
 /**
  * A thing's timeline: what happened to it and what was said, held or written about it, newest
  * first. A change is said by the module that owns the thing; the rest the shell says alike for
- * every kind. With `filters`, a page's timeline is narrowed to one kind by its tabs.
+ * every kind. With `filters`, a page's timeline is narrowed to one kind by its tabs. In a team each
+ * change has its person and its time, and `made` is said over them: who made the thing and who
+ * changed it last.
  */
-export function Timeline({ of, filters = false }: { of: Thing; filters?: boolean }) {
+export function Timeline({
+  of,
+  made,
+  filters = false,
+}: {
+  of: Thing
+  made?: Signed
+  filters?: boolean
+}) {
   const [filter, setFilter] = useState<Filter>(FILTERS[0])
   const shown = useId()
   const entries = useQuery(timelineQuery(of, filter))
@@ -149,6 +161,7 @@ export function Timeline({ of, filters = false }: { of: Thing; filters?: boolean
           </div>
         )}
       </div>
+      {made && <MadeBy of={made} className="-mt-1 mb-2" />}
       {/* What the tabs show: Tab goes from the chosen tab to here. */}
       <div
         id={shown}
@@ -176,12 +189,13 @@ export function Timeline({ of, filters = false }: { of: Thing; filters?: boolean
                   {section.entries.map((entry, i) => {
                     const { line } = entry
                     const kind = line.kind ?? of.type
+                    const by = entry.kind === 'change' ? entry.by : null
                     return (
                       <li
                         key={`${entry.at}-${i}`}
                         data-timeline-entry={entry.kind}
                         // On a phone the whole of it is one press.
-                        className="relative grid grid-cols-[auto_24px_minmax(0,1fr)] items-start gap-x-2.5 text-ui max-lg:min-h-11"
+                        className={`relative grid grid-cols-[auto_24px_minmax(0,1fr)] items-start gap-x-2.5 text-ui max-lg:min-h-11 ${by ? 'pb-2' : ''}`}
                       >
                         <time
                           dateTime={entry.at}
@@ -199,6 +213,14 @@ export function Timeline({ of, filters = false }: { of: Thing; filters?: boolean
                         <div className="flex min-w-0 flex-col gap-1 pt-0.5">
                           <span className="min-w-0 text-ink">{line.text}</span>
                           {line.more}
+                          {by && (
+                            <span className="flex min-w-0 items-center gap-3">
+                              <DoneBy who={by} />
+                              <span className="shrink-0 font-mono text-meta text-muted tabular-nums">
+                                {clockTime(new Date(entry.at), timeZone)}
+                              </span>
+                            </span>
+                          )}
                         </div>
                       </li>
                     )

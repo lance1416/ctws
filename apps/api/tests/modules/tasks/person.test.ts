@@ -662,6 +662,8 @@ describe('a private workspace', () => {
       nextId: null,
       assignee: null,
       isNewToMe: false,
+      madeBy: null,
+      changedBy: null,
       createdAt: now.toISOString(),
       updatedAt: now.toISOString(),
     })

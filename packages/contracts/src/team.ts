@@ -65,6 +65,13 @@ export const updateTeamBody = patchOf({ name: teamName, color: projectColor })
 export const whoResponse = z.object({ id: userId, name: z.string(), avatarId: fileId.nullable() })
 export type Who = z.infer<typeof whoResponse>
 
+/**
+ * Who made a thing of a team, and who changed it last, by the name of now, also of a person who has
+ * left. Both null in a private workspace and where it is not known; `changedBy` also while nobody
+ * has changed it since it was made.
+ */
+export const signedBy = { madeBy: whoResponse.nullable(), changedBy: whoResponse.nullable() }
+
 const teamMember = whoResponse.extend({
   role: z.enum(TEAM_ROLES),
   timezone: z.string(),

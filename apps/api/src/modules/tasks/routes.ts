@@ -7,7 +7,7 @@ import { SAVE_HEADER, saveOf } from '../../platform/http/saveOrder'
 import { LONG_SAVE, on, serve } from '../../platform/http/serve'
 import { actorOf, currentUser, readerOf, todayOf } from '../../shell/auth'
 import { nextAbout, type LinkRegistry } from '../../shell/links'
-import { whoAre } from '../../shell/members'
+import { signersOf, whoAre } from '../../shell/members'
 import { relatedAmong } from '../../shell/relations'
 import { reminderDays } from '../../shell/reminders'
 import { pullRequestsOf } from '../../shell/resources'
@@ -64,13 +64,10 @@ const ofPerson = (req: FastifyRequest, person: TaskPerson): OfPerson =>
 const seenBy = async (
   q: Queryable,
   req: FastifyRequest,
-  rows: readonly Pick<Task, 'assigneeId'>[],
+  rows: readonly Task[],
 ): Promise<ReaderAndNames> => ({
   by: currentUser(req).id,
-  who: await whoAre(
-    q,
-    rows.map((t) => t.assigneeId),
-  ),
+  who: await whoAre(q, [...rows.map((t) => t.assigneeId), ...signersOf(readerOf(req), rows)]),
 })
 
 const taskFor = async (q: Queryable, req: FastifyRequest, task: Task) =>

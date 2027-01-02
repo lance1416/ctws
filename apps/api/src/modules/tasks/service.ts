@@ -51,7 +51,7 @@ import {
   type GoesWithProject,
   stagesOf,
 } from '../../shell/projects'
-import { assertStill, inTheLog, isPersonLeftSql, nameOfOther } from '../../shell/members'
+import { assertStill, changedBy, inTheLog, isPersonLeftSql, nameOfOther } from '../../shell/members'
 import { moveLaterLinks, syncMentions } from '../../shell/relations'
 import { isReminded } from '../../shell/reminders'
 import {
@@ -501,8 +501,7 @@ async function editTask(
   }
   if (events.length === 0 && set.notes === undefined && !repeatChanged) return row
 
-  set.changedById = ctx.by
-  set.updatedAt = editedAt(ctx.now, tasks.updatedAt)
+  Object.assign(set, changedBy(ctx, editedAt(ctx.now, tasks.updatedAt)))
   let [updated] = await tx.update(tasks).set(set).where(eq(tasks.id, id)).returning()
   const log = taskLog(tx, ctx)
   if (patch.notes !== undefined && set.notes !== undefined)
@@ -656,8 +655,7 @@ async function moveTask(
       parentId: destParentId,
       projectId: destProjectId,
       rank,
-      changedById: ctx.by,
-      updatedAt: editedAt(ctx.now, tasks.updatedAt),
+      ...changedBy(ctx, editedAt(ctx.now, tasks.updatedAt)),
       // A stage is the old project's, so it does not travel.
       ...(projectChanged ? { stageId: null, stageSince: null } : {}),
     })

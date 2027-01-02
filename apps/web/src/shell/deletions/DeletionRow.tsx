@@ -9,17 +9,30 @@ import { OneLine } from '../../platform/ui/OneLine'
 import { usePhone } from '../../platform/ui/phone'
 import { useAccountToday, useTimeZone } from '../auth'
 import type { ListHead } from '../lists'
+import { DoneBy } from '../teams/MadeBy'
 import { DeletedMark } from './DeletedMark'
 import { isSoon, leftWords, whatWords } from './words'
 
-export const DELETED_COLS = 'grid-cols-[minmax(0,1.1fr)_minmax(0,1.2fr)_6rem_4.5rem_8.5rem]'
-export const DELETED_HEADS: readonly ListHead[] = [
-  ['Name'],
-  ['What'],
-  ['Deleted'],
-  ['Left'],
-  ['Actions', undefined, true],
-]
+/** Lookups, not templates: Tailwind only emits classes it can see. */
+const COLS = {
+  own: 'grid-cols-[minmax(0,1.1fr)_minmax(0,1.2fr)_6rem_4.5rem_8.5rem]',
+  owner: 'grid-cols-[minmax(0,1.1fr)_minmax(0,1.2fr)_8rem_6rem_4.5rem_8.5rem]',
+  member: 'grid-cols-[minmax(0,1.1fr)_minmax(0,1.2fr)_8rem_6rem_4.5rem_5.5rem]',
+}
+/** Whose list it is: the person's own, or a team's, where only its owner deletes for ever. */
+export type DeletedOf = keyof typeof COLS
+
+export const deletedTable = (of: DeletedOf) => ({
+  cols: COLS[of],
+  heads: [
+    ['Name'],
+    ['What'],
+    ...(of === 'own' ? [] : ([['By']] as const)),
+    ['Deleted'],
+    ['Left'],
+    ['Actions', undefined, true],
+  ] satisfies readonly ListHead[],
+})
 
 /** What of a row takes the focus once another row has gone. */
 export const RESTORE = 'data-restore'
@@ -28,6 +41,7 @@ export const MORE = 'data-more'
 /** One deleted thing: what it was, how long it can still come back, and Restore. */
 export function DeletionRow(row: {
   deletion: Deletion
+  of: DeletedOf
   /** Being brought back. */
   busy: boolean
   onRestore: (row: HTMLElement | null) => void
@@ -81,14 +95,14 @@ function RestoreButton({
   )
 }
 
-function DeletionLine({ deletion: d, says, busy, onRestore, onForEver }: Drawn) {
+function DeletionLine({ deletion: d, of, says, busy, onRestore, onForEver }: Drawn) {
   const at = useRef<HTMLDivElement>(null)
   return (
     <div
       ref={at}
       role="row"
       data-deletion={d.id}
-      className={`grid min-h-11 items-center gap-x-3 border-b border-line px-3 text-ui last:border-b-0 hover:bg-hover ${DELETED_COLS}`}
+      className={`grid min-h-11 items-center gap-x-3 border-b border-line px-3 text-ui last:border-b-0 hover:bg-hover ${COLS[of]}`}
     >
       <span role="rowheader" className="flex min-w-0 items-center gap-2.5">
         <DeletedMark deletion={d} />
@@ -97,6 +111,15 @@ function DeletionLine({ deletion: d, says, busy, onRestore, onForEver }: Drawn) 
       <span role="cell" className="flex min-w-0">
         <OneLine className="text-muted">{says.what}</OneLine>
       </span>
+      {of !== 'own' && (
+        <span role="cell" className="flex min-w-0">
+          {d.by && (
+            <span className="flex min-w-0 py-0.5">
+              <DoneBy who={d.by} />
+            </span>
+          )}
+        </span>
+      )}
       <span role="cell" className="text-muted">
         {says.day}
       </span>
@@ -110,53 +133,70 @@ function DeletionLine({ deletion: d, says, busy, onRestore, onForEver }: Drawn) 
           onPress={() => onRestore(at.current)}
           className="bg-panel lg:h-7 lg:px-2.5"
         />
-        <span {...{ [MORE]: '' }} className="contents">
-          <ActionMenu
-            label={`More for ${d.title}`}
-            about={{ title: d.title }}
-            groups={[[forEver(() => onForEver(at.current))]]}
-          />
-        </span>
+        {of !== 'member' && (
+          <span {...{ [MORE]: '' }} className="contents">
+            <ActionMenu
+              label={`More for ${d.title}`}
+              about={{ title: d.title }}
+              groups={[[forEver(() => onForEver(at.current))]]}
+            />
+          </span>
+        )}
       </span>
     </div>
   )
 }
 
-/** On a phone the row is the way to what else can be done with it. */
-function DeletionCard({ deletion: d, says, busy, onRestore, onForEver }: Drawn) {
+/** On a phone the row is the way to what else can be done with it, where there is anything. */
+function DeletionCard({ deletion: d, of, says, busy, onRestore, onForEver }: Drawn) {
   const at = useRef<HTMLLIElement>(null)
   const about = useId()
   const [open, setOpen] = useState(false)
+  const card = 'flex min-h-15 min-w-0 flex-1 items-center gap-3 py-2 pl-3 text-left'
+  const words = (
+    <>
+      <DeletedMark deletion={d} />
+      <span className="flex min-w-0 flex-col">
+        <span className="line-clamp-2 text-row-head wrap-anywhere text-ink">{d.title}</span>
+        <span id={about} className="flex min-w-0 flex-col text-meta text-muted">
+          <span className="line-clamp-2 wrap-anywhere">{says.what}</span>
+          {d.by && (
+            <span className="flex min-w-0 py-0.5">
+              <DoneBy who={d.by} />
+            </span>
+          )}
+          <span className="flex gap-3">
+            <span>{says.day}</span>
+            <span className={says.tone}>
+              {says.left}
+              {d.daysLeft > 0 && ' left'}
+            </span>
+          </span>
+        </span>
+      </span>
+    </>
+  )
   return (
     <li
       ref={at}
       data-deletion={d.id}
       className="flex items-center gap-2 border-b border-line pr-3 last:border-b-0"
     >
-      <button
-        type="button"
-        aria-label={`More for ${d.title}`}
-        aria-describedby={about}
-        aria-haspopup="dialog"
-        onClick={() => setOpen(true)}
-        className="flex min-h-15 min-w-0 flex-1 items-center gap-3 py-2 pl-3 text-left active:bg-hover"
-        {...{ [MORE]: '' }}
-      >
-        <DeletedMark deletion={d} />
-        <span className="flex min-w-0 flex-col">
-          <span className="line-clamp-2 text-row-head wrap-anywhere text-ink">{d.title}</span>
-          <span id={about} className="flex min-w-0 flex-col text-meta text-muted">
-            <span className="line-clamp-2 wrap-anywhere">{says.what}</span>
-            <span className="flex gap-3">
-              <span>{says.day}</span>
-              <span className={says.tone}>
-                {says.left}
-                {d.daysLeft > 0 && ' left'}
-              </span>
-            </span>
-          </span>
-        </span>
-      </button>
+      {of === 'member' ? (
+        <div className={card}>{words}</div>
+      ) : (
+        <button
+          type="button"
+          aria-label={`More for ${d.title}`}
+          aria-describedby={about}
+          aria-haspopup="dialog"
+          onClick={() => setOpen(true)}
+          className={`${card} active:bg-hover`}
+          {...{ [MORE]: '' }}
+        >
+          {words}
+        </button>
+      )}
       <RestoreButton
         name={d.title}
         busy={busy}

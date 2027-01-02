@@ -8,6 +8,7 @@ import { rowsOf } from '../../platform/db/raw'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { NotFound } from '../../platform/errors'
 import type { LocalTime } from '../../platform/zone'
+import { changedBy } from '../../shell/members'
 import { fold } from '../../shell/tombstones'
 import { recomputeBounds } from './bounds'
 import { changedSince } from './errors'
@@ -184,7 +185,7 @@ export async function takeBackChange(
   id: MeetingId,
   change: string,
 ): Promise<SeriesRow> {
-  const { workspaceId, now } = ctx
+  const { workspaceId } = ctx
   return db.transaction(async (tx) => {
     const series = await lockMeeting(tx, workspaceId, id)
     const [event] = rowsOf(
@@ -206,9 +207,7 @@ export async function takeBackChange(
     await notesBack(tx, ctx, id, notes, { ...series, ...fields } as Series)
     await tx
       .update(meetings)
-      .set({ ...fields, changedById: ctx.by, updatedAt: now } as Partial<
-        typeof meetings.$inferInsert
-      >)
+      .set({ ...fields, ...changedBy(ctx, ctx.now) } as Partial<typeof meetings.$inferInsert>)
       .where(within(scoped(meetings, workspaceId), eq(meetings.id, id)))
     await tx.delete(meetingExceptions).where(eq(meetingExceptions.meetingId, id))
     if (exceptions.length > 0) {
@@ -230,7 +229,7 @@ export async function takeBackChange(
  * to either since would be lost, so it is refused then; made by somebody else, it is not found.
  */
 export async function rejoinSeries(db: Db, ctx: Actor, id: MeetingId): Promise<OccurrenceRow> {
-  const { workspaceId, now } = ctx
+  const { workspaceId } = ctx
   return db.transaction(async (tx) => {
     await lockDeletions(tx, workspaceId)
     const made = await lockMeeting(tx, workspaceId, id)
@@ -265,7 +264,7 @@ export async function rejoinSeries(db: Db, ctx: Actor, id: MeetingId): Promise<O
 
     await tx
       .update(meetings)
-      .set({ rrule: before.rrule, changedById: ctx.by, updatedAt: now })
+      .set({ rrule: before.rrule, ...changedBy(ctx, ctx.now) })
       .where(within(scoped(meetings, workspaceId), eq(meetings.id, earlier.id)))
     await tx
       .delete(meetingExceptions)

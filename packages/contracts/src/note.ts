@@ -12,6 +12,7 @@ import {
 import { meetingId, noteFolderId, noteId, objectId, taskId } from './id'
 import { localTime } from './meeting'
 import { LIST_PAGE, pageInfo, pageQuery, listSearch, listTotals, monthCounts } from './page'
+import { signedBy } from './team'
 
 /**
  * A note: Markdown that stands alone or hangs on another thing. A meeting's notes are
@@ -100,6 +101,7 @@ export const noteResponse = z.object({
    * with no title of its own ("Notes on Wednesday, November 4" is said from the day).
    */
   day: calendarDate.nullable(),
+  ...signedBy,
   createdAt: instant,
   updatedAt: instant,
 })

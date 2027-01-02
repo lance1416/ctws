@@ -88,6 +88,8 @@ describe('a read answers with exactly the fields its contract names', () => {
       nextId: null,
       assignee: null,
       isNewToMe: false,
+      madeBy: null,
+      changedBy: null,
       createdAt: AT,
       updatedAt: AT,
     })
@@ -115,6 +117,8 @@ describe('a read answers with exactly the fields its contract names', () => {
         nextId: null,
         assignee: null,
         isNewToMe: false,
+        madeBy: null,
+        changedBy: null,
         createdAt: AT,
         updatedAt: AT,
         projectName: 'Garden',
@@ -191,6 +195,10 @@ describe('a read answers with exactly the fields its contract names', () => {
       projectName: 'Work',
       attendees: [{ id: person.id, name: 'Ying', avatarId: null }],
       members: null,
+      madeBy: null,
+      changedBy: null,
+      createdAt: AT,
+      updatedAt: AT,
       deletedAttendees: [],
     })
   })

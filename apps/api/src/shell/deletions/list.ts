@@ -5,6 +5,9 @@ import {
   type DeletionsResponse,
   type ObjectType,
   type TombstoneResponse,
+  type UserId,
+  userId,
+  type Who,
 } from '@ctws/contracts'
 import { daysBetween, dayIn } from '@ctws/core'
 import { and, desc, eq, getTableColumns, sql } from 'drizzle-orm'
@@ -14,12 +17,17 @@ import { keyedPageOf, keyedSpan, type PageAsked } from '../../platform/db/page'
 import { rowsOf } from '../../platform/db/raw'
 import { type Moment, type Reader, scoped, within } from '../../platform/db/scope'
 import { textMatches } from '../../platform/db/sql'
+import { whoAre } from '../members/who'
 import { canComeBack, ofWorkspace } from './keep'
 import { deletions, type EntryRow, NO_FACTS } from './tables'
 
 const { kept: _, ...ENTRY } = getTableColumns(deletions)
 
-function toDeletion(row: EntryRow, { now, zone }: Reader & Moment): Deletion {
+function toDeletion(
+  row: EntryRow,
+  { now, zone }: Reader & Moment,
+  by: ReadonlyMap<UserId, Who>,
+): Deletion {
   return {
     id: row.id,
     type: row.objectType,
@@ -27,17 +35,42 @@ function toDeletion(row: EntryRow, { now, zone }: Reader & Moment): Deletion {
     title: row.title,
     ...NO_FACTS,
     ...row.facts,
+    by: (row.byId && by.get(row.byId)) || null,
     deletedAt: row.wentAt.toISOString(),
     until: row.until.toISOString(),
     daysLeft: Math.max(0, daysBetween(dayIn(now, zone), dayIn(row.until, zone))),
   }
 }
 
+/** Who deleted what can still be brought back, and how much each, by name. */
+async function whoDeleted(
+  q: Queryable,
+  { workspaceId, now }: Moment,
+): Promise<DeletionsResponse['people']> {
+  const counted = rowsOf(
+    await q.execute(sql`
+      select d.by_id as id, count(*)::int as count from deletions d
+      where ${ofWorkspace(workspaceId)} and ${canComeBack(now)} and d.by_id is not null
+      group by d.by_id`),
+    z.object({ id: userId, count: z.number() }),
+  )
+  const who = await whoAre(
+    q,
+    counted.map((one) => one.id),
+  )
+  return counted
+    .flatMap(({ id, count }) => {
+      const one = who.get(id)
+      return one ? [{ ...one, count }] : []
+    })
+    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+}
+
 /** What can still be brought back, the newest first; never reads a copy. */
 export async function listDeletions(
   q: Queryable,
   who: Reader & Moment,
-  asked: PageAsked & Pick<DeletionsQuery, 'q' | 'type'>,
+  asked: PageAsked & Pick<DeletionsQuery, 'q' | 'type' | 'by'>,
 ): Promise<DeletionsResponse> {
   // In one statement, so that the numbers and the newest are of the same moment.
   const kinds = rowsOf(
@@ -60,6 +93,7 @@ export async function listDeletions(
     sql`${deletions.until} >= ${who.now}`,
     asked.q ? textMatches(['deletions.title'], asked.q) : undefined,
     asked.type ? eq(deletions.objectType, asked.type) : undefined,
+    asked.by ? eq(deletions.byId, asked.by) : undefined,
   )
   const rows = await q
     .select(ENTRY)
@@ -71,9 +105,11 @@ export async function listDeletions(
     .select({ n: sql<number>`count(*)::int` })
     .from(deletions)
     .where(within(scoped(deletions, who.workspaceId), meets))
+  const people = who.isTeam ? await whoDeleted(q, who) : []
+  const by = new Map(people.map(({ count: _, ...person }) => [person.id, person]))
   const page = keyedPageOf(rows, asked, (r) => ({ at: r.wentAt, id: r.id }))
   return {
-    deletions: page.rows.map((r) => toDeletion(r, who)),
+    deletions: page.rows.map((r) => toDeletion(r, who, by)),
     total: total!.n,
     all,
     newest: newest?.toISOString() ?? null,
@@ -81,6 +117,7 @@ export async function listDeletions(
       const k = kinds.find((k) => k.type === type)
       return k ? [{ type, count: k.count }] : []
     }),
+    people,
     page: page.page,
   }
 }

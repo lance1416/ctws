@@ -19,6 +19,8 @@ function note(title: string, more: Partial<NoteResponse> = {}): NoteResponse {
     words: 0,
     heldAt: null,
     day: null,
+    madeBy: null,
+    changedBy: null,
     createdAt: AT,
     updatedAt: AT,
     ...more,

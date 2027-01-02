@@ -73,10 +73,12 @@ const taskBy = async (who: Person, fields: Partial<Body> = {}) => {
 const patch = (who: Person, id: TaskId, body: Parameters<typeof updateTask>[3]) =>
   updateTask(ctx.db, by(who), id, body, calendarOf(who))
 
+/** Who changed it is known while `updated_at` is of that change, or of its making. */
 async function whoOf(table: 'tasks' | 'notes' | 'meetings', id: string) {
   const { rows } = await ctx.db.execute(sql`
-    select made_by_id as made, changed_by_id as changed from ${sql.identifier(table)}
-    where id = ${id}`)
+    select made_by_id as made,
+      case when updated_at = coalesce(changed_by_at, created_at) then changed_by_id end as changed
+    from ${sql.identifier(table)} where id = ${id}`)
   return rows[0]
 }
 async function eventsBy(id: string) {
@@ -106,13 +108,15 @@ describe('who made a change', () => {
     expect(await whoOf('tasks', id)).toEqual(madeAchangedB())
   })
 
-  it('is not said of a parent, whose status is worked out', async () => {
+  it('is not said of a parent, whose status is worked out, nor then who changed it before', async () => {
     const parentId = await taskBy(A)
     const id = await taskBy(A, { parentId })
+    expect(await whoOf('tasks', parentId)).toEqual(byA())
+    later(20)
     await patch(B, id, { status: 'done' })
     const { rows } = await ctx.db.execute(sql`select status from tasks where id = ${parentId}`)
     expect(rows[0]).toEqual({ status: 'done' })
-    expect(await whoOf('tasks', parentId)).toEqual(byA())
+    expect(await whoOf('tasks', parentId)).toEqual({ made: A.id, changed: null })
   })
 
   it('is said of the next one of a repeating task: who finished the last made it', async () => {
@@ -194,6 +198,7 @@ describe('who made a change', () => {
       notes: 'Ask Lena Fischer.',
     })
     await ctx.db.execute(sql`update tasks set changed_by_id = ${B.id} where id = ${id}`)
+    later(20)
     const at = `/unlinked/person/${lena.id}`
     const { items } = await ok(ctx, 'GET', at)
     await ok(ctx, 'POST', `${at}/link`, { ...items[0], source: { type: 'task', id } })

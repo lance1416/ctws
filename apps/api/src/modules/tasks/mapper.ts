@@ -11,6 +11,7 @@ import type {
 } from '@ctws/contracts'
 import { isoOrNull } from '../../platform/values'
 import { dayEntry } from '../../shell/calendar'
+import { signed } from '../../shell/members'
 import type { CalendarRow, ReadyTask, SearchTask, TodayTask } from './queries'
 import type { Task } from './tables'
 
@@ -35,6 +36,7 @@ export function toTaskResponse(t: Task, { by, who }: ReaderAndNames): TaskRespon
     nextId: t.nextId,
     assignee: (t.assigneeId && who.get(t.assigneeId)) || null,
     isNewToMe: t.assigneeId === by && t.assignedById !== by && t.assigneeSeenAt === null,
+    ...signed(t, who),
     createdAt: t.createdAt.toISOString(),
     updatedAt: t.updatedAt.toISOString(),
   }

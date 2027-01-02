@@ -15,7 +15,7 @@ import { rowsOf } from '../../platform/db/raw'
 import { scoped, within } from '../../platform/db/scope'
 import { anyOf } from '../../platform/db/sql'
 import { groupBy } from '../../platform/values'
-import { isTeamSql } from '../../shell/members'
+import { isTeamSql, signed, signersOf, whoAre } from '../../shell/members'
 import { projectNameSql } from '../../shell/projects'
 import { type Members, membersIn } from './members'
 import { type Exception, type Occurrence, occurrencesIn } from './occurrences'
@@ -28,6 +28,9 @@ import { type Page, type PageAsked, pageOf, spanOf } from '../../platform/db/pag
 
 type Attendee = { id: PersonId; name: string; avatarId: FileId | null }
 
+/** Who made a series and who changed it last; nobody in a private workspace. */
+type Made = ReturnType<typeof signed>
+
 /** A row is a series: with its rule and exceptions it describes every occurrence. */
 export type SeriesRow = typeof meetings.$inferSelect & {
   projectName: string | null
@@ -35,7 +38,7 @@ export type SeriesRow = typeof meetings.$inferSelect & {
   deletedAttendees: DeletedAttendee[]
   members: Members
   exceptions: Exception[]
-}
+} & Made
 
 const attendeeRow = z.object({
   meetingId: z.string(),
@@ -118,7 +121,9 @@ export type OccurrenceRow = Occurrence & {
   /** Of a date already held, who was there and has been deleted since. */
   deletedAttendees: { id: PersonId; name: string }[]
   members: Members
-}
+  createdAt: Date
+  updatedAt: Date
+} & Made
 
 const SELECTED = {
   meeting: meetings,
@@ -139,11 +144,14 @@ async function hydrate(
 ): Promise<SeriesRow[]> {
   if (rows.length === 0) return []
   const ids = rows.map((r) => r.meeting.id)
-  const [attending, deleted, membersOf, found] = await Promise.all([
+  // All of one workspace, and only a team has members.
+  const { isTeam } = rows[0]!
+  const series = rows.map((r) => r.meeting)
+  const [attending, deleted, membersOf, who, found] = await Promise.all([
     attendeesOf(q, ids),
     deletedAttendeesOf(q, ids),
-    // All of one workspace, and only a team has members.
-    rows[0]!.isTeam ? membersIn(q, workspaceId, ids) : null,
+    isTeam ? membersIn(q, workspaceId, ids) : null,
+    whoAre(q, signersOf({ isTeam }, series)),
     q.select().from(meetingExceptions).where(inArray(meetingExceptions.meetingId, ids)),
   ])
   const exceptionsOf = groupBy(
@@ -164,6 +172,7 @@ async function hydrate(
     attendees: attending.get(meeting.id) ?? [],
     deletedAttendees: deleted.get(meeting.id) ?? [],
     members: membersOf?.(meeting) ?? null,
+    ...signed(meeting, who),
     exceptions: exceptionsOf.get(meeting.id) ?? [],
   }))
 }
@@ -193,6 +202,10 @@ export function expand(series: SeriesRow, window: Window): OccurrenceRow[] {
     attendees: series.attendees,
     deletedAttendees: wereAt(series.deletedAttendees, o.startsAt),
     members: series.members,
+    madeBy: series.madeBy,
+    changedBy: series.changedBy,
+    createdAt: series.createdAt,
+    updatedAt: series.updatedAt,
   }))
 }
 

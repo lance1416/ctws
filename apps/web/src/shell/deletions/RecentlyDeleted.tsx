@@ -1,16 +1,23 @@
-import { type Deletion, type DeletionId, DELETION_REFUSALS, RESTORE_DAYS } from '@ctws/contracts'
+import {
+  type Deletion,
+  type DeletionId,
+  DELETION_REFUSALS,
+  RESTORE_DAYS,
+  userId,
+} from '@ctws/contracts'
 import { useInfiniteQuery, useMutation } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { ApiError } from '../../platform/http/api'
 import { isUnread } from '../../platform/http/gone'
 import { refusalText } from '../../platform/http/retry'
+import { space } from '../../platform/http/space'
 import { ActionMenu } from '../../platform/ui/ActionMenu'
 import { BlockFailed, SkeletonRows } from '../../platform/ui/Block'
 import { Button } from '../../platform/ui/Button'
 import { DeleteConfirm } from '../../platform/ui/DeleteConfirm'
 import { focusAfterSaved, pageTitle } from '../../platform/ui/focusAfter'
 import { isFocusFree } from '../../platform/ui/focusFree'
-import { ByKindIcon, DeleteIcon } from '../../platform/ui/icons'
+import { ByKindIcon, DeleteIcon, TeamIcon } from '../../platform/ui/icons'
 import { usePhone } from '../../platform/ui/phone'
 import { useUndo } from '../../platform/ui/undo'
 import {
@@ -26,9 +33,12 @@ import {
   useAddress,
   useListText,
 } from '../lists'
+import { useMe } from '../auth'
+import { useNameOf, WhoMark } from '../teams/MadeBy'
+import { TeamTag } from '../teams/TeamMark'
 import { deleteForEver, deletionKeys, deletionPagesQuery, emptyDeletions } from './api'
 import { deletedIcon } from './DeletedMark'
-import { DELETED_COLS, DELETED_HEADS, DeletionRow, MORE, RESTORE } from './DeletionRow'
+import { type DeletedOf, deletedTable, DeletionRow, MORE, RESTORE } from './DeletionRow'
 import { useRestore, useSayBack, useSayBackAlready } from './useRestore'
 import {
   DELETED_WORDS,
@@ -43,19 +53,34 @@ const TITLE = 'Recently deleted'
 
 /**
  * What was deleted in the last days, in the settings: each brought back with one press, or deleted
- * for ever.
+ * for ever. In a team each says who deleted it, and only the owner deletes for ever.
  */
 export function RecentlyDeleted() {
   const phone = usePhone()
   const [params, change] = useAddress()
   const text = useListText()
   const kind = KINDS.find((k) => k === params.get('kind')) ?? null
+  const by = space.team === null ? null : (userId.safeParse(params.get('by')).data ?? null)
+  const me = useMe().data
+  const team = me?.teams.find((t) => t.id === space.team)
+  const of: DeletedOf = space.team === null ? 'own' : team?.role === 'owner' ? 'owner' : 'member'
+  const canEmpty = of !== 'member'
+  const nameOf = useNameOf()
   const list = useInfiniteQuery(
-    deletionPagesQuery({ ...(text.text && { q: text.text }), ...(kind && { type: kind }) }),
+    deletionPagesQuery({
+      ...(text.text && { q: text.text }),
+      ...(kind && { type: kind }),
+      ...(by && { by }),
+    }),
   )
   const first = list.data?.pages[0]
   const rows = list.data?.pages.flatMap((p) => p.deletions) ?? []
   const all = first?.all
+  // The reader first, then the others by name.
+  const people = [...(first?.people ?? [])].sort(
+    (a, b) => Number(b.id === me?.id) - Number(a.id === me?.id),
+  )
+  const whose = people.find((one) => one.id === by)
   const [asking, setAsking] = useState<Deletion | 'all' | null>(null)
   const [restoring, setRestoring] = useState<ReadonlySet<DeletionId>>(new Set())
   const say = useUndo()
@@ -137,18 +162,24 @@ export function RecentlyDeleted() {
     if (one) asked.current = document.querySelector(`[data-deletion="${one.id}"]`)
     setAsking(one ?? 'all')
   }
-  const clear = () => change({ q: null, kind: null })
+  const clear = () => change({ q: null, kind: null, by: null })
   const none = all === 0
-  const isNarrowed = !none && (kind !== null || text.text !== '')
+  const isNarrowed = !none && (kind !== null || by !== null || text.text !== '')
   return (
     <div className="max-w-[900px]">
       <AreaPage
         title={TITLE}
         total={all}
         words={['deleted thing', 'deleted things']}
-        about={`Things stay here for ${RESTORE_DAYS} days. After that they are gone for ever.`}
+        about={
+          <p className="flex items-center gap-2 max-lg:flex-col max-lg:items-start">
+            {team && <TeamTag team={team} />}
+            {`Things stay here for ${RESTORE_DAYS} days. After that they are gone for ever.`}
+          </p>
+        }
         more={
           phone &&
+          canEmpty &&
           !none &&
           all !== undefined && (
             <ActionMenu
@@ -161,38 +192,65 @@ export function RecentlyDeleted() {
         search={none ? undefined : { label: 'Find a deleted thing', ...text }}
         filters={
           !none && (
-            <FilterPop
-              icon={ByKindIcon}
-              name="Kind"
-              value={kind && DELETED_WORDS[kind].many}
-              onRemove={() => change({ kind: null })}
-            >
-              {(close) => (
-                <FilterChoices
-                  current={kind}
-                  choices={KINDS.flatMap((k) => {
-                    const count = first?.kinds.find((of) => of.type === k)?.count
-                    if (count === undefined && k !== kind) return []
-                    return [
-                      {
-                        value: k,
-                        label: DELETED_WORDS[k].many,
-                        icon: deletedIcon(k),
-                        count: count ?? 0,
-                      },
-                    ]
-                  })}
-                  onPick={(picked) => {
-                    change({ kind: picked })
-                    close()
-                  }}
-                />
+            <>
+              <FilterPop
+                icon={ByKindIcon}
+                name="Kind"
+                value={kind && DELETED_WORDS[kind].many}
+                onRemove={() => change({ kind: null })}
+              >
+                {(close) => (
+                  <FilterChoices
+                    current={kind}
+                    choices={KINDS.flatMap((k) => {
+                      const count = first?.kinds.find((of) => of.type === k)?.count
+                      if (count === undefined && k !== kind) return []
+                      return [
+                        {
+                          value: k,
+                          label: DELETED_WORDS[k].many,
+                          icon: deletedIcon(k),
+                          count: count ?? 0,
+                        },
+                      ]
+                    })}
+                    onPick={(picked) => {
+                      change({ kind: picked })
+                      close()
+                    }}
+                  />
+                )}
+              </FilterPop>
+              {of !== 'own' && (
+                <FilterPop
+                  icon={TeamIcon}
+                  name="Person"
+                  value={by && (whose ? nameOf(whose) : first ? 'Somebody else' : '')}
+                  onRemove={() => change({ by: null })}
+                >
+                  {(close) => (
+                    <FilterChoices
+                      current={by}
+                      choices={people.map((one) => ({
+                        value: one.id,
+                        label: nameOf(one),
+                        mark: <WhoMark who={one} />,
+                        count: one.count,
+                      }))}
+                      onPick={(picked) => {
+                        change({ by: picked })
+                        close()
+                      }}
+                    />
+                  )}
+                </FilterPop>
               )}
-            </FilterPop>
+            </>
           )
         }
         end={
           !phone &&
+          canEmpty &&
           !none && (
             <Button
               look="destructive"
@@ -215,8 +273,7 @@ export function RecentlyDeleted() {
         ) : (
           <ListTable
             label={TITLE}
-            cols={DELETED_COLS}
-            heads={DELETED_HEADS}
+            {...deletedTable(of)}
             rows={
               !isUnread(list) &&
               rows.length > 0 && (
@@ -225,6 +282,7 @@ export function RecentlyDeleted() {
                     <DeletionRow
                       key={d.id}
                       deletion={d}
+                      of={of}
                       busy={restoring.has(d.id)}
                       onRestore={(row) => bringBack(d, row)}
                       onForEver={(row) => {

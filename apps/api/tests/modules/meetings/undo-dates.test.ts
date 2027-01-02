@@ -21,7 +21,11 @@ async function send<T>(ctx: Harness, method: Method, url: string, payload?: obje
   expect(res.statusCode, `${method} ${url} ${res.body}`).toBeLessThan(300)
   return (res.body ? res.json() : null) as T
 }
-const series = (ctx: Harness, id: string) => send<MeetingSeries>(ctx, 'GET', `/meetings/${id}`)
+/** A series, without the moment it was last written: taking a change back is a write too. */
+const series = async (ctx: Harness, id: string) => {
+  const { updatedAt: _, ...rest } = await send<MeetingSeries>(ctx, 'GET', `/meetings/${id}`)
+  return rest
+}
 const dates = async (ctx: Harness, id: string, whole = false) =>
   (
     await send<{ occurrences: MeetingOccurrence[] }>(

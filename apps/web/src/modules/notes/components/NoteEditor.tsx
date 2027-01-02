@@ -53,6 +53,7 @@ import { downloadNote, FolderTag, NoteMenu, PinButton } from './NoteMenu'
 import { FolderSheet } from './FolderSheet'
 import { PhoneNoteBar } from './PhoneNoteBar'
 import { ReminderChip } from '../../../shell/reminders'
+import { MadeBy } from '../../../shell/teams'
 import { useCopyLink } from '../../../shell/thing'
 
 /** The name of the box its text is written in. */
@@ -331,13 +332,14 @@ export function NoteEditor({
               {headings.length > 0 && <OutlineButton outline={outline} keys={OUTLINE_KEYS} />}
             </span>
           </div>
-          <div className="-mt-1 flex min-h-5.5 items-center gap-2 max-lg:flex-wrap max-lg:gap-x-4">
+          <div className="-mt-1 flex min-h-5.5 flex-wrap items-center gap-x-5 max-lg:gap-x-4 max-lg:gap-y-2">
             {phone && where}
             <FolderTag folderId={note?.folderId ?? folderId} noteId={note?.id ?? null} />
             {note && <ReminderChip thing={{ type: 'note', id: note.id, title: titleOf(note) }} />}
             <p className="text-meta text-muted max-lg:ml-auto" aria-live="polite">
               {savingWords(state)}
             </p>
+            {note && <MadeBy of={note} clock className="gap-x-5 max-lg:basis-full" />}
           </div>
           {finding !== null && (
             <FindBar editor={editor.current} nonce={finding} onClose={() => setFinding(null)} />
