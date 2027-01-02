@@ -8,23 +8,37 @@ import {
   type UserId,
   type WorkspaceId,
 } from '@ctws/contracts'
-import { type QueryClient, queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  type QueryClient,
+  queryOptions,
+  skipToken,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { ApiError, call } from '../../platform/http/api'
 import { meKey } from '../auth'
 
 /** By team: what is read of one is asked of its workspace, whichever the page is in. */
 export const teamKeys = {
-  of: (team: WorkspaceId) => ['teams', team] as const,
-  members: (team: WorkspaceId) => ['teams', team, 'members'] as const,
+  of: (team: WorkspaceId | null) => ['teams', team] as const,
+  members: (team: WorkspaceId | null) => ['teams', team, 'members'] as const,
   invitations: (team: WorkspaceId) => ['teams', team, 'invitations'] as const,
 }
 
-const membersQuery = (team: WorkspaceId) =>
+const membersQuery = (team: WorkspaceId | null) =>
   queryOptions({
     queryKey: teamKeys.members(team),
-    queryFn: ({ signal }) => call(api.teams.members, {}, { signal, workspace: team }),
+    queryFn: team
+      ? ({ signal }) => call(api.teams.members, {}, { signal, workspace: team })
+      : skipToken,
   })
+
+/** The reader before the others, who stay in their order. */
+export const meFirst = <T extends { id: UserId }>(
+  members: readonly T[],
+  me: UserId | undefined,
+): readonly T[] => [...members.filter((m) => m.id === me), ...members.filter((m) => m.id !== me)]
 
 /** The links into the team, open and used; for its owner. */
 export const invitationsQuery = (team: WorkspaceId) =>
@@ -37,10 +51,10 @@ export const isNotAMember = (error: unknown): boolean =>
   error instanceof ApiError && error.type === TEAM_REFUSALS.notAMember
 
 /**
- * Who is in a team. Refused to somebody who is out of it by now, the account is read again: it
- * says which teams there are, and the page follows it.
+ * Who is in a team; asked of nobody where there is none. Refused to somebody who is out of it by
+ * now, the account is read again: it says which teams there are, and the page follows it.
  */
-export function useMembers(team: WorkspaceId) {
+export function useMembers(team: WorkspaceId | null) {
   const qc = useQueryClient()
   const members = useQuery(membersQuery(team))
   const isOut = isNotAMember(members.error)
