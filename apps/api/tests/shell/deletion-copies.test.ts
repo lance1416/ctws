@@ -21,6 +21,7 @@ import {
 } from '../helpers/builders'
 import { ok, remove, restore } from '../helpers/deletions'
 import { type Harness, setupWith } from '../helpers/harness'
+import { inTeam, makeTeam } from '../helpers/teams'
 
 /**
  * A copy waits 30 days for its restore, and the database may be another version by then. One copy
@@ -45,7 +46,7 @@ type Saved = {
 }
 
 /** One of each kind, with everything that a delete of it can take: returns its address. */
-const MAKE: Partial<Record<DeletedKind, (ctx: Harness) => Promise<string>>> = {
+const MAKE: Partial<Record<Exclude<DeletedKind, 'team'>, (ctx: Harness) => Promise<string>>> = {
   task: async (ctx) => `/tasks/${await taskIn(ctx, await createProject(ctx, 'Flat'))}`,
   reading: async (ctx) => {
     const { id } = await createReading(ctx)
@@ -159,6 +160,14 @@ const THERE: Partial<
     String(rowOf(saved, 'resources').owner_id),
     await createProject(ctx, 'Flat'),
   ],
+  // A team stays where it is, closed.
+  team: async (ctx, saved) => {
+    const team = await makeTeam(ctx, ctx, saved.title)
+    await ctx.db.execute(
+      sql`update workspaces set deleted_until = '2027-01-27T23:59:59Z' where id = ${team}`,
+    )
+    return [saved.objectId, team]
+  },
 }
 
 const rowOf = (saved: Saved, table: string) =>
@@ -205,12 +214,21 @@ const workspaceOf = async (ctx: Harness) =>
   (await ok<{ workspaceId: string }>(ctx, 'GET', '/auth/me')).workspaceId
 
 async function setup() {
-  return setupWith(cleanups, undefined, { clock: () => new Date('2026-12-28T09:00:00Z') })
+  return setupWith(cleanups, undefined, {
+    clock: () => new Date('2026-12-28T09:00:00Z'),
+    env: { teams: true },
+  })
+}
+
+/** A team is not deleted by its address. */
+async function removeTeam(ctx: Harness): Promise<DeletionId> {
+  const team = inTeam(ctx, await makeTeam(ctx, ctx, 'Marsh Lane'))
+  return (await ok(team, 'POST', '/teams/this/remove', { name: 'Marsh Lane' })).undo.deletionId
 }
 
 /** The copy the delete of now makes. */
 async function copyOf(ctx: Harness, kind: DeletedKind): Promise<{ id: DeletionId; saved: Saved }> {
-  const id = await remove(ctx, await MAKE[kind]!(ctx))
+  const id = kind === 'team' ? await removeTeam(ctx) : await remove(ctx, await MAKE[kind]!(ctx))
   const { rows } = await ctx.db.execute(sql`
     select object_type as type, object_id as "objectId", title, facts, kept,
       (select coalesce(jsonb_agg(jsonb_build_object('type', object_type, 'id', object_id)), '[]')
@@ -220,7 +238,8 @@ async function copyOf(ctx: Harness, kind: DeletedKind): Promise<{ id: DeletionId
   return { id, saved: JSON.parse(text) as Saved }
 }
 
-const schemaOf = (saved: Saved) => Math.max(...saved.kept.rows.map((g) => g.schema))
+/** That of its newest rows; 0 for a team, whose copy has none. */
+const schemaOf = (saved: Saved) => Math.max(0, ...saved.kept.rows.map((g) => g.schema))
 /** Its tables and their columns, by name. */
 const shapeOf = (saved: Saved) =>
   Object.fromEntries(

@@ -7,10 +7,12 @@ import {
   workspaceId as workspaceIdSchema,
   type WorkspaceId,
 } from '@ctws/contracts'
-import { and, asc, eq, isNull, sql } from 'drizzle-orm'
+import { and, asc, eq, sql } from 'drizzle-orm'
 import type { Queryable, Tx } from '../../platform/db/client'
 import { newId } from '../../platform/db/ids'
 import { NotFound } from '../../platform/errors'
+import { NotAMemberError } from '../auth/errors'
+import { isOpenTeam } from '../auth/membership'
 import { nameForOthers, needName } from '../auth/profile'
 import { HOME_FIRST, IS_HOME } from '../auth/service'
 import { users, workspaceMembers, workspaces } from '../auth/tables'
@@ -77,9 +79,7 @@ export async function join(tx: Tx, team: WorkspaceId, userId: UserId, now: Date)
   const [open] = await tx
     .select({ id: workspaces.id })
     .from(workspaces)
-    .where(
-      and(eq(workspaces.id, team), eq(workspaces.kind, 'team'), isNull(workspaces.deletedUntil)),
-    )
+    .where(and(eq(workspaces.id, team), isOpenTeam(true)))
     .for('share')
   if (!open) throw new NotFound('Team')
   await addMember(tx, { workspaceId: team, userId, role: 'member' }, now)
@@ -110,10 +110,11 @@ export async function updateTeam(
   const [row] = await db
     .update(workspaces)
     .set(patch)
-    .where(eq(workspaces.id, team))
+    .where(and(eq(workspaces.id, team), isOpenTeam(true)))
     .returning({ name: workspaces.name, color: workspaces.color })
+  if (!row) throw new NotAMemberError()
   // The database holds a team to a name and a colour.
-  return { id: team, name: row!.name!, color: row!.color!, role: 'owner' }
+  return { id: team, name: row.name!, color: row.color!, role: 'owner' }
 }
 
 /** The owner first, then in the order in which they joined. */

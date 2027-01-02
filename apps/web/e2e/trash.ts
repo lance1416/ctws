@@ -36,6 +36,7 @@ export async function fakeTrash(page: Page, gone: readonly Gone[]) {
       message: null,
       square: null,
       tasks: 0,
+      people: 0,
       daysLeft: 30,
       deletedAt: new Date(now - (30 - (d.daysLeft ?? 30)) * DAY).toISOString(),
       until: new Date(now + (d.daysLeft ?? 30) * DAY).toISOString(),

@@ -62,7 +62,13 @@ async function keep(
   const id = newId(fileIdSchema)
   const key = fileKey('previews', workspaceId, id)
   await store.put(key, webp, 'image/webp')
-  await db.insert(files).values({ id, workspaceId, key, createdAt: now })
+  try {
+    await db.insert(files).values({ id, workspaceId, key, createdAt: now })
+  } catch (error) {
+    // The team was removed while its picture was fetched: no row would ever let go of the bytes.
+    await store.remove(key).catch(() => undefined)
+    throw error
+  }
   return id
 }
 

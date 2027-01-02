@@ -33,7 +33,8 @@ async function keepTheirs(tx: Tx, ctx: Moment, deletions: readonly string[]): Pr
 /**
  * Deletes entries for ever: the copy, the files at the next sweep, and every name of what went,
  * also where another deleted thing says it was in it. The tombstones stay, and say only that
- * something of that kind was deleted then.
+ * something of that kind was deleted then. A team is there still, closed: its days end now, and the
+ * next clean-up removes it.
  */
 export async function forget(tx: Tx, ctx: Actor, ids: readonly DeletionId[]): Promise<void> {
   if (ids.length === 0) return
@@ -78,6 +79,10 @@ export async function forget(tx: Tx, ctx: Actor, ids: readonly DeletionId[]): Pr
     update tombstones set title = '', place = '{"projectId": null, "projectName": null,
       "parentType": null, "parentId": null, "path": []}'
     where deletion_id = ${which}`)
+  await tx.execute(sql`
+    update workspaces w set deleted_until = ${instant(now)} from deletions d
+    where d.id = ${which} and d.object_type = 'team' and w.id = d.object_id
+      and d.restored_at is null and w.deleted_until is not null`)
   await tx.execute(sql`delete from deletions where id = ${which}`)
 }
 

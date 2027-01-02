@@ -28,7 +28,11 @@ it.each(WHERE)('no write in the %s changes what it names of the other place', as
   const before = await thingsIn(at.ctx, other)
   const who = page === 'private' ? ctx : inTeam(ctx, places[page].id)
   const writes = (Object.keys(ASKS) as Name[]).filter(
-    (name) => ENDPOINTS[name].method !== 'GET' && !isForAccount(name),
+    (name) =>
+      ENDPOINTS[name].method !== 'GET' &&
+      !isForAccount(name) &&
+      // It is meant to write in the other place: the entry that brings the team back.
+      name !== 'teams.remove',
   )
   for (const name of writes) {
     for (const ask of ASKS[name](other.ids, other.ids)) {

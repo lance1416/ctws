@@ -50,6 +50,10 @@ later, in the zone of whoever deleted; the sweep then removes the copy and the n
 4. **A saved copy.** Add the kind to `MAKE` in `tests/shell/deletion-copies.test.ts`, with a row in
    each of its tables, and save the copy with the command given there.
 
+A team is unlike the others: it stays where it is, closed (`deleted_until`), and its copy is empty.
+Its entry is in the private workspace of its owner. `place` opens it, and `sweepTeams` in
+`shell/teams` removes it, by its own date and not by the entry.
+
 A kind with a text that can mention things must be in `TEXTS` in `mentions.ts`, and a kind of thing
 in `THINGS` in `things.ts`.
 

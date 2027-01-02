@@ -49,11 +49,11 @@ const UUID = /[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/g
 
 /**
  * Reads first, then writes, the reads again for what the writes left, and deletes from the last
- * kind to the first: a project goes last. Then he leaves his team, and signs out.
+ * kind to the first: a project goes last. Then he leaves his team, deletes it, and signs out.
  */
 const STEPS = (() => {
   const all = Object.keys(ASKS) as Name[]
-  const last: Name[] = ['teams.leave', 'auth.logout']
+  const last: Name[] = ['teams.leave', 'teams.remove', 'auth.logout']
   const by = (...methods: string[]) =>
     all.filter((n) => methods.includes(ENDPOINTS[n].method) && !last.includes(n))
   const step = (again: string) => (name: Name) => [name, again] as const
@@ -579,9 +579,9 @@ function closedTo(asker: Asker, name: Name): string | null {
   if (isForAccount(name)) return null
   if (ASKERS[asker] === 'private') return space === 'team' ? TEAM_REFUSALS.teamOnly : null
   if (!space) return TEAM_REFUSALS.privateOnly
-  if (isMember && owner) return TEAM_REFUSALS.ownerOnly
   // He left when it was asked about the things of the others.
-  if (isMember && name === 'teams.leave') return NOT_A_MEMBER
+  if (isMember && (name === 'teams.leave' || name === 'teams.remove')) return NOT_A_MEMBER
+  if (isMember && owner) return TEAM_REFUSALS.ownerOnly
   return null
 }
 
@@ -719,11 +719,15 @@ export function nothingWasTouched(): void {
     })
 
     it('no statement named two workspaces', async () => {
-      expect(wire.two()).toEqual([])
+      // But for the one delete of a team, whose entry is in the private place of its owner.
+      const isEntry = (text: string) => text.trim().startsWith('insert into "deletions"')
+      const [entries, others] = [wire.two().filter(isEntry), wire.two().filter((t) => !isEntry(t))]
+      expect(others).toEqual([])
+      expect(entries.length).toBeLessThanOrEqual(1)
       // And one that does is heard.
       const { a } = beside
       await beside.ctx.db.execute(sql`select ${a.private.id}, ${a['own team'].id}`)
-      expect(wire.two()).toEqual(['select $1, $2'])
+      expect(wire.two().at(-1)).toBe('select $1, $2')
     })
   })
 }

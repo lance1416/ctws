@@ -6,6 +6,7 @@ import { deletions as table } from '../../src/shell/deletions/tables'
 import { projectRestorable } from '../../src/shell/projects'
 import { resourceRestorable } from '../../src/shell/resources'
 import { sweepDeletions } from '../../src/shell/deletions'
+import { teamRestorable } from '../../src/shell/teams'
 import { createChain, createProject, createTask } from '../helpers/builders'
 import { listed, ok, remove, restore, send } from '../helpers/deletions'
 import { type Harness, secondUser, setupWith } from '../helpers/harness'
@@ -43,6 +44,7 @@ describe('the kinds that can be brought back', () => {
     const kinds = [
       projectRestorable,
       resourceRestorable(names),
+      teamRestorable,
       ...apiModules({}).flatMap((m) => m.restorables?.(names) ?? []),
     ]
     expect(kinds.map((k) => k.type).sort()).toEqual([...RESTORABLE].sort())
@@ -74,6 +76,7 @@ describe('the list of what was deleted', () => {
         title: 'Call the bank',
         in: { type: 'project', id: project, title: 'Move to Hackney' },
         tasks: 0,
+        people: 0,
         meeting: null,
         message: null,
         square: null,

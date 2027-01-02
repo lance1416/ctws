@@ -11,6 +11,16 @@ export class OwnerStaysError extends DomainError {
   }
 }
 
+/** The name to delete a team by is another: it may be another team that the person means. */
+export class OtherNameError extends DomainError {
+  constructor() {
+    super('unprocessable', {
+      type: TEAM_REFUSALS.otherName,
+      title: 'That isn’t the name of this team.',
+    })
+  }
+}
+
 /** The setting for teams is off. */
 export class TeamsOffError extends DomainError {
   constructor() {

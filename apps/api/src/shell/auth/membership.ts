@@ -1,5 +1,5 @@
 import type { Team, TeamRole, UserId, WorkspaceId, WorkspaceKind } from '@ctws/contracts'
-import { and, asc, eq, or, sql } from 'drizzle-orm'
+import { and, asc, eq, isNull, or, sql } from 'drizzle-orm'
 import type { Queryable } from '../../platform/db/client'
 import type { Account } from './service'
 import { workspaceMembers, workspaces } from './tables'
@@ -7,11 +7,16 @@ import { workspaceMembers, workspaces } from './tables'
 export type Membership = { workspaceId: WorkspaceId; kind: WorkspaceKind; role: TeamRole }
 
 /**
- * A team that lets anyone in: none does while the server has teams turned off. Whatever reads a
- * membership asks this, so that a closed team is the same as one that never was.
+ * A team that lets anyone in: not one that is deleted, and none while the server has teams turned
+ * off. Whatever reads a membership asks this, so that a closed team is the same as one that never
+ * was.
  */
 export const isOpenTeam = (teamsOn: boolean) =>
-  and(eq(workspaces.kind, 'team'), teamsOn ? undefined : sql`false`)
+  and(
+    eq(workspaces.kind, 'team'),
+    isNull(workspaces.deletedUntil),
+    teamsOn ? undefined : sql`false`,
+  )
 
 /**
  * What the person is in the workspace; null when not in it, when it is a team that is closed, or

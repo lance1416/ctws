@@ -199,6 +199,7 @@ import {
   teamMemberParams,
   teamMembersResponse,
   teamResponse,
+  removeTeamBody,
   updateTeamBody,
 } from './team'
 import { tombstoneParams, tombstoneResponse } from './tombstone'
@@ -856,6 +857,19 @@ export const api = {
       ok: 204,
       refusals: [409],
       space: 'team',
+    }),
+    remove: endpoint({
+      method: 'POST',
+      path: '/teams/this/remove',
+      summary:
+        'Delete the team of this request, by its name. It closes for everyone at once, and its ' +
+        'owner can bring it back from their own list of what was deleted.',
+      body: removeTeamBody,
+      ok: 200,
+      response: deletedResponse,
+      refusals: [422],
+      space: 'team',
+      owner: true,
     }),
   },
   tombstones: {

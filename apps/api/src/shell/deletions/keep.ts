@@ -14,7 +14,7 @@ import { ident } from '../../platform/db/sql'
 import { instant } from '../../platform/db/time'
 import { instantOf } from '../../platform/zone'
 import type { SavedRow } from './kept'
-import { deletions, type Facts } from './tables'
+import { deletions, type Facts, NO_FACTS } from './tables'
 
 /** Rows to copy: those of `table`, named `t` in `where`. */
 export type RowsOf = { table: string; where: SQL }
@@ -100,14 +100,7 @@ export async function keep(
 ): Promise<NonNullable<DeletedResponse['undo']>> {
   const id = newId(deletionId)
   const until = lastMoment(ctx)
-  const facts: Facts = {
-    in: null,
-    meeting: null,
-    message: null,
-    square: null,
-    tasks: 0,
-    ...entry.facts,
-  }
+  const facts: Facts = { ...NO_FACTS, ...entry.facts }
   const some = sql`p.part -> 'rows' <> '[]'`
   await tx.execute(sql`
     insert into ${deletions}

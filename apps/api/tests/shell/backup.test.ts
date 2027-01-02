@@ -13,6 +13,7 @@ import { type ObjectStore, StorageUnreachable } from '../../src/platform/storage
 import { check, dump, messageOf, parseCommand, restore } from '../../src/shell/backup'
 import { type Manifest, writeArchive } from '../../src/shell/backup/archive'
 import type { StartTool } from '../../src/shell/backup/tools'
+import { sweepTeams } from '../../src/shell/teams'
 import { createPerson, createProject, createTask } from '../helpers/builders'
 import { migratedTo, withDatabase } from '../helpers/db'
 import { ok, remove, send } from '../helpers/deletions'
@@ -297,6 +298,33 @@ describe('a dump', () => {
     const outsider = inTeam(await signedIn(restored, 'outsider@example.com'), team)
     const refused = await send(outsider, 'GET', `/tasks?projectId=${project}`)
     expect(refused.statusCode).toBe(403)
+  })
+
+  it('holds a deleted team, which its owner can then bring back', async () => {
+    let now = new Date('2026-11-20T09:00:00Z')
+    const clock = () => now
+    const owner = await instance(undefined, { clock, env: { teams: true } })
+    const team = await makeTeam(owner, owner)
+    const project = await createProject(inTeam(owner, team), 'Viewings')
+    const { undo } = await ok(inTeam(owner, team), 'POST', '/teams/this/remove', {
+      name: 'Marsh Lane',
+    })
+    const { file } = await dumped(owner.env.databaseUrl)
+    const [target, late] = [await empty(), await empty()]
+    await putBack(file, target)
+    await putBack(file, late)
+
+    const restored = await appOn(owner, target, { storage: memoryStore(), clock })
+    expect((await send(inTeam(restored, team), 'GET', '/projects')).statusCode).toBe(403)
+    await ok(restored, 'POST', `/deletions/${undo.deletionId}/restore`)
+    await ok(inTeam(restored, team), 'GET', `/projects/${project}`)
+
+    // One that is put back after its days are over removes it, as the first would have.
+    now = new Date('2026-12-21T09:00:00Z')
+    const after = await appOn(owner, late, { storage: memoryStore(), clock })
+    await sweepTeams(after.db, now)
+    const { rows } = await after.db.execute(sql`select id from workspaces where kind = 'team'`)
+    expect(rows).toEqual([])
   })
 
   it('holds no open invitation and no link for a new password', async () => {

@@ -1,0 +1,20 @@
+{
+  "type": "team",
+  "objectId": "01a2d3ed-50d7-754f-9dc0-67acc20dabed",
+  "title": "Marsh Lane",
+  "facts": {
+    "in": null,
+    "tasks": 0,
+    "people": 1,
+    "square": null,
+    "meeting": null,
+    "message": null
+  },
+  "kept": {
+    "made": [],
+    "rows": [],
+    "files": [],
+    "changed": []
+  },
+  "things": []
+}

@@ -2,9 +2,10 @@ import { api } from '@ctws/contracts'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { on, serve } from '../../platform/http/serve'
 import { AdminRequiredError } from '../admin/errors'
-import { currentUser } from '../auth/authenticated'
+import { actorOf, currentUser } from '../auth/authenticated'
 import { needName } from '../auth/profile'
 import { TeamsOffError } from './errors'
+import { removeTeam } from './removal'
 import { createTeam, endMembership, membersOf, updateTeam } from './service'
 
 export const teamRoutes: FastifyPluginAsyncZod = async (app) => {
@@ -29,6 +30,10 @@ export const teamRoutes: FastifyPluginAsyncZod = async (app) => {
       const { workspaceId } = currentUser(req)
       await app.db.transaction((tx) => endMembership(tx, workspaceId, req.params.userId))
     }),
+
+    on(api.teams.remove, async (req) =>
+      removeTeam(app.db, { ...actorOf(req), homeId: currentUser(req).homeId }, req.body.name),
+    ),
 
     on(api.teams.leave, async (req) => {
       const { workspaceId, id } = currentUser(req)

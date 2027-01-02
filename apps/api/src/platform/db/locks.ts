@@ -32,7 +32,8 @@ export const lockMessages = (tx: Tx, workspaceId: string): Promise<void> =>
 
 /**
  * Every delete a person asks for, and every restore, takes this before any other lock. A restore
- * hands what it cannot put back to the copy of another delete, so the two must not run at once.
+ * hands what it cannot put back to the copy of another delete, so the two must not run at once. The
+ * delete of a team is in the list of its owner, so it takes that of his private workspace.
  */
 export const lockDeletions = (tx: Tx, workspaceId: string): Promise<void> =>
   lockFor(tx, LOCKS.deletions, workspaceId)

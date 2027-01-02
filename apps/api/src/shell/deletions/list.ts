@@ -15,18 +15,18 @@ import { rowsOf } from '../../platform/db/raw'
 import { type Moment, type Reader, scoped, within } from '../../platform/db/scope'
 import { textMatches } from '../../platform/db/sql'
 import { canComeBack, ofWorkspace } from './keep'
-import { deletions, type EntryRow } from './tables'
+import { deletions, type EntryRow, NO_FACTS } from './tables'
 
 const { kept: _, ...ENTRY } = getTableColumns(deletions)
 
 function toDeletion(row: EntryRow, { now, zone }: Reader & Moment): Deletion {
-  const facts = row.facts ?? { in: null, meeting: null, message: null, square: null, tasks: 0 }
   return {
     id: row.id,
     type: row.objectType,
     objectId: row.objectId,
     title: row.title,
-    ...facts,
+    ...NO_FACTS,
+    ...row.facts,
     deletedAt: row.wentAt.toISOString(),
     until: row.until.toISOString(),
     daysLeft: Math.max(0, daysBetween(dayIn(now, zone), dayIn(row.until, zone))),

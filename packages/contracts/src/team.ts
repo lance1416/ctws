@@ -30,6 +30,8 @@ export const TEAM_REFUSALS = {
   ownerStays: 'urn:ctws:problem:owner-stays',
   /** The other members would have no name to show for this person. */
   yourNameFirst: 'urn:ctws:problem:your-name-first',
+  /** A team is deleted by its name, and this is not it. */
+  otherName: 'urn:ctws:problem:other-name',
   /** The server has teams turned off, so none can be made. */
   teamsOff: 'urn:ctws:problem:teams-off',
 } as const
@@ -47,6 +49,9 @@ export type Team = z.infer<typeof teamResponse>
 export const createTeamBody = z
   .object({ name: teamName, color: projectColor, yourName: nameText.optional() })
   .strict()
+
+/** The name of the team, as the person typed it: whoever deletes a team has read which one. */
+export const removeTeamBody = z.object({ name: teamName }).strict()
 
 export const updateTeamBody = patchOf({ name: teamName, color: projectColor })
 

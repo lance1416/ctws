@@ -22,7 +22,7 @@ import type { Restorable, Told } from './kinds'
 import { type EndsOf, partLinks, SHELL_LINKS } from './links'
 import { mentionAgain } from './mentions'
 import { changeBack, putBack } from './rows'
-import { type DeletionRow, deletions } from './tables'
+import { type DeletionRow, deletions, NO_FACTS } from './tables'
 import { type End, keyOf, tableOf } from './things'
 import { upgraded } from './upgrades'
 import { handChanges, type Waiting } from './waits'
@@ -178,7 +178,7 @@ export async function restoreDeletion(
     })
 
     // No name and no text of it stays here; what of a series is back says neither.
-    const facts = row.facts?.meeting ? { ...BARE, meeting: row.facts.meeting } : null
+    const facts = row.facts?.meeting ? { ...NO_FACTS, meeting: row.facts.meeting } : null
     await tx
       .update(deletions)
       .set({ restoredAt: now, kept: null, title: '', facts })
@@ -186,8 +186,6 @@ export async function restoreDeletion(
     return answer({ ...placed, ...settled }, missing)
   })
 }
-
-const BARE = { in: null, message: null, square: null, tasks: 0 }
 
 /** Deletes one entry for ever. One whose thing is back is refused, and one already gone not found. */
 export async function deleteForEver(

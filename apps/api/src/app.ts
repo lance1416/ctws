@@ -34,7 +34,7 @@ import {
 } from './shell/resources'
 import { type OutsidePictures, outsideRoutes } from './shell/outside'
 import { migrationRoutes } from './shell/migration'
-import { teamRoutes } from './shell/teams'
+import { sweepTeams, teamRestorable, teamRoutes } from './shell/teams'
 import { tombstoneRoutes } from './shell/tombstones'
 import { deletionRoutes, sweepDeletions } from './shell/deletions'
 import { acceptFileBodies, photoRoutes, sweepFiles } from './shell/files'
@@ -186,6 +186,7 @@ export async function buildApp(opts: {
     [
       projectRestorable,
       resourceRestorable(registry),
+      teamRestorable,
       ...modules.flatMap((m) => m.restorables?.(registry) ?? []),
     ].map((r) => [r.type, r] as const),
   )
@@ -249,9 +250,11 @@ export async function buildApp(opts: {
     app.addHook('onClose', async () => clearInterval(timer))
   }
 
-  // What can no longer be brought back loses its copy and its names a minute at most after that.
+  // What can no longer be brought back loses its copy and its names a minute at most after that,
+  // and a team is removed.
   const purge = setInterval(() => {
     sweepDeletions(app.db, app.clock()).catch((err: unknown) => app.log.error(err))
+    sweepTeams(app.db, app.clock()).catch((err: unknown) => app.log.error(err))
   }, SWEEP_EVERY_MS)
   purge.unref()
   app.addHook('onClose', async () => clearInterval(purge))

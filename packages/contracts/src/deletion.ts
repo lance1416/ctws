@@ -32,6 +32,7 @@ export const RESTORABLE: readonly DeletedKind[] = [
   'communication',
   'meeting',
   'resource',
+  'team',
 ]
 
 /**
@@ -81,6 +82,8 @@ const deletion = z.object({
   square: z.object({ color: z.enum(projectColors), initials: z.string() }).nullable(),
   /** How many tasks went with it: a project's, or those under a task. */
   tasks: count,
+  /** For a team only: how many members it had, its owner among them. */
+  people: count,
   deletedAt: instant,
   /** The last moment it can be brought back: the end of the account's day, 30 days on. */
   until: instant,

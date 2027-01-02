@@ -33,6 +33,7 @@ const gone = (of: Record<string, unknown> & { in?: Held | null }): Deletion =>
     message: null,
     square: null,
     tasks: 0,
+    people: 0,
     deletedAt: '2026-12-28T10:00:00.000Z',
     until: '2027-01-27T23:59:59.999Z',
     daysLeft: 29,

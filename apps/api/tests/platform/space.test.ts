@@ -367,8 +367,13 @@ describe('the endpoints that answer for a team', () => {
 
   it('and for nothing but a team are these', () => {
     const names = (Object.keys(BY_NAME) as Name[]).filter((name) => BY_NAME[name].space === 'team')
-    const ofTeams = ['teams.leave', 'teams.members', 'teams.removeMember', 'teams.update']
-    expect(names.sort()).toEqual(ofTeams)
+    expect(names.sort()).toEqual([
+      'teams.leave',
+      'teams.members',
+      'teams.remove',
+      'teams.removeMember',
+      'teams.update',
+    ])
   })
 
   it('and for its owner alone are these', () => {
@@ -376,6 +381,7 @@ describe('the endpoints that answer for a team', () => {
     expect(names.sort()).toEqual([
       'deletions.empty',
       'deletions.remove',
+      'teams.remove',
       'teams.removeMember',
       'teams.update',
     ])

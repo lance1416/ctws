@@ -251,6 +251,8 @@ export const ASKS: Record<Name, (theirs: Ids, mine: Ids) => readonly Ask[]> = {
   'teams.members': () => [{}],
   'teams.removeMember': (t) => [{ params: { userId: t.user } }],
   'teams.leave': () => [{}],
+  // By its name, which the ask above has changed; about the things of others, by another.
+  'teams.remove': (t, mine) => [{ body: { name: t.mark === mine.mark ? 'Changed' : t.mark } }],
 
   'tombstones.get': (t) => [
     ...ofEach(t, (params) => ({ params })),
