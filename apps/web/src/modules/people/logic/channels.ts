@@ -42,7 +42,8 @@ export const KIND_CHOICES = CHANNEL_KINDS.map((k) => ({ value: k, label: KIND_LA
 
 /** The link that opens a channel: `mailto:`, `tel:` or the web address. */
 export function channelHref(kind: ChannelKind, value: string): string {
-  if (kind === 'email') return `mailto:${value}`
+  // After a `?` a letter is written for its sender: to whom a copy goes, and what it says.
+  if (kind === 'email') return `mailto:${value.replace(/[%?&#]/g, encodeURIComponent)}`
   // Spaces and dashes are how a person writes a number and not how a dialler takes one.
   if (kind === 'phone') return `tel:${value.replace(/[\s-]/g, '')}`
   return /^https?:\/\//i.test(value) ? value : `https://${value}`

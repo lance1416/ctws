@@ -39,6 +39,12 @@ describe('channelHref', () => {
     expect(channelHref('email', 'a@b.test')).toBe('mailto:a@b.test')
   })
 
+  it('takes an email for an address alone, never for a letter already written', () => {
+    expect(channelHref('email', 'a@b.test?bcc=c@d.test&body=50%')).toBe(
+      'mailto:a@b.test%3Fbcc=c@d.test%26body=50%25',
+    )
+  })
+
   it('strips the spacing a person writes a phone number with', () => {
     // A dialler takes digits; "+86 138 0000 0000" is how a human writes it.
     expect(channelHref('phone', '+86 138 0000 0000')).toBe('tel:+8613800000000')
