@@ -11,7 +11,7 @@ import { inTeam, wrongHomes } from '../helpers/teams'
 
 const DAY = 24 * 3_600_000
 const START = new Date('2026-12-28T10:00:00Z')
-const { ownerOnly, teamOnly, yourNameFirst } = TEAM_REFUSALS
+const { notAMember, ownerOnly, teamOnly, yourNameFirst } = TEAM_REFUSALS
 const LINK_OVER = {
   type: 'urn:ctws:problem:link-over',
   title: 'This link does not work any more',
@@ -396,12 +396,40 @@ describe('a link that does not work', () => {
     expect(await counts()).toEqual(before)
   })
 
-  it('is every link while TEAMS is off', async () => {
-    const { token } = await invite()
+  /** What the owner is told who would make, see or withdraw a link. */
+  const ownerAsks = async (id: string) => {
+    const at = '/teams/this/invitations'
+    const asks = [['POST', at] as const, ['GET', at] as const, ['DELETE', `${at}/${id}`] as const]
+    const answers = []
+    for (const [method, url] of asks) {
+      const res = await send(inTeam(a, team), method, url)
+      answers.push([res.statusCode, res.json().type])
+    }
+    return answers
+  }
+  const closed = Array(3).fill([403, notAMember])
+
+  it('is every link while TEAMS is off, and the owner can do nothing with one', async () => {
+    const { id, token } = await invite()
     a.env.teams = false
     await expectOver(token)
+    expect(await ownerAsks(id)).toEqual(closed)
     a.env.teams = true
     expect((await look(token)).statusCode).toBe(200)
+  })
+
+  it('is every link of a team while it is deleted, and each works once it is back', async () => {
+    const { id, token } = await invite()
+    const before = await counts()
+    const { undo } = await ok(inTeam(a, team), 'POST', '/teams/this/remove', { name: 'Marsh Lane' })
+    await expectOver(token)
+    expect(await ownerAsks(id)).toEqual(closed)
+    expect(await counts()).toEqual(before)
+
+    await ok(a, 'POST', `/deletions/${undo.deletionId}/restore`)
+    expect((await list()).map((one) => one.id)).toEqual([id])
+    expect((await join(b, token, 'Bo')).statusCode).toBe(200)
+    expect(await teamsOf(b)).toEqual([[team, 'member']])
   })
 
   it('is one of an owner while he is disabled', async () => {

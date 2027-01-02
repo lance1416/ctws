@@ -484,17 +484,23 @@ describe('at the same moment', () => {
     expect((await listed(a)).all).toBe(1)
   })
 
-  it('neither a new name nor a join that waited gets into the closed team', async () => {
+  it('what waited for the delete changes nothing in the closed team', async () => {
+    const member = (await meOf(b)).id
     const joining = (await meOf(outsider)).id
+    await ok(inTeam(a, team), 'POST', '/teams/this/invitations')
     await ok(outsider, 'PATCH', '/auth/me', { givenName: 'Sam' })
     const before = await everything(a)
     const actor = await actorOf(a)
     const closing = (tx: Tx) => removeTeam(within(tx), actor, NAME)
-    const renamed = await expectBlockedWhile(a, closing, () =>
-      send(inTeam(a, team), 'PATCH', '/teams/this', { name: 'Other' }),
-    )
-    expect(typeOf(renamed)).toEqual([403, notAMember])
-    await restore(a, (await listed(a)).deletions[0]!.id)
+    for (const late of [
+      () => send(inTeam(a, team), 'PATCH', '/teams/this', { name: 'Other' }),
+      // It would end the open link too.
+      () => send(inTeam(a, team), 'DELETE', `/teams/this/members/${member}`),
+      () => send(inTeam(b, team), 'POST', '/teams/this/leave'),
+    ]) {
+      expect(typeOf(await expectBlockedWhile(a, closing, late))).toEqual([403, notAMember])
+      await restore(a, (await listed(a)).deletions[0]!.id)
+    }
     await expectBlockedWhile(a, closing, () =>
       expect(a.db.transaction((tx) => join(tx, team, joining, now))).rejects.toMatchObject({
         shown: { detail: 'Team not found' },

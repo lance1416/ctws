@@ -88,11 +88,13 @@ export async function join(tx: Tx, team: WorkspaceId, userId: UserId, now: Date)
 
 /** Takes the person out of the team; refused for its owner. Who is not in it is out already. */
 export async function endMembership(tx: Tx, team: WorkspaceId, userId: UserId): Promise<void> {
-  await tx
+  const [open] = await tx
     .select({ id: workspaces.id })
     .from(workspaces)
-    .where(eq(workspaces.id, team))
+    .where(and(eq(workspaces.id, team), isOpenTeam(true)))
     .for('no key update')
+  // It was deleted while this waited, and is to come back as it was.
+  if (!open) throw new NotAMemberError()
   const isThis = and(eq(workspaceMembers.workspaceId, team), eq(workspaceMembers.userId, userId))
   const [member] = await tx
     .select({ role: workspaceMembers.role })
