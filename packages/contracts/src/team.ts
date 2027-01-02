@@ -30,6 +30,8 @@ export const TEAM_REFUSALS = {
   ownerStays: 'urn:ctws:problem:owner-stays',
   /** The other members would have no name to show for this person. */
   yourNameFirst: 'urn:ctws:problem:your-name-first',
+  /** The server has teams turned off, so none can be made. */
+  teamsOff: 'urn:ctws:problem:teams-off',
 } as const
 
 /** A team, and what the person who asks is in it. */

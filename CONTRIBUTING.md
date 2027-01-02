@@ -87,9 +87,10 @@ Set these in `.env`:
 AUTH_REGISTRATION=open
 COOKIE_SECURE=false
 AUTH_RATE_LIMIT_MAX=1000
+TEAMS=true
 ```
 
-The last one matters: every test registers a fresh user from one IP, and the default limit of 20
+The rate limit matters: every test registers a fresh user from one IP, and the default limit of 20
 per minute makes the suite fail with registration timeouts.
 
 ```sh

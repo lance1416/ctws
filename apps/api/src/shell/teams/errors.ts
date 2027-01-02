@@ -11,12 +11,12 @@ export class OwnerStaysError extends DomainError {
   }
 }
 
-/** The server is set up without teams. */
+/** The setting for teams is off. */
 export class TeamsOffError extends DomainError {
   constructor() {
     super('forbidden', {
-      type: 'urn:ctws:problem:teams-off',
-      title: 'This server has no teams.',
+      type: TEAM_REFUSALS.teamsOff,
+      title: 'Teams are turned off on this server.',
     })
   }
 }

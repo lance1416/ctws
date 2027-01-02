@@ -48,7 +48,7 @@ let b: Harness
 let T: WorkspaceId
 
 beforeAll(async () => {
-  a = await appWithUser('a@example.com')
+  a = await appWithUser('a@example.com', { env: { teams: true } })
   b = await secondUser(a, 'b@example.com')
   await ok(a, 'POST', '/projects', { name: 'Mine', color: 'blue' })
   // The team is older than both accounts.

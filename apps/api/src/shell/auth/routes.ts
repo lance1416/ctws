@@ -99,7 +99,7 @@ export const sessionRoutes: FastifyPluginAsyncZod = async (app) => {
     migrationReport: await migrationPending(app.db, account.workspaceId),
     passwordChangedAt: (await passwordChangedAt(app.db, account.id))?.toISOString() ?? null,
     ...(await choicesOf(app.db, account.id)),
-    teams: app.env.teams ? await teamsOf(app.db, account.id) : [],
+    teams: await teamsOf(app.db, account.id, app.env.teams),
     teamsOffered: app.env.teams && account.role === 'admin',
   })
 

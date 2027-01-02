@@ -137,10 +137,10 @@ export async function membersOf(db: Queryable, team: WorkspaceId): Promise<TeamM
       asc(workspaceMembers.joinedAt),
       asc(users.id),
     )
-  return rows.map(({ givenName, middleName, familyName, joinedAt, ...row }) => ({
-    ...row,
+  return rows.map(({ givenName, middleName, familyName, joinedAt, ...row }) => {
+    const name = nameForOthers({ givenName, middleName, familyName })
     // Nobody gets in without one, and a name cannot be emptied.
-    name: nameForOthers({ givenName, middleName, familyName })!,
-    joinedAt: joinedAt.toISOString(),
-  }))
+    if (name === null) throw new Error(`The member ${row.id} of a team has no name`)
+    return { ...row, name, joinedAt: joinedAt.toISOString() }
+  })
 }

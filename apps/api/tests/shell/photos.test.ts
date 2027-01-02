@@ -36,6 +36,7 @@ async function setup(opts: { storage?: boolean } = {}) {
   const clock = { now: START }
   const ctx = await appWithUser('me@example.com', {
     clock: () => clock.now,
+    env: { teams: true },
     ...(opts.storage === false ? {} : { storage: store }),
   })
   cleanups.push(ctx.stop)
@@ -183,6 +184,16 @@ describe('photos in a team', () => {
 
     await removeMember(ctx, team, other)
     await hidden(other, id)
+  })
+
+  it('shows no photo through a team while the server has teams turned off', async () => {
+    const { ctx, other } = await teamOfTwo()
+    const id = await setMine(ctx)
+    ctx.env.teams = false
+    await hidden(other, id)
+    expect((await call(ctx, 'GET', `/api/v1/avatars/${id}`)).statusCode).toBe(200)
+    ctx.env.teams = true
+    expect((await call(other, 'GET', `/api/v1/avatars/${id}`)).statusCode).toBe(200)
   })
 
   it("never shows a member the photo of a person in another's private People", async () => {

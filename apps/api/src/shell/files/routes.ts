@@ -74,7 +74,7 @@ export const photoRoutes: FastifyPluginAsyncZod<{
    */
   const send = async (req: FastifyRequest, reply: FastifyReply, id: FileId, what: string) => {
     const store = storeOf(app)
-    const key = await keyFor(app.db, currentUser(req), id)
+    const key = await keyFor(app.db, currentUser(req), id, app.env.teams)
     const file = key ? await store.get(key) : null
     if (key && !file) await onMissing(id)
     if (!file) throw new NotFound(what)

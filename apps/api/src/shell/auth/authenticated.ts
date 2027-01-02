@@ -47,7 +47,9 @@ export function authenticated(scope: FastifyInstance): void {
     if (named === undefined || req.routeOptions.config.forAccount) return
     // Read for each request, so that a person who was removed is out at the next one.
     const id = workspaceId.safeParse(named)
-    const membership = id.success ? await membershipOf(scope.db, session.account, id.data) : null
+    const membership = id.success
+      ? await membershipOf(scope.db, session.account, id.data, scope.env.teams)
+      : null
     if (!membership) throw new NotAMemberError()
     req.user = {
       ...session.account,

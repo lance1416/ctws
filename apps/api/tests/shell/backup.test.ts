@@ -273,7 +273,7 @@ describe('a dump', () => {
 
   it('holds a team, who is in it and what was deleted there', async () => {
     const clock = () => new Date('2026-11-20T09:00:00Z')
-    const member = await instance(undefined, { clock })
+    const member = await instance(undefined, { clock, env: { teams: true } })
     const owner = await secondUser(member, 'owner@example.com')
     await secondUser(member, 'outsider@example.com')
     const team = await makeTeam(member, owner)

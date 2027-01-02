@@ -78,7 +78,8 @@ services:
       BACKUPS_DIR: /backups
       # Cards for the links you attach: the server visits each linked page (DEPLOY.md section 1).
       LINK_CARDS: ${LINK_CARDS:-false}
-      # Whether the admin can make teams, and teams are shown.
+      # Whether there are teams, which the admin makes. Off closes those that were made, to their
+      # members too, and deletes nothing: they are back once it is on again.
       TEAMS: ${TEAMS:-false}
       # Every request the server makes to other sites; false stops them all (DEPLOY.md section 1).
       READING_UNFURL: ${READING_UNFURL:-true}

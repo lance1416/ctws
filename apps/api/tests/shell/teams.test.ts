@@ -9,7 +9,12 @@ import {
 import { eq, sql } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { workspaces } from '../../src/shell/auth/tables'
-import { createTeam, endMembership, join } from '../../src/shell/teams/service'
+import {
+  createTeam,
+  endMembership,
+  join,
+  membersOf as listMembers,
+} from '../../src/shell/teams/service'
 import { ASKS, ENDPOINTS, idsOfNothing, type Name } from '../helpers/asks'
 import { ok, send } from '../helpers/deletions'
 import { appWithUser, expectBlockedWhile, type Harness, secondUser } from '../helpers/harness'
@@ -157,9 +162,34 @@ describe('a team', () => {
     a.env.teams = false
     expect(await answerOf(a, 'POST', '/teams', BODY)).toEqual({
       status: 403,
-      type: 'urn:ctws:problem:teams-off',
+      type: TEAM_REFUSALS.teamsOff,
     })
     expect(await meOf(a)).toMatchObject({ teams: [], teamsOffered: false })
+  })
+
+  it('is closed while TEAMS is off, and is as it was when it is on again', async () => {
+    const team = await teamOfA()
+    await joins(b, team)
+    const seen = async () => [
+      await ok(inTeam(a, team), 'GET', '/projects'),
+      await ok(inTeam(b, team), 'GET', '/teams/this/members'),
+      await meOf(b),
+    ]
+    const before = await seen()
+
+    a.env.teams = false
+    const never = '00000000-0000-7000-8000-000000000000' as WorkspaceId
+    for (const who of [a, b]) {
+      const closed = await send(inTeam(who, team), 'GET', '/projects')
+      const none = await send(inTeam(who, never), 'GET', '/projects')
+      expect([closed.statusCode, closed.json()]).toEqual([403, none.json()])
+      expect(closed.json().type).toBe(TEAM_REFUSALS.notAMember)
+      await ok(who, 'GET', '/projects')
+    }
+    expect(await leave(b, team)).toEqual({ status: 403, type: TEAM_REFUSALS.notAMember })
+
+    a.env.teams = true
+    expect(await seen()).toEqual(before)
   })
 })
 
@@ -237,6 +267,18 @@ describe('the members', () => {
       )
       expect(res.body).not.toMatch(/quibble|quill77|ada\.north|example/)
     }
+  })
+
+  it('are not listed when one has no name, and the log says who', async () => {
+    const team = await teamOfA()
+    const id = await joins(b, team)
+    await a.db.execute(
+      sql`update users set given_name = null, family_name = null where id = ${id}::uuid`,
+    )
+    await expect(listMembers(a.db, team)).rejects.toThrow(id)
+    const res = await send(inTeam(a, team), 'GET', '/teams/this/members')
+    expect(res.statusCode).toBe(500)
+    expect(res.body).not.toContain(id)
   })
 
   it('are out at the next request after they were removed', async () => {

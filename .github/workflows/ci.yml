@@ -85,6 +85,8 @@ jobs:
           # Every e2e test registers a user and the runner is a single IP, so the default of 20
           # attempts per minute would fail the suite (and retries would register even more).
           AUTH_RATE_LIMIT_MAX=1000
+          # The specs that open a team's pages.
+          TEAMS=true
           ENV
       - run: docker compose up -d --wait postgres
       # Migrations run from the host against the published Postgres port.
