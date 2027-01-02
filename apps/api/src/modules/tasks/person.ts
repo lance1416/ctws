@@ -13,10 +13,28 @@ type Given = Pick<Task, 'assigneeId' | 'assignedById' | 'assigneeSeenAt'>
 /** What an Undo needs of the person before. The timeline does not tell it. */
 const before = z.object({ by: userId.nullable(), seenAt: z.iso.datetime().nullable() })
 
+const NOBODY: Given = { assigneeId: null, assignedById: null, assigneeSeenAt: null }
+
+/** Whose a task is from now on. Who gives one to himself has seen it. */
+const givenTo = (ctx: Actor, to: UserId): Given => ({
+  assigneeId: to,
+  assignedById: ctx.by,
+  assigneeSeenAt: to === ctx.by ? ctx.now : null,
+})
+
+/** What a task that is made with a person has in its row and in its log. */
+export async function firstPerson(
+  tx: Tx,
+  ctx: Actor,
+  to: UserId,
+): Promise<{ set: Given; payload: object }> {
+  const { id, name } = await teamMember(tx, ctx.workspaceId, to)
+  return { set: givenTo(ctx, id), payload: { from: null, to: { id, name } } }
+}
+
 /**
- * What giving a task to a member, or to nobody, puts in its row and in its log. Who gives one to
- * himself has seen it; taken back at once, it is as it was to the person before. Throws for who is
- * not in the team.
+ * What giving a task to a member, or to nobody, puts in its row and in its log. Taken
+ * back at once, it is as it was to the person before. Throws for who is not in the team.
  */
 export async function handOver(
   tx: Tx,
@@ -41,15 +59,13 @@ export async function handOver(
       },
     }),
   }
-  if (!next) return { set: { assigneeId: null, assignedById: null, assigneeSeenAt: null }, payload }
+  if (!next) return { set: NOBODY, payload }
   const back = await takenBack(tx, ctx, task.id, 'assignee_changed', change)
   const old = before.safeParse(back?.before).data
-  const set = {
-    assigneeId: next.id,
-    assignedById: old ? old.by : ctx.by,
-    assigneeSeenAt: old?.seenAt ? new Date(old.seenAt) : next.id === ctx.by ? ctx.now : null,
-  }
-  return { set, payload }
+  const set = givenTo(ctx, next.id)
+  if (!old) return { set, payload }
+  const assigneeSeenAt = old.seenAt ? new Date(old.seenAt) : set.assigneeSeenAt
+  return { set: { ...set, assignedById: old.by, assigneeSeenAt }, payload }
 }
 
 /** The person of the task has opened it. From anybody else, or a second time, it says nothing. */

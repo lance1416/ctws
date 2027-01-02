@@ -104,7 +104,8 @@ export async function endMembership(tx: Tx, ctx: Actor, userId: UserId): Promise
   const isThis = and(eq(workspaceMembers.workspaceId, team), eq(workspaceMembers.userId, userId))
   // Their tasks before the membership: whoever finishes a repeating one holds it, and then asks for
   // the membership, to give them the next. From here on they are given nothing, so the second read
-  // has all.
+  // has all. Whoever finishes a subtask holds it and then wants its parent: where both are theirs,
+  // Postgres may end either of the two, and the callers run this one again.
   await lockTasksOf(tx, team, userId)
   const [member] = await tx
     .select({ role: workspaceMembers.role })

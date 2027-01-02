@@ -65,10 +65,10 @@ export async function listAllTasks(
       n = n.parentId ? byId.get(n.parentId) : undefined
     }
     if (parents.has(node.id)) continue
-    if (!isAsked) {
-      // Counted under its parents only.
-    } else if (open) total += 1
-    else projects.get(node.projectId)![node.status === 'done' ? 'done' : 'cancelled'] += 1
+    // One of somebody else is counted only under its parents.
+    if (isAsked && open) total += 1
+    else if (isAsked)
+      projects.get(node.projectId)![node.status === 'done' ? 'done' : 'cancelled'] += 1
     for (let up = node.parentId; up; up = byId.get(up)?.parentId ?? null) {
       const c = counts.get(up) ?? { done: 0, counted: 0, backlog: 0 }
       if (node.status === 'done') c.done += 1

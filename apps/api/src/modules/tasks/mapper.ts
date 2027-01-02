@@ -15,9 +15,9 @@ import type { CalendarRow, ReadyTask, SearchTask, TodayTask } from './queries'
 import type { Task } from './tables'
 
 /** Who reads the tasks, and the people that they name. */
-export type Seen = { by: UserId; who: ReadonlyMap<UserId, Who> }
+export type ReaderAndNames = { by: UserId; who: ReadonlyMap<UserId, Who> }
 
-export function toTaskResponse(t: Task, { by, who }: Seen): TaskResponse {
+export function toTaskResponse(t: Task, { by, who }: ReaderAndNames): TaskResponse {
   return {
     id: t.id,
     projectId: t.projectId,
@@ -43,10 +43,10 @@ export function toTaskResponse(t: Task, { by, who }: Seen): TaskResponse {
 export function toTodayResponse(
   t: TodayTask,
   blockers: Map<TaskId, DependencyRef[]>,
-  seen: Seen,
+  reader: ReaderAndNames,
 ): TodayTaskResponse {
   return {
-    ...toTaskResponse(t, seen),
+    ...toTaskResponse(t, reader),
     projectName: t.projectName,
     parentTitle: t.parentTitle,
     path: t.path,
@@ -56,12 +56,12 @@ export function toTodayResponse(
   }
 }
 
-export function toReadyResponse(t: ReadyTask, seen: Seen): ReadyTaskResponse {
-  return { ...toTaskResponse(t, seen), projectName: t.projectName, path: t.path }
+export function toReadyResponse(t: ReadyTask, reader: ReaderAndNames): ReadyTaskResponse {
+  return { ...toTaskResponse(t, reader), projectName: t.projectName, path: t.path }
 }
 
-export function toSearchResponse(t: SearchTask, seen: Seen): SearchTaskResponse {
-  const { notes: _, ...summary } = toTaskResponse(t, seen)
+export function toSearchResponse(t: SearchTask, reader: ReaderAndNames): SearchTaskResponse {
+  const { notes: _, ...summary } = toTaskResponse(t, reader)
   return {
     ...summary,
     projectName: t.projectName,

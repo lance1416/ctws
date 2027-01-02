@@ -23,6 +23,8 @@ let ada: Person
 let bo: Person
 let cy: Person
 let dee: Person
+/** Cy without the team in his requests, which he is refused while he is out of it. */
+let cyAtHome: Harness
 let root: Harness
 let team: WorkspaceId
 let project: ProjectId
@@ -40,6 +42,7 @@ beforeEach(async () => {
   dee = await named(await secondUser(root, 'dee@example.com'), 'Dee')
   team = await makeTeam(root, root)
   for (const who of [bo, cy]) await addMember(root, team, who.at)
+  cyAtHome = cy.at
   for (const who of [ada, bo, cy]) who.at = inTeam(who.at, team)
   project = await createProject(ada.at)
   later(MINUTE)
@@ -194,6 +197,17 @@ describe('a task that is new to me', () => {
     expect(await isNew(bo, id)).toBe(true)
   })
 
+  it('is new again when it comes back from one who left in between', async () => {
+    const id = await make('Paint', { assigneeId: bo.id })
+    await seen(bo, id)
+    await give(ada, id, cy)
+    await ok(ada.at, 'DELETE', `/teams/this/members/${cy.id}`)
+    await addMember(root, team, cyAtHome)
+    await give(ada, id, cy)
+    await give(ada, id, bo)
+    expect(await isNew(bo, id)).toBe(true)
+  })
+
   it('is not found when it is not there, and is nothing for a private workspace', async () => {
     const id = await make('Paint', { assigneeId: bo.id })
     expect((await seen(dee, id)).statusCode).toBe(403)
@@ -280,6 +294,11 @@ describe('the tasks of a person', () => {
     expect(titles(await ask(query, 'none'))).toEqual(['Free', 'Nobody', 'Parent'])
   })
 
+  it('are none for who is not in the team', async () => {
+    for (const query of ['view=today', 'view=ready', 'view=all', `projectId=${project}`])
+      expect(titles(await ok(bo.at, 'GET', `/tasks?${query}&person=${dee.id}`)), query).toEqual([])
+  })
+
   it('say whose they are in each list', async () => {
     for (const url of [`projectId=${project}`, 'view=all', 'view=today', 'view=ready', 'q=Cy']) {
       const { tasks } = await ok(bo.at, 'GET', `/tasks?${url}`)
@@ -326,6 +345,22 @@ describe('when the person leaves', () => {
     expect((await handed(id)).at(-1)).toEqual(left(bo))
     expect((await taskOf(ada.at, child)).assignee).toEqual(whoIs(cy))
     expect(await handed(child)).toHaveLength(1)
+  })
+
+  it('a restore from a copy without persons says nothing of one', async () => {
+    const id = await make('Paint', { assigneeId: bo.id })
+    const gone = await remove(ada.at, `/tasks/${id}`)
+    await root.db.execute(sql`
+      update deletions set kept = jsonb_set(kept, '{rows}', (
+        select jsonb_agg(case when g ->> 'table' <> 'tasks' then g else jsonb_set(g, '{rows}', (
+          select jsonb_agg(r - 'assignee_id' - 'assigned_by_id' - 'assignee_seen_at'
+            - 'completed_by_id') from jsonb_array_elements(g -> 'rows') r)) end)
+        from jsonb_array_elements(kept -> 'rows') g))
+      where id = ${gone}`)
+    await leave(bo)
+    expect(await restore(ada.at, gone)).toMatchObject({ personLeft: null })
+    expect(await rowOf(id)).toMatchObject({ assignee_id: null, completed_by_id: null })
+    expect(await handed(id)).toHaveLength(1)
   })
 
   it('a restore says it of the tasks of a project in their history', async () => {
@@ -428,6 +463,49 @@ describe('when the person leaves', () => {
       expect(await handed(id)).toEqual([{ from: null, to: named(bo) }, left(bo)])
     })
 
+    it.each(['leaves', 'is removed'])(
+      'who finishes a subtask of his holds it, and then wants its parent, his too: he %s',
+      async (how) => {
+        const parent = await make('Move', { assigneeId: bo.id })
+        const id = await make('Pack', { assigneeId: bo.id }, parent)
+        await against(
+          (tx) => tx.execute(sql`select 1 from tasks where id = ${id} for update`),
+          () =>
+            how === 'leaves' ? leave(bo) : ok(ada.at, 'DELETE', `/teams/this/members/${bo.id}`),
+          (tx) => change(tx, ada, id, { status: 'done' }),
+        )
+        for (const task of [parent, id]) {
+          expect(await taskOf(ada.at, task)).toMatchObject({ status: 'done', assignee: null })
+          expect((await handed(task)).at(-1)).toEqual(left(bo))
+        }
+      },
+    )
+
+    it('he leaves first: his task is restored without him', async () => {
+      const id = await make('Paint', { assigneeId: bo.id })
+      const gone = await remove(ada.at, `/tasks/${id}`)
+      const back = await against(
+        (tx) => endMembership(tx, by(bo), bo.id),
+        () => restore(ada.at, gone),
+      )
+      expect(back.personLeft).toBe('Bo')
+      expect((await taskOf(ada.at, id)).assignee).toBeNull()
+      expect((await handed(id)).at(-1)).toEqual(left(bo))
+    })
+
+    it('two give one task: the second takes it from whom the first gave it to', async () => {
+      const id = await make('Paint')
+      const given = await against(
+        (tx) => change(tx, ada, id, { assigneeId: bo.id }),
+        () => give(cy, id, cy),
+      )
+      expect(given.assignee).toEqual(whoIs(cy))
+      expect(await handed(id)).toEqual([
+        { from: null, to: named(bo) },
+        { from: named(bo), to: named(cy), before: { by: ada.id, seenAt: null } },
+      ])
+    })
+
     it('he leaves first: a task cannot be given to him', async () => {
       const id = await make('Paint')
       const given = await against(
@@ -519,6 +597,16 @@ describe('a private workspace', () => {
     expect(await taskOf(dee.at, id)).toMatchObject({ assignee: null, isNewToMe: false })
     await ok(dee.at, 'PATCH', `/tasks/${id}`, { assigneeId: null })
     expect(await eventsOf(root, id)).toHaveLength(1)
+  })
+
+  it('has no task of mine, and all are nobody’s', async () => {
+    const own = await createProject(dee.at)
+    await createTask(dee.at, own, 'Paint', undefined, { scheduledOn: TODAY })
+    for (const query of ['view=today', 'view=ready', 'view=all', `projectId=${own}`]) {
+      const count = async (person: string) =>
+        (await ok(dee.at, 'GET', `/tasks?${query}&person=${person}`)).tasks.length
+      expect([await count('me'), await count('none')], query).toEqual([0, 1])
+    }
   })
 
   it('answers a task as before in all other fields', async () => {

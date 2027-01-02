@@ -63,7 +63,7 @@ import {
 } from './errors'
 import { type Calendar, comeRound, repeatsAsMade } from './repeat'
 import { taskLog } from './log'
-import { handOver } from './person'
+import { firstPerson, handOver } from './person'
 import { takenBack } from './takenBack'
 import { getTask, lockTask, visibleTasks } from './queries'
 import { type Task, taskDependencies, tasks } from './tables'
@@ -82,10 +82,9 @@ async function completionOf(
   // Set means "currently done", so leaving done clears it.
   if (to !== 'done') return { completedAt: null, completedById: null }
   const back = await takenBack(tx, ctx, task.id, 'status_changed', { from: task.status, to })
-  return {
-    completedAt: instantIn(back?.completedAt) ?? ctx.now,
-    completedById: userId.safeParse(back?.completedBy).data ?? ctx.by,
-  }
+  const completedAt = instantIn(back?.completedAt)
+  if (!completedAt) return { completedAt: ctx.now, completedById: ctx.by }
+  return { completedAt, completedById: userId.safeParse(back?.completedBy).data ?? ctx.by }
 }
 
 /** An instant a change was logged with; null when it has none, as an older one does. */
@@ -220,8 +219,7 @@ export async function createTask(
     const stage = input.stageId
       ? await getStage(tx, ctx.workspaceId, projectId, input.stageId)
       : null
-    const nobody = { id, assigneeId: null, assignedById: null, assigneeSeenAt: null }
-    const given = input.assigneeId ? await handOver(tx, ctx, nobody, input.assigneeId) : null
+    const given = input.assigneeId ? await firstPerson(tx, ctx, input.assigneeId) : null
     const [row] = await tx
       .insert(tasks)
       .values({

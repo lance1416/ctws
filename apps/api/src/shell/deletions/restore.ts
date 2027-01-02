@@ -15,7 +15,7 @@ import { lockDeletions } from '../../platform/db/locks'
 import { rowsOf } from '../../platform/db/raw'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { NotFound } from '../../platform/errors'
-import { whoAre } from '../members'
+import { stillIn, whoAre } from '../members'
 import { sayPersonLeft } from '../members/left'
 import { takeRemindersBack } from '../reminders/lent'
 import { DeletedAgainError, IsBackError, RestoreExpiredError, TooOldError } from './errors'
@@ -177,6 +177,11 @@ export async function restoreDeletion(
         and r.object_id = t.object_id`)
     // Those by mention are read again below, from the texts of now.
     const waiting: Waiting[] = []
+    // Nobody leaves between the look at who is still here and the rows that name them.
+    const persons = rowsIn(kept.rows, 'tasks').flatMap(
+      (t) => userId.safeParse(t.assignee_id).data ?? [],
+    )
+    await stillIn(tx, workspaceId, persons)
     const links = rowsIn(kept.rows, 'relations')
     for (const group of kept.rows) {
       const rows =

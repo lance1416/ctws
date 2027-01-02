@@ -20,7 +20,7 @@ import {
   updateTask,
 } from './service'
 import {
-  type Seen,
+  type ReaderAndNames,
   toCalendarEntry,
   toReadyResponse,
   toSearchResponse,
@@ -65,7 +65,7 @@ const seenBy = async (
   q: Queryable,
   req: FastifyRequest,
   rows: readonly Pick<Task, 'assigneeId'>[],
-): Promise<Seen> => ({
+): Promise<ReaderAndNames> => ({
   by: currentUser(req).id,
   who: await whoAre(
     q,
