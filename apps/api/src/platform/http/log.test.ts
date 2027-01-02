@@ -74,11 +74,13 @@ it('says two failures apart that differ only in where they come from', () => {
 
 it('tells two queries that fail apart by who asked, as all fail in the same library', () => {
   const failed = workLog(() => now)
-  const query = (asker: string, line: number) => {
+  const query = (asker: string, line: number, inLibrary = 1) => {
     const error = failure('42601')
     error.stack = [
       'Error: Marsh Lane',
-      '    at Query.run (file:///app/node_modules/drizzle-orm/session.js:73:11)',
+      ...Array<string>(inLibrary).fill(
+        '    at Query.run (file:///app/node_modules/drizzle-orm/session.js:73:11)',
+      ),
       `    at process.processTicksAndRejections (node:internal/process/task_queues:${line}:5)`,
       `    at async ${asker} (file:///app/dist/server.js:${line}:3)`,
     ].join('\n')
@@ -88,4 +90,9 @@ it('tells two queries that fail apart by who asked, as all fail in the same libr
   failed('teams', query('removeForEver', 20))
   failed('teams', query('homeOfOwner', 10))
   expect(lines).toHaveLength(2)
+  // However long the way through the library.
+  failed('files', query('homeOfOwner', 10, 12))
+  failed('files', query('removeForEver', 10, 12))
+  expect(lines).toHaveLength(4)
+  expect(JSON.stringify(lines[3])).toContain('removeForEver')
 })

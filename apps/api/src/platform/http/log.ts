@@ -26,13 +26,20 @@ function causeOf(error: unknown, depth = 0): Record<string, unknown> | undefined
     ...(routine !== undefined && { routine }),
     ...(Array.isArray(cause) && { issues: cause.map(issueOf) }),
     ...(Array.isArray(errors) && { errors: causesOf(errors, depth + 1) }),
-    ...(frames.length > 0 && { at: frames.slice(0, 8) }),
+    ...(frames.length > 0 && { at: shortened(frames) }),
     ...(!Array.isArray(cause) && cause !== undefined && { cause: causeOf(cause, depth + 1) }),
   }
 }
 
 /** Of the way to a failure, the place in this code: a query of anybody's fails in the library. */
 const placeOf = (at: string[]) => at.find((frame) => !/node_modules|node:/.test(frame)) ?? at[0]
+
+/** The first frames, and the place where it comes after them. */
+function shortened(frames: string[]): string[] {
+  const at = frames.slice(0, 8)
+  const place = placeOf(frames)
+  return place === undefined || at.includes(place) ? at : [...at, place]
+}
 
 /** A cause by its place alone, as the rest of its way through the code can differ each time. */
 const kindOf = (said: unknown) =>
