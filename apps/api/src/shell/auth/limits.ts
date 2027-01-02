@@ -5,14 +5,17 @@ import { digest } from '../../platform/token'
 /**
  * A bucket per email, or per link where a link is what opens: behind a tunnel every request shares
  * one IP. The same address in any case or spacing is the same bucket, or the limit is trivially
- * evaded.
+ * evaded. The keys stay in memory, so they hold a digest: what was typed can be of any length.
  */
-function byWhatIsNamed(req: FastifyRequest): string {
+export function byWhatIsNamed(req: FastifyRequest): string {
   const { email, token } = (req.body ?? {}) as { email?: unknown; token?: unknown }
   const address = typeof email === 'string' ? email.trim().toLowerCase() : ''
-  if (address) return `email:${address}`
+  if (address) return `email:${digest(address)}`
   return typeof token === 'string' ? `token:${digest(token)}` : `ip:${req.ip}`
 }
+
+/** Room for the longest password twice, each character written as an escape, and for the rest. */
+const BODY_BYTES = 16 * 1024
 
 /**
  * The limits on sign-in traffic: per email or link, plus one ceiling on the whole instance's,
@@ -22,6 +25,7 @@ function byWhatIsNamed(req: FastifyRequest): string {
  */
 export function signInLimits(app: FastifyInstance): RouteShorthandOptions {
   return {
+    bodyLimit: BODY_BYTES,
     config: { rateLimit: { max: app.env.authRateLimitMax, keyGenerator: byWhatIsNamed } },
     onRequest: ceiling(app, {
       max: app.env.authCeiling,
