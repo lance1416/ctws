@@ -145,5 +145,22 @@ export function eventLog(q: Tx, ctx: Actor) {
     },
     /** Several events in one insert, in the order given. */
     appendAll,
+    /**
+     * The same event of each of these things, in one statement however many they are. It takes back
+     * nothing that was logged before it.
+     */
+    async appendToEach(
+      { type: objectType, ids }: { type: ObjectType; ids: readonly string[] },
+      type: string,
+      payload: object,
+    ): Promise<void> {
+      if (ids.length === 0) return
+      await q.execute(sql`
+        insert into events
+          (id, workspace_id, object_type, object_id, type, payload, occurred_at, by_id)
+        select uuidv7(), ${ctx.workspaceId}, ${objectType}, thing.id, ${type},
+          ${JSON.stringify(payload)}::jsonb, ${ctx.now.toISOString()}::timestamptz, ${ctx.by}::uuid
+        from unnest(${sql.param([...ids])}::uuid[]) as thing(id)`)
+    },
   }
 }

@@ -1,15 +1,13 @@
 import type { ProjectId, TaskId, UserId, WorkspaceId } from '@ctws/contracts'
 import { sql } from 'drizzle-orm'
-import { beforeEach, afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { updateTask } from '../../../src/modules/tasks/service'
+import type { Db, Tx } from '../../../src/platform/db/client'
+import type { Actor } from '../../../src/platform/db/scope'
+import { endMembership } from '../../../src/shell/teams/service'
 import { createProject, createTask } from '../../helpers/builders'
 import { ok, remove, restore, send, taskOf } from '../../helpers/deletions'
-import {
-  appWithUser,
-  eventsOf,
-  expectBlockedWhile,
-  type Harness,
-  secondUser,
-} from '../../helpers/harness'
+import { appWithUser, eventsOf, type Harness, secondUser } from '../../helpers/harness'
 import { addMember, inTeam, makeTeam } from '../../helpers/teams'
 
 /** Whose a task of a team is: Ada owns the team, Bo and Cy are in it, and Dee is not. */
@@ -339,17 +337,107 @@ describe('when the person leaves', () => {
     expect((await handed(id)).at(-1)).toEqual(left(bo))
   })
 
-  it('waits for a task that is being given to him', async () => {
-    const id = await make('Paint')
-    await expectBlockedWhile(
-      root,
-      (tx) =>
-        tx.execute(sql`
-          update tasks set assignee_id = ${bo.id}, assigned_by_id = ${ada.id} where id = ${id}`),
-      () => leave(bo),
+  it('is no activity of the project', async () => {
+    await make('Paint', { assigneeId: bo.id })
+    const activity = async () => {
+      const { projects } = await ok(ada.at, 'GET', '/tasks?view=movement')
+      const { lastActivityOn, quietDays } = projects.find((p: any) => p.projectId === project)
+      return { lastActivityOn, quietDays }
+    }
+    later(3 * 24 * 60 * MINUTE)
+    await leave(bo)
+    expect(await activity()).toEqual({ lastActivityOn: TODAY, quietDays: 3 })
+    await give(ada, await make('Draw'), cy)
+    expect(await activity()).toEqual({ lastActivityOn: '2026-10-25', quietDays: 0 })
+  })
+
+  describe('at the moment of another change', () => {
+    const weekly = { kind: 'rule', rule: 'FREQ=WEEKLY' } as const
+    const cal = { today: TODAY, zone: 'UTC' }
+    const by = (who: Person): Actor => ({ workspaceId: team, zone: 'UTC', by: who.id, now })
+    /** The service takes the transaction for its database, and runs inside it. */
+    const change = (tx: Tx, who: Person, id: TaskId, body: Parameters<typeof updateTask>[3]) =>
+      updateTask(tx as unknown as Db, by(who), id, body, cal)
+    const nextOf = async (id: TaskId) => (await taskOf(ada.at, id)).nextId as TaskId
+
+    /** Until a request waits for a lock that the transaction of the test holds. */
+    const someoneWaits = () =>
+      vi.waitFor(async () => {
+        const { rows } = await root.db.execute(sql`
+          select 1 from pg_stat_activity
+          where datname = current_database() and wait_event_type = 'Lock'`)
+        expect(rows).not.toEqual([])
+      })
+    /** Does `first`, lets the other request come and wait, does `then`, and commits. */
+    async function against<T>(
+      first: (tx: Tx) => Promise<unknown>,
+      other: () => Promise<T>,
+      then: (tx: Tx) => Promise<unknown> = async () => {},
+    ): Promise<T> {
+      const { pending } = await root.db.transaction(async (tx) => {
+        await first(tx)
+        const pending = other()
+        pending.catch(() => {})
+        await someoneWaits()
+        await then(tx)
+        return { pending }
+      })
+      return pending
+    }
+    const rent = () => make('Rent', { scheduledOn: TODAY, repeat: weekly, assigneeId: bo.id })
+
+    it.each(['holds the task', 'has made the next one'])(
+      'who finishes his repeating task first %s: both go through',
+      async (how) => {
+        const id = await rent()
+        const finish = (tx: Tx) => change(tx, ada, id, { status: 'done' })
+        const hold = (tx: Tx) => tx.execute(sql`select 1 from tasks where id = ${id} for update`)
+        if (how === 'holds the task') await against(hold, () => leave(bo), finish)
+        else await against(finish, () => leave(bo))
+        const next = await nextOf(id)
+        for (const task of [id, next]) {
+          expect((await taskOf(ada.at, task)).assignee).toBeNull()
+          expect((await handed(task)).at(-1)).toEqual(left(bo))
+        }
+        expect(await handed(next)).toHaveLength(1)
+        expect(await rowOf(id)).toMatchObject({ completed_by_id: ada.id })
+      },
     )
-    expect((await taskOf(ada.at, id)).assignee).toBeNull()
-    expect(await handed(id)).toEqual([left(bo)])
+
+    it('he leaves first: who finishes his repeating task makes the next for nobody', async () => {
+      const id = await rent()
+      const done = await against(
+        (tx) => endMembership(tx, by(bo), bo.id),
+        () => send(ada.at, 'PATCH', `/tasks/${id}`, { status: 'done' }),
+      )
+      expect(done.statusCode).toBe(200)
+      expect(done.json().assignee).toBeNull()
+      expect((await handed(id)).at(-1)).toEqual(left(bo))
+      const next = await nextOf(id)
+      expect((await taskOf(ada.at, next)).assignee).toBeNull()
+      expect(await handed(next)).toEqual([])
+    })
+
+    it('a task is given to him first: he is taken off it', async () => {
+      const id = await make('Paint')
+      await against(
+        (tx) => change(tx, ada, id, { assigneeId: bo.id }),
+        () => leave(bo),
+      )
+      expect((await taskOf(ada.at, id)).assignee).toBeNull()
+      expect(await handed(id)).toEqual([{ from: null, to: named(bo) }, left(bo)])
+    })
+
+    it('he leaves first: a task cannot be given to him', async () => {
+      const id = await make('Paint')
+      const given = await against(
+        (tx) => endMembership(tx, by(bo), bo.id),
+        () => send(ada.at, 'PATCH', `/tasks/${id}`, { assigneeId: bo.id }),
+      )
+      expect(given.statusCode).toBe(422)
+      expect((await taskOf(ada.at, id)).assignee).toBeNull()
+      expect(await handed(id)).toEqual([])
+    })
   })
 })
 

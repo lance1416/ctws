@@ -6,6 +6,7 @@ import { rowsOf } from '../../../platform/db/raw'
 import { scoped } from '../../../platform/db/scope'
 import { dayStart, localDay, weekStart } from '../../../platform/db/time'
 import { events } from '../../../shell/events'
+import { isPersonLeftSql } from '../../../shell/members'
 import { unarchivedProjects } from '../../../shell/projects'
 import { lateSql, taskOpenSql } from './scope'
 import { statusChanges } from './standing'
@@ -89,12 +90,12 @@ export async function listProjectMovement(
       cross join lateral (select parents.id is null as leaf) is_leaf
       group by live.project_id
     ),
-    -- The day of each project's last logged change.
+    -- The day of each project's last logged change; that a person left is none to the project.
     activity as (
       select ev_t.project_id, (max(ev.occurred_at) at time zone ${timezone})::date as day
       from events ev
       join tasks ev_t on ev_t.id = ev.object_id and ev.object_type = 'task'
-      where ev_t.project_id = any(${ids})
+      where ev_t.project_id = any(${ids}) and not ${isPersonLeftSql('ev')}
       group by ev_t.project_id
     )
     select

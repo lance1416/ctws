@@ -1,14 +1,12 @@
 import type { UserId, WorkspaceId } from '@ctws/contracts'
-import { sql } from 'drizzle-orm'
+import { sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Tx } from '../../platform/db/client'
 import { rowsOf } from '../../platform/db/raw'
 import type { Actor } from '../../platform/db/scope'
+import { ident } from '../../platform/db/sql'
 import { eventLog } from '../events/log'
 import { whoAre } from './who'
-
-/** An event has eight values, and one statement takes some 65,000. */
-const AT_ONCE = 1000
 
 /**
  * Says in the history of these tasks that their person, `userId`, is not in the team any more, by
@@ -24,16 +22,14 @@ export async function sayPersonLeft(
   const who = (await whoAre(tx, [userId])).get(userId)
   if (!who) return
   const payload = { from: { id: who.id, name: who.name }, to: null, left: true, stands: true }
-  for (let i = 0; i < taskIds.length; i += AT_ONCE) {
-    await eventLog(tx, ctx).appendAll(
-      taskIds.slice(i, i + AT_ONCE).map((id) => ({
-        subject: { type: 'task' as const, id },
-        type: 'assignee_changed',
-        payload,
-      })),
-    )
-  }
+  await eventLog(tx, ctx).appendToEach({ type: 'task', ids: taskIds }, 'assignee_changed', payload)
 }
+
+/** The event of a task under the alias says that its person left: nobody did anything to it. */
+export const isPersonLeftSql = (event: string): SQL => sql`(
+  ${ident(event)}.type = 'assignee_changed'
+  and ${ident(event)}.payload -> 'left' is not distinct from 'true'
+)`
 
 /** The tasks of a member, locked, so that nobody changes whose they are meanwhile. */
 export async function lockTasksOf(

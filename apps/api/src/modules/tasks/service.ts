@@ -47,6 +47,7 @@ import {
   type GoesWithProject,
   stagesOf,
 } from '../../shell/projects'
+import { isPersonLeftSql } from '../../shell/members'
 import { moveLaterLinks, syncMentions } from '../../shell/relations'
 import { reminderOf } from '../../shell/reminders'
 import {
@@ -945,11 +946,11 @@ export async function takeBackNext(tx: Tx, ctx: Actor, row: Task, cal: Calendar)
   // on it too: neither is somebody working on it.
   const [{ n }] = rowsOf(
     await tx.execute(sql`
-      select count(*)::int as n from events
-      where object_type = 'task' and object_id = ${next.id} and type <> 'created'
-        and not (type = 'relation_added' and payload ->> 'origin' = 'mention'
-          and occurred_at = ${next.createdAt.toISOString()}::timestamptz)
-        and not (type = 'assignee_changed' and payload -> 'left' is not distinct from 'true')`),
+      select count(*)::int as n from events ev
+      where ev.object_type = 'task' and ev.object_id = ${next.id} and ev.type <> 'created'
+        and not (ev.type = 'relation_added' and ev.payload ->> 'origin' = 'mention'
+          and ev.occurred_at = ${next.createdAt.toISOString()}::timestamptz)
+        and not ${isPersonLeftSql('ev')}`),
     z.object({ n: z.number() }),
   ) as [{ n: number }]
   if (n !== 0 || (await childStatuses(tx, next.id)).length > 0) return false
