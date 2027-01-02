@@ -503,6 +503,34 @@ export function tasksMadeAt(projectId: string, at: string): void {
   if (!/UPDATE [1-9]/.test(out)) throw new Error(`tasksMadeAt: no row updated: ${out}`)
 }
 
+/** Gives the signed-in account its name, which whoever is in a team has. */
+export async function nameAccount(page: Page, name: string): Promise<void> {
+  const [givenName, familyName = null] = name.split(' ')
+  const res = await page.request.patch('/api/v1/auth/me', {
+    headers: WEB,
+    data: { givenName, familyName },
+  })
+  expect(res.status(), `name: ${await res.text()}`).toBe(200)
+}
+
+/** Puts the signed-in account in a team, in the database, as a member since `joinedAt`. */
+export async function joinTeam(page: Page, team: string, joinedAt: string): Promise<void> {
+  const me = (await (await page.request.get('/api/v1/auth/me', { headers: WEB })).json()) as {
+    id: string
+  }
+  if (
+    ![me.id, team].every((id) => /^[0-9a-f-]{36}$/.test(id)) ||
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(joinedAt)
+  ) {
+    throw new Error('joinTeam: refusing a malformed argument')
+  }
+  const out = psql(
+    `insert into workspace_members (workspace_id, user_id, role, joined_at) ` +
+      `values ('${team}', '${me.id}', 'member', '${joinedAt}')`,
+  )
+  if (!out.includes('INSERT 0 1')) throw new Error(`joinTeam: not joined: ${out}`)
+}
+
 /** A team made in the database, with the signed-in account as its owner; gives its id. */
 export async function makeTeam(page: Page, name = 'Marsh Lane'): Promise<string> {
   const me = (await (await page.request.get('/api/v1/auth/me', { headers: WEB })).json()) as {

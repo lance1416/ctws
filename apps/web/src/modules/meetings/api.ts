@@ -11,6 +11,7 @@ import {
   type MeetingSeries,
   ruleEndDay,
   ruleEndingAt,
+  type UpdateOccurrenceBody,
   type UpdateSeriesBody,
   type MeetingId,
   type NoteId,
@@ -427,7 +428,7 @@ export function patchSeries(
 export function patchOccurrence(
   id: MeetingId,
   recurrenceId: string,
-  body: Pick<UpdateSeriesBody, 'startsLocal' | 'durationMinutes'>,
+  body: UpdateOccurrenceBody,
 ): Promise<MeetingOccurrence> {
   return call(api.meetings.updateOccurrence, { params: { id, recurrenceId }, body })
 }

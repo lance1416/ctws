@@ -1,4 +1,5 @@
 import { problemText } from '../../../../platform/http/api'
+import { ifStill, unlessOthers } from '../../../../platform/http/ifStill'
 import { isOffline, OFFLINE_WHY } from '../../../../platform/http/online'
 import { refusalText } from '../../../../platform/http/retry'
 import { type ProjectId, type TaskId, type TaskResponse } from '@ctws/contracts'
@@ -93,9 +94,11 @@ export function useBulkSelection({
       await runOverSelection(
         open.map((t) => ({
           id: t.id,
+          title: t.title,
           write: () => patchTask(t.id, { status: 'done' }),
           isAsGiven: (now) => now.status === 'done',
-          back: () => patchTask(t.id, { status: t.status }),
+          back: () =>
+            patchTask(t.id, { status: t.status, ...ifStill({ status: 'done' as const }) }),
         })),
         [...follow, ...mark],
         `${tasksWord(open.length)} done`,
@@ -117,14 +120,19 @@ export function useBulkSelection({
           let isBack = false
           return {
             id,
+            title: tasks.find((t) => t.id === id)?.title ?? '',
             write: () => moveTask(id, { projectId: to.id, parentId: null }),
             isAsGiven: (now) => now.projectId === to.id && now.parentId === null,
             back: async (away) => {
               const place = placeOf(tasks, id, projectId, away)
               if (!place) return
-              if (!isBack) await moveTask(id, place)
+              if (!isBack)
+                await moveTask(id, place, { projectId: to.id, parentId: null, stageId: null })
               isBack = true
-              for (; stages[0]; stages.shift()) await patchTask(stages[0].id, stages[0].body)
+              for (; stages[0]; stages.shift())
+                await unlessOthers(
+                  patchTask(stages[0].id, { ...stages[0].body, ...ifStill({ stageId: null }) }),
+                )
             },
           }
         }),

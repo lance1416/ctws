@@ -1,6 +1,7 @@
-import type { ProjectColor, ProjectResponse } from '@ctws/contracts'
+import type { ProjectColor, ProjectResponse, UpdateProjectBody } from '@ctws/contracts'
 import { useQueryClient } from '@tanstack/react-query'
 import type { ValueInPlace } from '../../platform/forms/useValueInPlace'
+import { ifStill } from '../../platform/http/ifStill'
 import { saidOf, useThingValue } from '../thing'
 import { orGone } from '../../platform/forms/saves'
 import {
@@ -71,19 +72,21 @@ function useOne<V>(
   read?: () => Promise<{ value: V } | null>,
 ): ValueInPlace<V> {
   const qc = useQueryClient()
+  const write = async (body: UpdateProjectBody, value: V, init: { keepalive?: true }) => {
+    await updateProject(project.id, body, init)
+    for (const { queryKey } of [projectsQuery(), archivedProjectsQuery()])
+      qc.setQueryData<ProjectResponse[]>(queryKey, (all) =>
+        all?.map((p) => (p.id === project.id ? { ...p, ...patch(value) } : p)),
+      )
+  }
   return useThingValue<V>({
     thing: { type: 'project', id: project.id, title: project.name },
     id,
     is,
     says,
     ...(read ? { read } : {}),
-    send: async (next, init) => {
-      await updateProject(project.id, patch(next), init)
-      for (const { queryKey } of [projectsQuery(), archivedProjectsQuery()])
-        qc.setQueryData<ProjectResponse[]>(queryKey, (all) =>
-          all?.map((p) => (p.id === project.id ? { ...p, ...patch(next) } : p)),
-        )
-    },
+    send: (next, init) => write(patch(next), next, init),
+    undo: (was, next) => write({ ...patch(was), ...ifStill(patch(next)) }, was, {}),
     awaits: [projectKeys.all],
   })
 }

@@ -5,6 +5,7 @@ import {
   type TaskStatus,
   type UpdateTaskBody,
 } from '@ctws/contracts'
+import { derivedStatus } from '@ctws/core'
 import { byRank } from '@ctws/core/rank'
 
 /**
@@ -85,6 +86,12 @@ export function ownBefore(
   if (!parent || tasks.some((t) => t.parentId === parent.id)) return null
   return { id: parent.id, body: { status: parent.status, scheduledOn: parent.scheduledOn } }
 }
+
+/** What that leaf is once its only subtask, of status `child`, has gone again. */
+export const leftBy = (child: TaskStatus): Pick<TaskResponse, 'status' | 'scheduledOn'> => ({
+  status: derivedStatus([child])!,
+  scheduledOn: null,
+})
 
 const WAS: Partial<Record<TaskStatus, string>> = {
   in_progress: 'in progress',

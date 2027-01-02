@@ -1,14 +1,18 @@
 import type { TaskId, TaskResponse } from '@ctws/contracts'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { isGone } from '../../../platform/http/gone'
+import { changedSince } from '../../../platform/http/ifStill'
 import { isOffline, offlineRefusal } from '../../../platform/http/online'
+import { space } from '../../../platform/http/space'
 import { useUndo } from '../../../platform/ui/undo'
+import { useShowInInspector } from '../../../shell/inspector'
 import { ROW_WRITES, taskKeys, taskQuery } from '../api'
-import { notSavedWords, putBackWords } from '../logic/groupWords'
+import { type LeftAsIs, leftWords, notSavedWords, putBackWords } from '../logic/groupWords'
 
 /** One task of a group action. */
 export type Member = {
   id: TaskId
+  title: string
   write: () => Promise<unknown>
   /** Whether what the action gave it is still so: changed since, an Undo leaves it. */
   isAsGiven: (task: TaskResponse) => boolean
@@ -23,6 +27,7 @@ export type Member = {
 export function useGroupAction() {
   const qc = useQueryClient()
   const say = useUndo()
+  const open = useShowInInspector()
   /** Writes each, one after another, and gives those that failed. */
   const run = useMutation({
     mutationFn: async ({ members, write, onPass }: Pass) => {
@@ -59,7 +64,21 @@ export function useGroupAction() {
     // Looked at once: what a Retry goes on with is changed already, by this Undo.
     const begun = new Set<TaskId>()
     let changed = 0
+    const left: (LeftAsIs & { id: TaskId })[] = []
     const write = async (m: Member) => {
+      // In a team the write itself asks, under the lock, and hears who it was.
+      if (space.team) {
+        try {
+          await m.back(away)
+        } catch (e) {
+          const since = changedSince(e)
+          if (!since && !isGone(e)) throw e
+          left.push({ id: m.id, title: m.title, by: since?.by ?? null, isGone: !since })
+          return
+        }
+        away.delete(m.id)
+        return
+      }
       if (!begun.has(m.id)) {
         const now = await qc
           .fetchQuery({ ...taskQuery(m.id), staleTime: 0 })
@@ -74,11 +93,14 @@ export function useGroupAction() {
       away.delete(m.id)
     }
     // The last first, so that each finds the one it stood before.
-    await until(
-      members.length,
-      { members: [...members].reverse(), write },
-      () => changed > 0 && say.note(putBackWords(members.length - changed, changed)),
-    )
+    await until(members.length, { members: [...members].reverse(), write }, () => {
+      if (changed > 0) say.note(putBackWords(members.length - changed, changed))
+      const [one] = left
+      if (!one) return
+      const said = leftWords(members.length - left.length, left)
+      if (left.length > 1 || one.isGone) say.note(said)
+      else say.tell(said, { label: 'Open', onPress: () => open({ type: 'task', id: one.id }) })
+    })
   }
 
   return async (members: readonly Member[], said: string, onPass?: Pass['onPass']) => {

@@ -20,7 +20,9 @@ export const isOfField = (field: string): SQL =>
 /**
  * Throws when one of the fields of `ifStill` is not so any more: the action that an Undo takes back
  * left them so. Call it with the row locked. Who changed the field is who its last event is of;
- * `isOf` finds the events of a field, and one that has none is laid to `changedById`.
+ * `isOf` finds the events of a field, and one that has none is laid to `changedById`. Where the
+ * person has himself made all of them as in `next`, the Undo has gone through before and is sent
+ * again, as its answer was lost.
  */
 export async function assertStill(
   tx: Tx,
@@ -28,20 +30,26 @@ export async function assertStill(
   subject: Subject,
   {
     ifStill,
+    next,
     now,
     isOf,
     changedById,
   }: {
     ifStill: object
+    /** What the Undo makes of it. */
+    next: object
     now: object
     isOf: (field: string) => SQL | undefined
     changedById: UserId | null
   },
 ): Promise<void> {
   const is = now as Record<string, unknown>
-  const changed = Object.entries(ifStill).find(([field, was]) => !isDeepStrictEqual(is[field], was))
-  if (!changed) return
-  const named = isOf(changed[0])
+  const isAs = (fields: object) => (field: string) =>
+    field in fields && isDeepStrictEqual(is[field], (fields as Record<string, unknown>)[field])
+  const fields = Object.keys(ifStill)
+  const changed = fields.find((field) => !isAs(ifStill)(field))
+  if (changed === undefined) return
+  const named = isOf(changed)
   const [last] = named
     ? await tx
         .select({ byId: events.byId })
@@ -55,5 +63,7 @@ export async function assertStill(
         .orderBy(desc(events.occurredAt), desc(events.id))
         .limit(1)
     : []
-  throw new ChangedSinceError(await nameOfOther(tx, ctx, last ? last.byId : changedById))
+  const by = last ? last.byId : changedById
+  if (by === ctx.by && fields.every(isAs(next))) return
+  throw new ChangedSinceError(await nameOfOther(tx, ctx, by))
 }

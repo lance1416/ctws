@@ -290,18 +290,25 @@ const SAID: Record<string, TaskEventType> = {
   parentId: 'moved',
 }
 
+const withDueDate = <T extends { dueAt?: string | null | undefined }>(fields: T) => ({
+  ...fields,
+  ...(fields.dueAt && { dueAt: new Date(fields.dueAt) }),
+})
+
 const assertTaskStill = (
   tx: Tx,
   ctx: Actor,
   task: Task,
   ifStill: NonNullable<UpdateTaskBody['ifStill']>,
+  next: UpdateTaskBody,
 ) =>
   assertStill(
     tx,
     ctx,
     { type: 'task', id: task.id },
     {
-      ifStill: { ...ifStill, ...(ifStill.dueAt && { dueAt: new Date(ifStill.dueAt) }) },
+      ifStill: withDueDate(ifStill),
+      next: withDueDate(next),
       now: task,
       isOf: (field) => (SAID[field] ? eq(events.type, SAID[field]) : undefined),
       changedById: task.changedById,
@@ -342,7 +349,7 @@ export async function updateTask(
       if (ifStill) {
         // In the order in which a move takes them.
         if (projectId !== undefined) await lockTaskTree(tx, ctx.workspaceId)
-        await assertTaskStill(tx, ctx, await lockTask(tx, ctx.workspaceId, id), ifStill)
+        await assertTaskStill(tx, ctx, await lockTask(tx, ctx.workspaceId, id), ifStill, body)
       }
       const moved =
         projectId !== undefined && parentId !== undefined

@@ -345,6 +345,15 @@ export const ASKS: Record<Name, (theirs: Ids, mine: Ids) => readonly Ask[]> = {
       { projectId: m.project, parentId: null, beforeId: t.blocker },
       { projectId: m.project, parentId: null, afterId: t.blocker },
       { assigneeId: t.user },
+      {
+        title: 'Changed',
+        ifStill: {
+          projectId: t.project,
+          parentId: t.blocker,
+          stageId: t.stage,
+          assigneeId: t.user,
+        },
+      },
     ].map((body) => ({ params: { id: m.task }, body })),
   ],
   'tasks.remove': (t) => [{ params: { id: t.task } }],
@@ -395,6 +404,10 @@ export const ASKS: Record<Name, (theirs: Ids, mine: Ids) => readonly Ask[]> = {
     { params: { id: m.meeting }, body: { projectId: t.project } },
     { params: { id: m.meeting }, body: { attendeeIds: [t.person] } },
     { params: { id: m.meeting }, body: { members: [t.user] } },
+    {
+      params: { id: m.meeting },
+      body: { title: 'Changed', ifStill: { projectId: t.project, members: [t.user] } },
+    },
   ],
   'meetings.updateOccurrence': (t) => [{ ...at(HELD, t), body: { durationMinutes: 45 } }],
   'meetings.rejoin': (t) => [{ params: { id: t.laterPart } }],

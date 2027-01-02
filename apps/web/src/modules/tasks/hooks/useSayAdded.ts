@@ -1,8 +1,9 @@
 import type { ProjectId, TaskId, TaskResponse, TaskStatus } from '@ctws/contracts'
+import { ifStill, unlessOthers } from '../../../platform/http/ifStill'
 import { useUndo } from '../../../platform/ui/undo'
 import { useRefresh } from '../../../shell/registry'
-import { deleteTask, patchTask, taskKeys } from '../api'
-import { lostWords, ownBefore } from '../logic/tree/applyMove'
+import { patchTask, taskKeys, unmakeTask } from '../api'
+import { leftBy, lostWords, ownBefore } from '../logic/tree/applyMove'
 
 /**
  * Says what a new subtask took from the task it is under, its plan or its status, and offers all of
@@ -26,9 +27,10 @@ export function useSayAdded() {
       said: words,
       undo: async () => {
         // Tried again after the second write failed, the first is done.
-        if (!isGone) await deleteTask(made.id)
+        if (!isGone) await unmakeTask(made.id)
         isGone = true
-        if (lost) await patchTask(lost.id, lost.body)
+        if (lost)
+          await unlessOthers(patchTask(lost.id, { ...lost.body, ...ifStill(leftBy(made.status)) }))
         await refresh(['task'], [taskKeys.list(made.projectId)])
       },
     })

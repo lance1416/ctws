@@ -100,6 +100,7 @@ export async function updateProject(
         { type: 'project', id },
         {
           ifStill: patch.ifStill,
+          next: patch,
           now: { ...existing, archived: existing.archivedAt !== null },
           isOf: isOfField,
           changedById: null,

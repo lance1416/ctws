@@ -1,6 +1,16 @@
-import { idFrom, meetingId, type MeetingOccurrence, type PersonId, personId } from '@ctws/contracts'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  idFrom,
+  meetingId,
+  type MeetingOccurrence,
+  type PersonId,
+  personId,
+  userId,
+  type Who,
+  workspaceId,
+} from '@ctws/contracts'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../../platform/http/api'
+import { space } from '../../../platform/http/space'
 import * as api from '../api'
 import { meetingValues } from '../hooks/useMeetingForm'
 import {
@@ -36,6 +46,7 @@ const {
 
 const SERIES = idFrom(meetingId, '11111111-1111-4111-8111-111111111111')
 const LATER = idFrom(meetingId, '22222222-2222-4222-8222-222222222222')
+const TEAM = idFrom(workspaceId, '44444444-4444-4444-8444-444444444444')
 const CHANGE = '33333333-3333-4333-8333-333333333333'
 /** The third week of a series that began on October 6. */
 const third: MeetingOccurrence = {
@@ -261,6 +272,69 @@ describe('two changes of one meeting', () => {
     )
     go()
     await day
+  })
+})
+
+describe('in a team, a change taken back', () => {
+  const [ada, bo] = [1, 2].map((n) => ({
+    id: idFrom(userId, `${n}0000000-0000-4000-8000-000000000000`),
+    name: 'Somebody',
+    avatarId: null,
+  })) as [Who, Who]
+  const ours: MeetingOccurrence = {
+    ...third,
+    rrule: null,
+    members: { wholeTeam: false, people: [ada, bo] },
+  }
+  beforeEach(() => {
+    vi.clearAllMocks()
+    space.team = TEAM
+    patchOccurrence.mockResolvedValue(third)
+    readOccurrence.mockResolvedValue(ours)
+    patchSeries.mockResolvedValue({ ...series, change: null } as never)
+  })
+  afterEach(() => {
+    space.team = null
+  })
+
+  it('says what the change left, of one date and of the series', async () => {
+    const [moved, back] = [{ startsLocal: '2026-10-20T11:00' }, { startsLocal: third.startsLocal }]
+    await (await changeMeeting(third, moved, 'one')).takeBack()
+    expect(patchOccurrence).toHaveBeenLastCalledWith(SERIES, third.recurrenceId, {
+      ...back,
+      ifStill: moved,
+    })
+    const done = await changeMeeting(ours, { title: 'Sync' }, 'all')
+    expect(patchSeries).toHaveBeenLastCalledWith(SERIES, { title: 'Sync' }, {})
+    await done.takeBack()
+    expect(patchSeries).toHaveBeenLastCalledWith(SERIES, {
+      title: 'Standup',
+      ifStill: { title: 'Sync' },
+    })
+  })
+
+  it('says the start and rule that the series has, where nothing is kept to undo', async () => {
+    const after = { startsLocal: '2026-10-06T11:00', rrule: third.rrule, durationMinutes: 60 }
+    patchSeries.mockResolvedValueOnce({ ...after, change: null } as never)
+    vi.mocked(api.readSeries).mockResolvedValue(series as never)
+    readMoved.mockResolvedValue(third)
+    const moved = { startsLocal: '2026-10-20T11:00', durationMinutes: 60 }
+    await (await changeMeeting(third, moved, 'all')).takeBack()
+    expect(patchSeries).toHaveBeenLastCalledWith(SERIES, { ...series, ifStill: after })
+  })
+
+  it('after another of the same person, says what that left', async () => {
+    patchSeries.mockResolvedValue({ ...series, change: null } as never)
+    readOccurrence.mockResolvedValueOnce({ ...ours, title: 'Sync' })
+    const title = await changeInTurn(ours, 'title', () => ({ title: 'Sync' }), 'all')
+    readOccurrence.mockResolvedValueOnce({ ...ours, title: 'Sync', location: 'Room 1' })
+    const place = changeInTurn(title.now!, 'where', () => ({ location: 'Room 1' }), 'all')
+    await Promise.all([place, takeBackInTurn(title, 'title', () => ({ title: 'Standup' }))])
+    expect(patchSeries).toHaveBeenLastCalledWith(
+      SERIES,
+      { title: 'Standup', ifStill: { title: 'Sync' } },
+      {},
+    )
   })
 })
 

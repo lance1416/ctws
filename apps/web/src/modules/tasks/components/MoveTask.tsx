@@ -31,12 +31,20 @@ export function MoveTask({
     mutationFn: ({ to, under }: { to: ProjectId; said: string; under?: TaskId }) =>
       patchTask(task.id, { projectId: to, parentId: under ?? null }),
     meta: { changes: ['task'], awaits: [taskKeys.all], ownsError: true },
-    onMutate: ({ to }): Step[] => {
+    onMutate: ({ to, under }): Step[] => {
       const list = qc.getQueryData<ProjectTasks>(projectTasksQuery(task.projectId).queryKey)
       const place = list && placeOf(list.tasks, task.id, task.projectId)
       if (!place) return []
       return [
-        { id: task.id, to: place },
+        {
+          id: task.id,
+          to: place,
+          left: {
+            projectId: to,
+            parentId: under ?? null,
+            stageId: to === task.projectId ? task.stageId : null,
+          },
+        },
         ...(to === task.projectId ? [] : stagesUnder(list.tasks, task.id)),
       ]
     },

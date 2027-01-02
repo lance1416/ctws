@@ -24,6 +24,8 @@ export class ApiError extends Error {
     readonly detail?: string,
     /** problem+json's `type`, for a refusal the server names: `urn:ctws:problem:…`. */
     readonly type?: string,
+    /** Who changed what an Undo would take back (`CHANGED_SINCE`). */
+    readonly by?: string | null,
   ) {
     super(message)
     this.name = 'ApiError'
@@ -255,6 +257,7 @@ async function ask<E extends Endpoint, T>(
     refusal?.title ?? wordless(res.status),
     refusal?.detail && validatorWords(refusal.detail),
     refusal?.type,
+    refusal?.by,
   )
 }
 
@@ -286,6 +289,7 @@ const refusalText = z.object({
   type: z.string().optional(),
   title: z.string().optional(),
   detail: z.string().optional(),
+  by: z.string().nullable().optional(),
 })
 
 function parseProblem(text: string): z.infer<typeof refusalText> | null {

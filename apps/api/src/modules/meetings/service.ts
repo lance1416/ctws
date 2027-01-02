@@ -634,16 +634,19 @@ async function assertSeriesStill(
   tx: Tx,
   ctx: Actor,
   series: SeriesRow,
-  { members, ...fields }: NonNullable<UpdateSeriesBody['ifStill']>,
-  at?: LocalTime,
+  ifStill: NonNullable<UpdateSeriesBody['ifStill']>,
+  next: UpdateSeriesBody,
 ): Promise<void> {
+  const { at } = next
+  const toCompare = async ({ members, ...fields }: typeof ifStill) => ({
+    ...fields,
+    ...(members && { members: await withoutLeft(tx, ctx.workspaceId, members) }),
+  })
   // A date that is cancelled or not there any more has no start to be the same.
   const one = at ? occurrenceIn(series, at) : series
   await assertStill(tx, ctx, subject(series.id), {
-    ifStill: {
-      ...fields,
-      ...(members && { members: await withoutLeft(tx, ctx.workspaceId, members) }),
-    },
+    ifStill: await toCompare(ifStill),
+    next: await toCompare(next),
     now: {
       ...series,
       startsLocal: one?.startsLocal,
@@ -660,10 +663,12 @@ const assertOccurrenceStill = (
   ctx: Actor,
   series: SeriesRow,
   ifStill: NonNullable<UpdateOccurrenceBody['ifStill']>,
+  next: UpdateOccurrenceBody,
   recurrenceId: LocalTime,
 ): Promise<void> =>
   assertStill(tx, ctx, subject(series.id), {
     ifStill,
+    next,
     now: occurrenceIn(series, recurrenceId) ?? {},
     isOf: saidOf(series),
     changedById: series.changedById,
@@ -681,7 +686,7 @@ export async function updateSeries(
     const series = await lockMeeting(tx, workspaceId, id)
     await assertVisible(tx, series, patch)
     const { attendeeIds, members: asked, projectId, at, ifStill, ...fields } = patch
-    if (ifStill) await assertSeriesStill(tx, ctx, series, ifStill, at)
+    if (ifStill) await assertSeriesStill(tx, ctx, series, ifStill, patch)
     // An Undo brings back those who are still in the team.
     const members = asked && ifStill ? await withoutLeft(tx, workspaceId, asked) : asked
     if (at !== undefined) assertOccurs(series, at)
@@ -707,7 +712,7 @@ export async function updateOccurrence(
   const { workspaceId } = ctx
   return db.transaction(async (tx) => {
     const series = await lockMeeting(tx, workspaceId, id)
-    if (ifStill) await assertOccurrenceStill(tx, ctx, series, ifStill, recurrenceId)
+    if (ifStill) await assertOccurrenceStill(tx, ctx, series, ifStill, fields, recurrenceId)
     // Neither changes a rule, which alone could run on past the next part.
     const others = { attendeeIds: undefined, members: undefined, projectId: undefined }
     const edit = { tx, ctx, series, fields, recurrenceId, ...others, stop: null }

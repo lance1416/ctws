@@ -1,6 +1,13 @@
-import type { LostBody, MeetingOccurrence, PersonId, UpdateSeriesBody } from '@ctws/contracts'
+import type {
+  LostBody,
+  MeetingOccurrence,
+  MeetingSeries,
+  PersonId,
+  UpdateSeriesBody,
+} from '@ctws/contracts'
 import { withDifference } from '../../../platform/forms/listChange'
 import { ApiError, type CallOptions } from '../../../platform/http/api'
+import { ifStill } from '../../../platform/http/ifStill'
 import { inTurn } from '../../../platform/http/inTurn'
 import {
   continueSeries,
@@ -23,10 +30,30 @@ type Changed = {
 
 /** What the fields of a patch were before it. */
 function before(m: MeetingOccurrence, patch: UpdateSeriesBody): UpdateSeriesBody {
-  const was = { ...m, attendeeIds: m.attendees.map((a) => a.id) }
+  const was = {
+    ...m,
+    attendeeIds: m.attendees.map((a) => a.id),
+    members: m.members?.wholeTeam ? 'team' : m.members?.people.map((one) => one.id),
+  }
   return Object.fromEntries(
     Object.keys(patch).map((key) => [key, was[key as keyof typeof was]]),
   ) as UpdateSeriesBody
+}
+
+type Dated = Pick<MeetingSeries, 'startsLocal' | 'rrule' | 'durationMinutes'>
+
+/** What a patch of a series left it as: its start and rule are the ones of the series it answered. */
+function leftBy(
+  { attendeeIds: _people, at: _at, ifStill: _was, startsLocal, rrule, ...rest }: UpdateSeriesBody,
+  isDated: boolean,
+  saved: Partial<Dated>,
+): NonNullable<UpdateSeriesBody['ifStill']> {
+  if (!isDated) return rest
+  return {
+    ...rest,
+    ...(saved.startsLocal !== undefined && { startsLocal: saved.startsLocal }),
+    ...(saved.rrule !== undefined && { rrule: saved.rrule }),
+  }
 }
 
 /** Whether a change moves the dates of a series, and so may lose those changed on their own. */
@@ -57,6 +84,8 @@ export async function changeMeeting(
   change: Partial<MeetingForm>,
   scope: EditScope,
   options: CallOptions = {},
+  /** It takes back a change before others of the same person, as `m` has them. */
+  isUndo = false,
 ): Promise<Changed> {
   const { meetingId: id, recurrenceId } = m
   const patch = seriesPatch({ ...meetingValues(m), ...change }, m)
@@ -69,15 +98,18 @@ export async function changeMeeting(
       ...(durationMinutes !== undefined ? { durationMinutes } : {}),
     }
     return {
-      now: await patchOccurrence(id, recurrenceId, own),
-      takeBack: () => patchOccurrence(id, recurrenceId, before(m, own)),
+      now: await patchOccurrence(id, recurrenceId, {
+        ...own,
+        ...(isUndo && ifStill(before(m, own))),
+      }),
+      takeBack: () => patchOccurrence(id, recurrenceId, { ...before(m, own), ...ifStill(own) }),
     }
   }
 
   const isDated = patch.startsLocal !== undefined || patch.rrule !== undefined
   // The series' own start and rule, which this occurrence does not tell.
   const series = m.rrule && isDated ? await readSeries(id) : null
-  const putBack = async (made: string | null) => {
+  const putBack = async (made: string | null, saved: Partial<Dated> = {}) => {
     if (made) {
       // Kept whole, with the dates of their own that it lost.
       await takeBackSeries(id, made).catch((e: unknown) => {
@@ -92,6 +124,7 @@ export async function changeMeeting(
       ...(series && patch.durationMinutes !== undefined
         ? { durationMinutes: series.durationMinutes }
         : {}),
+      ...ifStill(leftBy(patch, isDated, saved)),
     })
     return readOccurrence(id, recurrenceId)
   }
@@ -104,8 +137,16 @@ export async function changeMeeting(
     }
   }
   // `at` says whose new time this is: every meeting moves as that one does.
-  const saved = await patchSeries(id, isDated ? { ...patch, at: recurrenceId } : patch, options)
-  const takeBack = () => putBack(saved.change)
+  const saved = await patchSeries(
+    id,
+    {
+      ...patch,
+      ...(isDated && { at: recurrenceId }),
+      ...(isUndo && ifStill(before(m, patch))),
+    },
+    options,
+  )
+  const takeBack = () => putBack(saved.change, saved)
   // The page is going: there is nothing left to show it on.
   if (options.keepalive) return { now: null, takeBack }
   // It is saved, whether or not it can be read again.
@@ -191,7 +232,7 @@ export function takeBackInTurn(done: InTurn, id: string, back: FieldsChange) {
     now:
       from === m
         ? await done.takeBack()
-        : (await changeMeeting(from, back(meetingValues(from)), scope)).now,
+        : (await changeMeeting(from, back(meetingValues(from)), scope, {}, true)).now,
   }))
 }
 

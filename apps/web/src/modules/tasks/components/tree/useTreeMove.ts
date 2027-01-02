@@ -1,3 +1,4 @@
+import { ifStill, unlessOthers } from '../../../../platform/http/ifStill'
 import { isOffline, OFFLINE_WHY, offlineRefusal } from '../../../../platform/http/online'
 import { refusalText } from '../../../../platform/http/retry'
 import { useUndo } from '../../../../platform/ui/undo'
@@ -9,12 +10,23 @@ import {
   type UpdateTaskBody,
 } from '@ctws/contracts'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { moveTask, patchTask, type ProjectTasks, projectTasksQuery, ROW_WRITES } from '../../api'
-import { applyMove, lostWords, ownBefore, placeOf } from '../../logic/tree/applyMove'
+import {
+  type Left,
+  moveTask,
+  patchTask,
+  type ProjectTasks,
+  projectTasksQuery,
+  ROW_WRITES,
+} from '../../api'
+import { applyMove, leftBy, lostWords, ownBefore, placeOf } from '../../logic/tree/applyMove'
 import { planDrop } from '../../logic/tree/drop'
 import { blockLength, type FlatRow } from '../../logic/tree/flatten'
 import { INDENT_PX } from '../TaskRowParts'
 import type { useCollapsed } from './useCollapsed'
+
+/** A move back: where the move had left the task, and whether it has gone through. */
+type Undoing = { left: Left; isDone: boolean }
+type Moving = { id: TaskId; body: TaskPosition; unfolded?: TaskId; undo?: Undoing }
 
 /** Why a drop is not taken, as the tree says it. */
 export const REFUSED = {
@@ -67,8 +79,10 @@ export function useTreeMove({
   const say = useUndo()
   const key = projectTasksQuery(projectId).queryKey
   const move = useMutation({
-    mutationFn: ({ id, body }: { id: TaskId; body: TaskPosition; unfolded?: TaskId }) =>
-      moveTask(id, body),
+    mutationFn: async ({ id, body, undo }: Moving) => {
+      await moveTask(id, body, undo?.left)
+      if (undo) undo.isDone = true
+    },
     onMutate: async ({ id, body, unfolded }) => {
       await qc.cancelQueries({ queryKey: key })
       const previous = qc.getQueryData<ProjectTasks>(key)
@@ -91,7 +105,18 @@ export function useTreeMove({
   // The second half of undoing a move that made a task a parent: the server gives it back as a
   // leaf with the status its subtask left it and no plan, not with its own.
   const restore = useMutation({
-    mutationFn: ({ id, body }: { id: TaskId; body: UpdateTaskBody }) => patchTask(id, body),
+    mutationFn: async ({
+      id,
+      body,
+      after,
+    }: {
+      id: TaskId
+      body: UpdateTaskBody
+      after: Undoing
+    }) => {
+      // The move back was refused: the task has its subtask still, or is somebody else's work now.
+      if (after.isDone) await unlessOthers(patchTask(id, body))
+    },
     scope: ROW_WRITES,
     // The undo says it failed.
     meta: { changes: ['task'], awaits: [key], ownsError: true },
@@ -141,9 +166,18 @@ export function useTreeMove({
         undo: async () => {
           if (isOffline()) throw offlineRefusal()
           // Asked for together: what is written next waits for both, and does not come between.
+          const undo: Undoing = {
+            left: { projectId, parentId: plan.parentId, stageId: moved?.stageId ?? null },
+            isDone: false,
+          }
           await Promise.all([
-            move.mutateAsync({ id: draggedId, body: back }),
-            lost && restore.mutateAsync(lost),
+            move.mutateAsync({ id: draggedId, body: back, undo }),
+            lost &&
+              restore.mutateAsync({
+                id: lost.id,
+                body: { ...lost.body, ...ifStill(leftBy(moved!.status)) },
+                after: undo,
+              }),
           ])
         },
       })

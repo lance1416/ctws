@@ -1,5 +1,6 @@
 import type { TaskId } from '@ctws/contracts'
 import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query'
+import { ifStill } from '../../../platform/http/ifStill'
 import { refusalText } from '../../../platform/http/retry'
 import { useUndo } from '../../../platform/ui/undo'
 import {
@@ -46,7 +47,8 @@ export function useUntouchedActions() {
     meta: { changes: [], awaits: [taskKeys.untouched], ownsError: true },
   })
   const undone = useMutation({
-    mutationFn: ({ id }: Row) => patchTask(id, { status: 'backlog' }),
+    mutationFn: ({ id }: Row) =>
+      patchTask(id, { status: 'backlog', ...ifStill({ status: 'cancelled' as const }) }),
     scope: ROW_WRITES,
     meta: { changes: ['task'], awaits: WRITE_AWAITS, ownsError: true },
   })

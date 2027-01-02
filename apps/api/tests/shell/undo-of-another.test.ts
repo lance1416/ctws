@@ -113,6 +113,16 @@ describe('the Undo of a change to a task', () => {
     expect(undo.json()).toEqual(refusal('Bo'))
   })
 
+  it('sent again after its answer was lost, is answered as the first time', async () => {
+    const id = await createTask(ada.at, project, 'Paint')
+    await patch(ada, task(id), { status: 'done' })
+    const undo = { status: 'todo', ifStill: { status: 'done' } }
+    await patch(ada, task(id), undo)
+    const before = await eventsOf(root, id)
+    expect(await patch(ada, task(id), undo)).toMatchObject({ status: 'todo' })
+    expect(await eventsOf(root, id)).toEqual(before)
+  })
+
   it('names nobody when it was he who changed it since', async () => {
     const id = await createTask(ada.at, project, 'Paint')
     await patch(ada, task(id), { status: 'done' })

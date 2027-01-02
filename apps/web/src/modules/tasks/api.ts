@@ -11,6 +11,8 @@ import {
 } from '@ctws/contracts'
 import { keepPreviousData, queryOptions } from '@tanstack/react-query'
 import { call, type CallOptions } from '../../platform/http/api'
+import { ifStill } from '../../platform/http/ifStill'
+import { space } from '../../platform/http/space'
 import type { CreateTaskForm } from './logic/taskForm'
 
 type Range = { from: string; to: string }
@@ -227,12 +229,28 @@ export function patchTask(
   return call(api.tasks.update, { params: { id }, body }, how)
 }
 
-/** A move is a PATCH that names where the task lands; the server keeps the tree whole. */
-export function moveTask(id: TaskId, position: TaskPosition): Promise<TaskResponse> {
-  return call(api.tasks.update, { params: { id }, body: position })
+/** Where a move left a task, as its Undo says it: the place among others is not of it. */
+export type Left = Pick<TaskResponse, 'projectId' | 'parentId' | 'stageId'>
+
+/**
+ * A move is a PATCH that names where the task lands; the server keeps the tree whole. `left` is for
+ * the Undo of one.
+ */
+export function moveTask(id: TaskId, position: TaskPosition, left?: Left): Promise<TaskResponse> {
+  return call(api.tasks.update, {
+    params: { id },
+    body: { ...position, ...(left && ifStill(left)) },
+  })
 }
 
 /** A repeating one with `keep` is skipped and its series goes on; `stop` makes it the last. */
 export function deleteTask(id: TaskId, series: 'keep' | 'stop' = 'stop'): Promise<DeletedResponse> {
   return call(api.tasks.remove, { params: { id }, query: { series } })
 }
+
+/** The Undo of making one: in a team, only while nobody else has done anything to it. */
+export const unmakeTask = (id: TaskId): Promise<DeletedResponse> =>
+  call(api.tasks.remove, {
+    params: { id },
+    query: { series: 'stop', ...(space.team ? { untouched: 'true' as const } : {}) },
+  })

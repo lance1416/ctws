@@ -1,3 +1,4 @@
+import { ifStill } from '../../../platform/http/ifStill'
 import { isOffline, OFFLINE_WHY, offlineRefusal } from '../../../platform/http/online'
 import { refusalText } from '../../../platform/http/retry'
 import { nearDay, weekdayDay } from '../../../platform/time/dates'
@@ -56,6 +57,10 @@ type Edit = {
   /** What asked says itself that it failed. */
   quiet?: boolean
 }
+
+/** Of a change, the fields that its Undo gives back. */
+const only = (body: UpdateTaskBody, back: Shown): UpdateTaskBody =>
+  Object.fromEntries(Object.entries(body).filter(([field]) => field in back))
 
 type Heard = 'onShown' | 'onFailed' | 'onSettled'
 type Hears = (id: TaskId, body: UpdateTaskBody) => void
@@ -258,7 +263,7 @@ export function useTaskActions({
               : 'Status changed',
             undo: () => {
               before.delete(id)
-              return send({ id, body: { status: was } })
+              return send({ id, body: { status: was, ...ifStill({ status }) } })
             },
           }
         : undefined
@@ -281,7 +286,10 @@ export function useTaskActions({
       const was = held(id)?.title
       await run.mutateAsync({ id, body: { title }, quiet: true })
       if (was && was !== title)
-        say.offer({ said: 'Renamed', undo: () => send({ id, body: { title: was } }) })
+        say.offer({
+          said: 'Renamed',
+          undo: () => send({ id, body: { title: was, ...ifStill({ title }) } }),
+        })
     },
     patch: (id: TaskId, body: Omit<UpdateTaskBody, 'title'>, after?: () => void) => {
       if (refusedOffline(id, body)) return after?.()
@@ -295,7 +303,7 @@ export function useTaskActions({
                   : body.scheduledOn === undefined
                     ? 'Due day changed'
                     : 'Plan changed',
-              undo: () => send({ id, body: back }),
+              undo: () => send({ id, body: { ...back, ...ifStill(only(body, back)) } }),
             }
           : undefined
       change({ id, body, undo }, after)
@@ -316,9 +324,10 @@ export function useTaskActions({
       const near = nearDay(scheduledOn, today)?.toLocaleLowerCase()
       const members = planned.map((id) => ({
         id,
+        title: held(id)?.title ?? '',
         write: () => patchTask(id, { scheduledOn }),
         isAsGiven: (t: TaskResponse) => t.scheduledOn === scheduledOn,
-        back: () => patchTask(id, was.get(id)!),
+        back: () => patchTask(id, { ...was.get(id)!, ...ifStill({ scheduledOn }) }),
       }))
       await group(
         members,

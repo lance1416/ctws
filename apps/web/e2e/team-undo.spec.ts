@@ -1,0 +1,253 @@
+import { WORKSPACE_HEADER } from '@ctws/contracts'
+import { type Browser, expect, type Page } from '@playwright/test'
+import {
+  joinTeam,
+  makeTeam,
+  nameAccount,
+  openRow,
+  openTree,
+  pickOne,
+  registerFreshUser,
+  setMeetingTime,
+  test,
+  WEB,
+} from './helpers'
+import { dayOffset } from './days'
+
+/** An Undo in a team takes back what its own action did, and leaves what somebody made of it since. */
+const foot = (page: Page) => page.locator('[data-toast]')
+const undo = (page: Page) => foot(page).getByRole('button', { name: 'Undo' }).click()
+
+/** Asks the API for the account of `page`, in `team` or in its private workspace. */
+const asking =
+  (page: Page, team: string | null) =>
+  async <T = { id: string }>(method: string, path: string, data?: object): Promise<T> => {
+    const res = await page.request.fetch(`/api/v1${path}`, {
+      method,
+      headers: { ...WEB, ...(team ? { [WORKSPACE_HEADER]: team } : {}) },
+      ...(data ? { data } : {}),
+    })
+    expect(res.ok(), `${method} ${path}: ${await res.text()}`).toBe(true)
+    return (await res.json()) as T
+  }
+type Asks = ReturnType<typeof asking>
+
+/** The account of `page` with a team, and Bo in it, who only asks the API. */
+async function withBo(page: Page, browser: Browser) {
+  await registerFreshUser(page)
+  await nameAccount(page, 'Ada Holm')
+  const team = await makeTeam(page)
+  const his = await (await browser.newContext()).newPage()
+  await his.goto('/')
+  await registerFreshUser(his)
+  await nameAccount(his, 'Bo Berg')
+  await joinTeam(his, team, '2026-01-05T09:00:00Z')
+  return { team, ada: asking(page, team), bo: asking(his, team) }
+}
+
+const project = async (ask: Asks, name: string) => (await ask('POST', '/projects', { name })).id
+const task = async (ask: Asks, projectId: string, title: string, more: object = {}) =>
+  (await ask('POST', '/tasks', { projectId, title, ...more })).id
+type Task = { status: string; projectId: string; stageId: string | null; parentId: string | null }
+const read = (ask: Asks, id: string) => ask<Task>('GET', `/tasks/${id}`)
+const statusOf = async (ask: Asks, id: string) => (await read(ask, id)).status
+
+const finish = (page: Page, title: string) =>
+  page.getByRole('button', { name: `Mark “${title}” done` }).click()
+const pick = async (page: Page, ...titles: string[]) => {
+  for (const title of titles)
+    await page
+      .locator('[data-task-tree] [data-row-title]')
+      .filter({ hasText: new RegExp(`^${title}$`) })
+      .click({ modifiers: ['Shift'] })
+}
+/** Opens the tree of a project on the page of its team. */
+async function openTeamTree(page: Page, team: string, projectId: string, title: string) {
+  await page.goto(`/t/${team}/projects/${projectId}`)
+  await expect(page.locator('[data-task-tree]').getByText(title, { exact: true })).toBeVisible()
+}
+
+test('what somebody else changed after it stays, and the foot says who', async ({
+  page,
+  browser,
+}) => {
+  const { team, ada, bo } = await withBo(page, browser)
+  const pid = await project(ada, 'Office')
+  const id = await task(ada, pid, 'Paint')
+  await openTeamTree(page, team, pid, 'Paint')
+
+  await finish(page, 'Paint')
+  await expect.poll(() => statusOf(ada, id)).toBe('done')
+  await bo('PATCH', `/tasks/${id}`, { status: 'cancelled' })
+  await undo(page)
+  await expect(foot(page)).toHaveText('Bo Berg changed this after you. Nothing was undone.')
+  await expect(foot(page).getByRole('button', { name: 'Try again' })).toHaveCount(0)
+  expect(await statusOf(ada, id)).toBe('cancelled')
+
+  const other = await task(ada, pid, 'Order')
+  await openTeamTree(page, team, pid, 'Order')
+  await finish(page, 'Order')
+  await expect.poll(() => statusOf(ada, other)).toBe('done')
+  await bo('PATCH', `/tasks/${other}`, { title: 'Order chairs' })
+  await undo(page)
+  await expect.poll(() => statusOf(ada, other)).toBe('todo')
+})
+
+test('of several, the others go back and the one is named, with a way to open it', async ({
+  page,
+  browser,
+}) => {
+  const { team, ada, bo } = await withBo(page, browser)
+  const pid = await project(ada, 'Office')
+  const ids: string[] = []
+  for (const title of ['Order', 'Paint', 'Sweep']) ids.push(await task(ada, pid, title))
+  const statuses = () => Promise.all(ids.map((id) => statusOf(ada, id)))
+  await openTeamTree(page, team, pid, 'Sweep')
+  await pick(page, 'Order', 'Paint', 'Sweep')
+  await page.getByRole('button', { name: 'Mark done' }).click()
+  await expect(foot(page)).toContainText('3 tasks done')
+  await bo('PATCH', `/tasks/${ids[1]}`, { status: 'cancelled' })
+  await undo(page)
+  await expect(foot(page)).toContainText('2 put back. Bo Berg changed “Paint” after you.')
+  expect(await statuses()).toEqual(['todo', 'cancelled', 'todo'])
+  await foot(page).getByRole('button', { name: 'Open' }).click()
+  await expect(page.getByRole('complementary', { name: 'Inspector' })).toContainText('Paint')
+})
+
+test('a move of several goes back with its stages, but for one that was moved on', async ({
+  page,
+  browser,
+}) => {
+  const { team, ada, bo } = await withBo(page, browser)
+  const from = await project(ada, 'Office')
+  const to = await project(ada, 'Garden')
+  const third = await project(ada, 'Attic')
+  const { stages } = await ada<{ stages: { id: string }[] }>('PUT', `/projects/${from}/stages`, {
+    stages: [{ name: 'Chosen' }],
+  })
+  const stageId = stages[0]!.id
+  const order = await task(ada, from, 'Order')
+  await ada('PATCH', `/tasks/${order}`, { stageId })
+  const paint = await task(ada, from, 'Paint')
+  await openTeamTree(page, team, from, 'Paint')
+  await pick(page, 'Order', 'Paint')
+  await pickOne(page, 'Move to…', 'Garden')
+  await expect(foot(page)).toContainText('2 tasks moved to Garden')
+  await bo('PATCH', `/tasks/${paint}`, { projectId: third, parentId: null })
+  await undo(page)
+  await expect(foot(page)).toContainText('1 put back. Bo Berg changed “Paint” after you.')
+  expect(await read(ada, order)).toMatchObject({ projectId: from, stageId })
+  expect(await read(ada, paint)).toMatchObject({ projectId: third })
+  expect(to).not.toBe(third)
+})
+
+test('a row moved or added under another goes back, with what it took from that one', async ({
+  page,
+  browser,
+}) => {
+  const { team, ada } = await withBo(page, browser)
+  const pid = await project(ada, 'Office')
+  const pack = await task(ada, pid, 'Pack')
+  await ada('PATCH', `/tasks/${pack}`, { status: 'in_progress' })
+  const boxes = await task(ada, pid, 'Boxes')
+  await openTeamTree(page, team, pid, 'Boxes')
+  const from = (await page.locator('[data-row-title]', { hasText: 'Boxes' }).boundingBox())!
+  await page.mouse.move(from.x + 10, from.y + from.height / 2)
+  await page.mouse.down()
+  // Sideways alone: one level in, under the row above.
+  await page.mouse.move(from.x + 40, from.y + from.height / 2, { steps: 8 })
+  await page.mouse.up()
+  await expect(foot(page)).toContainText('Moved. “Pack” is no longer in progress')
+  await expect.poll(async () => (await read(ada, boxes)).parentId).toBe(pack)
+  // The click that ends a drag is held back for a moment, and one that comes at once with it.
+  await expect(async () => {
+    await foot(page).getByRole('button', { name: 'Undo' }).click({ timeout: 500 })
+  }).toPass()
+  await expect.poll(async () => (await read(ada, boxes)).parentId).toBeNull()
+  await expect.poll(() => statusOf(ada, pack)).toBe('in_progress')
+
+  await page.locator('[data-row-title]', { hasText: 'Pack' }).hover()
+  await page.getByRole('button', { name: 'Add a subtask to “Pack”' }).click()
+  await page.keyboard.type('Buy tape')
+  await page.keyboard.press('Enter')
+  await expect(foot(page)).toContainText('Added. “Pack” is no longer in progress')
+  await undo(page)
+  await expect.poll(() => statusOf(ada, pack)).toBe('in_progress')
+  await expect(page.getByText('Buy tape')).toHaveCount(0)
+})
+
+test('a meeting goes back, unless somebody has changed it since', async ({ page, browser }) => {
+  const { team, ada, bo } = await withBo(page, browser)
+  const day = dayOffset(1)
+  const { meetingId } = await ada<{ meetingId: string }>('POST', '/meetings', {
+    title: 'Dentist',
+    startsLocal: `${day}T09:00`,
+    timeZone: 'UTC',
+    durationMinutes: 30,
+  })
+  const starts = async () =>
+    (await ada<{ startsLocal: string }>('GET', `/meetings/${meetingId}`)).startsLocal.slice(11)
+  await page.goto(`/t/${team}/meetings/${meetingId}`)
+  await setMeetingTime(page, '11:00')
+  await expect(foot(page)).toContainText('Time changed')
+  await expect.poll(starts).toBe('11:00')
+  await undo(page)
+  await expect.poll(starts).toBe('09:00')
+
+  await setMeetingTime(page, '12:00')
+  await expect(foot(page)).toContainText('Time changed')
+  await expect.poll(starts).toBe('12:00')
+  await bo('PATCH', `/meetings/${meetingId}`, { startsLocal: `${day}T15:00` })
+  await undo(page)
+  await expect(foot(page)).toHaveText('Bo Berg changed this after you. Nothing was undone.')
+  expect(await starts()).toBe('15:00')
+})
+
+test('the purpose of a project goes back, unless somebody has written another', async ({
+  page,
+  browser,
+}) => {
+  const { team, ada, bo } = await withBo(page, browser)
+  const pid = await project(ada, 'Office')
+  await ada('PATCH', `/projects/${pid}`, { purpose: 'A quiet room' })
+  await page.goto(`/t/${team}/projects/${pid}`)
+  const write = async (from: string, to: string) => {
+    await page.getByRole('button', { name: `Purpose: ${from}` }).click()
+    const box = page.getByRole('textbox', { name: 'Purpose' })
+    await box.fill(to)
+    await box.press('Enter')
+    await expect(foot(page).getByRole('button', { name: 'Undo' })).toBeVisible()
+  }
+  await write('A quiet room', 'A loud room')
+  await undo(page)
+  await expect(page.getByRole('button', { name: 'Purpose: A quiet room' })).toBeVisible()
+  await write('A quiet room', 'A big room')
+  await bo('PATCH', `/projects/${pid}`, { purpose: 'A small room' })
+  await undo(page)
+  await expect(foot(page)).toHaveText('Bo Berg changed this after you. Nothing was undone.')
+  await expect(page.getByRole('button', { name: 'Purpose: A small room' })).toBeVisible()
+})
+
+test('in the private workspace no request says what it left', async ({ page }) => {
+  await registerFreshUser(page)
+  const ask = asking(page, null)
+  const pid = await project(ask, 'P')
+  const ids = [await task(ask, pid, 'one'), await task(ask, pid, 'two')]
+  const sent: string[] = []
+  page.on('request', (r) => {
+    if (['PATCH', 'DELETE'].includes(r.method())) sent.push(`${r.url()} ${r.postData() ?? ''}`)
+  })
+  await openTree(page, pid)
+  await finish(page, 'one')
+  await expect.poll(() => statusOf(ask, ids[0]!)).toBe('done')
+  await undo(page)
+  await expect.poll(() => statusOf(ask, ids[0]!)).toBe('todo')
+  await pick(page, 'one', 'two')
+  await page.getByRole('button', { name: 'Mark done' }).click()
+  await expect(foot(page)).toContainText('2 tasks done')
+  await undo(page)
+  await expect.poll(() => Promise.all(ids.map((id) => statusOf(ask, id)))).toEqual(['todo', 'todo'])
+  await openRow(page, 'one')
+  expect(sent.length).toBeGreaterThanOrEqual(6)
+  expect(sent.filter((each) => /ifStill|untouched/.test(each))).toEqual([])
+})

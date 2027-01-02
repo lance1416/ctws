@@ -456,6 +456,9 @@ export async function filledTeam(
     insert into member_reminders
       (workspace_id, object_type, object_id, user_id, on_day, why, created_at, parts)
     select workspace_id, object_type, object_id, ${owner}, on_day, why, created_at, parts from had`)
+  // What he did to its meetings is his own to undo.
+  await ctx.db.execute(sql`
+    update events set by_id = ${owner} where workspace_id = ${id} and object_type = 'meeting'`)
   // Of its meetings, one that goes on as another is for its owner, and the others for all.
   const parts = [ids.series, ids.laterPart]
   for (const meetingId of parts) {

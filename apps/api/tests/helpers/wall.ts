@@ -639,6 +639,7 @@ const REFUSED: Record<string, number | Record<Where, number>> = {
   'meetings.create 3': NO_MEMBERS,
   'meetings.update 2': NO_PEOPLE,
   'meetings.update 3': NO_MEMBERS,
+  'meetings.update 4': { private: 409, 'own team': 200 },
   'meetings.cancel 0': 404,
   'people.restorePhoto 1': 409,
   'people.removeAlias 1': 404,
@@ -653,6 +654,7 @@ const REFUSED: Record<string, number | Record<Where, number>> = {
   // No task has a person in a private workspace, not even its owner.
   'tasks.create 3': NO_MEMBERS,
   'tasks.update 6': NO_MEMBERS,
+  'tasks.update 7': 409,
 }
 
 /** What an answer about one's own things says, where two worlds could be wrong in the same way. */
