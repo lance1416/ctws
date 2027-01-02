@@ -1,5 +1,5 @@
 import type { Invitation, InvitationId, Team } from '@ctws/contracts'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef } from 'react'
 import { ApiError } from '../../platform/http/api'
 import { refusalText } from '../../platform/http/retry'
@@ -13,6 +13,7 @@ import { useUndo } from '../../platform/ui/undo'
 import { useAccountToday, useTimeZone } from '../auth'
 import { invitationsQuery, invite, teamKeys, withdrawInvitation } from './api'
 import { LinkOnce } from './LinkOnce'
+import { useMakeLink } from './useMakeLink'
 import { untilWords } from './words'
 
 /** The links into a team, open and used. One is made here, shown once, and can be withdrawn. */
@@ -21,15 +22,13 @@ export function InvitationLinks({ team }: { team: Team }) {
   const zone = useTimeZone()
   const today = useAccountToday()
   const say = useUndo()
+  const qc = useQueryClient()
   const list = useRef<HTMLUListElement>(null)
 
-  const make = useMutation({
-    mutationFn: () => invite(team.id),
-    // The window alone holds the link: closed, nothing does.
-    gcTime: 0,
-    meta: { changes: [], awaits: [teamKeys.invitations(team.id)], ownsError: true },
-    onError: (e) => say.failed(() => make.mutate(), refusalText(e), 'Couldn’t make a link.'),
-  })
+  const making = useMakeLink(
+    () => invite(team.id),
+    () => void qc.invalidateQueries({ queryKey: teamKeys.invitations(team.id) }),
+  )
   const withdraw = useMutation({
     mutationFn: ({ id }: { id: InvitationId; then: () => void }) => withdrawInvitation(team.id, id),
     // The members too: one that is not open any more may have let somebody in.
@@ -47,62 +46,63 @@ export function InvitationLinks({ team }: { team: Team }) {
   })
 
   return (
-    <Block
-      badge={{ icon: LinkIcon, tint: 'text-muted' }}
-      title="Invitation links"
-      count={links.data?.length}
-      empty={links.data?.length === 0 ? 'None yet' : null}
-      actions={
-        <Button
-          look="small"
-          aria-disabled={make.isPending}
-          onClick={() => {
-            if (!make.isPending) make.mutate()
-          }}
-          className={`lg:h-7 lg:px-2.5 ${GATED}`}
-        >
-          <NewIcon size={14} aria-hidden="true" />
-          Make a link
-        </Button>
-      }
-      className="max-lg:rounded-phone"
-    >
-      {links.data ? (
-        <>
-          <ul ref={list} className="divide-y divide-line">
-            {links.data.map((link) => (
-              <LinkRow
-                key={link.id}
-                link={link}
-                busy={withdraw.isPending}
-                onWithdraw={() => {
-                  const row = list.current?.querySelector<HTMLElement>(
-                    `[data-invitation="${link.id}"]`,
-                  )
-                  withdraw.mutate({ id: link.id, then: focusAfterSaved(row ?? null, 'button') })
-                }}
-              />
-            ))}
-          </ul>
-          <p className="flex gap-2 border-t border-line px-3 py-2.5 text-meta text-muted">
-            <InfoIcon size={14} aria-hidden="true" className="mt-0.5 shrink-0" />A link works once
-            and for 7 days. First add your friend’s email address in Cloudflare Access.
-          </p>
-        </>
-      ) : links.isError ? (
-        <BlockFailed what="invitation links" onRetry={() => void links.refetch()} />
-      ) : (
-        <SkeletonRows rows={1} />
-      )}
-      {make.data && (
+    <>
+      <Block
+        badge={{ icon: LinkIcon, tint: 'text-muted' }}
+        title="Invitation links"
+        count={links.data?.length}
+        empty={links.data?.length === 0 ? 'None yet' : null}
+        actions={
+          <Button
+            look="small"
+            aria-disabled={making.busy}
+            onClick={() => making.ask(undefined)}
+            className={`lg:h-7 lg:px-2.5 ${GATED}`}
+          >
+            <NewIcon size={14} aria-hidden="true" />
+            Make a link
+          </Button>
+        }
+        className="max-lg:rounded-phone"
+      >
+        {links.data ? (
+          <>
+            <ul ref={list} className="divide-y divide-line">
+              {links.data.map((link) => (
+                <LinkRow
+                  key={link.id}
+                  link={link}
+                  busy={withdraw.isPending}
+                  onWithdraw={() => {
+                    const row = list.current?.querySelector<HTMLElement>(
+                      `[data-invitation="${link.id}"]`,
+                    )
+                    withdraw.mutate({ id: link.id, then: focusAfterSaved(row ?? null, 'button') })
+                  }}
+                />
+              ))}
+            </ul>
+            <p className="flex gap-2 border-t border-line px-3 py-2.5 text-meta text-muted">
+              <InfoIcon size={14} aria-hidden="true" className="mt-0.5 shrink-0" />A link works once
+              and for 7 days. First add your friend’s email address in Cloudflare Access.
+            </p>
+          </>
+        ) : links.isError ? (
+          <BlockFailed what="invitation links" onRetry={() => void links.refetch()} />
+        ) : (
+          <SkeletonRows rows={1} />
+        )}
+      </Block>
+      {/* Not in the block, which draws nothing of its own while there is no link yet. */}
+      {making.made && (
         <LinkOnce
           title={`Invitation to ${team.name}`}
-          says={`Send it to your friend. It works once, until ${untilWords(make.data.expiresAt, zone, today)}. First add their email address in Cloudflare Access.`}
-          address={`/join/${make.data.token}`}
-          onClose={make.reset}
+          says={`Send it to your friend. It works once, until ${untilWords(making.made.expiresAt, zone, today)}. First add their email address in Cloudflare Access.`}
+          address={`/join/${making.made.token}`}
+          onClose={making.letGo}
         />
       )}
-    </Block>
+    </>
   )
 }
 

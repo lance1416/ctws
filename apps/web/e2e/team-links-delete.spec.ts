@@ -1,6 +1,7 @@
 import { WORKSPACE_HEADER } from '@ctws/contracts'
 import { expect, type Page } from '@playwright/test'
 import {
+  gate,
   holdFirstRead,
   makeAdmin,
   makeTeam,
@@ -138,6 +139,86 @@ test('a link is copied where the browser has no clipboard to write to', async ({
   await expect(foot(page)).toContainText('Link copied')
   expect(await page.title()).toBe(await link.getByRole('textbox').inputValue())
   await expect(link.getByRole('button', { name: 'Copy link' })).toBeFocused()
+})
+
+test('a link that cannot be copied says so, and can be chosen by hand', async ({ page }) => {
+  const team = await ownerOf(page)
+  await page.addInitScript(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new Error('refused'))
+    document.execCommand = () => false
+  })
+  await page.goto(`/settings/teams/${team}`)
+  await makeLink(page).click()
+  const link = shownLink(page, `Invitation to ${NAME}`)
+  await link.getByRole('button', { name: 'Copy link' }).click()
+  await expect(foot(page)).toContainText('Couldn’t copy the link')
+  const box = link.getByRole('textbox')
+  await box.focus()
+  expect(
+    await box.evaluate((i: HTMLInputElement) => [i.selectionStart, i.selectionEnd, i.value.length]),
+  ).toEqual([0, (await box.inputValue()).length, (await box.inputValue()).length])
+})
+
+test('pressed twice at once, one link is made', async ({ page }) => {
+  const team = await ownerOf(page)
+  await page.goto(`/settings/teams/${team}`)
+  await expect(links(page)).toContainText('None yet')
+  await makeLink(page).evaluate((button: HTMLButtonElement) => {
+    button.click()
+    button.click()
+  })
+  await expect(shownLink(page, `Invitation to ${NAME}`)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(links(page).locator('[data-count]')).toHaveText('1')
+  await page.reload()
+  await expect(links(page).locator('[data-count]')).toHaveText('1')
+})
+
+test('a new link shows before the list with it is read', async ({ page }) => {
+  const team = await ownerOf(page)
+  await page.goto(`/settings/teams/${team}`)
+  await expect(links(page)).toContainText('None yet')
+  const read = gate()
+  await page.route(INVITATIONS, async (route) => {
+    if (route.request().method() === 'GET') await read.wait
+    await route.continue()
+  })
+  await makeLink(page).click()
+  await expect(shownLink(page, `Invitation to ${NAME}`)).toBeVisible()
+  await expect(page.locator('[data-invitation]')).toHaveCount(0)
+  read.open()
+  await page.keyboard.press('Escape')
+  await expect(row(page, 'Open')).toHaveCount(1)
+})
+
+test('a link is made again only from its own page', async ({ page }) => {
+  const team = await ownerOf(page)
+  const write = gate()
+  let isHeld = false
+  await page.route(INVITATIONS, async (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    if (isHeld) await write.wait
+    await route.fulfill({ status: 500, body: '' })
+  })
+  await page.goto(`/settings/teams/${team}`)
+  const back = page.getByRole('main').getByRole('link', { name: 'Teams' })
+  const again = foot(page).getByRole('button', { name: 'Try again' })
+  await makeLink(page).click()
+  await expect(again).toBeVisible()
+  await back.click()
+  await expect(page.locator('[data-team]')).toBeVisible()
+  await expect(foot(page)).toHaveCount(0)
+
+  // Left before the answer.
+  await page.locator('[data-team]').getByRole('link').click()
+  isHeld = true
+  const asked = page.waitForRequest((r) => r.method() === 'POST')
+  await makeLink(page).click()
+  await asked
+  await back.click()
+  write.open()
+  await expect(foot(page)).toContainText('Couldn’t make a link.')
+  await expect(again).toHaveCount(0)
 })
 
 test('the list says who used a link, and an open one is withdrawn', async ({
@@ -310,6 +391,45 @@ test('a team is deleted by its whole name, and Undo brings it back at once', asy
   expect(await teams()).toBe(1)
 })
 
+test('the teams are at the private address, so one deleted from its own page comes back', async ({
+  page,
+}) => {
+  const team = await ownerOf(page)
+  const addresses: string[] = []
+  page.on('request', (r) => {
+    if (r.isNavigationRequest()) addresses.push(new URL(r.url()).pathname)
+  })
+  await page.goto(`/t/${team}/settings/teams/${team}`)
+  await expect(title(page)).toHaveText(NAME)
+  await expect(page).toHaveURL(new RegExp(`:\\d+/settings/teams/${team}$`))
+  expect(addresses).toEqual([`/t/${team}/settings/teams/${team}`, `/settings/teams/${team}`])
+
+  await deleteTeam(page).click()
+  await nameBox(page).fill(NAME)
+  await question(page).getByRole('button', { name: 'Delete' }).click()
+  await expect(page).toHaveURL(/:\d+\/settings\/teams$/)
+  await foot(page).getByRole('button', { name: 'Undo' }).click()
+  await expect(page).toHaveURL(new RegExp(`:\\d+/settings/teams/${team}$`))
+  await expect(title(page)).toHaveText(NAME)
+  await expect(page.getByText('You are not in')).toHaveCount(0)
+  expect(addresses).toHaveLength(2)
+})
+
+test('from the settings in a team, Teams alone is the private page', async ({ page }) => {
+  const team = await ownerOf(page)
+  await page.goto(`/t/${team}/settings/profile`)
+  const settings = page.getByRole('navigation', { name: 'Settings sections' })
+  await settings.getByRole('link', { name: 'Data' }).click()
+  await expect(page).toHaveURL(new RegExp(`/t/${team}/settings/data$`))
+  const teams = settings.getByRole('link', { name: 'Teams' })
+  await expect(teams).toHaveAttribute('href', /(:\d+|^)\/settings\/teams$/)
+  await teams.click()
+  await expect(page).toHaveURL(/:\d+\/settings\/teams$/)
+  await expect(page.locator('[data-team]')).toContainText(NAME)
+  await page.goBack()
+  await expect(page).toHaveURL(new RegExp(`/t/${team}/settings/data$`))
+})
+
 test('a team that could not be deleted stays', async ({ page }) => {
   const team = await ownerOf(page)
   await page.goto(`/settings/teams/${team}`)
@@ -351,6 +471,7 @@ test('a deleted team is found in Recently deleted, and restored from there', asy
   await expect(page.locator('[data-deletion]')).toHaveCount(2)
   await expect(gone(page)).toContainText('Team, with 4 people')
   await expect(gone(page)).toContainText('30 days')
+  await expect(gone(page).locator('.text-project-teal')).toBeVisible()
   await page.getByRole('button', { name: 'Kind', exact: true }).click()
   await page.getByRole('option', { name: /^Teams/ }).click()
   await page.keyboard.press('Escape')
@@ -380,7 +501,8 @@ test('the list of links, read slowly', async ({ page }) => {
 test.describe('on a phone', () => {
   test.use({ viewport: PHONE, hasTouch: true })
 
-  test('the links, and a team deleted and got back', async ({ page, newContext }) => {
+  test('the links, and a team deleted and got back', async ({ page, context, newContext }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
     const { team } = await aTeam(page, async () => (await newContext()).newPage())
     await makeTeam(page, 'Northside')
     await page.goto(`/settings/teams/${team}`)
@@ -390,6 +512,11 @@ test.describe('on a phone', () => {
     const close = (await link.getByRole('button', { name: 'Close' }).boundingBox())!
     expect(copy.y).toBeLessThan(close.y)
     expect(Math.min(copy.height, close.height)).toBeGreaterThanOrEqual(44)
+    await link.getByRole('button', { name: 'Copy link' }).click()
+    await expect(foot(page)).toContainText('Link copied')
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      await link.getByRole('textbox').inputValue(),
+    )
     await link.getByRole('button', { name: 'Close' }).click()
     await expect(row(page, 'Open')).toBeVisible()
     expect(await undersized(page)).toEqual([])

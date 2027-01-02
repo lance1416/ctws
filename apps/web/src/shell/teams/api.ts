@@ -54,13 +54,16 @@ export function useMembers(team: WorkspaceId) {
 const setTeams = (qc: QueryClient, next: (teams: Team[]) => Team[]) =>
   qc.setQueryData<MeResponse | null>(meKey, (me) => me && { ...me, teams: next(me.teams) })
 
-/** Makes a team, and has it among the account's own at once: its page opens whatever is read next. */
+/**
+ * Makes a team, and has it among the account's own at once: its page opens whatever is read next.
+ * It may be there, where the answer to an earlier press was lost.
+ */
 export async function createTeam(
   qc: QueryClient,
-  body: Pick<Team, 'name' | 'color'> & { yourName?: string },
+  body: Pick<Team, 'id' | 'name' | 'color'> & { yourName?: string },
 ): Promise<Team> {
   const made = await call(api.teams.create, { body })
-  setTeams(qc, (teams) => [...teams, made])
+  setTeams(qc, (teams) => [...teams.filter((t) => t.id !== made.id), made])
   return made
 }
 
@@ -70,9 +73,10 @@ export async function updateTeam(
   team: WorkspaceId,
   patch: Partial<Pick<Team, 'name' | 'color'>>,
   init: { keepalive?: true } = {},
-): Promise<void> {
+): Promise<Team> {
   const next = await call(api.teams.update, { body: patch }, { ...init, workspace: team })
   setTeams(qc, (teams) => teams.map((t) => (t.id === team ? next : t)))
+  return next
 }
 
 /** Takes somebody out, and out of the list at once. */

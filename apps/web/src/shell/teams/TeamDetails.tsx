@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useValueInPlace } from '../../platform/forms/useValueInPlace'
 import { ValueBox } from '../../platform/forms/ValueBox'
+import { useLeaving } from '../../platform/http/leaving'
 import { Block } from '../../platform/ui/Block'
 import { TeamDetailsIcon } from '../../platform/ui/icons'
 import { NotSaved } from '../../platform/ui/NotSaved'
@@ -110,13 +111,14 @@ const RESTS_MS = 500
  * The arrow keys pass over every choice on the way to one: it is shown at each and saved once,
  * where they stop, or where they are when it is left.
  */
-function useRestingChoice<T>(save: (choice: T) => void) {
+function useRestingChoice<T>(save: (choice: T, going: boolean) => void) {
   const [at, setAt] = useState<T | null>(null)
-  const settle = () => {
+  const settle = (going = false) => {
     if (at === null) return
     setAt(null)
-    save(at)
+    save(at, going)
   }
+  useLeaving(settle)
   const rested = useEffectEvent(settle)
   useEffect(() => {
     if (at === null) return

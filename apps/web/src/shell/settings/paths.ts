@@ -1,4 +1,5 @@
 import type { MeResponse } from '@ctws/contracts'
+import { space } from '../../platform/http/space'
 import type { SETTINGS_ICON } from '../../platform/ui/icons'
 
 export type SectionId = keyof typeof SETTINGS_ICON
@@ -26,3 +27,13 @@ export const SETTINGS_PATH = '/settings'
 
 /** A section's own address. */
 export const settingsPath = (id: SectionId) => `${SETTINGS_PATH}/${id}`
+
+/**
+ * Where a link to a section goes. Teams is at the private address alone: a page in a team that is
+ * deleted from it could say nothing more, nor bring it back. Whole, the address is another page
+ * load for the router.
+ */
+export const sectionLink = (id: SectionId) =>
+  id === 'teams' && space.team
+    ? new URL(settingsPath(id), window.location.origin).href
+    : settingsPath(id)

@@ -2,7 +2,7 @@ import { NavLink } from 'react-router-dom'
 import { SETTINGS_ICON } from '../../platform/ui/icons'
 import { useMe } from '../auth'
 import { SidebarHead } from '../layout/Sidebar'
-import { sectionsOf, settingsPath } from './paths'
+import { sectionLink, sectionsOf } from './paths'
 
 /** The sections, beside the one open. */
 export function SettingsSidebar() {
@@ -20,7 +20,7 @@ export function SettingsSidebar() {
             return (
               <li key={s.id}>
                 <NavLink
-                  to={settingsPath(s.id)}
+                  to={sectionLink(s.id)}
                   className={({ isActive }) =>
                     `mx-1.5 flex h-7.5 items-center gap-2 rounded-control px-2 text-ui text-ink hover:bg-hover ${
                       isActive ? 'bg-select font-medium' : ''

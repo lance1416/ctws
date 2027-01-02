@@ -1,5 +1,6 @@
-import type { ComponentType } from 'react'
+import { type ComponentType, useEffect } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
+import { pathNow, space } from '../../platform/http/space'
 import { ForwardIcon, SETTINGS_ICON } from '../../platform/ui/icons'
 import { usePhone } from '../../platform/ui/phone'
 import { useMe } from '../auth'
@@ -10,7 +11,7 @@ import { DataSection } from './DataSection'
 import { RecentlyDeleted } from '../deletions/RecentlyDeleted'
 import { TeamPage, Teams } from '../teams'
 import { Preferences } from './Preferences'
-import { sectionsOf, SETTINGS_PATH, settingsPath, type SectionId } from './paths'
+import { sectionLink, sectionsOf, SETTINGS_PATH, settingsPath, type SectionId } from './paths'
 import { Profile } from './Profile'
 import { ShortcutsSection } from './ShortcutsSection'
 
@@ -36,6 +37,7 @@ export function Settings() {
   if (!section && !team && phone) return <PhoneSections />
   const shown = sectionsOf(me).find((s) => s.id === (team ? 'teams' : section))
   if (!shown) return <Navigate to={settingsPath('profile')} replace />
+  if (shown.id === 'teams' && space.team) return <ToPrivatePage />
   if (team) return <TeamPage key={team} id={team} />
   const Page = PAGE[shown.id]
   return (
@@ -44,6 +46,12 @@ export function Settings() {
       <Page />
     </>
   )
+}
+
+/** Loads the same page at the private address. */
+function ToPrivatePage() {
+  useEffect(() => window.location.replace(pathNow()), [])
+  return null
 }
 
 /** The phone's list of sections, under the way back to More. */
@@ -60,7 +68,7 @@ function PhoneSections() {
             return (
               <li key={s.id}>
                 <Link
-                  to={settingsPath(s.id)}
+                  to={sectionLink(s.id)}
                   className="flex min-h-12 items-center gap-3 border-b border-line px-3.5 text-row text-ink hover:bg-hover"
                 >
                   <Icon size={16} aria-hidden="true" className="shrink-0 text-muted" />

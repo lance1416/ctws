@@ -141,6 +141,40 @@ test('a new team that failed once closed says so, and Open gives the words back'
   await expect(newTeam(page)).toHaveCount(0)
 })
 
+test('a new team whose answer was lost is made once, as it was last written', async ({ page }) => {
+  makeAdmin(await registerFreshUser(page, '/'))
+  await nameAccount(page, 'Robin Hale')
+  await page.goto('/settings/teams')
+  let sent = 0
+  await page.route('**/api/v1/teams', async (route) => {
+    sent++
+    if (sent > 1) return route.continue()
+    expect((await route.fetch()).status()).toBe(201)
+    await route.abort()
+  })
+  await page.getByRole('button', { name: 'New team' }).click()
+  const name = newTeam(page).getByLabel('Name', { exact: true })
+  await name.fill('Board game')
+  const create = newTeam(page).getByRole('button', { name: 'Create' })
+  // Twice at once is once too.
+  await create.evaluate((button: HTMLButtonElement) => {
+    button.click()
+    button.click()
+  })
+  await expect(newTeam(page).getByRole('alert')).toBeVisible()
+  expect(sent).toBe(1)
+  await name.fill('Board game night')
+  await create.click()
+  await expect(title(page)).toHaveText('Board game night')
+  // The first of the colours, as it was when the window opened.
+  await expect(block(page, 'Team').getByRole('radio', { name: 'Blue' })).toBeChecked()
+  await page.getByRole('main').getByRole('link', { name: 'Teams' }).click()
+  await expect(page.locator('[data-team]')).toHaveCount(1)
+  await page.reload()
+  await expect(page.locator('[data-team]')).toHaveCount(1)
+  await expect(page.locator('[data-team]')).toContainText('Board game night')
+})
+
 test('a team made once its window is closed takes nobody to it', async ({ page }) => {
   makeAdmin(await registerFreshUser(page, '/'))
   await nameAccount(page, 'Robin Hale')
@@ -293,6 +327,17 @@ test('a colour passed over with the arrow keys is not saved', async ({ page }) =
   await foot(page).getByRole('button', { name: 'Undo' }).click()
   await expect(colour('Teal')).toBeChecked()
   await expect.poll(() => sent).toEqual([{ color: last }, { color: 'teal' }])
+})
+
+test('a colour picked just before the page goes is saved', async ({ page }) => {
+  await registerFreshUser(page, '/')
+  const team = await makeTeam(page, NAME)
+  await page.goto(`/settings/teams/${team}`)
+  const violet = block(page, 'Team').getByRole('radio', { name: 'Violet' })
+  await block(page, 'Team').getByTitle('Violet').click()
+  await expect(violet).toBeChecked()
+  await page.reload()
+  await expect(violet).toBeChecked()
 })
 
 test('the owner removes a member, and the focus goes to the next one', async ({

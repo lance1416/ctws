@@ -1,4 +1,4 @@
-import type { MeResponse, ProjectColor } from '@ctws/contracts'
+import { idFrom, type MeResponse, type ProjectColor, workspaceId } from '@ctws/contracts'
 import { leastUsedColor } from '@ctws/core'
 import { cityOf } from '@ctws/core/clock'
 import { useQueryClient } from '@tanstack/react-query'
@@ -15,7 +15,7 @@ import { usePhone } from '../../platform/ui/phone'
 import { meKey } from '../auth'
 import { ColourSwatches } from '../projects/ColourSwatches'
 import { settingsPath } from '../settings/paths'
-import { createTeam } from './api'
+import { createTeam, updateTeam } from './api'
 
 const TITLE = 'New team'
 
@@ -36,7 +36,9 @@ export function NewTeam({ me, onClose }: { me: MeResponse; onClose: () => void }
   const [draft, setDraft] = useState(kept.values)
   const set = (part: Partial<Draft>) => setDraft((was) => ({ ...was, ...part }))
   const { name, yourName } = draft
-  const color = draft.color ?? leastUsedColor(me.teams.map((t) => t.color))
+  // Once: a press whose answer was lost may have made the team, which counts from then on.
+  const [chosen] = useState(() => leastUsedColor(me.teams.map((t) => t.color)))
+  const color = draft.color ?? chosen
   const asksYourName = me.name === null
   const first = useRef<HTMLInputElement>(null)
   const form = useRef<HTMLFormElement>(null)
@@ -53,12 +55,15 @@ export function NewTeam({ me, onClose }: { me: MeResponse; onClose: () => void }
     dirty: name !== '' || yourName !== '',
     name: 'the new team',
     back: { draw: (close) => <NewTeam me={me} onClose={close} /> },
-    write: () =>
-      createTeam(qc, {
-        name: name.trim(),
-        color,
-        ...(asksYourName ? { yourName: yourName.trim() } : {}),
-      }),
+    write: ({ make }) => {
+      const team = { name: name.trim(), color }
+      const you = asksYourName ? { yourName: yourName.trim() } : {}
+      return make(
+        'team',
+        (id) => createTeam(qc, { id: idFrom(workspaceId, id), ...team, ...you }),
+        (made) => updateTeam(qc, made.id, team),
+      )
+    },
     meta: { changes: [], awaits: [meKey] },
     saved: async (team) => {
       onClose()

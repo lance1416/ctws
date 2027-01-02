@@ -14,6 +14,7 @@ const TINT: Record<ProjectColor, string> = {
 }
 
 const SIZE = {
+  24: { box: 'size-6', round: 'rounded-control', icon: 14 },
   32: { box: 'size-8', round: 'rounded-control', icon: 16 },
   40: { box: 'size-10', round: 'rounded-container', icon: 22 },
 }

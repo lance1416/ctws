@@ -14,6 +14,7 @@ import { useUndo } from '../../platform/ui/undo'
 import { useAccountToday, useDayOf } from '../auth'
 import { invitationsQuery, makeResetLink, removeMember, teamKeys, useMembers } from './api'
 import { LinkOnce } from './LinkOnce'
+import { useMakeLink } from './useMakeLink'
 import { removeQuestion, ROLE, timeThere, untilWords } from './words'
 
 /**
@@ -46,14 +47,7 @@ export function TeamMembers({ team, me }: { team: Team; me: MeResponse }) {
     },
   })
 
-  const reset = useMutation({
-    mutationFn: (member: TeamMember) => makeResetLink(member.id),
-    // The window alone holds the link: closed, nothing does.
-    gcTime: 0,
-    meta: { refresh: false, ownsError: true },
-    onError: (e, member) =>
-      say.failed(() => reset.mutate(member), refusalText(e), 'Couldn’t make a link.'),
-  })
+  const reset = useMakeLink((member: TeamMember) => makeResetLink(member.id))
 
   const actionsOn = (member: TeamMember): Action[][] => [
     isAdmin
@@ -61,9 +55,7 @@ export function TeamMembers({ team, me }: { team: Team; me: MeResponse }) {
           {
             label: 'Make a password reset link…',
             icon: ResetLinkIcon,
-            run: () => {
-              if (!reset.isPending) reset.mutate(member)
-            },
+            run: () => reset.ask(member),
           },
         ]
       : [],
@@ -116,12 +108,12 @@ export function TeamMembers({ team, me }: { team: Team; me: MeResponse }) {
           }}
         />
       )}
-      {reset.data && reset.variables && (
+      {reset.made && (
         <LinkOnce
-          title={`Reset link for ${reset.variables.name}`}
-          says={`Send it to them. It works once, until ${untilWords(reset.data.expiresAt, me.timezone, today)}.`}
-          address={`/reset/${reset.data.token}`}
-          onClose={reset.reset}
+          title={`Reset link for ${reset.made.of.name}`}
+          says={`Send it to them. It works once, until ${untilWords(reset.made.expiresAt, me.timezone, today)}.`}
+          address={`/reset/${reset.made.token}`}
+          onClose={reset.letGo}
         />
       )}
     </Block>
