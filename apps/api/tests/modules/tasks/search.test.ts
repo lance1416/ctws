@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { afterEach, describe, expect, it } from 'vitest'
 import { SEARCH_LIMIT } from '@ctws/contracts'
+import { mentionLink } from '@ctws/core'
 import { likePattern, textMatches } from '../../../src/platform/db/sql'
 import { appWithUser, type Harness, secondUser } from '../../helpers/harness'
 import { createProject, createTask } from '../../helpers/builders'
@@ -119,6 +120,17 @@ describe('GET /search', () => {
 
     const rows = await search(ctx, 'kafka')
     expect(titles(rows).sort()).toEqual(['KAFKA 迁移', '一个标题'].sort())
+  })
+
+  it('finds a name in the notes that is stored with a `\\` before some of its letters', async () => {
+    const ctx = await setup()
+    const project = await createProject(ctx, 'Alpha')
+    const other = await createTask(ctx, project, 'Pay $5 [net]')
+    const id = await createTask(ctx, project, 'Ask the bank')
+    await patch(ctx, id, { notes: `After ${mentionLink('task', other, 'Pay $5 [net]')}` })
+    for (const q of ['Pay $5', '$5', '5 [net]', String.raw`\$5`])
+      expect(titles(await search(ctx, q)), q).toContain('Ask the bank')
+    expect(titles(await search(ctx, '$6'))).toEqual([])
   })
 
   it('puts title matches before notes-only matches', async () => {

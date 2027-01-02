@@ -3,7 +3,7 @@ import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Queryable } from '../../../platform/db/client'
 import { rowsOf } from '../../../platform/db/raw'
-import { textMatches } from '../../../platform/db/sql'
+import { saysMatch, textMatches } from '../../../platform/db/sql'
 import { TASK_COLUMNS, taskRow } from './rows'
 import { visibleTasks } from './scope'
 import { type Page, type PageAsked, pageOf, spanOf } from '../../../platform/db/page'
@@ -12,7 +12,7 @@ const searchRow = taskRow.extend({ projectArchived: z.boolean() })
 export type SearchTask = z.output<typeof searchRow>
 
 /**
- * Tasks whose title or notes match, finished ones and archived projects included; title matches
+ * Tasks whose title or notes match, notes as they read too, finished ones and archived projects included; title matches
  * first, then the most recently touched.
  */
 export async function searchTasks(
@@ -32,7 +32,7 @@ export async function searchTasks(
     join projects p on p.id = t.project_id
     left join tasks parent on parent.id = t.parent_id
     where ${visibleTasks(workspaceId, { task: 't', project: 'p' })}
-      and ${textMatches(['t.title', 't.notes'], query)}
+      and (${textMatches(['t.title'], query)} or ${saysMatch(['t.notes'], query)})
     order by
       case when ${textMatches(['t.title'], query)} then 0 else 1 end,
       t.updated_at desc,

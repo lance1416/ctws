@@ -598,6 +598,47 @@ describe('a mention as one thing to the keys that delete', () => {
     expect(after(`Ask ${at}‸`, deleteCharBackward, deleteCharBackward, undone)).toBe('Ask ‸')
   })
 
+  /** The text after what is selected from the first `‸` to the second is deleted, or cut. */
+  function without(text: string, ...keys: Key[]) {
+    const [from, to] = [text.indexOf('‸'), text.lastIndexOf('‸') - 1]
+    const select: Key = ({ state, dispatch }) => {
+      dispatch(state.update({ selection: { anchor: from, head: to } }))
+      return true
+    }
+    return after(`${text.replaceAll('‸', '')}‸`, select, ...keys)
+  }
+  const cut: Key = ({ state, dispatch }) => {
+    dispatch(state.update({ changes: state.selection.main, userEvent: 'delete.cut' }))
+    return true
+  }
+
+  it.each(MENTIONS)('takes %s whole with a selection that ends in it', (at) => {
+    const halved = at.replace(' ', ' ‸')
+    for (const key of [deleteCharBackward, deleteCharForward, cut]) {
+      expect(without(`A‸sk ${halved} now`, key)).toBe('A‸ now')
+      expect(without(`Ask ${halved} n‸ow`, key)).toBe('Ask ‸ow')
+      // Its words alone, with the `@` and without it.
+      expect(without(`Ask ${at.replace('[', '[‸').replace(']', '‸]')} now`, key)).toBe('Ask ‸ now')
+      expect(without(`Ask ${at.replace('@', '@‸').replace(']', '‸]')} now`, key)).toBe('Ask ‸ now')
+      expect(without(`Ask ${halved} n‸ow`, key, undone).replace('‸', '')).toBe(`Ask ${at} now`)
+    }
+  })
+
+  it.each(MENTIONS)('leaves %s with a selection beside it, and its words with a part', (at) => {
+    // The selection looks to start after the name, its marks unseen.
+    expect(without(`${at.replace(']', '‸]')} now‸`, deleteCharBackward)).toBe(`${at}‸`)
+    expect(without(`‸Ask ${at.replace('[', '[‸')}`, cut).replace('‸', '')).toBe(at)
+    expect(without(at.replace('@', '@‸').replace(' ', '‸ '), cut)).toBe(at.replace(/@\w+/, '@‸'))
+  })
+
+  it('goes whole with its last letter, and takes the `\\` of a letter with it', () => {
+    const named = (name: string) => `[@${name}](ctws://person/${ID})`
+    expect(after(`Ask ${named('M‸')}`, deleteCharBackward)).toBe('Ask ‸')
+    expect(after(`Ask ${named('‸M')}`, deleteCharForward)).toBe('Ask ‸')
+    expect(after(named(String.raw`in \$‸ now`), deleteCharBackward)).toBe(named('in ‸ now'))
+    expect(after(named(String.raw`\$‸`), deleteCharBackward)).toBe('‸')
+  })
+
   it('leaves its words, and every other link, a letter at a time', () => {
     const [member] = MENTIONS as [string]
     expect(after(member.replace('Maya', 'Maya‸'), deleteCharBackward)).toBe(

@@ -317,6 +317,35 @@ test('Backspace, Delete and the keys for a word take a name whole, and Undo has 
   await expect.poll(stored).toBe(' and so')
 })
 
+test('a name cut by a part of it, or by its words alone, is pasted whole', async ({
+  page,
+  newContext,
+}) => {
+  const { team, robin, idOf } = await harbour(page, async () => (await newContext()).newPage())
+  const maya = `[@Maya Lindqvist](ctws://member/${idOf('Maya')})`
+  const { stored } = await openNote(page, robin, `/t/${team}`, `Ask ${maya} now`)
+  const cut = async (from: number, letters: number) => {
+    await page.keyboard.press('Home')
+    for (let i = 0; i < from; i++) await page.keyboard.press('ArrowRight')
+    for (let i = 0; i < letters; i++) await page.keyboard.press('Shift+ArrowRight')
+    await page.keyboard.press('ControlOrMeta+x')
+  }
+  await lines(page).last().click()
+  // From “k” into the name.
+  await cut(2, 8)
+  await expect(lines(page).first()).toHaveText('As now')
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(lines(page).first()).toHaveText('Ask @Maya Lindqvist now')
+  await page.keyboard.press('End')
+  await page.keyboard.press('ControlOrMeta+v')
+  await expect.poll(stored).toBe(`Ask ${maya} nowk ${maya}`)
+  // Its words and nothing else.
+  await cut(4, '@Maya Lindqvist'.length + 1)
+  await page.keyboard.press('End')
+  await page.keyboard.press('ControlOrMeta+v')
+  await expect.poll(stored).toBe(`Ask  nowk ${maya}${maya}`)
+})
+
 test('one Undo after choosing a name has the letters typed back', async ({ page, newContext }) => {
   const { team, robin } = await harbour(page, async () => (await newContext()).newPage())
   const { stored } = await openNote(page, robin, `/t/${team}`, 'Ask ')

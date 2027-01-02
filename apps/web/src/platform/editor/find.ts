@@ -10,12 +10,17 @@ type Finding = { query: string; at: readonly Place[]; index: number }
 const NONE: Finding = { query: '', at: [], index: -1 }
 const setFinding = StateEffect.define<Finding>()
 
-/** Every place `query` is in the text, case aside. */
+/** What a name has a `\` before, in the words of a mention. */
+const ESCAPED = /\\?[[\]`$]|\\\\/g
+
+/** Every place `query` is in the text, case aside, with or without the `\` a mention is stored with. */
 function placesOf(state: EditorState, query: string): Place[] {
   if (!query) return []
   // Matched in the text itself: in lower case some letters are longer, and places after them move.
-  const literal = new RegExp(query.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&'), 'giu')
-  return [...state.doc.toString().matchAll(literal)].map((m) => ({
+  const literal = query
+    .replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
+    .replace(ESCAPED, (c) => (c === '\\\\' ? '\\\\{1,2}' : `\\\\?${c}`))
+  return [...state.doc.toString().matchAll(new RegExp(literal, 'giu'))].map((m) => ({
     from: m.index,
     to: m.index + m[0].length,
   }))
