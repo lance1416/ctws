@@ -1,4 +1,4 @@
-import { type MeetingId, meetingId } from '@ctws/contracts'
+import { type MeetingId, meetingId, userId } from '@ctws/contracts'
 import { eq, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Tx } from '../../platform/db/client'
@@ -17,6 +17,7 @@ import {
   SeriesChangedError,
   type Told,
 } from '../../shell/deletions'
+import { stillIn } from '../../shell/members'
 import { inProject, projectGone } from '../../shell/projects'
 import { recomputeBounds } from './bounds'
 import { meetings } from './tables'
@@ -54,6 +55,9 @@ async function place(tx: Tx, ctx: Actor, { id, kept }: Restoring): Promise<Told>
   const end = endOf(kept, id)
   if (end) await placeEnd(tx, ctx, kept, id, String(end.now.rrule))
   await nameTheDeleted(tx, ctx, kept)
+  // Nobody leaves between the look at who is still here and the rows that name them.
+  const members = rowsIn(kept.rows, 'meeting_members').map((m) => userId.parse(m.user_id))
+  await stillIn(tx, ctx.workspaceId, members)
   for (const row of rowsIn(kept.rows, 'meetings')) {
     const project = await projectGone(tx, ctx.workspaceId, row.project_id)
     if (project.elsewhere) return project

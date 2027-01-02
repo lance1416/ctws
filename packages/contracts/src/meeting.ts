@@ -121,7 +121,10 @@ const meetingFields = {
   projectId: projectId.nullable(),
   /** Of a private workspace only: a team has `members`. */
   attendeeIds: z.array(personId).max(50),
-  /** Of a team only: everybody in it, also who joins later, or these. Nothing said: everybody. */
+  /**
+   * Of a team only: everybody in it, also who joins later, or these. Nothing said: everybody for a
+   * new meeting, as it is for a change, and as the series had it for one that goes on from a date.
+   */
   members: z.union([z.literal('team'), z.array(userId).max(50)]),
 }
 

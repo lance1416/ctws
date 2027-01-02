@@ -11,7 +11,7 @@ import { replaceRows } from '../../platform/db/replace'
 import { scoped, within } from '../../platform/db/scope'
 import { anyOf } from '../../platform/db/sql'
 import { groupBy } from '../../platform/values'
-import { stillIn, teamIds, teamMember, whoAre } from '../../shell/members'
+import { NotInThisTeamError, stillIn, teamIds, whoAre } from '../../shell/members'
 import { MembersOnlyError, PeopleOnlyError } from './errors'
 import { meetingMembers, meetings } from './tables'
 
@@ -29,14 +29,13 @@ export const takesPart = (userId: UserId): SQL => sql`(${meetings.wholeTeam} or 
   select 1 from ${meetingMembers}
   where ${meetingMembers.meetingId} = ${meetings.id} and ${meetingMembers.userId} = ${userId}))`
 
-/** Says who takes part in each of these meetings. */
+/** Says who takes part in each of these meetings of a team. */
 export async function membersIn(
   q: Queryable,
   workspaceId: WorkspaceId,
   ids: readonly MeetingId[],
 ): Promise<(meeting: { id: MeetingId; wholeTeam: boolean }) => Members> {
-  const inTeam = await teamIds(q, workspaceId)
-  if (!inTeam) return () => null
+  const inTeam = (await teamIds(q, workspaceId)) ?? []
   const who = await whoAre(q, inTeam)
   const team = inTeam.flatMap((id) => who.get(id) ?? [])
   const rows = await q
@@ -85,7 +84,8 @@ export async function putMembers(tx: Tx, series: Series, asked: Chosen): Promise
   const chosen = inOrder(asked)
   // Before any row goes, or somebody who leaves now and this could wait for each other.
   if (chosen !== 'team') {
-    for (const id of chosen) await teamMember(tx, series.workspaceId, id)
+    const here = await stillIn(tx, series.workspaceId, chosen)
+    if (here.length !== chosen.length) throw new NotInThisTeamError()
   }
   await write(tx, series, chosen)
 }

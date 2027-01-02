@@ -1,9 +1,11 @@
 import type { CalendarEntry, MeetingOccurrence, MeetingSeries, WorkspaceId } from '@ctws/contracts'
 import { sql } from 'drizzle-orm'
-import { afterEach, describe, expect, it } from 'vitest'
+import { Query } from 'pg'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Tx } from '../../../src/platform/db/client'
 import { scoped, within } from '../../../src/platform/db/scope'
 import { takesPart } from '../../../src/modules/meetings/members'
+import { getMeeting } from '../../../src/modules/meetings/queries'
 import { meetings } from '../../../src/modules/meetings/tables'
 import { createMeeting, createPerson } from '../../helpers/builders'
 import { ok, remove, restore, send } from '../../helpers/deletions'
@@ -140,6 +142,25 @@ describe('the members of a team’s meeting', () => {
     const total = async (q: string) =>
       (await ok<{ total: number }>(inIt, 'GET', `/meetings?view=all&q=${q}`)).total
     expect([await total('bea'), await total('cy')]).toEqual([1, 0])
+  })
+
+  it('are asked for in a team only', async () => {
+    const { ctx, team, inIt } = await setup()
+    const { workspaceId: home } = await ok<{ workspaceId: WorkspaceId }>(ctx, 'GET', '/auth/me')
+    const sent = vi.spyOn(Query.prototype, 'submit')
+    const asksWho = async (who: Harness, workspaceId: WorkspaceId) => {
+      const { meetingId } = await createMeeting(who, weekly)
+      sent.mockClear()
+      await getMeeting(ctx.db, workspaceId, meetingId)
+      const texts = sent.mock.contexts.map((query) => (query as unknown as { text: string }).text)
+      expect(texts.length).toBeGreaterThan(0)
+      return texts.some((text) => text.includes('workspace_members'))
+    }
+    try {
+      expect([await asksWho(ctx, home), await asksWho(inIt, team)]).toEqual([false, true])
+    } finally {
+      sent.mockRestore()
+    }
   })
 
   it('are what a joined list asks for', async () => {
@@ -295,6 +316,20 @@ describe('a member who leaves at the same moment', () => {
     )
     expect(res.statusCode, res.body).toBe(201)
     expect(await kept(ctx)).toEqual({ [id]: only(ada), [res.json().meetingId]: only(ada) })
+  })
+
+  it('does not come back with a meeting that is restored', async () => {
+    const { ctx, team, inIt, ada, bea } = await setup()
+    const { meetingId: id } = await createMeeting(inIt, {
+      ...weekly,
+      members: [ada.id, bea.id] as never,
+    })
+    const deletion = await remove(inIt, `/meetings/${id}`)
+    const res = await expectBlockedWhile(ctx, leave(team, bea), () =>
+      send(inIt, 'POST', `/deletions/${deletion}/restore`),
+    )
+    expect(res.statusCode, res.body).toBe(200)
+    expect(await kept(ctx)).toEqual({ [id]: only(ada) })
   })
 
   it('cannot be chosen', async () => {
