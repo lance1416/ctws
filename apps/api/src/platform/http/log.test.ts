@@ -49,9 +49,15 @@ it('says another failure, and the same one of other work, at once', () => {
   expect(lines).toHaveLength(3)
 })
 
-it('says the first of several, and takes more of them for the same failure', () => {
+it('says each cause of several failures once, and is the same with more of them', () => {
   const failed = workLog(() => now)
-  failed('teams', new AggregateError([failure('55P03')], '1 of 2'))
-  failed('teams', new AggregateError([failure('55P03'), failure('55P03')], '2 of 2'))
-  expect(lines).toMatchObject([{ cause: { name: 'AggregateError', first: { code: '55P03' } } }])
+  const [busy, gone] = [() => failure('55P03'), () => failure('42P01', 'Owen Park')]
+  failed('teams', new AggregateError([busy(), gone(), busy()], 'Marsh Lane'))
+  failed('teams', new AggregateError([busy(), busy(), gone(), gone()], 'Marsh Lane'))
+  expect(lines).toMatchObject([
+    { cause: { name: 'AggregateError', errors: [{ code: '55P03' }, { code: '42P01' }] } },
+  ])
+  expect(JSON.stringify(lines)).not.toMatch(/Marsh Lane|Owen Park/)
+  failed('teams', new AggregateError([busy()], 'Marsh Lane'))
+  expect(lines).toHaveLength(2)
 })

@@ -25,11 +25,20 @@ function causeOf(error: unknown, depth = 0): Record<string, unknown> | undefined
     ...(column !== undefined && { column }),
     ...(routine !== undefined && { routine }),
     ...(Array.isArray(cause) && { issues: cause.map(issueOf) }),
-    // Several at once, as a clean-up tells them: one stands for all.
-    ...(Array.isArray(errors) && { first: causeOf(errors[0], depth + 1) }),
+    ...(Array.isArray(errors) && { errors: causesOf(errors, depth + 1) }),
     ...(frames.length > 0 && { at: frames.slice(0, 8) }),
     ...(!Array.isArray(cause) && cause !== undefined && { cause: causeOf(cause, depth + 1) }),
   }
+}
+
+/** A cause without its way through the code, which can differ between two tries. */
+const kindOf = (said: unknown) =>
+  JSON.stringify(said, (key, value: unknown) => (key === 'at' ? undefined : value))
+
+/** Several failures at once, as a clean-up tells them: each cause once, and a few at most. */
+function causesOf(errors: unknown[], depth: number) {
+  const causes = errors.map((error) => causeOf(error, depth))
+  return [...new Map(causes.map((cause) => [kindOf(cause), cause])).values()].slice(0, 5)
 }
 
 /** Where an answer did not fit its contract, and how: never the value that did not. */
@@ -64,8 +73,7 @@ export function workLog(clock: () => Date): (work: string, error: unknown) => vo
   return (work, error) => {
     const cause = causeOf(error)
     const now = clock()
-    // The way through the code can differ between two tries.
-    const same = JSON.stringify([work, cause], (key, value) => (key === 'at' ? undefined : value))
+    const same = kindOf([work, cause])
     if (now.getTime() - (saidAt.get(same) ?? -Infinity) < HOUR) return
     saidAt.set(same, now.getTime())
     console.error(JSON.stringify({ time: now.toISOString(), level: 'error', work, cause }))
