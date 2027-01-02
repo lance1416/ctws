@@ -114,8 +114,9 @@ export async function emptyDeletions(
 }
 
 /**
- * Takes the copy and the names out of what can no longer be brought back, in every workspace, and
- * the bare rows after as long again.
+ * Takes the copy and the names out of what can no longer be brought back, each workspace in a
+ * transaction of its own, and the bare rows after as long again. A workspace that fails does not
+ * keep the others, and is tried again the next time.
  */
 export async function sweepDeletions(db: Db, now: Date): Promise<void> {
   const isOver = sql`d.until < ${instant(now)}
@@ -126,9 +127,10 @@ export async function sweepDeletions(db: Db, now: Date): Promise<void> {
       from deletions d join workspaces w on w.id = d.workspace_id where ${isOver}`),
     z.object({ id: workspaceId, isTeam: z.boolean() }),
   )
+  const failed: unknown[] = []
   for (const { id, isTeam } of found) {
     const ctx = { workspaceId: id, isTeam, now }
-    await db.transaction(async (tx) => {
+    const empty = async (tx: Tx) => {
       await lockDeletions(tx, id)
       const over = rowsOf(
         await tx.execute(sql`
@@ -141,13 +143,20 @@ export async function sweepDeletions(db: Db, now: Date): Promise<void> {
       await tx.execute(sql`
         update deletions set kept = null, facts = null, title = ''
         where id = any(${sql.param(over)}::uuid[])`)
-    })
+    }
+    await db.transaction(empty).catch((err) => failed.push(err))
   }
   await db.execute(sql`
     with old as (
       select id from deletions
-      where until < ${instant(now)} and (restored_at is not null
+      where until < ${instant(now)} and kept is null and (restored_at is not null
         or until < ${instant(now)} - make_interval(days => ${RESTORE_DAYS}::int))
       for update skip locked)
     delete from deletions d using old where d.id = old.id`)
+  if (failed.length > 0) {
+    throw new AggregateError(
+      failed,
+      `What was deleted in ${failed.length} of ${found.length} workspaces was not cleaned up`,
+    )
+  }
 }
