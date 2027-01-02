@@ -27,6 +27,10 @@ test('in a team it is named, with who changed it', () => {
   expect(leftWords(1, [paint, { title: 'Draw', why: 'deleted' }])).toBe(
     '1 put back. 2 tasks were changed after you.',
   )
+  const gone = { title: 'Paint', why: 'deleted' } as const
+  expect(leftWords(1, [gone, { ...gone, title: 'Draw' }])).toBe(
+    '1 put back. 2 tasks were deleted after you.',
+  )
   expect(leftWords(1, [paint, { ...paint, title: 'Draw' }])).toBe(
     '1 put back. Bo changed 2 tasks after you.',
   )

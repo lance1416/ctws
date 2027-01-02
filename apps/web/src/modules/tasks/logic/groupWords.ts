@@ -43,6 +43,7 @@ function leftMany(left: readonly LeftAsIs[]): string {
   const tasks = tasksWord(left.length)
   if (left.some(({ why }) => why === 'place' || why === 'refused'))
     return `${tasks} stay as they are.`
+  if (left.every(({ why }) => why === 'deleted')) return `${tasks} were deleted after you.`
   const [who, ...others] = new Set(left.map((one) => (one.why === 'changed' ? one.by : null)))
   return who && others.length === 0
     ? `${who} changed ${tasks} after you.`

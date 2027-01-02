@@ -385,3 +385,29 @@ test('a task a row was moved under has its own status and plan again after Undo'
     page.locator('li[data-depth]').filter({ hasText: 'under way' }).locator('[data-row-status]'),
   ).toHaveText('In progress')
 })
+
+test('an added subtask that is gone already still gives its parent back what it took', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Move house')
+  await makeTask(page, pid, 'Pack', { status: 'in_progress' })
+  await openTree(page, pid)
+  await page.locator('[data-row-title]', { hasText: 'Pack' }).hover()
+  await page.getByRole('button', { name: 'Add a subtask to “Pack”' }).click()
+  await page.keyboard.type('Buy tape')
+  await page.keyboard.press('Enter')
+  await expect(foot(page)).toContainText('Added. “Pack” is no longer in progress')
+  // The first delete goes through, and its answer is lost.
+  let deletes = 0
+  await page.route('**/api/v1/tasks/*', async (r) => {
+    if (r.request().method() !== 'DELETE' || deletes++ > 0) return r.fallback()
+    await r.fetch()
+    return r.abort()
+  })
+  await foot(page).getByRole('button', { name: 'Undo' }).click()
+  await foot(page).getByRole('button', { name: 'Try again' }).click()
+  await expect.poll(async () => (await serverTask(page, pid, 'Pack')).status).toBe('in_progress')
+  expect(deletes).toBe(2)
+  await expect(foot(page)).toHaveCount(0)
+})

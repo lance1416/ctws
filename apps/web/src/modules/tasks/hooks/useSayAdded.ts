@@ -1,4 +1,5 @@
 import type { ProjectId, TaskId, TaskResponse, TaskStatus } from '@ctws/contracts'
+import { isGone } from '../../../platform/http/gone'
 import { ifStill, unlessOthers } from '../../../platform/http/ifStill'
 import { useUndo } from '../../../platform/ui/undo'
 import { useRefresh } from '../../../shell/registry'
@@ -22,13 +23,17 @@ export function useSayAdded() {
     const lost = changed ? ownBefore(before, made.parentId) : null
     const words = changed ? `Added. ${changed}` : said
     if (!words) return
-    let isGone = false
+    let isTaken = false
     say.offer({
       said: words,
       undo: async () => {
-        // Tried again after the second write failed, the first is done.
-        if (!isGone) await unmakeTask(made.id)
-        isGone = true
+        // Tried again after the second write failed, the first is done. So it is where the task is
+        // gone already: an answer was lost, or somebody else deleted it.
+        if (!isTaken)
+          await unmakeTask(made.id).catch((e: unknown) => {
+            if (!isGone(e)) throw e
+          })
+        isTaken = true
         if (lost)
           await unlessOthers(patchTask(lost.id, { ...lost.body, ...ifStill(leftBy(made.status)) }))
         await refresh(['task'], [taskKeys.list(made.projectId)])
