@@ -99,6 +99,7 @@ import {
   Search,
   Send,
   Server,
+  Settings2,
   Shapes,
   SlidersHorizontal,
   Split,
@@ -115,6 +116,7 @@ import {
   Unlink,
   Upload,
   UserRound,
+  UserRoundMinus,
   UserRoundX,
   UsersRound,
   Video,
@@ -271,6 +273,9 @@ export const TimeIcon = Clock
 export const CirclesIcon = UsersRound
 /** A team of several accounts. */
 export const TeamIcon = UsersRound
+/** What a team is called, and its colour. */
+export const TeamDetailsIcon = Settings2
+export const RemoveMemberIcon = UserRoundMinus
 /** How the last exchange with someone went: a message sent, one received. */
 /** Who called, on a call. */
 export const CALLED_ICON = { sent: PhoneOutgoing, received: PhoneIncoming } as const
@@ -424,6 +429,7 @@ export const KeyboardIcon = Keyboard
 export const SETTINGS_ICON = {
   profile: UserRound,
   account: Lock,
+  teams: UsersRound,
   preferences: SlidersHorizontal,
   shortcuts: Keyboard,
   data: Database,

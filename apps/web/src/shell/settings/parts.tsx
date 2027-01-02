@@ -6,23 +6,51 @@ import { usePhone } from '../../platform/ui/phone'
 
 /**
  * A section of the settings: its name, a line on what it holds (not on a phone, where the page is
- * only its groups), and its blocks in one column. The
+ * only its groups), and its blocks in one column. `back`, `mark`, `total` and `action` are round the
+ * name, where the section is a list, or one thing of it. The
  * column stops at 720: a form wider than that is harder to read, so the room to its right stays
  * empty.
  */
 export function SettingsPage({
   title,
   about,
+  back,
+  mark,
+  total,
+  action,
   children,
 }: {
   title: string
-  about: string | undefined
+  about?: string | undefined
+  /** Over the name: the way back to the list it is in. */
+  back?: ReactNode
+  mark?: ReactNode
+  /** How many it lists. */
+  total?: number
+  action?: ReactNode
   children: ReactNode
 }) {
   return (
     <div className="flex max-w-[720px] flex-col gap-4">
       <div className="flex flex-col gap-1 pb-1">
-        <h1 className="text-title text-ink">{title}</h1>
+        {back}
+        <div className="flex items-center gap-3">
+          {mark}
+          <div className="flex min-w-0 flex-1 items-baseline gap-2.5">
+            <h1
+              tabIndex={-1}
+              className="min-w-0 text-title wrap-anywhere text-ink focus:outline-none"
+            >
+              {title}
+            </h1>
+            {total !== undefined && (
+              <span data-total className="text-subject font-normal text-muted tabular-nums">
+                {total}
+              </span>
+            )}
+          </div>
+          {action}
+        </div>
         {about && <p className="text-ui text-muted max-lg:hidden">{about}</p>}
       </div>
       {children}

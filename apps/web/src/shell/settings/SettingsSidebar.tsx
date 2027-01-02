@@ -1,10 +1,12 @@
 import { NavLink } from 'react-router-dom'
 import { SETTINGS_ICON } from '../../platform/ui/icons'
+import { useMe } from '../auth'
 import { SidebarHead } from '../layout/Sidebar'
-import { SECTIONS, settingsPath } from './paths'
+import { sectionsOf, settingsPath } from './paths'
 
 /** The sections, beside the one open. */
 export function SettingsSidebar() {
+  const me = useMe().data
   return (
     <aside
       aria-label="Settings"
@@ -13,7 +15,7 @@ export function SettingsSidebar() {
       <SidebarHead label="Settings" />
       <nav aria-label="Settings sections">
         <ul className="flex flex-col gap-px">
-          {SECTIONS.map((s) => {
+          {sectionsOf(me).map((s) => {
             const Icon = SETTINGS_ICON[s.id]
             return (
               <li key={s.id}>
