@@ -22,7 +22,7 @@ export function DeleteTeam({ team }: { team: Team }) {
     meta: { changes: [], gone: [teamKeys.of(team.id)], ownsError: true },
     onSuccess: (answer) => {
       setAsking(false)
-      over.leave(answer)
+      over.leave({ name: team.name, answer })
     },
     onError: async (e) => {
       const isOver = await over.isOver(e, { isDelete: true })

@@ -582,6 +582,40 @@ test('a team deleted for ever elsewhere sends its open page to the list too', as
   await expect(title(page)).toBeFocused()
 })
 
+test('a team that is over, and whose delete could not be read, may still be there', async ({
+  page,
+}) => {
+  const team = await ownerOf(page)
+  await page.goto(`/settings/teams/${team}`)
+  await expect(links(page)).toContainText('None yet')
+  await deleteElsewhere(page, team)
+  await page.route('**/api/v1/deletions?*', (route) => route.abort())
+  await makeLink(page).click()
+  await expect(page).toHaveURL(/\/settings\/teams$/)
+  await expect(foot(page)).toHaveText(
+    `You are not in ${NAME} any more. It may be in Recently deleted.`,
+  )
+})
+
+test('a team renamed and deleted elsewhere is told by its last name', async ({ page }) => {
+  const team = await ownerOf(page)
+  await page.goto(`/settings/teams/${team}`)
+  await expect(links(page)).toContainText('None yet')
+  const headers = { ...WEB, [WORKSPACE_HEADER]: team }
+  const renamed = await page.request.patch('/api/v1/teams/this', {
+    headers,
+    data: { name: 'Northside' },
+  })
+  expect(renamed.ok()).toBe(true)
+  const gone = await page.request.post('/api/v1/teams/this/remove', {
+    headers,
+    data: { name: 'Northside' },
+  })
+  expect(gone.ok()).toBe(true)
+  await makeLink(page).click()
+  await expect(foot(page)).toContainText('Deleted Northside')
+})
+
 test('a deleted team is found in Recently deleted, and restored from there', async ({
   page,
   newContext,
