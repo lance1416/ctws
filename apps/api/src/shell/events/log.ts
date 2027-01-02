@@ -147,7 +147,8 @@ export function eventLog(q: Tx, ctx: Actor) {
     appendAll,
     /**
      * The same event of each of these things, in one statement however many they are. It takes back
-     * nothing that was logged before it.
+     * nothing that was logged before it. The ids are made here as all others are: the clock of the
+     * database may be behind, and they say the order.
      */
     async appendToEach(
       { type: objectType, ids }: { type: ObjectType; ids: readonly string[] },
@@ -158,9 +159,10 @@ export function eventLog(q: Tx, ctx: Actor) {
       await q.execute(sql`
         insert into events
           (id, workspace_id, object_type, object_id, type, payload, occurred_at, by_id)
-        select uuidv7(), ${ctx.workspaceId}, ${objectType}, thing.id, ${type},
+        select thing.event_id, ${ctx.workspaceId}, ${objectType}, thing.id, ${type},
           ${JSON.stringify(payload)}::jsonb, ${ctx.now.toISOString()}::timestamptz, ${ctx.by}::uuid
-        from unnest(${sql.param([...ids])}::uuid[]) as thing(id)`)
+        from unnest(${sql.param([...ids])}::uuid[], ${sql.param(ids.map(() => uuidv7()))}::uuid[])
+          as thing(id, event_id)`)
     },
   }
 }
