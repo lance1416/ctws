@@ -26,6 +26,7 @@ import {
 } from '../../platform/ui/icons'
 import { useHoldsBelow } from '../../platform/ui/InOrder'
 import { KIND_TEXT, KIND_TINT } from '../../platform/ui/kinds'
+import { decoded } from '../../platform/ui/url'
 import { useAccountToday, useTimeZone } from '../auth'
 import type { ChangeLine, RelationContribution } from '../contract'
 import { useRegistry } from '../registry'
@@ -260,7 +261,7 @@ const attachmentWords = (url: string) => {
   try {
     const u = new URL(url)
     const last = u.pathname.split('/').filter(Boolean).pop()
-    return last ? decodeURIComponent(last) : u.host
+    return last ? decoded(last) : u.host
   } catch {
     return url
   }

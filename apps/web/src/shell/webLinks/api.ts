@@ -1,5 +1,5 @@
 import { resourceLook } from '@ctws/core'
-import { api, type ResourceResponse } from '@ctws/contracts'
+import { api, TURNING, type ResourceResponse } from '@ctws/contracts'
 import { queryOptions } from '@tanstack/react-query'
 import { call, create } from '../../platform/http/api'
 
@@ -105,7 +105,7 @@ export function hostPath(url: string): string {
   try {
     const u = new URL(url)
     const path = u.pathname === '/' ? '' : u.pathname.replace(/\/$/, '')
-    return `${u.host.replace(/^www\./, '')}${decodeURI(path)}`
+    return `${u.host.replace(/^www\./, '')}${decodeURI(path).replace(TURNING, encodeURIComponent)}`
   } catch {
     return url
   }

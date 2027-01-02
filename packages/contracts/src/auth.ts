@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { userId, workspaceId } from './id'
-import { canonicalTimeZone, instant, linkBody, linkToken, nameText } from './common'
+import { canonicalTimeZone, instant, linkBody, linkToken, nameText, oneLine } from './common'
 import { teamResponse } from './team'
 
 /** Instance roles: an admin manages accounts, a member does not. */
@@ -35,7 +35,7 @@ export const usernameSchema = z
 const wrapUpAt = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'a time of day, as 18:00')
 
 /** One part of the account's own name; the same bounds as a person's. */
-const namePart = z.string().trim().min(1).max(200)
+const namePart = oneLine(200)
 
 /** A password being set: long enough to resist guessing, short enough to hash cheaply. */
 export const newPassword = z.string().min(12).max(1024)

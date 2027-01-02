@@ -1,3 +1,4 @@
+import { TURNING } from '@ctws/contracts'
 import { fromLinkWords, wordsOfLine } from '@ctws/core'
 
 /**
@@ -19,6 +20,7 @@ const RULE = /^\s*\|?(?:\s*:?-+:?\s*\|)+\s*(?::?-+:?\s*)?$/
 function asRead(text: string): string {
   let isCode = false
   return text
+    .replace(TURNING, '')
     .split('\n')
     .map((line) => {
       if (FENCE.test(line)) {

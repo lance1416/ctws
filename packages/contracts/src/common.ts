@@ -11,11 +11,26 @@ export const viewQuery = <const V extends string, S extends z.ZodRawShape = Reco
   extra: S = {} as S,
 ) => z.object({ view: z.literal(view), ...extra }).strict()
 
+/**
+ * Signs that nobody sees, which turn round the direction of all the writing after them: put in a
+ * name, they turn round CTWS's own words beside it too, and hide how a file's name ends.
+ */
+export const TURNING = /[\u202a-\u202e\u2066-\u2069]/g
+
+/** One line that stands among the app's own words, such as a name: of 1 to `most` letters. */
+export const oneLine = (most: number) =>
+  z
+    .string()
+    .overwrite((text) => text.replace(TURNING, ''))
+    .trim()
+    .min(1)
+    .max(most)
+
 /** What a thing is called where it is listed: a task, a meeting, a book. */
-export const titleText = z.string().trim().min(1).max(500)
+export const titleText = oneLine(500)
 
 /** Who or what something is: a project, a person, an organisation, an author. */
-export const nameText = z.string().trim().min(1).max(200)
+export const nameText = oneLine(200)
 
 /**
  * What a link carries. Any text is taken, so that a link cut short in a message is answered as one

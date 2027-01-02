@@ -1,3 +1,5 @@
+import { TURNING } from '@ctws/contracts'
+
 /** A run of code, its backticks matched, the first with no `\` before it. */
 const CODE = /(?=`)(?<!`|(?<!\\)(?:\\\\)*\\)(`+)(?!`)([\s\S]*?[^`])\1(?!`)/g
 /** A formula in the line, `$…$`: what it is written with, less its marks. */
@@ -53,7 +55,8 @@ const HELD = /\uE000(\d+)\uE001/g
 
 /**
  * A heading's words as they read, on one line of text: the marks of bold, italic, code and links
- * gone, a mention its `@words`. The outline lists them and loads no Markdown parser for it.
+ * gone, a mention its `@words`, and no sign that turns round the writing beside it. The outline
+ * lists them and loads no Markdown parser for it.
  */
 export function headingWords(source: string): string {
   const held: string[] = []
@@ -76,6 +79,7 @@ export function headingWords(source: string): string {
   }
   return text
     .replace(HELD, (_, n: string) => held[Number(n)]!)
+    .replace(TURNING, '')
     .replace(/\s+/g, ' ')
     .trim()
 }

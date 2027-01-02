@@ -12,6 +12,10 @@ describe('a downloaded note’s file name', () => {
     expect(fileNameOf('..hidden')).toBe('hidden.md')
   })
 
+  it('hides no ending: it leaves out the signs that turn the writing round', () => {
+    expect(fileNameOf('Plan \u202efdp')).toBe('Plan fdp.md')
+  })
+
   it('is Note when nothing of the name is left', () => {
     expect(fileNameOf('///')).toBe('Note.md')
   })

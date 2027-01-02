@@ -23,6 +23,7 @@ import {
 } from '../../../platform/ui/icons'
 import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
+import { decoded } from '../../../platform/ui/url'
 import { initialsOf, useAccountToday, useMe, useTimeZone } from '../../../shell/auth'
 import { CHANNEL_NAME } from '../logic/filters'
 import { replyAs } from '../../../shell/turns'
@@ -331,7 +332,7 @@ function attachmentName(url: string) {
   const bare = url.replace(/^https?:\/\//i, '')
   const last = bare.split('/').at(-1) || url
   try {
-    return decodeURIComponent(last)
+    return decoded(last)
   } catch {
     return last
   }

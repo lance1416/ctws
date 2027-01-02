@@ -84,6 +84,11 @@ describe('unfurl', () => {
     expect((await unfurl(url, { allow: anywhere }))?.title).toBe('AB C \ufffd D')
   })
 
+  it('takes out the signs that turn round the writing after them', async () => {
+    const { url } = await serve(html('<title>Plan \u202efdp&#x2067;.exe</title>'))
+    expect((await unfurl(url, { allow: anywhere }))?.title).toBe('Plan fdp.exe')
+  })
+
   it('decodes a page that is not UTF-8', async () => {
     // GBK is still common, and read as UTF-8 it makes a garbled title.
     const { url } = await serve((_req, res) => {

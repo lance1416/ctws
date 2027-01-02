@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { instant, linkBody, nameText, patchOf } from './common'
+import { instant, linkBody, nameText, oneLine, patchOf } from './common'
 import { fileId, invitationId, userId, workspaceId } from './id'
 import { projectColor } from './project'
 
@@ -11,7 +11,7 @@ export type WorkspaceKind = (typeof WORKSPACE_KINDS)[number]
 export const TEAM_ROLES = ['owner', 'member'] as const
 export type TeamRole = (typeof TEAM_ROLES)[number]
 
-export const teamName = z.string().trim().min(1).max(60)
+export const teamName = oneLine(60)
 
 /** The header that says which workspace a request is for, when it is not the person's own. */
 export const WORKSPACE_HEADER = 'x-ctws-workspace'

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { instant, patchOf } from './common'
+import { instant, oneLine, patchOf } from './common'
 import { fileId, objectId, resourceId } from './id'
 import { objectType } from './object'
 
@@ -29,7 +29,7 @@ const resourceUrl = z.preprocess(
     .max(2000)
     .refine((u) => /^https?:\/\//i.test(u), { message: 'expected an http(s) url' }),
 )
-const resourceName = z.string().trim().min(1).max(200)
+const resourceName = oneLine(200)
 
 /** How many resources a project may pin: one per digit key. */
 const MAX_PINNED = 9

@@ -1,5 +1,5 @@
 import { readingIsFinished, type ReadingItemResponse, type ReadingStatus } from '@ctws/contracts'
-import { linkLabel } from '../../../platform/ui/url'
+import { decoded, linkLabel } from '../../../platform/ui/url'
 import type { Recent } from '../../../shell/search'
 
 /**
@@ -28,7 +28,7 @@ export function nameBesideSite(
 ): string {
   if (item.title || item.fetchedTitle || !item.url) return readingLabel(item)
   try {
-    const path = decodeURIComponent(new URL(item.url).pathname).replace(/^\/+|\/+$/g, '')
+    const path = decoded(new URL(item.url).pathname).replace(/^\/+|\/+$/g, '')
     return path || readingLabel(item)
   } catch {
     return readingLabel(item)

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { calendarDate, instant, viewQuery } from './common'
+import { calendarDate, instant, oneLine, viewQuery } from './common'
 import { objectId } from './id'
 import { linkCandidate } from './link'
 import { objectType } from './object'
@@ -15,7 +15,7 @@ export const setReminderBody = z
   .object({
     /** The account's day it comes up on; "Later" sets another. */
     onDay: calendarDate,
-    why: z.string().trim().min(1).max(200).nullish(),
+    why: oneLine(200).nullish(),
   })
   .strict()
 

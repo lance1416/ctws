@@ -1,3 +1,4 @@
+import { TURNING } from '@ctws/contracts'
 import { checkLinkUrl } from './safe-url'
 
 /** What a page says of itself for sharing: what it is, whose it is, and its pictures. */
@@ -166,6 +167,7 @@ function clean(text: string): string {
     .replace(/&#(\d+);/g, (_, dec: string) => numbered(Number(dec)))
     .replace(/&([a-z]+);/gi, (whole, name: string) => ENTITIES[name.toLowerCase()] ?? whole)
     .replaceAll('\0', '')
+    .replace(TURNING, '')
     .replace(/\s+/g, ' ')
     .trim()
 }

@@ -13,9 +13,10 @@ import {
   calendarDate,
   EVENT_YEARS,
   eventTimeZone,
+  ifStillOf,
   instant,
   noteText,
-  ifStillOf,
+  oneLine,
   patchOf,
   titleText,
   viewQuery,
@@ -32,7 +33,7 @@ import { signedBy, whoResponse } from './team'
  */
 
 const title = titleText
-const location = z.string().trim().min(1).max(500)
+const location = oneLine(500)
 const joinUrl = z
   .url()
   .max(2000)

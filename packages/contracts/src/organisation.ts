@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { instant, nameText, noteText, patchOf, writtenFrom } from './common'
+import { instant, nameText, noteText, oneLine, patchOf, writtenFrom } from './common'
 import { fileId, organisationId, personId, projectId } from './id'
 import { LIST_PAGE, pageInfo, pageQuery } from './page'
 
@@ -10,12 +10,12 @@ import { LIST_PAGE, pageInfo, pageQuery } from './page'
  */
 
 /** "Company", "Law firm", "School": free text, with the ones used so far offered as a list. */
-const organisationType = z.string().trim().min(1).max(60)
+const organisationType = oneLine(60)
 const website = z
   .url()
   .max(2000)
   .refine((u) => /^https?:\/\//i.test(u), { message: 'expected an http(s) url' })
-const city = z.string().trim().min(1).max(120)
+const city = oneLine(120)
 
 export const organisationParams = z.object({ id: organisationId }).strict()
 

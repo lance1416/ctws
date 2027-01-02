@@ -7,6 +7,7 @@ import {
   instant,
   nameText,
   noteText,
+  oneLine,
   patchOf,
   viewQuery,
   writtenFrom,
@@ -58,7 +59,7 @@ export function channelProblem(kind: ChannelKind, value: string): string | null 
 const channelFields = {
   kind: z.enum(CHANNEL_KINDS),
   value: z.string().trim().min(1).max(500),
-  label: z.string().trim().min(1).max(60).nullish(),
+  label: oneLine(60).nullish(),
 }
 
 /** An item of a person's lists keeps its id when it is written with it. */
@@ -90,7 +91,7 @@ const org = nameText
 /** A job title: what someone is called at their organisation. */
 const jobTitle = nameText
 const note = noteText
-const place = z.string().trim().min(1).max(120)
+const place = oneLine(120)
 export const MAX_CHANNELS = 20
 export const MAX_ALIASES = 10
 export const MAX_ROLES = 50
@@ -134,7 +135,7 @@ const personRoleResponse = z.object({
 })
 
 /** One other name, with an optional label of your own. */
-const aliasFields = { name: nameText, label: z.string().trim().min(1).max(60).nullish() }
+const aliasFields = { name: nameText, label: oneLine(60).nullish() }
 export const personAlias = z.object({ id: objectId.optional(), ...aliasFields }).strict()
 const aliasResponse = z.object({ id: objectId, name: z.string(), label: z.string().nullable() })
 export type PersonAlias = z.infer<typeof personAlias>
@@ -333,9 +334,7 @@ export const touchLaterBody = z.object({ until: calendarDate.nullable() }).stric
  */
 export const putCirclesBody = z
   .object({
-    circles: z
-      .array(z.object({ id: circleId.optional(), name: z.string().trim().min(1).max(60) }).strict())
-      .max(50),
+    circles: z.array(z.object({ id: circleId.optional(), name: oneLine(60) }).strict()).max(50),
   })
   .strict()
   .refine((b) => new Set(b.circles.map((c) => c.name)).size === b.circles.length, {

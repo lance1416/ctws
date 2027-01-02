@@ -1,6 +1,6 @@
 import { QueryClient } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { followable, type WebLinkOwner, webLinksQuery } from './api'
+import { followable, hostPath, type WebLinkOwner, webLinksQuery } from './api'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -25,4 +25,9 @@ describe('followable', () => {
     expect(followable('data:text/html,hi')).toBeUndefined()
     expect(followable('')).toBeUndefined()
   })
+})
+
+it('shows where an address points, and no part of it turned round', () => {
+  expect(hostPath('https://away.invalid/%E4%BF%A1')).toBe('away.invalid/信')
+  expect(hostPath('https://away.invalid/%E2%80%AEmoc.knab')).toBe('away.invalid/%E2%80%AEmoc.knab')
 })

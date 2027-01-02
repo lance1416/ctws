@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { projectId, stageId, workspaceId } from './id'
-import { calendarDate, instant, nameText, ifStillOf, patchOf } from './common'
+import { calendarDate, ifStillOf, instant, nameText, oneLine, patchOf } from './common'
 import { LIST_PAGE, pageInfo, pageQuery } from './page'
 
 /**
@@ -21,7 +21,7 @@ export const projectColor = z.enum(projectColors)
 export type ProjectColor = z.infer<typeof projectColor>
 
 /** One or two characters on the square; taken from the name unless given. */
-const initials = z.string().trim().min(1).max(2)
+const initials = oneLine(2)
 
 export const projectParams = z.object({ id: projectId }).strict()
 
@@ -41,7 +41,7 @@ const projectValues = {
   color: projectColor,
   initials,
   /** What it is for; null takes it away. */
-  purpose: z.string().trim().min(1).max(500).nullable(),
+  purpose: oneLine(500).nullable(),
   /** The day it should end by; null takes it away. */
   endDate: calendarDate.nullable(),
   archived: z.boolean(),
@@ -57,7 +57,7 @@ export const stageResponse = z.object({
 })
 export type StageResponse = z.infer<typeof stageResponse>
 
-const stageName = z.string().trim().min(1).max(60)
+const stageName = oneLine(60)
 
 /**
  * A project's stages as a whole list: the order given is the order; an entry with an
@@ -117,9 +117,7 @@ const monday = calendarDate.refine((d) => new Date(`${d}T00:00:00Z`).getUTCDay()
 export const projectWeekParams = z.object({ id: projectId, week: monday }).strict()
 
 /** A week's line on how a project is going; null takes it away. */
-export const projectLineBody = z
-  .object({ line: z.string().trim().min(1).max(300).nullable() })
-  .strict()
+export const projectLineBody = z.object({ line: oneLine(300).nullable() }).strict()
 
 export const projectLinesQuery = z.object({ week: monday }).strict()
 
