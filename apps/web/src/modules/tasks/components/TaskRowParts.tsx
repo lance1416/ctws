@@ -66,9 +66,9 @@ const TREE_COL = {
  * the person goes under the name.
  */
 const TEAM_ROW =
-  'grid min-h-9 grid-cols-[minmax(0,1fr)] items-start gap-x-3 px-3 @[520px]/tree:grid-cols-[minmax(0,1fr)_68px_112px] @[700px]/tree:grid-cols-[minmax(0,1fr)_92px_104px_112px] @[900px]/tree:grid-cols-[minmax(0,1fr)_92px_104px_84px_84px_84px] @[1180px]/tree:grid-cols-[minmax(0,1fr)_104px_112px_108px_132px_104px_112px]'
+  'grid min-h-9 grid-cols-[minmax(0,1fr)] items-start gap-x-3 px-3 @[520px]/tree:grid-cols-[minmax(0,1fr)_68px_112px] @[700px]/tree:grid-cols-[minmax(0,1fr)_92px_104px_112px] @[900px]/tree:grid-cols-[minmax(0,1fr)_92px_104px_84px_96px_112px] @[1180px]/tree:grid-cols-[minmax(0,1fr)_104px_112px_108px_132px_104px_112px]'
 const TEAM_REMIND_ROW =
-  'grid min-h-9 grid-cols-[minmax(0,1fr)] items-start gap-x-3 px-3 @[520px]/tree:grid-cols-[minmax(0,1fr)_68px_112px] @[700px]/tree:grid-cols-[minmax(0,1fr)_92px_104px_112px] @[900px]/tree:grid-cols-[minmax(0,1fr)_92px_104px_84px_84px_84px] @[1180px]/tree:grid-cols-[minmax(0,1fr)_104px_112px_108px_68px_104px_104px_112px]'
+  'grid min-h-9 grid-cols-[minmax(0,1fr)] items-start gap-x-3 px-3 @[520px]/tree:grid-cols-[minmax(0,1fr)_68px_112px] @[700px]/tree:grid-cols-[minmax(0,1fr)_92px_104px_112px] @[900px]/tree:grid-cols-[minmax(0,1fr)_92px_104px_84px_96px_112px] @[1180px]/tree:grid-cols-[minmax(0,1fr)_104px_112px_108px_68px_104px_104px_112px]'
 
 const TEAM_COL: Record<keyof typeof TREE_COL, string> = {
   ...TREE_COL,
