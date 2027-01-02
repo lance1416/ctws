@@ -1,4 +1,4 @@
-import { CHANGED_SINCE } from '@ctws/contracts'
+import { ACCESS_REQUIRED, CHANGED_SINCE } from '@ctws/contracts'
 
 /**
  * What a refusal is, which decides its status: 400 a request in the wrong form, 422 one in the
@@ -56,5 +56,12 @@ export class ChangedSinceError extends DomainError {
       title: `${by === null ? 'This was changed' : `${by} changed this`} after you. Nothing was undone.`,
       members: { by },
     })
+  }
+}
+
+/** Cloudflare Access is in front, and the request did not prove that it came through it. */
+export class AccessRequiredError extends DomainError {
+  constructor() {
+    super('forbidden', { type: ACCESS_REQUIRED, title: 'Sign in to Cloudflare Access first' })
   }
 }

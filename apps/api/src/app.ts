@@ -50,6 +50,7 @@ import { databaseProbe, type Db } from './platform/db/client'
 import type { ApiModule } from './shell/module'
 import type { Env } from './platform/config'
 import { documentedQuery, documentRefusals } from './platform/http/openapi'
+import { type KeysOf, requireAccess } from './platform/http/access'
 import { registerGuards } from './platform/http/guards'
 import { SECURITY_HEADERS } from './platform/http/headers'
 import { handleError } from './platform/http/errors'
@@ -86,6 +87,8 @@ export async function buildApp(opts: {
   previews?: Previewer | null
   /** How a picture from outside is fetched for who asks to see it; none, and it stays a link. */
   pictures?: OutsidePictures | null
+  /** Where the keys of Cloudflare Access come from; unset, from Cloudflare. Tests give their own. */
+  accessKeys?: KeysOf
 }): Promise<FastifyInstance> {
   // Ready before the first sign-in, so no request pays for hashing it.
   await warmDummyHash()
@@ -141,6 +144,9 @@ export async function buildApp(opts: {
   app.addHook('onRequest', async (_req, reply) => {
     reply.headers(SECURITY_HEADERS)
   })
+
+  // Before all that can answer.
+  requireAccess(app, opts.env.access, opts.accessKeys)
 
   // CSRF and rate limiting; must precede the routes they guard.
   await registerGuards(app)

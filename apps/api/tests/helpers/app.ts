@@ -1,6 +1,7 @@
 import { buildApp } from '../../src/app'
 import { apiModules, type ModuleDeps } from '../../src/modules'
 import { parseEnv, type Env } from '../../src/platform/config'
+import type { KeysOf } from '../../src/platform/http/access'
 import type { ObjectStore } from '../../src/platform/storage'
 import type { OutsidePictures } from '../../src/shell/outside'
 import type { Previewer } from '../../src/shell/resources'
@@ -15,9 +16,10 @@ export async function withApp(
     storage?: ObjectStore
     previews?: Previewer
     pictures?: OutsidePictures
+    accessKeys?: KeysOf
   } = {},
 ) {
-  const { clock, moduleEnv = {}, storage, previews, pictures, ...moduleDeps } = deps
+  const { clock, moduleEnv = {}, storage, previews, pictures, accessKeys, ...moduleDeps } = deps
   const database = await withDatabase()
   const env: Env = {
     ...parseEnv({
@@ -35,6 +37,7 @@ export async function withApp(
     ...(storage ? { storage } : {}),
     ...(previews ? { previews } : {}),
     ...(pictures ? { pictures } : {}),
+    ...(accessKeys ? { accessKeys } : {}),
   })
   await app.ready()
   return {
