@@ -2,6 +2,7 @@ import type { Connection, ConnectionsResponse, ObjectType } from '@ctws/contract
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { isFirstRead, isUnread } from '../../platform/http/gone'
+import { space } from '../../platform/http/space'
 import { useSingleKeysAct } from '../../platform/keyboard/singleKeys'
 import { useDebouncedValue } from '../../platform/time/useDebouncedValue'
 import { AllHere } from '../../platform/ui/AllHere'
@@ -91,7 +92,9 @@ export function Connections({
       {isUnread(all) && <BlockFailed what="connections" onRetry={() => void all.refetch()} />}
       {total === 0 && (
         <p className="border-t border-line py-3 pr-3 pl-(--edge) text-ui text-muted">
-          Nothing yet. Connect a person, a task or a meeting.
+          {space.team
+            ? 'Nothing yet. Connect a task or a meeting.'
+            : 'Nothing yet. Connect a person, a task or a meeting.'}
         </p>
       )}
       <AmongContext.Provider value={among}>

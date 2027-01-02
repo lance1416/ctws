@@ -16,6 +16,7 @@ import {
 } from '../hooks/useMeetingForm'
 import { ProjectPicker } from '../../../shell/projects'
 import { useComposing } from '../../../platform/keyboard/composition'
+import { space } from '../../../platform/http/space'
 import { ymd } from '../../../platform/time/dates'
 import { useTimeZone } from '../../../shell/auth'
 import { boxed, field, label } from '../../../platform/ui/formStyles'
@@ -35,6 +36,8 @@ import {
   RepeatPicker,
   ZonePicker,
 } from './MeetingControls'
+import { useMembers } from '../../../shell/teams'
+import { MembersField } from './MembersBox'
 import { DayField, TimeField } from '../../../shell/dates'
 
 const TITLE_ID = 'meeting-title'
@@ -83,6 +86,10 @@ export function NewMeetingDialog({
   const dirty = { shouldDirty: true }
   const title = form.register('title')
   // The dialog's two boxes are the halves of one start.
+  const team = useMembers(Array.isArray(values.members) ? space.team : null).data
+  /** Who has left since this was begun is not in its field, and is not asked for. */
+  const stillIn = (members: typeof values.members) =>
+    Array.isArray(members) && team ? members.filter((id) => team.some((m) => m.id === id)) : members
   const [day = '', clock = ''] = values.startsLocal.split('T')
   const setStart = (nextDay: string, nextClock: string) =>
     form.setValue('startsLocal', `${nextDay}T${nextClock}`, dirty)
@@ -104,7 +111,8 @@ export function NewMeetingDialog({
         />
       ),
     },
-    write: async ({ values, make }) => {
+    write: async ({ values: given, make }) => {
+      const values = { ...given, members: stillIn(given.members) }
       const made = await make(
         'meeting',
         (id) => createMeeting({ ...createBody(values), id: idFrom(meetingId, id) }),
@@ -284,10 +292,18 @@ export function NewMeetingDialog({
         <div>
           <span className={label}>Attending</span>
           <div className="mt-1.5" data-attending>
-            <AttendingPicker
-              value={values.attendeeIds}
-              onChange={(ids) => form.setValue('attendeeIds', ids, dirty)}
-            />
+            {space.team ? (
+              <MembersField
+                team={space.team}
+                start={values.members ?? 'team'}
+                onSet={(members) => form.setValue('members', members, dirty)}
+              />
+            ) : (
+              <AttendingPicker
+                value={values.attendeeIds}
+                onChange={(ids) => form.setValue('attendeeIds', ids, dirty)}
+              />
+            )}
           </div>
         </div>
 

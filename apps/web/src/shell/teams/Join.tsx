@@ -1,4 +1,4 @@
-import { api, type InvitationLook, type MeResponse, type ProjectColor } from '@ctws/contracts'
+import { api, type InvitationLook, type MeResponse } from '@ctws/contracts'
 import { cityOf } from '@ctws/core/clock'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useState } from 'react'
@@ -17,22 +17,10 @@ import type { Joining, Tried } from '../auth/Login'
 import { LinkMissing, LinkUnread, NothingLeft, SignedOutPage } from '../auth/SignedOutPage'
 import { useForgetAccount } from '../auth/useForgetAccount'
 import { initialsOf, readMeNow, useMe } from '../auth/useMe'
-import { TeamMark } from './TeamMark'
+import { TEAM_TEXT, TeamMark } from './TeamMark'
 
 const TITLE = 'Invitation'
 const WAY = `-mx-1 rounded-control px-1 py-0.5 max-lg:tap ${LINK}`
-
-/** A lookup, not a template: Tailwind only emits classes it can see. */
-const TEXT: Record<ProjectColor, string> = {
-  blue: 'text-project-blue',
-  amber: 'text-project-amber',
-  green: 'text-project-green',
-  violet: 'text-project-violet',
-  red: 'text-project-red',
-  olive: 'text-project-olive',
-  teal: 'text-project-teal',
-  pink: 'text-project-pink',
-}
 
 /** Loads the team's pages, in place of the entry that has the token. */
 const openTeam = (team: Parameters<typeof addressIn>[0]) =>
@@ -148,7 +136,7 @@ export function Join() {
       }
     >
       <ul className="mt-5 divide-y divide-line rounded-phone border border-line bg-panel text-ui lg:rounded-container">
-        <Fact icon={<TeamIcon size={16} className={TEXT[color]} />}>
+        <Fact icon={<TeamIcon size={16} className={TEAM_TEXT[color]} />}>
           The team sees everything in the team’s workspace.
         </Fact>
         <Fact icon={<LockIcon size={16} />}>Nobody sees your private workspace in CTWS.</Fact>

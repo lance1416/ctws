@@ -1,5 +1,6 @@
 import type { TaskResponse, TaskStatus } from '@ctws/contracts'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
+import { useRef, useState } from 'react'
 import type { HeldMenu } from '../../../platform/ui/ActionMenu'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
 import {
@@ -13,10 +14,12 @@ import {
 } from '../../../platform/ui/icons'
 import { MenuContent, SubMenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
+import { giveBack } from '../../../platform/ui/opener'
 import { usePhone } from '../../../platform/ui/phone'
 import { StatusMark } from '../../../platform/ui/StatusMark'
 import { RemindItem } from '../../../shell/reminders'
 import { StatusItems } from './StatusPicker'
+import { PersonOfMenu, usePersonActs } from './TaskPerson'
 
 /** A row's "…": what its hover controls and keys do, for a press. */
 export function TaskRowMore({
@@ -41,12 +44,16 @@ export function TaskRowMore({
   held?: HeldMenu | undefined
 }) {
   const phone = usePhone()
-  return (
+  const trigger = useRef<HTMLButtonElement>(null)
+  const [choosing, setChoosing] = useState(false)
+  const personActs = usePersonActs({ task }, () => setChoosing(true))
+  const menu = (
     <DropdownMenu.Root
       modal={false}
       {...(held && { open: held.open, onOpenChange: held.onOpenChange })}
     >
       <DropdownMenu.Trigger
+        ref={trigger}
         aria-label={`More for “${task.title}”`}
         title="More"
         // Its row's "." opens it: the rows of a list are one tab stop.
@@ -101,6 +108,12 @@ export function TaskRowMore({
             <MoveToIcon size={14} aria-hidden="true" className="text-muted" />
             Move to…
           </DropdownMenu.Item>
+          {personActs.map(({ label, icon: Icon, run }) => (
+            <DropdownMenu.Item key={label} onSelect={run} className={MENU_ITEM}>
+              <Icon size={14} aria-hidden="true" className="text-muted" />
+              {label}
+            </DropdownMenu.Item>
+          ))}
           {onDelete && (
             <DropdownMenu.Item
               onSelect={onDelete}
@@ -113,5 +126,25 @@ export function TaskRowMore({
         </MenuContent>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
+  )
+  if (personActs.length === 0) return menu
+  return (
+    <span
+      className="relative flex shrink-0"
+      // A press in the list, drawn elsewhere, is not the row's: it neither opens nor drags it.
+      onClick={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
+    >
+      {menu}
+      {choosing && (
+        <PersonOfMenu
+          task={task}
+          onClose={() => {
+            setChoosing(false)
+            setTimeout(() => giveBack(trigger.current))
+          }}
+        />
+      )}
+    </span>
   )
 }

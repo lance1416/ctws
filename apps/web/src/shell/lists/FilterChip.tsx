@@ -119,13 +119,21 @@ export function FilterChoices<T extends string | number>({
     icon?: IconComponent
     mark?: ReactNode
     count?: number
+    /** Said at the right of it: of a member, that it is the reader. */
+    note?: string
+    /** A line above parts it from the others. */
+    apart?: boolean
   }[]
   onPick: (value: T | null) => void
 }) {
   return (
     <ul role="listbox" aria-label="Choices" className="p-1">
-      {choices.map(({ value, label, icon: Icon, mark, count }) => (
-        <li key={String(value)} role="none">
+      {choices.map(({ value, label, icon: Icon, mark, count, note, apart }) => (
+        <li
+          key={String(value)}
+          role="none"
+          className={apart ? 'mt-1 border-t border-line pt-1' : undefined}
+        >
           <button
             type="button"
             role="option"
@@ -138,8 +146,9 @@ export function FilterChoices<T extends string | number>({
             <span title={label} className="truncate">
               {label}
             </span>
+            {note && <span className="ml-auto shrink-0 text-meta text-muted">{note}</span>}
             {count !== undefined && (
-              <span className="ml-auto text-meta">
+              <span className={`${note ? '' : 'ml-auto'} text-meta`}>
                 <Count>{count}</Count>
               </span>
             )}

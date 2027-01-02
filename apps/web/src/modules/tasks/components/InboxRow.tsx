@@ -1,6 +1,7 @@
 import type { Waiting } from '../logic/blockedLabel'
 import type { ChildCounts, TaskResponse } from '@ctws/contracts'
 import { useState, type ReactNode } from 'react'
+import { space } from '../../../platform/http/space'
 import { nearDay, shortDay, ymd } from '../../../platform/time/dates'
 import { BUTTON, ICON_BUTTON } from '../../../platform/ui/buttonStyles'
 import { DeleteIcon } from '../../../platform/ui/icons'
@@ -16,6 +17,7 @@ import { treeDue } from '../logic/tree/treeDue'
 import { DueLabel, WaitingOn } from './DueLabel'
 import { PlannedDay } from './PlannedDay'
 import { ProgressSquare } from './ProgressSquare'
+import { NewTag, PersonTag } from './TaskPerson'
 
 /**
  * The inbox's columns, each a decision about the line but the last: a project, a day to do it, a
@@ -242,6 +244,7 @@ export function InboxPhoneRow({
                 task.status === 'cancelled' ? 'line-through' : ''
               }`}
             >
+              <NewTag task={task} />
               {task.title}
             </span>
           </button>
@@ -251,6 +254,11 @@ export function InboxPhoneRow({
             onDue: task.dueAt || dating ? undefined : () => setDating(true),
           })}
         </div>
+        {space.team && (
+          <span className="-mt-2 mb-2 flex min-w-0">
+            <PersonTag person={task.assignee} />
+          </span>
+        )}
         {waiting && (
           <span className="-mt-2 mb-2 flex min-w-0">
             <WaitingOn on={waiting} />

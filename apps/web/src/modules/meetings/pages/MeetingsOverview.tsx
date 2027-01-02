@@ -2,6 +2,7 @@ import type { MeetingListRow } from '@ctws/contracts'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { useContext } from 'react'
 import { isUnread } from '../../../platform/http/gone'
+import { space } from '../../../platform/http/space'
 import { monthTitle } from '../../../platform/time/dates'
 import { BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
 import { KIND_ICON } from '../../../platform/ui/icons'
@@ -83,7 +84,9 @@ export function MeetingsOverview() {
             No notes yet
           </FilterChip>
           <ProjectFilter current={listed.project} onPick={(project) => change({ project })} />
-          <WithFilter current={listed.with} onPick={(id) => change({ with: id })} />
+          {!space.team && (
+            <WithFilter current={listed.with} onPick={(id) => change({ with: id })} />
+          )}
         </>
       }
       narrowed={

@@ -1,5 +1,5 @@
 import { useId, useRef } from 'react'
-import { titleStart, TREE_ROW } from './TaskRowParts'
+import { titleStart, treeRow } from './TaskRowParts'
 import { useLineEntry } from '../../../platform/ui/useLineEntry'
 
 type Props = {
@@ -22,7 +22,7 @@ export function NewTaskInput({ depth, onCommit, onCancel, error }: Props) {
 
   return (
     // Across the row's columns, the cursor where titles start.
-    <li data-depth={depth} data-new-task className={TREE_ROW}>
+    <li data-depth={depth} data-new-task className={treeRow()}>
       {/* A column, so the failure message sits under the box it is about. */}
       <div
         style={{ paddingLeft: titleStart(depth) }}

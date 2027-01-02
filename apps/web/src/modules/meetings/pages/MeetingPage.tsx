@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { ValueInPlace } from '../../../platform/forms/useValueInPlace'
+import { space } from '../../../platform/http/space'
 import { weekdayDay } from '../../../platform/time/dates'
 import { BUTTON } from '../../../platform/ui/buttonStyles'
 import {
@@ -73,7 +74,10 @@ export function MeetingPage({
   const more = {
     of: name.shown,
     adds: [
-      { id: 'person', label: 'Person', icon: KIND_ICON.person, opens: 'attending' },
+      // A team meets all of it or some: there is always who attends, and no one else to add.
+      ...(space.team
+        ? []
+        : [{ id: 'person', label: 'Person', icon: KIND_ICON.person, opens: 'attending' }]),
       {
         id: 'webLink',
         label: 'Web link',

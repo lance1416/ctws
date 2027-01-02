@@ -182,6 +182,10 @@ describe('what came of a restore', () => {
       'Restored a part of Weekly review. How it repeats stays as it is now.',
     ],
     [
+      { title: 'Loop for the harbour theme', personLeft: 'Owen Park' },
+      'Restored Loop for the harbour theme. Owen Park left the team, so it has no person.',
+    ],
+    [
       { type: 'folder', title: 'Talks', leftElsewhere: 2 },
       'Restored Talks. 2 notes stay where they are now.',
     ],

@@ -1,4 +1,4 @@
-import { idFrom, projectId, taskId, type TaskResponse } from '@ctws/contracts'
+import { idFrom, projectId, taskId, userId, type TaskResponse, type UserId } from '@ctws/contracts'
 import { describe, expect, it } from 'vitest'
 import { filterCounts, isTrees, listedOf, narrowed, openTasksIn, sortOf } from './allTasks'
 
@@ -48,6 +48,42 @@ describe('all tasks', () => {
       ['d-books', null, false],
       ['e-van', null, false],
     ])
+  })
+
+  it('by person: one member’s, or nobody’s, as the address has it', () => {
+    const ME = idFrom(userId, '11111111-1111-4111-8111-111111111111')
+    const MAYA = idFrom(userId, '22222222-2222-4222-8222-222222222222')
+    const who = (id: UserId) => ({ id, name: id, avatarId: null })
+    const team = openTasksIn(
+      {
+        tasks: [
+          // Its subtasks are whose they are, so it is not one more.
+          t({ id: 'a-boss', assignee: who(MAYA) }),
+          t({ id: 'b-room', parentId: 'a-boss', assignee: who(ME) }),
+          t({ id: 'c-script', parentId: 'a-boss', assignee: null }),
+          t({ id: 'd-font', assignee: who(MAYA), dueAt: due('2026-10-20') }),
+        ],
+      },
+      [HOME],
+      'UTC',
+    )
+    const of = (address: string, me: UserId | null = ME) =>
+      narrowed(team, facts, listedOf(new URLSearchParams(address)), '', TODAY, me).map(
+        (o) => o.task.id,
+      )
+    const counts = filterCounts(team, facts, TODAY)
+    expect([counts.person(ME), counts.person(MAYA), counts.person(null)]).toEqual([1, 1, 1])
+    expect(of('person=me')).toEqual(['b-room'])
+    expect(of(`person=${MAYA}`)).toEqual(['d-font'])
+    expect(of('person=none')).toEqual(['c-script'])
+    expect(of(`person=${MAYA}&due=late`)).toEqual(['d-font'])
+    expect(of('person=me&due=late')).toEqual([])
+    // Not read yet who the reader is: nobody's are theirs.
+    expect(of('person=me', null)).toEqual([])
+    // What is not a member is no filter, and a list by person is flat, by due day.
+    expect(listedOf(new URLSearchParams('person=maya')).person).toBeNull()
+    expect(isTrees(listedOf(new URLSearchParams('person=me')), '')).toBe(false)
+    expect(sortOf(listedOf(new URLSearchParams('person=me')), '')).toBe('due')
   })
 
   it('each filter leaves as many as it says', () => {

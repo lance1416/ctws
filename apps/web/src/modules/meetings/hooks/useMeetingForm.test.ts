@@ -1,4 +1,4 @@
-import { idFrom, meetingId, type MeetingOccurrence } from '@ctws/contracts'
+import { idFrom, meetingId, type MeetingOccurrence, userId, type Who } from '@ctws/contracts'
 import { describe, expect, it } from 'vitest'
 import { createBody, meetingForm, meetingValues, newMeeting, seriesPatch } from './useMeetingForm'
 
@@ -50,6 +50,42 @@ describe('when a new meeting starts', () => {
   it('on another day, at the default hour whatever the time is', () => {
     expect(start('2026-10-20', '2026-10-15T20:58:00Z')).toBe('2026-10-20T10:00')
     expect(start('2026-10-12', '2026-10-15T20:58:00Z')).toBe('2026-10-12T10:00')
+  })
+})
+
+describe('who of a team attends', () => {
+  const who = (n: number): Who => ({
+    id: idFrom(userId, `${String(n).repeat(8)}-1111-4111-8111-111111111111`),
+    name: `M${n}`,
+    avatarId: null,
+  })
+  const [ada, bo] = [who(1), who(2)]
+  const fresh = { ...newMeeting('2026-10-16', 'Asia/Shanghai', NOW), title: 'Plan' }
+
+  it('is sent in a team alone, and private people never with it', () => {
+    expect(createBody(fresh)).not.toHaveProperty('members')
+    expect(createBody({ ...fresh, members: 'team' })).toMatchObject({ members: 'team' })
+    const some = createBody({ ...fresh, members: [ada.id] })
+    expect(some).toMatchObject({ members: [ada.id] })
+    expect(some).not.toHaveProperty('attendeeIds')
+  })
+
+  it('is the whole team or those who are in it still, and nobody is nobody to meet', () => {
+    const all = { ...weekly, members: { wholeTeam: true, people: [ada, bo] } }
+    const some = { ...weekly, members: { wholeTeam: false, people: [bo, ada] } }
+    expect(meetingValues(weekly).members).toBeNull()
+    expect(meetingValues(all).members).toBe('team')
+    expect(meetingValues(some).members).toEqual([bo.id, ada.id])
+    expect(seriesPatch({ ...meetingValues(some), members: [ada.id, bo.id] }, some)).toEqual({})
+    expect(seriesPatch({ ...meetingValues(some), members: 'team' }, some)).toEqual({
+      members: 'team',
+    })
+    expect(meetingForm.safeParse({ ...fresh, members: [] }).success).toBe(false)
+  })
+
+  it('a form kept by a version without members is still one that can be sent', () => {
+    const { members: _, ...old } = fresh
+    expect(meetingForm.safeParse(old).success).toBe(true)
   })
 })
 

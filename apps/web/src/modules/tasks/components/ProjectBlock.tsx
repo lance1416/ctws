@@ -6,7 +6,7 @@ import { BoardIcon, NewIcon, TreeIcon } from '../../../platform/ui/icons'
 import { useLineEntry } from '../../../platform/ui/useLineEntry'
 import { createTask, patchTask, projectTasksQuery } from '../api'
 import { TaskBoard } from './board/TaskBoard'
-import { markStart, TREE_ROW } from './TaskRowParts'
+import { markStart, treeRow } from './TaskRowParts'
 import { TaskTree } from './TaskTree'
 
 /** The two ways to look at a project's tasks. The first is the default. */
@@ -86,7 +86,7 @@ export function ProjectTasks({ projectId, view }: { projectId: ProjectId; view: 
       last={
         // "New task", typed into where it will land: no dialog.
         // An action, not a row: a line above it, and its words quieter until typed into.
-        <div data-new-root className={`${TREE_ROW} border-t border-line`}>
+        <div data-new-root className={`${treeRow()} border-t border-line`}>
           <div
             style={{ paddingLeft: markStart(1) }}
             className="col-span-full flex min-w-0 flex-col justify-center"

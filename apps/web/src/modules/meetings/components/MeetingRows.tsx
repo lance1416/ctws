@@ -5,7 +5,8 @@ import { weekdayDay } from '../../../platform/time/dates'
 import { EditIcon, RepeatIcon } from '../../../platform/ui/icons'
 import { OneLine } from '../../../platform/ui/OneLine'
 import { usePhone } from '../../../platform/ui/phone'
-import { useAccountToday, useTimeZone } from '../../../shell/auth'
+import { useAccountToday, useMe, useTimeZone } from '../../../shell/auth'
+import { meFirst, personName } from '../../../shell/teams'
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 import { dayOf } from '../logic/dayOf'
 import { placeText } from '../logic/meetingPlace'
@@ -66,8 +67,14 @@ export function MeetingRows({
 
 type RowProps = { meeting: MeetingListRow; day: string; time: string; toWrite: boolean }
 
-const withWords = (m: MeetingListRow) =>
-  [...m.attendees, ...m.deletedAttendees].map((a) => a.name).join(', ')
+function useWithWords(m: MeetingListRow): string {
+  const me = useMe().data?.id
+  if (!m.members) return [...m.attendees, ...m.deletedAttendees].map((a) => a.name).join(', ')
+  if (m.members.wholeTeam) return 'Whole team'
+  return meFirst(m.members.people, me)
+    .map((p) => personName(p, me))
+    .join(', ')
+}
 
 /** One that is over no longer repeats. */
 const repeatWords = (m: MeetingListRow) =>
@@ -110,6 +117,7 @@ function Write({ meeting: m, day }: { meeting: MeetingListRow; day: string }) {
 
 function MeetingLine({ meeting: m, day, time, toWrite }: RowProps) {
   const repeats = repeatWords(m)
+  const withWords = useWithWords(m)
   const rest = leftOut(m, toWrite)
   const project = useEveryProject().data?.find((p) => p.id === m.projectId)
   return (
@@ -168,7 +176,7 @@ function MeetingLine({ meeting: m, day, time, toWrite }: RowProps) {
         <OneLine className="text-ui text-muted">{m.location ? placeText(m.location) : ''}</OneLine>
       </span>
       <span role="cell" className={`flex min-w-0 ${MIDDLE}`}>
-        <OneLine className="text-ui text-ink">{withWords(m)}</OneLine>
+        <OneLine className="text-ui text-ink">{withWords}</OneLine>
       </span>
       <span role="cell" className={`flex min-w-0 items-center gap-2 text-ui ${WIDE}`}>
         {project && (
@@ -194,6 +202,7 @@ function MeetingLine({ meeting: m, day, time, toWrite }: RowProps) {
 
 /** A phone's card: the meeting and its day; of a series what is not shown; who; where and for what. */
 function MeetingCard({ meeting: m, day, time, toWrite }: RowProps) {
+  const withWords = useWithWords(m)
   const rest = leftOut(m, toWrite)
   const every = !toWrite && m.rrule !== null && m.part === 'coming' ? everyWords(m.rrule) : null
   const project = useEveryProject().data?.find((p) => p.id === m.projectId)
@@ -208,7 +217,7 @@ function MeetingCard({ meeting: m, day, time, toWrite }: RowProps) {
         {rest && <span className="shrink-0">{rest}</span>}
       </>
     ),
-    withWords(m) !== '' && <OneLine className="min-w-0">{withWords(m)}</OneLine>,
+    withWords !== '' && <OneLine className="min-w-0">{withWords}</OneLine>,
     (m.location || project) && (
       // The place on a line of its own where the two do not fit on one.
       <span className="flex min-w-0 flex-1 flex-wrap gap-x-2 gap-y-0.5">

@@ -7,10 +7,8 @@ import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import { standIn } from '../../platform/ui/formStyles'
 import { FullScreenIcon, PLACE_ICON } from '../../platform/ui/icons'
 import { useNoteChoices } from '../auth'
-import { type LineTasks, MarkdownField } from '../links'
+import { type LineTasks, MarkdownField, writeHint } from '../links'
 import type { HeldNotes } from './useHeldNotes'
-
-const PLACEHOLDER = 'Write, or type @ to mention someone'
 
 /**
  * A thing's notes, written where they are read, in the editor a note's page has: drawn as they will
@@ -24,7 +22,7 @@ export function NotesInPlace({
   autoFocus = false,
   startLine,
   about,
-  placeholder = PLACEHOLDER,
+  placeholder = writeHint(),
   actions,
   className = '',
 }: {

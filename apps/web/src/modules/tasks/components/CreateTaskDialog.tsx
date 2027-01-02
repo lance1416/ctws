@@ -8,6 +8,7 @@ import {
   type TaskId,
   idFrom,
   taskId,
+  type Who,
 } from '@ctws/contracts'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
@@ -17,6 +18,7 @@ import { FormNotices } from '../../../platform/forms/FormNotices'
 import { useWrongFields } from '../../../platform/forms/useWrongFields'
 import { WrongFields } from '../../../platform/forms/WrongFields'
 import { useFormSave, useOpenedForm } from '../../../platform/forms/useKeptForm'
+import { space } from '../../../platform/http/space'
 import { DAY_MEANS, DayField, TimeField } from '../../../shell/dates'
 import { ProjectChip, useEveryProject } from '../../../shell/projects'
 import { createTask, patchTask, projectTasksQuery, relateTask } from '../api'
@@ -36,6 +38,7 @@ import { PickOne } from '../../../platform/ui/inline'
 import { Modal } from '../../../platform/ui/Modal'
 import { DateDecisions, StatusRadios } from './TaskFields'
 import { TaskPeople } from './TaskPeople'
+import { NewPerson } from './TaskPerson'
 import { useComposing } from '../../../platform/keyboard/composition'
 import {
   createTaskForm,
@@ -80,7 +83,7 @@ export function CreateTaskDialog({
   const todayYmd = ymd(useNow(), timeZone)
 
   // What was typed before Esc closed it, opened from the same place.
-  const form = useOpenedForm<CreateTaskForm & { people: PersonId[] }>(
+  const form = useOpenedForm<CreateTaskForm & { people: PersonId[]; person?: Who | null }>(
     `task:new:${projectId}:${relatedTo?.id ?? ''}:${plannedOn ?? ''}${under ? `:${under}` : ''}${name ? `:${name}` : ''}`,
     {
       projectId,
@@ -95,8 +98,10 @@ export function CreateTaskDialog({
     { typed: name ? { title: name } : null },
   )
   // Not the task's own: each is connected to it once it is made.
-  const { people: held = [], ...task } = form.values
+  const { people: held = [], person: heldPerson = null, ...task } = form.values
   const [people, setPeople] = useState(held)
+  /** Whose it is to be, in a team. */
+  const [person, setPerson] = useState(heldPerson)
 
   // The deadline is held as the instant the contract takes; with no time said, its day's end.
   const { register, handleSubmit, setValue, watch } = useForm<
@@ -144,7 +149,7 @@ export function CreateTaskDialog({
   // `⌘↵` creates and stays.
   const staying = useRef(false)
   const saving = useFormSave(form, {
-    values: { ...watch(), people },
+    values: { ...watch(), people, ...(space.team && { person }) },
     dirty: typed,
     name: 'the new task',
     back: {
@@ -160,15 +165,22 @@ export function CreateTaskDialog({
         />
       ),
     },
-    write: async ({ values: { people, ...values }, make }) => {
-      const body = createTaskForm.parse(values)
+    write: async ({ values: { people, person, ...values }, make }) => {
+      const body = createTaskForm.parse({
+        ...values,
+        ...(space.team && { assigneeId: person?.id ?? null }),
+      })
       const before = tasks.data?.tasks ?? []
       const made = await make(
         'task',
         (id) => createTask({ ...body, id: idFrom(taskId, id) }),
         (there) => {
-          const { id: _, repeat: __, parentId = null, ...said } = body
-          return patchTask(there.id, { ...said, parentId })
+          const { id: _, repeat: __, parentId = null, assigneeId, ...said } = body
+          return patchTask(there.id, {
+            ...said,
+            parentId,
+            ...(assigneeId !== undefined && { assigneeId }),
+          })
         },
       )
       if (relatedTo && relatedTo.type !== 'person') await relateTask(made.id, relatedTo)
@@ -316,6 +328,8 @@ export function CreateTaskDialog({
           </div>
         </div>
 
+        {space.team && <NewPerson value={person} onPick={setPerson} />}
+
         <StatusRadios
           id="create"
           field={register('status')}
@@ -390,7 +404,7 @@ export function CreateTaskDialog({
           }
         />
 
-        <TaskPeople value={people} onChange={setPeople} />
+        {!space.team && <TaskPeople value={people} onChange={setPeople} />}
 
         {/* `htmlFor`, not a wrapping label: React writes a textarea's value into its text, which
             a wrapping label would add to its name. */}

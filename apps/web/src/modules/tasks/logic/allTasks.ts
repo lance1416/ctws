@@ -1,9 +1,11 @@
 import {
   projectId,
+  userId,
   type AllTasksResponse,
   type ProjectId,
   type TaskId,
   type TaskResponse,
+  type UserId,
 } from '@ctws/contracts'
 import { addDays } from '@ctws/core/day'
 import { ymd } from '../../../platform/time/dates'
@@ -36,24 +38,28 @@ export type Listed = {
   reminder: boolean
   status: OpenStatus | null
   project: ProjectId | null
+  /** Of a team: the reader's own, one member's, or nobody's. */
+  person: 'me' | 'none' | UserId | null
   /** As picked; null is the order the filters give it. */
   picked: TaskSort | null
 }
 
 export function listedOf(params: URLSearchParams): Listed {
+  const person = params.get('person')
   return {
     due: DUE.find((d) => d === params.get('due')) ?? null,
     waiting: params.has('waiting'),
     reminder: params.has('reminder'),
     status: OPEN_STATUSES.find((s) => s === params.get('status')) ?? null,
     project: projectId.safeParse(params.get('project')).data ?? null,
+    person: person === 'me' || person === 'none' ? person : (userId.safeParse(person).data ?? null),
     picked: TASK_SORTS.find((s) => s.id === params.get('sort'))?.id ?? null,
   }
 }
 
 /** Whether it is narrowed by more than a project, whose tasks stay a tree. */
 const isByTask = (l: Listed, text: string) =>
-  l.due !== null || l.waiting || l.reminder || l.status !== null || text !== ''
+  l.due !== null || l.waiting || l.reminder || l.status !== null || l.person !== null || text !== ''
 
 export const isFiltered = (l: Listed) => isByTask(l, '') || l.project !== null
 
@@ -113,6 +119,9 @@ const isSoon = (t: OpenTask, today: string) =>
 // A task with subtasks is planned by them: without a date are only the others.
 const isUndated = (t: OpenTask) => !t.isParent && t.dueOn === null && t.task.scheduledOn === null
 const isWaiting = (t: OpenTask, { blockers }: Facts) => (blockers[t.task.id]?.length ?? 0) > 0
+/** A task with subtasks is not counted: each of those is whose it is. */
+const isOf = (t: OpenTask, person: UserId | null) =>
+  !t.isParent && (t.task.assignee?.id ?? null) === person
 const isReminded = (t: OpenTask, { reminders }: Facts) => reminders[t.task.id] !== undefined
 
 /** What each filter would leave of all of them. */
@@ -125,6 +134,7 @@ export function filterCounts(open: readonly OpenTask[], facts: Facts, today: str
     waiting: count((t) => isWaiting(t, facts)),
     reminder: count((t) => isReminded(t, facts)),
     /** A task with subtasks has their status, so it is not one more. */
+    person: (id: UserId | null) => count((t) => isOf(t, id)),
     status: (s: OpenStatus) => count((t) => !t.isParent && t.task.status === s),
   }
 }
@@ -139,7 +149,15 @@ export function narrowed(
   l: Listed,
   text: string,
   today: string,
+  /** The reader, for what is theirs; null until the account is read. */
+  me: UserId | null = null,
 ): OpenTask[] {
+  const isTheirs = (t: OpenTask) =>
+    l.person === 'none'
+      ? isOf(t, null)
+      : l.person === 'me'
+        ? me !== null && isOf(t, me)
+        : isOf(t, l.person)
   const words = text.toLocaleLowerCase()
   const left = open.filter(
     (t) =>
@@ -153,6 +171,7 @@ export function narrowed(
       (!l.waiting || isWaiting(t, facts)) &&
       (!l.reminder || isReminded(t, facts)) &&
       (l.status === null || (!t.isParent && t.task.status === l.status)) &&
+      (l.person === null || isTheirs(t)) &&
       t.task.title.toLocaleLowerCase().includes(words) &&
       (isByTask(l, text) || !t.isParent || t.dueOn !== null),
   )

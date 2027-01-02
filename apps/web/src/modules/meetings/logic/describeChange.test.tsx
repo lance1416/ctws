@@ -20,6 +20,12 @@ describe('describeMeetingChange', () => {
     expect(changed('attendees', [], ['a'])).toBe('Who attends changed')
   })
 
+  it('says who of a team is to come, by how many: of those, some may have left', () => {
+    expect(changed('members', ['a', 'b'], 'team')).toBe('Who attends changed to the whole team')
+    expect(changed('members', 'team', ['a', 'b'])).toBe('Who attends changed to 2 people')
+    expect(changed('members', ['a', 'b'], ['a'])).toBe('Who attends changed to 1 person')
+  })
+
   it('leaves the project to the page’s head', () => {
     expect(changed('projectId', null, 'p')).toBeUndefined()
   })

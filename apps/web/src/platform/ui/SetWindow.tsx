@@ -8,17 +8,22 @@ import { Popover } from './Popover'
  */
 export function SetWindow({
   title,
+  untitled = false,
   trigger,
   under,
   side = 'left',
   canSet = true,
   first,
   onSet,
+  open = true,
+  onOpen,
   onClose,
   className = 'w-80',
   children,
 }: {
   title: string
+  /** Its title is said and not drawn: what it stands under has it. */
+  untitled?: boolean
   /** What it stands under: the value as it reads, or the button that opened it. */
   trigger: ReactElement
   /** What it opens under, where that is not the trigger. */
@@ -31,6 +36,9 @@ export function SetWindow({
   first?: string
   /** What takes a while holds the window until it is done; refused, the window stays and says why. */
   onSet: () => void | Promise<unknown>
+  /** For one that stays with its button, which opens it. */
+  open?: boolean
+  onOpen?: () => void
   /** Closed, after Set too. */
   onClose: () => void
   className?: string
@@ -45,14 +53,15 @@ export function SetWindow({
   return (
     <Popover
       title={title}
-      titled
+      titled={!untitled}
       trigger={trigger}
       side={side}
       {...(under && { under })}
-      open
+      open={open}
       holdsTab
       setOpen={(open) => {
-        if (!open) close()
+        if (open) onOpen?.()
+        else close()
       }}
       first={first ?? 'form input, form button, form textarea'}
       className={`max-w-[calc(100vw-1.5rem)] p-3 ${className}`}
@@ -78,7 +87,7 @@ export function SetWindow({
             onClose()
           }, settled)
         }}
-        className="mt-2.5 flex flex-col gap-3"
+        className={`flex flex-col gap-3 ${untitled ? '' : 'mt-2.5'}`}
       >
         {children}
         <div className="flex justify-end gap-2">

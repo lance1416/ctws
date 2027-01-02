@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { isUnread } from '../../../platform/http/gone'
+import { space } from '../../../platform/http/space'
 import { BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
 import {
   ByStatusIcon,
@@ -18,7 +19,7 @@ import {
 import { LAYER } from '../../../platform/ui/layers'
 import { usePhone } from '../../../platform/ui/phone'
 import { STATUS_LABEL, StatusMark } from '../../../platform/ui/StatusMark'
-import { useAccountToday, useTimeZone } from '../../../shell/auth'
+import { useAccountToday, useMe, useTimeZone } from '../../../shell/auth'
 import { NewContext } from '../../../shell/creates'
 import { ModuleEmpty, MORE_PATH } from '../../../shell/layout'
 import {
@@ -38,6 +39,7 @@ import { ProjectSquare, useProjects } from '../../../shell/projects'
 import { useRegistry } from '../../../shell/registry'
 import { allTasksQuery, projectTasksQuery } from '../api'
 import { FoundTasks } from '../components/FoundTasks'
+import { PersonFilters } from '../components/PersonFilters'
 import { PhoneProjectTree } from '../components/PhoneProjectTree'
 import { MORE_ROOM, TREE_BOX } from '../components/TaskRowParts'
 import { TaskTree, TreeHead } from '../components/TaskTree'
@@ -58,7 +60,15 @@ import {
 import { openTasksOf } from '../logic/openTasks'
 import { loadFoldedProjects, saveFoldedProjects } from '../logic/tree/collapse'
 
-const CLEARED = { q: null, due: null, waiting: null, reminder: null, status: null, project: null }
+const CLEARED = {
+  q: null,
+  person: null,
+  due: null,
+  waiting: null,
+  reminder: null,
+  status: null,
+  project: null,
+}
 
 /** How many rows a flat list draws at a time. */
 const AT_A_TIME = 200
@@ -70,7 +80,10 @@ const AT_A_TIME = 200
 export function AllTasks() {
   const [params, change] = useAddress()
   const text = useListText()
-  const listed = listedOf(params)
+  const asked = listedOf(params)
+  // A workspace of one's own has no members to ask for.
+  const listed = space.team ? asked : { ...asked, person: null }
+  const me = useMe().data?.id ?? null
   const today = useAccountToday()
   const timeZone = useTimeZone()
   const phone = usePhone()
@@ -103,7 +116,7 @@ export function AllTasks() {
   const counts = data && filterCounts(open, data, today)
   const filtered = isFiltered(listed)
   const trees = isTrees(listed, text.text)
-  const found = data && !trees ? narrowed(open, data, listed, text.text, today) : []
+  const found = data && !trees ? narrowed(open, data, listed, text.text, today, me) : []
   const foundIn = (p: ProjectResponse) => found.filter((t) => t.task.projectId === p.id)
   const inProject = open.filter((t) => t.task.projectId === listed.project && !t.isParent)
   const count = trees ? inProject.length : found.length
@@ -193,6 +206,14 @@ function Filters({
   const project = projects.find((p) => p.id === listed.project)
   return (
     <>
+      {space.team && (
+        <PersonFilters
+          team={space.team}
+          person={listed.person}
+          countOf={counts?.person}
+          onPick={(person) => change({ person })}
+        />
+      )}
       <FilterChip
         icon={FlagIcon}
         count={counts?.late}

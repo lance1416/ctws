@@ -119,6 +119,7 @@ import {
   Unlink,
   Upload,
   UserRound,
+  UserRoundCheck,
   UserRoundMinus,
   UserRoundX,
   UsersRound,
@@ -284,6 +285,10 @@ export const PrivateIcon = Lock
 export const ManageIcon = Settings
 /** What a team is called, and its colour. */
 export const TeamDetailsIcon = Settings2
+/** Nobody of the team yet, where a member’s photo would be. */
+export const NoPersonIcon = CircleDashed
+/** Giving something to oneself. */
+export const AssignToMeIcon = UserRoundCheck
 export const ResetLinkIcon = KeyRound
 export const RemoveMemberIcon = UserRoundMinus
 /** How the last exchange with someone went: a message sent, one received. */

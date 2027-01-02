@@ -1,5 +1,7 @@
 import type { ProjectColor, Team } from '@ctws/contracts'
+import { space } from '../../platform/http/space'
 import { TeamIcon } from '../../platform/ui/icons'
+import { useMe } from '../auth'
 
 /** A lookup, not a template: Tailwind only emits classes it can see. */
 const TINT: Record<ProjectColor, string> = {
@@ -11,6 +13,18 @@ const TINT: Record<ProjectColor, string> = {
   olive: 'border-project-olive/30 bg-project-olive/12 text-project-olive',
   teal: 'border-project-teal/30 bg-project-teal/12 text-project-teal',
   pink: 'border-project-pink/30 bg-project-pink/12 text-project-pink',
+}
+
+/** The colour alone, for the icon without its box. */
+export const TEAM_TEXT: Record<ProjectColor, string> = {
+  blue: 'text-project-blue',
+  amber: 'text-project-amber',
+  green: 'text-project-green',
+  violet: 'text-project-violet',
+  red: 'text-project-red',
+  olive: 'text-project-olive',
+  teal: 'text-project-teal',
+  pink: 'text-project-pink',
 }
 
 const SIZE = {
@@ -44,5 +58,17 @@ export function TeamTag({ team: { name, color } }: { team: Pick<Team, 'name' | '
         {name}
       </span>
     </span>
+  )
+}
+
+/** The icon of the page's own team, in its colour. */
+export function ThisTeamIcon() {
+  const team = useMe().data?.teams.find((t) => t.id === space.team)
+  return (
+    <TeamIcon
+      size={16}
+      aria-hidden="true"
+      className={`shrink-0 ${team ? TEAM_TEXT[team.color] : 'text-muted'}`}
+    />
   )
 }

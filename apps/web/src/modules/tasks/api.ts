@@ -183,6 +183,9 @@ export const untouchedQuery = (all: boolean) =>
     placeholderData: keepPreviousData,
   })
 
+/** The reader has opened what another member gave them. */
+export const sawTask = (id: TaskId): Promise<void> => call(api.tasks.seen, { params: { id } })
+
 /** Leaves an untouched task out of that list for another eight weeks. */
 export const keepTask = (id: TaskId): Promise<void> => call(api.tasks.keep, { params: { id } })
 

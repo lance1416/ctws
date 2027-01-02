@@ -4,6 +4,7 @@ import {
   type MeetingOccurrence,
   type PersonId,
   personId,
+  type UserId,
   userId,
   type Who,
   workspaceId,
@@ -19,6 +20,7 @@ import {
   changeMeeting,
   type FieldsChange,
   lostBodyOf,
+  membersChange,
   peopleChange,
   takeBackInTurn,
 } from './changeMeeting'
@@ -339,6 +341,23 @@ describe('in a team, a change taken back', () => {
       { title: 'Standup', ifStill: { title: 'Sync' } },
       {},
     )
+  })
+})
+
+describe('a change of who of the team comes', () => {
+  const [ada, bo, cy] = [1, 2, 3].map((n) =>
+    idFrom(userId, `${n}0000000-0000-4000-8000-000000000000`),
+  ) as [UserId, UserId, UserId]
+  const after = (now: 'team' | UserId[], change: FieldsChange) =>
+    change({ ...meetingValues(third), members: now }).members
+
+  it('leaves those another change added, and the whole team is all of it', () => {
+    expect(after([ada, cy], membersChange([ada, bo], [ada]))).toEqual([ada, cy, bo])
+    expect(after([ada, bo, cy], membersChange([ada], [ada, bo]))).toEqual([ada, cy])
+    expect(after([ada], membersChange('team', [ada]))).toBe('team')
+    expect(after('team', membersChange([ada], 'team'))).toEqual([ada])
+    // Nobody at all is no answer: it is as the change says.
+    expect(after([bo], membersChange([ada], [ada, bo]))).toEqual([ada])
   })
 })
 

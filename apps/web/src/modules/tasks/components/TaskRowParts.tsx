@@ -1,4 +1,5 @@
 import type { MouseEvent } from 'react'
+import { space } from '../../../platform/http/space'
 import { shortDay } from '../../../platform/time/dates'
 import { KIND_ICON, LockIcon, RemindIcon } from '../../../platform/ui/icons'
 import { isOwnPress } from '../../../platform/ui/ownPress'
@@ -22,11 +23,11 @@ export const opensOnClick = (e: MouseEvent) =>
  * 520 the name alone, the due day under it too. Fixed widths and top-aligned, so a two-line title
  * moves no column.
  */
-export const TREE_ROW =
+const TREE_ROW =
   'grid min-h-9 grid-cols-[minmax(0,1fr)] items-start gap-x-3 px-3 @[520px]/tree:grid-cols-[minmax(0,1fr)_68px_112px] @[700px]/tree:grid-cols-[minmax(0,1fr)_112px_112px] @[900px]/tree:grid-cols-[minmax(0,1fr)_112px_108px_96px_112px] @[1060px]/tree:grid-cols-[minmax(0,1fr)_112px_108px_132px_104px_112px]'
 
 /** The same, on the list of what has a reminder: its day before the due one, where all fit. */
-export const REMIND_ROW =
+const REMIND_ROW =
   'grid min-h-9 grid-cols-[minmax(0,1fr)] items-start gap-x-3 px-3 @[520px]/tree:grid-cols-[minmax(0,1fr)_68px_112px] @[700px]/tree:grid-cols-[minmax(0,1fr)_112px_112px] @[900px]/tree:grid-cols-[minmax(0,1fr)_112px_108px_96px_112px] @[1060px]/tree:grid-cols-[minmax(0,1fr)_112px_108px_68px_104px_104px_112px]'
 
 /** Room at a row's right end for its hover controls and its "…", which its column heads leave too. */
@@ -36,7 +37,7 @@ export const MORE_ROOM = 'pr-25'
 export const TREE_BOX = '@container/tree'
 
 /** Which column shows at which width of the tree. */
-export const TREE_COL = {
+const TREE_COL = {
   status: 'hidden @[700px]/tree:flex',
   /** A parent's, empty: its count has the place while there is no column for it. */
   noStatus: 'hidden @[1060px]/tree:flex',
@@ -50,11 +51,40 @@ export const TREE_COL = {
   due: 'hidden @[520px]/tree:flex',
   remind: 'hidden @[1060px]/tree:flex',
   remindUnder: '@[1060px]/tree:hidden',
+  /** Whose it is, in a team. */
+  person: 'hidden @[700px]/tree:flex',
+  personUnder: 'flex max-w-full @[700px]/tree:hidden',
   /** The days under the title, where the tree is too narrow for their columns. */
   under: 'flex flex-wrap items-center gap-x-3 gap-y-0.5 @[900px]/tree:hidden',
   plannedUnder: 'flex @[900px]/tree:hidden',
   dueUnder: 'flex @[520px]/tree:hidden',
 } as const
+
+/**
+ * In a team a column more, whose each task is, after the name. All the columns then need 1180; under
+ * that the count stands in the status column, as a narrower tree of one's own has it, and under 700
+ * the person goes under the name.
+ */
+const TEAM_ROW =
+  'grid min-h-9 grid-cols-[minmax(0,1fr)] items-start gap-x-3 px-3 @[520px]/tree:grid-cols-[minmax(0,1fr)_68px_112px] @[700px]/tree:grid-cols-[minmax(0,1fr)_92px_104px_112px] @[900px]/tree:grid-cols-[minmax(0,1fr)_92px_104px_84px_84px_84px] @[1180px]/tree:grid-cols-[minmax(0,1fr)_104px_112px_108px_132px_104px_112px]'
+const TEAM_REMIND_ROW =
+  'grid min-h-9 grid-cols-[minmax(0,1fr)] items-start gap-x-3 px-3 @[520px]/tree:grid-cols-[minmax(0,1fr)_68px_112px] @[700px]/tree:grid-cols-[minmax(0,1fr)_92px_104px_112px] @[900px]/tree:grid-cols-[minmax(0,1fr)_92px_104px_84px_84px_84px] @[1180px]/tree:grid-cols-[minmax(0,1fr)_104px_112px_108px_68px_104px_104px_112px]'
+
+const TEAM_COL: Record<keyof typeof TREE_COL, string> = {
+  ...TREE_COL,
+  noStatus: 'hidden @[1180px]/tree:flex',
+  progress:
+    'hidden @[520px]/tree:flex @[700px]/tree:col-start-3 @[700px]/tree:row-start-1 @[1180px]/tree:col-start-auto @[1180px]/tree:row-start-auto',
+  noProgress: 'hidden @[520px]/tree:flex @[700px]/tree:hidden @[1180px]/tree:flex',
+  bar: 'hidden @[1180px]/tree:block',
+  remind: 'hidden @[1180px]/tree:flex',
+  remindUnder: '@[1180px]/tree:hidden',
+}
+
+/** The same columns, as the workspace of the page has them. */
+export const treeRow = (reminded = false) =>
+  space.team ? (reminded ? TEAM_REMIND_ROW : TEAM_ROW) : reminded ? REMIND_ROW : TREE_ROW
+export const treeCol = () => (space.team ? TEAM_COL : TREE_COL)
 
 /** The day of a task's reminder, in a list. */
 export function RemindDay({ day, today }: { day: string; today: string }) {

@@ -1,5 +1,7 @@
-import { type ProjectResponse } from '@ctws/contracts'
+import type { ProjectResponse, Who } from '@ctws/contracts'
+import { space } from '../../../platform/http/space'
 import { PickOne } from '../../../platform/ui/inline'
+import { MemberPicker } from '../../../shell/teams'
 
 /** What to do with the picked rows; shown only while something is selected. */
 export function SelectionBar({
@@ -7,6 +9,7 @@ export function SelectionBar({
   projects,
   currentProjectId,
   onFinish,
+  onAssign,
   onMove,
   onClear,
   busy,
@@ -15,6 +18,7 @@ export function SelectionBar({
   projects: ProjectResponse[]
   currentProjectId: string
   onFinish: () => void
+  onAssign: (to: Who | null) => void
   onMove: (project: ProjectResponse) => void
   onClear: () => void
   busy: boolean
@@ -36,6 +40,18 @@ export function SelectionBar({
       >
         Mark done
       </button>
+      {space.team && (
+        <span className="flex items-center gap-1.5 text-ui text-muted">
+          Person
+          <MemberPicker
+            look="act"
+            value={undefined}
+            placeholder="Choose a person…"
+            disabled={busy}
+            onPick={onAssign}
+          />
+        </span>
+      )}
       <span className="flex items-center gap-1.5 text-ui text-muted">
         Move to
         {/* Not a native `<select>`, whose OS-drawn popup ignores this palette. It holds no value:

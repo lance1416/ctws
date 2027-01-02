@@ -2,6 +2,7 @@ import type { FormSpec } from '../../../platform/forms/kept'
 import { shortDay } from '../../../platform/time/dates'
 import { useAccountToday } from '../../../shell/auth'
 import { useEveryProject } from '../../../shell/projects'
+import { useMembersWords } from '../hooks/useMembersWords'
 import { usePeople } from '../../people'
 import { repeatLabel, withUntil } from '../api'
 import type { MeetingForm } from '../hooks/useMeetingForm'
@@ -21,14 +22,21 @@ const FIELD_ID = {
   note: 'm-note',
 }
 
+const sorted = (members: MeetingForm['members']) =>
+  members === 'team' ? members : [...(members ?? [])].sort().join()
+
 /** A meeting's form field by field, and how each value reads. */
 export function useMeetingSpec(): FormSpec<MeetingForm> {
   const today = useAccountToday()
   const people = usePeople().data
   const projects = useEveryProject().data
+  const membersWords = useMembersWords()
   return {
     // Whatever the order they were picked in.
-    same: { attendeeIds: (a, b) => [...a].sort().join() === [...b].sort().join() },
+    same: {
+      attendeeIds: (a, b) => [...a].sort().join() === [...b].sort().join(),
+      members: (a, b) => sorted(a) === sorted(b),
+    },
     fields: [
       { label: 'Title', keys: ['title'], says: (v) => v.title, at: FIELD_ID.title },
       {
@@ -70,9 +78,13 @@ export function useMeetingSpec(): FormSpec<MeetingForm> {
       },
       {
         label: 'Attending',
-        keys: ['attendeeIds'],
+        keys: ['attendeeIds', 'members'],
         says: (v) =>
-          v.attendeeIds.flatMap((id) => people?.find((p) => p.id === id)?.name ?? []).join('\n'),
+          v.members
+            ? membersWords(v.members)
+            : v.attendeeIds
+                .flatMap((id) => people?.find((p) => p.id === id)?.name ?? [])
+                .join('\n'),
         at: FIELD_ID.attendees,
       },
       { label: 'Description', keys: ['note'], says: (v) => v.note, at: FIELD_ID.note },

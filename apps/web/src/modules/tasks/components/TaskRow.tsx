@@ -5,6 +5,7 @@ import type { ChildCounts, TaskId, TaskResponse } from '@ctws/contracts'
 import type { KeyboardEvent, MouseEvent, ReactNode } from 'react'
 import type { FlatRow } from '../logic/tree/flatten'
 import { blockedLabel, waitingOn } from '../logic/blockedLabel'
+import { space } from '../../../platform/http/space'
 import { ymd } from '../../../platform/time/dates'
 import { capturedLabel } from '../logic/dueDates'
 import { treeDue } from '../logic/tree/treeDue'
@@ -13,12 +14,11 @@ import {
   INDENT_PX,
   MORE_ROOM,
   OrganisationLink,
-  REMIND_ROW,
   RemindDay,
-  TREE_COL,
-  TREE_ROW,
   WaitingBadge,
   opensOnClick,
+  treeCol,
+  treeRow,
 } from './TaskRowParts'
 import { Grip } from '../../../platform/ui/Grip'
 import { GripMenu, type GripAct } from '../../../platform/ui/GripMenu'
@@ -30,6 +30,7 @@ import { RepeatMark } from './RepeatEditor'
 import { useFresh } from '../logic/freshNext'
 import { StartButton, StatusButton } from './StatusControls'
 import { StatusPicker } from './StatusPicker'
+import { NewTag, PersonCell } from './TaskPerson'
 import { PlannedDay } from './PlannedDay'
 import { useNow } from '../../../platform/time/useNow'
 
@@ -110,6 +111,9 @@ export function TaskRow({
   inbox,
 }: Props) {
   const title = task?.title ?? ''
+  const cols = treeCol()
+  /** Whose it is, in a team. */
+  const person = space.team && task ? <PersonCell task={task} /> : null
   const status = task?.status ?? 'todo'
   const dueAt = task?.dueAt ?? null
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -191,9 +195,10 @@ export function TaskRow({
         },
       })}
       onClick={(e) => {
-        // Shift picks rows instead of opening one: on the status too, which is the row's middle.
-        const onStatus = e.target instanceof Element && e.target.closest('[data-row-status]')
-        if (!opensOnClick(e) && !(e.shiftKey && onStatus)) return
+        // Shift picks rows instead of opening one: on its person and its status too, which are its middle.
+        const onCell =
+          e.target instanceof Element && e.target.closest('[data-row-status], [data-row-person]')
+        if (!opensOnClick(e) && !(e.shiftKey && onCell)) return
         if (e.shiftKey) {
           e.preventDefault()
           on.toggleSelected()
@@ -207,7 +212,7 @@ export function TaskRow({
       }}
       // A parent sits on the band with its line under it; a leaf under a faint one. Between top
       // parents only, a gap and a line: the band is the group's head.
-      className={`group relative cursor-pointer py-2 select-none ${inbox ? INBOX_ROW : `${remindOn ? REMIND_ROW : TREE_ROW} ${more ? MORE_ROOM : ''}`} hover:bg-hover ${
+      className={`group relative cursor-pointer py-2 select-none ${inbox ? INBOX_ROW : `${treeRow(!!remindOn)} ${more ? MORE_ROOM : ''}`} hover:bg-hover ${
         counts ? `${opensGroup ? RULE.both : RULE.under} bg-band` : RULE.faint
       } ${opensGroup ? 'mt-2' : ''} ${isDragging ? 'bg-float opacity-70' : ''} ${
         // A selected row wears the select layer plus an ink edge: a layer alone would be hard to
@@ -296,6 +301,7 @@ export function TaskRow({
               settled ? 'text-muted' : 'text-ink'
             } ${status === 'cancelled' ? 'line-through' : ''}`}
           >
+            {task && <NewTag task={task} />}
             {title}
             {age && (
               <span data-row-age className="ml-2 text-meta font-normal text-muted">
@@ -310,16 +316,23 @@ export function TaskRow({
           </span>
           {under}
           {waiting && <WaitingOn on={waiting} />}
-          {!inbox && (planned || due) && (
-            <span className={`${TREE_COL.under} ${planned ? '' : TREE_COL.dueUnder}`}>
-              {planned && (
-                <span className={TREE_COL.plannedUnder}>
+          {(person || (!inbox && (planned || due))) && (
+            <span
+              className={`${cols.under} ${inbox || planned ? '' : person ? cols.personUnder : cols.dueUnder}`}
+            >
+              {!inbox && planned && (
+                <span className={cols.plannedUnder}>
                   <PlannedDay day={planned} today={today} />
                 </span>
               )}
-              {due && (
-                <span className={TREE_COL.dueUnder}>
+              {!inbox && due && (
+                <span className={cols.dueUnder}>
                   <DueLabel due={due} under />
+                </span>
+              )}
+              {person && (
+                <span data-row-person className={inbox ? 'flex max-w-full' : cols.personUnder}>
+                  {person}
                 </span>
               )}
             </span>
@@ -351,10 +364,12 @@ export function TaskRow({
         />
       ) : (
         <>
-          <span
-            data-row-status
-            className={`min-w-0 ${counts ? TREE_COL.noStatus : TREE_COL.status}`}
-          >
+          {person && (
+            <span data-row-person className={`min-w-0 ${cols.person}`}>
+              {person}
+            </span>
+          )}
+          <span data-row-status className={`min-w-0 ${counts ? cols.noStatus : cols.status}`}>
             {/* A parent's state is its square; a leaf says its own, To do as well. */}
             {!counts && (
               <StatusPicker
@@ -366,7 +381,7 @@ export function TaskRow({
             )}
           </span>
 
-          <span data-row-stage className={`min-w-0 ${TREE_COL.stage}`}>
+          <span data-row-stage className={`min-w-0 ${cols.stage}`}>
             {stage && (
               <>
                 <span className="sr-only">Stage </span>
@@ -377,13 +392,13 @@ export function TaskRow({
 
           <span
             data-row-progress
-            className={`h-5 min-w-0 items-center gap-2 ${counts ? TREE_COL.progress : TREE_COL.noProgress}`}
+            className={`h-5 min-w-0 items-center gap-2 ${counts ? cols.progress : cols.noProgress}`}
           >
             {counts && (
               <>
                 <span
                   aria-hidden="true"
-                  className={`h-1 min-w-0 flex-1 rounded-full bg-hover ${TREE_COL.bar}`}
+                  className={`h-1 min-w-0 flex-1 rounded-full bg-hover ${cols.bar}`}
                 >
                   <span
                     className="block h-full rounded-full bg-go"
@@ -400,20 +415,17 @@ export function TaskRow({
             )}
           </span>
 
-          <span data-row-planned-cell className={`h-5 min-w-0 items-center ${TREE_COL.planned}`}>
+          <span data-row-planned-cell className={`h-5 min-w-0 items-center ${cols.planned}`}>
             {planned && <PlannedDay day={planned} today={today} />}
           </span>
 
           {remindOn && (
-            <span className={`h-5 min-w-0 items-center ${TREE_COL.remind}`}>
+            <span className={`h-5 min-w-0 items-center ${cols.remind}`}>
               <RemindDay day={remindOn} today={today} />
             </span>
           )}
 
-          <span
-            data-row-due-cell
-            className={`min-w-0 flex-col items-start gap-0.5 ${TREE_COL.due}`}
-          >
+          <span data-row-due-cell className={`min-w-0 flex-col items-start gap-0.5 ${cols.due}`}>
             {due && <DueLabel due={due} />}
           </span>
           <span className="absolute top-0.5 right-1.5 flex h-8 items-center">

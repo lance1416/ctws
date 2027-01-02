@@ -19,6 +19,7 @@ export function Segmented({
   current,
   onPick,
   picks = false,
+  fills = false,
   controls,
 }: {
   label: string
@@ -30,6 +31,8 @@ export function Segmented({
    * Tab stop, the arrows picking as they move.
    */
   picks?: boolean
+  /** As wide as what it is in, its segments alike. */
+  fills?: boolean
   /** The id of what the tabs switch, for a switch of views. */
   controls?: string
 }) {
@@ -38,7 +41,7 @@ export function Segmented({
       role={picks ? 'radiogroup' : 'tablist'}
       aria-label={label}
       onKeyDown={picks ? radioKeys : tabKeys}
-      className="taps inline-flex rounded-container bg-hover p-0.5"
+      className={`taps ${fills ? 'flex' : 'inline-flex'} rounded-container bg-hover p-0.5`}
     >
       {segments.map(({ id, label: name, icon: Icon, unavailable }) => (
         <button
@@ -58,7 +61,7 @@ export function Segmented({
           onClick={() => {
             if (!unavailable) onPick(id)
           }}
-          className={`inline-flex h-6.5 items-center max-lg:tap gap-1.5 rounded-control px-2.25 text-meta font-medium ${
+          className={`${fills ? 'flex-1 justify-center ' : ''}inline-flex h-6.5 items-center max-lg:tap gap-1.5 rounded-control px-2.25 text-meta font-medium ${
             id === current
               ? 'chosen bg-panel text-ink ring-1 ring-line'
               : unavailable

@@ -12,6 +12,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { byRank } from '@ctws/core/rank'
 import { Fragment, useMemo, useRef, useState, type ReactNode } from 'react'
 import { isFirstRead, isUnread } from '../../../platform/http/gone'
+import { space } from '../../../platform/http/space'
 import { isTypingTarget } from '../../../platform/keyboard/keys'
 import { useDocumentKeys } from '../../../platform/keyboard/keyTable'
 import { useDelayed } from '../../../platform/time/useDelayed'
@@ -41,7 +42,7 @@ import { TaskDetail } from './TaskDetail'
 import { TaskRow } from './TaskRow'
 import { TaskRowMore } from './TaskRowMore'
 import { TreeRowMore } from './TreeRowMore'
-import { MORE_ROOM, titleStart, TREE_BOX, TREE_COL, REMIND_ROW, TREE_ROW } from './TaskRowParts'
+import { MORE_ROOM, TREE_BOX, titleStart, treeCol, treeRow } from './TaskRowParts'
 import { useRowPane, useRowRefs } from './useRowPane'
 import { DERIVED_STATUS, useBulkSelection } from './tree/useBulkSelection'
 import { useCollapsed } from './tree/useCollapsed'
@@ -337,7 +338,7 @@ export function TaskTree({
       const open = shown.isOpen(group)
       return (
         // Not a row of the list: a way to show some. `none`, so it is not counted among them.
-        <li key={`done:${group}`} role="none" data-done-group={group} className={TREE_ROW}>
+        <li key={`done:${group}`} role="none" data-done-group={group} className={treeRow()}>
           <div className="col-span-full" style={{ paddingLeft: titleStart(depth) }}>
             {/* The app's word about the rows, not one of them: in italics, with a fold to open. */}
             <button
@@ -396,6 +397,7 @@ export function TaskTree({
         projects={allProjects.data ?? []}
         currentProjectId={projectId}
         onFinish={() => void picked.finish()}
+        onAssign={(to) => void picked.assign(to)}
         onMove={(to) => void picked.moveTo(to)}
         onClear={picked.clear}
         busy={picked.busy}
@@ -518,6 +520,7 @@ export function InboxEmpty() {
 function TreeLoading() {
   const shown = useDelayed()
   if (!shown) return null
+  const cols = treeCol()
   return (
     <div
       aria-busy="true"
@@ -526,18 +529,17 @@ function TreeLoading() {
       <TreeHead name="Name" room={MORE_ROOM} />
       <div className="flex flex-col py-1">
         {[62, 48, 55, 40].map((width, i) => (
-          <div key={i} className={`${TREE_ROW} ${MORE_ROOM}`}>
+          <div key={i} className={`${treeRow()} ${MORE_ROOM}`}>
             <span className="flex items-center gap-2.5">
               <span className="size-4 shrink-0 rounded-full bg-line" />
               <span className="h-2.5 rounded-small bg-line" style={{ width: `${width}%` }} />
             </span>
-            <span className={TREE_COL.status} />
-            <span className={TREE_COL.stage} />
-            <span
-              className={`h-2.5 w-12 rounded-small bg-line opacity-60 ${TREE_COL.noProgress}`}
-            />
-            <span className={`h-2.5 w-12 rounded-small bg-line opacity-60 ${TREE_COL.planned}`} />
-            <span className={`h-2.5 w-10 rounded-small bg-line opacity-60 ${TREE_COL.due}`} />
+            {space.team && <span className={cols.person} />}
+            <span className={cols.status} />
+            <span className={cols.stage} />
+            <span className={`h-2.5 w-12 rounded-small bg-line opacity-60 ${cols.noProgress}`} />
+            <span className={`h-2.5 w-12 rounded-small bg-line opacity-60 ${cols.planned}`} />
+            <span className={`h-2.5 w-10 rounded-small bg-line opacity-60 ${cols.due}`} />
           </div>
         ))}
       </div>
@@ -561,20 +563,22 @@ export function TreeHead({
   reminded?: boolean
 }) {
   const cell = 'h-8 items-center'
+  const cols = treeCol()
   return (
     <div
       role="presentation"
       aria-hidden="true"
       data-tree-head
-      className={`${reminded ? REMIND_ROW : TREE_ROW} ${TABLE_HEAD} ${room}`}
+      className={`${treeRow(reminded)} ${TABLE_HEAD} ${room}`}
     >
       <span className={`flex ${cell}`}>{name}</span>
-      <span className={`${cell} ${TREE_COL.status}`}>Status</span>
-      <span className={`${cell} ${TREE_COL.stage}`}>Stage</span>
-      <span className={`${cell} ${TREE_COL.noProgress}`}>Progress</span>
-      <span className={`${cell} ${TREE_COL.planned}`}>Planned</span>
-      {reminded && <span className={`${cell} ${TREE_COL.remind}`}>Reminder</span>}
-      <span className={`${cell} ${TREE_COL.due}`}>Due</span>
+      {space.team && <span className={`${cell} ${cols.person}`}>Person</span>}
+      <span className={`${cell} ${cols.status}`}>Status</span>
+      <span className={`${cell} ${cols.stage}`}>Stage</span>
+      <span className={`${cell} ${cols.noProgress}`}>Progress</span>
+      <span className={`${cell} ${cols.planned}`}>Planned</span>
+      {reminded && <span className={`${cell} ${cols.remind}`}>Reminder</span>}
+      <span className={`${cell} ${cols.due}`}>Due</span>
     </div>
   )
 }
