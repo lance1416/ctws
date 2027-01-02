@@ -2,23 +2,21 @@ import { createHash } from 'node:crypto'
 import { href, type WorkspaceId } from '@ctws/contracts'
 import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import type { z } from 'zod'
 import {
   type Ask,
   ASKS,
   ENDPOINTS,
-  HELD,
   type Ids,
   idsOfNothing,
   type Name,
   PASSWORD,
   TODAY,
-} from '../helpers/asks'
-import { ok, rowsOfAll } from '../helpers/deletions'
-import { appWithUser, type Harness, secondUser } from '../helpers/harness'
-import { everything } from '../helpers/snapshot'
-import { addMember, inTeam, removeMember } from '../helpers/teams'
-import { onTheWire } from '../helpers/wire'
+} from './asks'
+import { ok, rowsOfAll } from './deletions'
+import { appWithUser, type Harness, secondUser } from './harness'
+import { everything } from './snapshot'
+import { addMember, inTeam, removeMember } from './teams'
+import { onTheWire } from './wire'
 import {
   accountPhoto,
   fill,
@@ -27,7 +25,7 @@ import {
   memoryStore,
   reportMigration,
   setPhoto,
-} from '../helpers/worlds'
+} from './worlds'
 
 /**
  * Nobody sees anything of another person, of a team they are not in, or of their own other place.
@@ -36,12 +34,15 @@ import {
  * full of things. The same requests go to both, and every answer must be equal: a title, a count,
  * a total, an order or a status that the rest changed is a difference, whichever it is. Two of the
  * askers are in the team of each other, in both instances, and have private things only in `beside`.
+ *
+ * Each asker has a file of his own, so that they run at the same time. In its instances there are
+ * only he, who is in his team, and A, and it looks by itself at all that the questions left.
  */
 
-const NOW = new Date(`${TODAY}T10:00:00Z`)
+export const NOW = new Date(`${TODAY}T10:00:00Z`)
 /** In every text of everybody, so that a search of one's own things would find all the others. */
 const COMMON = 'zzmine'
-const A_NAME = 'zzaprivate'
+export const A_NAME = 'zzaprivate'
 const NEVER = '00000000-0000-7000-8000-000000000000' as WorkspaceId
 const NOT_A_MEMBER = 'urn:ctws:problem:not-a-member'
 const PRIVATE_ONLY = 'urn:ctws:problem:private-only'
@@ -63,8 +64,8 @@ const STEPS = (() => {
   ]
 })()
 
-const WHERE = ['private', 'own team'] as const
-type Where = (typeof WHERE)[number]
+export const WHERE = ['private', 'own team'] as const
+export type Where = (typeof WHERE)[number]
 /** `by` is the account that filled it. */
 type Place = { id: WorkspaceId; ids: Ids; by: string }
 type Places = Record<Where, Place>
@@ -78,28 +79,38 @@ const ASKERS = {
   // These two were in the team of A, and are not any more.
   d: 'private',
   e: 'own team',
-  // Only for the last questions, whose answers differ.
+  // Only for the names that are taken, whose answers differ.
   f: 'private',
 } as const satisfies Record<string, Where>
+const TITLES = {
+  b: 'B',
+  c: 'C, in a team with E,',
+  d: 'D, removed from the team of A,',
+  e: 'E, removed from the team of A and in one with C,',
+}
 type Asker = keyof typeof ASKERS
 /** Who is in the team of whom: C owns both teams, and E is a member. */
 const MATES: Partial<Record<Asker, Asker>> = { c: 'e', e: 'c' }
 const NAMES = Object.keys(ASKERS) as Asker[]
-/** What one instance has: who asks, and A's places or, in `alone`, ids that never were. */
+/**
+ * What one instance has: A's places or, in `alone`, ids that never were, and the people of this
+ * file: who asks, and his mate.
+ */
 type World = { ctx: Harness; clock: Clock; a: Places; askers: Record<Asker, Person> }
 
-const wordOf = (name: string, where: Where) => `zz${name}${where.replace('own ', '')}`
-const sharedOf = (name: string) => `shared-${name}`
-const otherThan = (where: Where): Where => (where === 'private' ? 'own team' : 'private')
+export const wordOf = (name: string, where: Where) => `zz${name}${where.replace('own ', '')}`
+export const sharedOf = (name: string) => `shared-${name}`
+export const otherThan = (where: Where): Where => (where === 'private' ? 'own team' : 'private')
 /** These show a picture on any page to whoever is in its workspace. */
 const ACCOUNT_WIDE: readonly Name[] = ['files.get', 'photos.get']
 /** The endpoints that do not read which workspace the page shows. */
-const isForAccount = (name: Name) => name.startsWith('auth.') || ENDPOINTS[name].space === 'account'
+export const isForAccount = (name: Name) =>
+  name.startsWith('auth.') || ENDPOINTS[name].space === 'account'
 
 type Filling = (own: Harness, mark: string) => Promise<Ids>
 
 /** An account with places filled so; one that is not has ids that never were. */
-async function personOf(
+export async function personOf(
   { ctx, clock }: Pick<World, 'ctx' | 'clock'>,
   name: string,
   asked: Where,
@@ -139,7 +150,7 @@ async function personOf(
 type Clock = { now: () => Date; set: (ms: number) => void }
 
 /** An instance, run by an account of its own, so that nobody here is its admin. */
-async function instance(store: ReturnType<typeof memoryStore>) {
+export async function instance(store: ReturnType<typeof memoryStore>) {
   let at = 0
   const clock: Clock = { now: () => new Date(NOW.getTime() + at), set: (ms) => void (at = ms) }
   const ctx = await appWithUser('host@example.com', {
@@ -158,10 +169,11 @@ async function instance(store: ReturnType<typeof memoryStore>) {
 /** One after the other, so that both instances make everything in the same order. */
 async function askersIn(
   at: Pick<World, 'ctx' | 'clock'>,
+  names: readonly Asker[],
   hasMore: boolean,
 ): Promise<Record<Asker, Person>> {
   const out: Partial<Record<Asker, Person>> = {}
-  for (const name of NAMES) {
+  for (const name of names) {
     const asked = ASKERS[name]
     out[name] = await personOf(at, name, asked, (where) => {
       if (where === asked) return (own, mark) => fill(own, mark, sharedOf(name))
@@ -196,23 +208,36 @@ async function rowsIn(ctx: Harness): Promise<Row[]> {
   )
 }
 
-/** All that is A's: the rows of his workspaces and of his account, what hangs off them, his files. */
-async function thingsOfA(): Promise<string[]> {
-  const rows = (await rowsIn(beside.ctx)).filter(({ table, row, text }) => {
+/** The rows of the workspaces and accounts among `ids`, and what hangs off a thing among them. */
+async function rowsOf(ctx: Harness, ids: ReadonlySet<string>): Promise<string[]> {
+  const rows = (await rowsIn(ctx)).filter(({ table, row, text }) => {
     // A row says whose it is, or is his whose thing it names.
     const whose = table === 'users' ? row.id : row.workspace_id
-    return whose ? idsOfA.has(String(whose)) : text.match(UUID)?.some((id) => idsOfA.has(id))
+    return whose ? ids.has(String(whose)) : text.match(UUID)?.some((id) => ids.has(id))
   })
+  return rows.map(({ text }) => text)
+}
+
+/** All that there is in one place, but for the accounts. */
+export async function thingsIn(ctx: Harness, { id, ids: of, by }: Place): Promise<string[]> {
+  const rows = (await rowsIn(ctx)).filter(({ row }) => row.workspace_id === id)
+  const ids = new Set([id, ...rows.flatMap(({ text }) => text.match(UUID) ?? [])])
+  for (const account of [by, of.user]) ids.delete(account)
+  return rowsOf(ctx, ids)
+}
+
+/** All that is A's: the rows of his workspaces and of his account, what hangs off them, his files. */
+async function thingsOfA(): Promise<string[]> {
   const files = [...stored.kept]
     .filter(([key]) => key.match(UUID)?.some((id) => idsOfA.has(id)))
     .map(([key, { body }]) => `${key} ${createHash('sha256').update(body).digest('hex')}`)
-  return [...rows.map(({ text }) => text), ...files].sort()
+  return [...(await rowsOf(beside.ctx, idsOfA)), ...files].sort()
 }
 
 /** The files of `beside`. */
 const stored = memoryStore()
 let beside: World
-let alone: World
+export let alone: World
 /** Every id there was when there was only A, and all that was his before the first question. */
 let idsOfA: Set<string>
 let before: string[]
@@ -243,7 +268,8 @@ async function learnOwners(): Promise<void> {
   }
 }
 
-beforeAll(async () => {
+/** Both instances, with these askers, before the questions of a file. */
+async function makeWorlds(names: readonly Asker[]): Promise<void> {
   // Both must do the same at each step, so nothing is swept in between.
   vi.useFakeTimers({ toFake: ['setInterval'] })
   const [besideAt, bare] = await Promise.all([instance(stored), instance(memoryStore())])
@@ -252,7 +278,7 @@ beforeAll(async () => {
     besideAt,
     'a',
     'private',
-    () => (own, mark) => full(own, mark, NAMES.map(sharedOf)),
+    () => (own, mark) => full(own, mark, names.map(sharedOf)),
   )
   await ok(a.ctx, 'PATCH', '/auth/me', { username: A_NAME, givenName: A_NAME })
   const myPhoto = await setPhoto(a.ctx, '/me/avatar', A_NAME)
@@ -273,15 +299,18 @@ beforeAll(async () => {
     },
     by: NEVER,
   })
-  const [near, far] = await Promise.all([askersIn(besideAt, true), askersIn(bare, false)])
+  const [near, far] = await Promise.all([
+    askersIn(besideAt, names, true),
+    askersIn(bare, names, false),
+  ])
   beside.askers = near
   alone = {
     ...bare,
     a: { private: nothing('private'), 'own team': nothing('own team') },
     askers: far,
   }
-  await Promise.all([joinMates(ctx, near), joinMates(bare.ctx, far)])
-  for (const name of ['d', 'e'] as const) {
+  if (near.c && near.e) await Promise.all([joinMates(ctx, near), joinMates(bare.ctx, far)])
+  for (const name of names.filter((one) => one === 'd' || one === 'e')) {
     await addMember(ctx, a['own team'].id, near[name].ctx)
     await removeMember(ctx, a['own team'].id, near[name].ctx)
   }
@@ -291,16 +320,21 @@ beforeAll(async () => {
   before = await thingsOfA()
   await learnOwners()
   wire = onTheWire([a, ...Object.values(near)].flatMap((p) => WHERE.map((where) => p[where].id)))
-  // Very many requests, one after the other: several times longer beside other files on a busy Mac.
-}, 300_000)
-afterAll(async () => {
-  wire?.stop()
-  await Promise.all([beside?.ctx.stop(), alone?.ctx.stop()])
-  vi.useRealTimers()
-})
+}
+
+/** The worlds of a file for one asker, and his mate when he has one. */
+export function worldsFor(asker: Asker): void {
+  const mate = MATES[asker]
+  beforeAll(() => makeWorlds(NAMES.filter((name) => name === asker || name === mate)))
+  afterAll(async () => {
+    wire?.stop()
+    await Promise.all([beside?.ctx.stop(), alone?.ctx.stop()])
+    vi.useRealTimers()
+  })
+}
 
 /** Signed in again: a round of questions ends with signing out. */
-async function signedIn(name: Asker): Promise<void> {
+export async function signedIn(name: Asker): Promise<void> {
   for (const world of [beside, alone]) {
     const person = world.askers[name]
     const res = await person.ctx.app.inject({
@@ -315,7 +349,7 @@ async function signedIn(name: Asker): Promise<void> {
   }
 }
 
-async function send(who: Harness, name: Name, { params, query, body }: Ask) {
+export async function send(who: Harness, name: Name, { params, query, body }: Ask) {
   const e = ENDPOINTS[name]
   const url = `/api/v1${href(e, params, query)}`
   const type = Buffer.isBuffer(body) ? { 'content-type': 'application/octet-stream' } : {}
@@ -408,7 +442,7 @@ type As = (world: World, person: Person) => Harness
 let asks = 0
 
 /** The same question in both worlds, each with its own ids, and the answers made comparable. */
-async function both(
+export async function both(
   name: Name,
   asker: Asker,
   as: As,
@@ -536,7 +570,7 @@ function checkOwn(
     expect(JSON.stringify(answer.body), question).not.toContain(' inbox>')
   }
   // An id that has a name here, or the word in each of his texts.
-  if (status === 200 && /<|zzmine/.test(JSON.stringify(answer.body))) spoke.add(`${asker} ${name}`)
+  if (status === 200 && /<|zzmine/.test(JSON.stringify(answer.body))) spoke.add(name)
 }
 
 /**
@@ -581,236 +615,76 @@ async function compare(
   }
 }
 
-describe('the questions', () => {
-  it('are taken by the endpoints they are for', () => {
-    const fits = (schema: z.ZodType | undefined, sent: unknown) =>
-      schema ? schema.safeParse(sent ?? {}).success : sent === undefined || Buffer.isBuffer(sent)
-    const [theirs, mine] = [idsOfNothing('theirs'), idsOfNothing('mine')]
-    const refused = (Object.keys(ASKS) as Name[]).flatMap((name) => {
-      const { params, query, body } = ENDPOINTS[name]
-      return ASKS[name](theirs, mine)
-        .filter((a) => !(fits(params, a.params) && fits(query, a.query) && fits(body, a.body)))
-        .map((a) => `${name} ${JSON.stringify(a)}`)
-    })
-    expect(refused).toEqual([])
-  })
-})
+/** Everything that one person asks, and then what is left of it. */
+export function theWall(asker: keyof typeof TITLES): void {
+  worldsFor(asker)
+  describe(TITLES[asker], () => {
+    const asked = ASKERS[asker]
 
-describe.each([
-  ['B', 'b'],
-  ['C, in a team with E,', 'c'],
-  ['D, removed from the team of A,', 'd'],
-  ['E, removed from the team of A and in one with C,', 'e'],
-] as const)('%s', (_, asker) => {
-  const asked = ASKERS[asker]
+    describe(`in the ${asked}`, () => {
+      beforeAll(() => signedIn(asker))
 
-  describe(`in the ${asked}`, () => {
-    beforeAll(() => signedIn(asker))
-
-    it.each(STEPS)('%s answers as if nothing else existed%s', async (name, again) => {
-      await compare(
-        name,
-        asker,
-        WHERE,
-        (_world, person) =>
-          asked === 'private' ? person.ctx : inTeam(person.ctx, person[asked].id),
-        { isFirst: again === '' },
-      )
-    })
-  })
-
-  // Everything about this is of the account, so one who asks in his team would say the same.
-  if (asked !== 'private') return
-
-  describe('on a page of A', () => {
-    beforeAll(async () => {
-      await learnOwners()
-      await signedIn(asker)
+      it.each(STEPS)('%s answers as if nothing else existed%s', async (name, again) => {
+        await compare(
+          name,
+          asker,
+          WHERE,
+          (_world, person) =>
+            asked === 'private' ? person.ctx : inTeam(person.ctx, person[asked].id),
+          { isFirst: again === '' },
+        )
+      })
     })
 
-    it.each(STEPS.filter(([, again]) => again === ''))(
-      '%s is closed, or is for the account',
-      async (name) => {
-        for (const where of WHERE) {
-          const as: As = (world, { ctx }) =>
-            world === beside || !isForAccount(name) ? inTeam(ctx, world.a[where].id) : ctx
-          await compare(name, asker, [where], as, { isClosed: true })
-        }
-      },
-    )
-  })
-})
+    // Everything about this is of the account, so one who asks in his team would say the same.
+    if (asked === 'private')
+      describe('on a page of A', () => {
+        beforeAll(async () => {
+          await learnOwners()
+          await signedIn(asker)
+        })
 
-/**
- * The only questions that A's things change the answer to, as [endpoint, beside A, alone, what is
- * asked]. An id is one in the whole instance and so is an account's name, and a create that names
- * one of another is refused, or for an item of a person's list given another id. No id can be
- * guessed; that an address or a username has an account is told to anyone who registers.
- */
-const TAKEN: [Name, number, number, (of: { theirs: Ids; mine: Ids }) => Ask][] = [
-  ['projects.create', 404, 201, ({ theirs }) => ({ body: { id: theirs.project, name: 'New' } })],
-  [
-    'tasks.create',
-    404,
-    201,
-    ({ theirs, mine }) => ({ body: { id: theirs.task, projectId: mine.project, title: 'New' } }),
-  ],
-  [
-    'meetings.create',
-    404,
-    201,
-    ({ theirs }) => ({
-      body: {
-        id: theirs.meeting,
-        title: 'New',
-        startsLocal: HELD,
-        timeZone: 'UTC',
-        durationMinutes: 30,
-      },
-    }),
-  ],
-  ['people.create', 404, 201, ({ theirs }) => ({ body: { id: theirs.person, name: 'New' } })],
-  [
-    'communication.create',
-    404,
-    201,
-    ({ theirs, mine }) => ({
-      body: {
-        id: theirs.communication,
-        direction: 'sent',
-        channel: 'call',
-        parties: [{ type: 'person', id: mine.person }],
-      },
-    }),
-  ],
-  [
-    'communication.reply',
-    404,
-    201,
-    ({ theirs, mine }) => ({
-      params: { id: mine.communication },
-      body: { id: theirs.communication, body: 'New' },
-    }),
-  ],
-  ['notes.create', 409, 201, ({ theirs }) => ({ body: { id: theirs.note, body: 'New' } })],
-  [
-    'notes.putDay',
-    409,
-    200,
-    ({ theirs }) => ({ params: { day: '2026-12-26' }, body: { id: theirs.note, body: 'New' } }),
-  ],
-  [
-    'organisations.create',
-    404,
-    201,
-    ({ theirs }) => ({ body: { id: theirs.organisation, name: 'New' } }),
-  ],
-  [
-    'reading.create',
-    404,
-    201,
-    ({ theirs }) => ({ body: { id: theirs.reading, kind: 'book', title: 'New' } }),
-  ],
-  [
-    'people.addRole',
-    201,
-    201,
-    ({ theirs, mine }) => ({
-      params: { id: mine.person },
-      body: { id: theirs.role, organisationId: mine.organisation },
-    }),
-  ],
-  [
-    'people.addChannel',
-    201,
-    201,
-    ({ theirs, mine }) => ({
-      params: { id: mine.person },
-      body: { id: theirs.channel, kind: 'email', value: 'new@example.com' },
-    }),
-  ],
-  [
-    'people.addAlias',
-    201,
-    201,
-    ({ theirs, mine }) => ({
-      params: { id: mine.person },
-      body: { id: theirs.alias, name: 'New' },
-    }),
-  ],
-  [
-    'connections.undo',
-    409,
-    204,
-    ({ theirs, mine }) => ({
-      body: {
-        steps: [
-          {
-            do: 'link',
-            relationId: theirs.relation,
-            from: { type: 'task', id: mine.task },
-            to: { type: 'person', id: mine.person },
-            note: null,
-            createdAt: NOW.toISOString(),
+        it.each(STEPS.filter(([, again]) => again === ''))(
+          '%s is closed, or is for the account',
+          async (name) => {
+            for (const where of WHERE) {
+              const as: As = (world, { ctx }) =>
+                world === beside || !isForAccount(name) ? inTeam(ctx, world.a[where].id) : ctx
+              await compare(name, asker, [where], as, { isClosed: true })
+            }
           },
-        ],
-      },
-    }),
-  ],
-  [
-    'auth.register',
-    409,
-    201,
-    () => ({
-      body: { email: 'a@example.com', password: PASSWORD, timezone: 'UTC' },
-    }),
-  ],
-  ['auth.updateMe', 409, 200, () => ({ body: { username: A_NAME } })],
-]
+        )
+      })
+  })
 
-// What follows looks at all the questions above, so it says something only when the whole file runs.
-describe('afterwards', () => {
-  it('each asker had something of his own in each read that is open to him', () => {
-    const silent = NAMES.slice(0, 4).flatMap((asker) =>
-      (Object.keys(ASKS) as Name[])
+  describe('afterwards', () => {
+    it('he had something of his own in each read that is open to him', () => {
+      const silent = (Object.keys(ASKS) as Name[])
         .filter((name) => ENDPOINTS[name].method === 'GET' && !isClosedIn(ASKERS[asker], name))
-        .filter((name) => !IMPERSONAL.includes(name) && !spoke.has(`${asker} ${name}`))
-        .map((name) => `${asker} ${name}`),
-    )
-    expect(silent).toEqual([])
+        .filter((name) => !IMPERSONAL.includes(name) && !spoke.has(name))
+      expect(silent).toEqual([])
+    })
   })
+  nothingWasTouched()
+}
 
-  it('only a name that is taken is answered in another way', async () => {
-    await signedIn('f')
-    const found = []
-    for (const [name, , , pick] of TAKEN) {
-      // The one before made a thing of the id that never was.
-      alone.a.private.ids = idsOfNothing(wordOf('a', 'private'))
-      const answers = await both(
-        name,
-        'f',
-        (_world, { ctx }) => ctx,
-        ({ a }, f) => pick({ theirs: a.private.ids, mine: f.private.ids }),
-      )
-      expect(answers.beside, answers.question).not.toEqual(answers.alone)
-      found.push([name, answers.beside.status, answers.alone.status])
-    }
-    expect(found).toEqual(TAKEN.map(([name, near, far]) => [name, near, far]))
-  })
+/** It looks at all the questions before it, so it says something only when the whole file runs. */
+export function nothingWasTouched(): void {
+  describe('after all the questions', () => {
+    it('all that is A’s is as it was, and there is no more of it', async () => {
+      expect(await thingsOfA()).toEqual(before)
+    })
 
-  it('all that is A’s is as it was, and there is no more of it', async () => {
-    expect(await thingsOfA()).toEqual(before)
-  })
+    it('no answer had anything of another place', () => {
+      expect(told).toEqual([])
+    })
 
-  it('no answer had anything of another place', () => {
-    expect(told).toEqual([])
+    it('no statement named two workspaces', async () => {
+      expect(wire.two()).toEqual([])
+      // And one that does is heard.
+      const { a } = beside
+      await beside.ctx.db.execute(sql`select ${a.private.id}, ${a['own team'].id}`)
+      expect(wire.two()).toEqual(['select $1, $2'])
+    })
   })
-
-  it('no statement named two workspaces', async () => {
-    expect(wire.two()).toEqual([])
-    // And one that does is heard.
-    const { b } = beside.askers
-    await beside.ctx.db.execute(sql`select ${b.private.id}, ${b['own team'].id}`)
-    expect(wire.two()).toEqual(['select $1, $2'])
-  })
-})
+}

@@ -422,10 +422,15 @@ describe('the endpoints that answer for a team', () => {
     return { ids, more }
   }
 
-  /** The tables that a team may have rows in: any other is of a kind that it does not have. */
+  /**
+   * The tables that a team may have rows in: any other is of a kind that it does not have. The
+   * files are the pictures on the cards of its web links.
+   */
   const OF_A_TEAM = [
     'deletions',
     'events',
+    'file_deletes',
+    'files',
     'meetings',
     'note_folders',
     'notes',

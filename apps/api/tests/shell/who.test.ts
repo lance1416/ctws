@@ -267,6 +267,17 @@ describe('a change taken back', () => {
       ['notes_changed', B.id],
     ])
   })
+
+  it('is one sitting when nobody is named for what was written before', async () => {
+    const id = await taskBy(A)
+    await patch(A, id, { notes: 'White' })
+    await ctx.db.execute(sql`update events set by_id = null where object_id = ${id}`)
+    later(60)
+    await patch(B, id, { notes: 'White gloss' })
+    const { rows } = await ctx.db.execute(sql`
+      select by_id as by, payload from events where object_id = ${id} and type = 'notes_changed'`)
+    expect(rows).toMatchObject([{ by: null, payload: { from: null, to: 'White gloss' } }])
+  })
 })
 
 describe('the zone', () => {
