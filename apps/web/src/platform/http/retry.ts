@@ -3,12 +3,13 @@ import { isOffline, NoAnswerError, OFFLINE_WHY } from './online'
 
 /**
  * Whether a failed read is asked again: once, and only when asking again can help. A request that
- * never got an answer, a server error and a rate limit may pass; any other refusal is the answer.
+ * never got an answer and a server error may pass; any other refusal is the answer. So is a rate limit,
+ * which another request at once would only meet again.
  */
 export function retryOnce(failureCount: number, error: unknown): boolean {
   if (failureCount >= 1) return false
   if (!(error instanceof ApiError)) return error instanceof NoAnswerError
-  return error.status >= 500 || error.status === 429
+  return error.status >= 500
 }
 
 /**
@@ -18,7 +19,7 @@ export function retryOnce(failureCount: number, error: unknown): boolean {
 export function refusalText(error: unknown): string | null {
   if (error instanceof OutdatedPageError) return error.message
   if (error instanceof NoAnswerError && isOffline()) return OFFLINE_WHY
-  if (!(error instanceof ApiError) || retryOnce(0, error)) return null
+  if (!(error instanceof ApiError) || error.status === 429 || retryOnce(0, error)) return null
   return error.detail ?? error.message
 }
 

@@ -69,15 +69,16 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:-ctws}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-ctws}
       AUTH_REGISTRATION: closed
       COOKIE_SECURE: 'true'
-      # Per-minute cap on auth endpoints; the app defaults to 20 when unset. Raise it if a shared
-      # tunnel IP trips it (DEPLOY.md section 4).
+      # Attempts a minute for one email, one link or one account's change of password; with Access
+      # below, also for one sender who registers or opens a link (DEPLOY.md section 4).
       AUTH_RATE_LIMIT_MAX: ${AUTH_RATE_LIMIT_MAX:-20}
       # Where this deploy is reached, for the page's share tags (DEPLOY.md section 1). Unset: the
       # tags that need a full address are left out, and the rest of the page is the same.
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}
       # Cloudflare Access in front of this deploy: the team domain (example.cloudflareaccess.com)
-      # and the Application Audience (AUD) Tag. With both, the server itself refuses whatever did
-      # not come through Access, also over the home network. Empty: the check is off.
+      # and the Application Audience (AUD) Tag. With both, the server itself refuses whatever has
+      # no valid token of Access, also over the home network. Let only cloudflared reach the port:
+      # a token proves who sends, not which way (DEPLOY.md section 4). Empty: the check is off.
       ACCESS_TEAM_DOMAIN: ${ACCESS_TEAM_DOMAIN:-}
       ACCESS_AUD: ${ACCESS_AUD:-}
       BACKUPS_DIR: /backups

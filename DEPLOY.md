@@ -75,9 +75,11 @@ echo "$GHCR_TOKEN" | docker login ghcr.io -u <owner> --password-stdin
 
 The compose file fixes the production app settings: `AUTH_REGISTRATION=closed`,
 `COOKIE_SECURE=true`. The one exception is
-`AUTH_RATE_LIMIT_MAX` (requests per minute on the auth endpoints, default `20`): the compose file
-passes it through from the production env file, so set it there if a shared tunnel address trips
-the limit.
+`AUTH_RATE_LIMIT_MAX` (default `20`), which the compose file passes through from the production env
+file. It is how many attempts a minute one email address, one link or, for a change of password, one
+account gets; with the Cloudflare Access check on, also how often one sender may register, open or
+use a link (section 4). A shared tunnel address does not trip it. Raise it only if many people behind
+one address join at the same time.
 
 ### First admin
 
@@ -181,7 +183,10 @@ API_BIND=10.0.0.5
 and point the tunnel at `http://10.0.0.5:3000`. This does expose the API to that network — the
 application still requires authentication, but the HTTP endpoint is reachable by anything on the
 subnet. Restrict it with a firewall rule allowing only the cloudflared host, or put the two on a
-dedicated bridge or VLAN, if that matters to you.
+dedicated bridge or VLAN. With the Cloudflare Access check on (`ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`)
+do this in any case: the token that the server checks proves who sends, not that the request came
+through Cloudflare. Somebody in that network with a valid token can go to the port directly and write
+any address as his own, which then stands in the list of sign-ins and has a fresh limit.
 
 Either way, register the first admin through the loopback address from inside this host _before_
 pointing the tunnel at it — see the first-run race note in section 1.
@@ -200,10 +205,12 @@ wrong password take the same time. Measured: one refused sign-in is about 13ms o
 is roughly 13% of one core.
 
 Registering, looking at an invitation or a reset link, joining and setting a new password with a link
-are also counted **per sender** (20/min each, the same setting), before the ceiling. With the
-Cloudflare Access check on, a sender is the address that Cloudflare names, or the /64 of an IPv6
-one. Without the check nothing proves that address, so all senders share one count, and somebody who
-fills it holds up those five for the rest of the minute, but not the sign-in.
+have limits of their own on top of the one per email or link. With the Cloudflare Access check on,
+each sender may use each of them 20 times a minute (`AUTH_RATE_LIMIT_MAX` again), and then counts
+toward the ceiling of the sign-in; a sender is the address that Cloudflare names, or the /64 of an
+IPv6 one. Without the check nothing proves that address, so all senders together have a ceiling for
+these five, as high as `AUTH_CEILING` and apart from that of the sign-in: a flood on them does not
+close the sign-in.
 
 What the application cannot do is stay signable-in _while_ that flood is arriving: the ceiling is
 global, so a flood eats the minute's budget and your own sign-in is refused along with it. Keeping
@@ -212,7 +219,7 @@ an unauthenticated endpoint usable under a flood is the edge's job, not the app'
 In the Cloudflare dashboard, under **Security → WAF → Rate limiting rules**, with this expression:
 
 ```
-http.request.uri.path in {"/api/v1/auth/login" "/api/v1/auth/register" "/api/v1/auth/reset" "/api/v1/auth/reset/look"}
+http.request.uri.path in {"/api/v1/auth/login" "/api/v1/auth/register" "/api/v1/auth/reset" "/api/v1/auth/reset/look" "/api/v1/invitations/look" "/api/v1/invitations/join"}
 ```
 
 | Field                    | Value                      |
@@ -221,7 +228,7 @@ http.request.uri.path in {"/api/v1/auth/login" "/api/v1/auth/register" "/api/v1/
 | Rate                     | 10 requests per 10 seconds |
 | Then take action         | Block, for 10 seconds      |
 
-These are values the free plan accepts. Name the four paths rather than everything under
+These are values the free plan accepts. Name the six paths rather than everything under
 `/api/v1/auth/`: each page load asks `/api/v1/auth/me` who is signed in, so a rule on the whole
 prefix counts ordinary use and can block it. The rule covers every hostname in the zone.
 

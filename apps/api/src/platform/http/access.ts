@@ -263,7 +263,7 @@ export function requireAccess(
 
 declare module 'fastify' {
   interface FastifyRequest {
-    /** Whether a token proves that the request came through Access, a service token too. */
+    /** Whether a valid token came with it, a service token too; not which way the request came. */
     accessProven: boolean
     /** The address in the proven Access token; null without the check, or for a service token. */
     accessEmail: string | null

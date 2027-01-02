@@ -31,23 +31,25 @@ describe('the address of a request', () => {
     ['words', '<b>here</b>'],
   ])('is that of the connection when the header holds %s', (_, header) => {
     expect(addressOf(from(header))).toBe('172.18.0.1')
-    expect(senderKey(from(header))).toBe(senderKey(from(undefined, false)))
+    expect(senderKey(from(header))).toBeNull()
   })
 
   it('is an IPv4 address without the IPv6 one around it', () => {
     expect(addressOf(from(undefined, false, '::ffff:127.0.0.1'))).toBe('127.0.0.1')
-    expect(addressOf(from('::ffff:203.0.113.9'))).toBe('203.0.113.9')
-    expect(senderKey(from('::ffff:203.0.113.9'))).toBe(senderKey(from('203.0.113.9')))
+    for (const same of ['::ffff:203.0.113.9', '::FFFF:cb00:7109', '0:0:0:0:0:ffff:cb00:7109']) {
+      expect(addressOf(from(same)), same).toBe('203.0.113.9')
+      expect(senderKey(from(same)), same).toBe(senderKey(from('203.0.113.9')))
+    }
+    expect(addressOf(from(undefined, false, '::ffff:7f00:1'))).toBe('127.0.0.1')
+    expect(addressOf(from(undefined, false, 'fe80::1%eth0'))).toBe('fe80::1%eth0')
   })
 })
 
 describe('the sender that a limit counts', () => {
   const key = (address: string) => senderKey(from(address))
 
-  it('is everybody together without a proof', () => {
-    expect(senderKey(from('203.0.113.9', false))).toBe(
-      senderKey(from(undefined, false, '10.0.0.7')),
-    )
+  it('is nobody in particular without a proof', () => {
+    expect(senderKey(from('203.0.113.9', false))).toBeNull()
   })
 
   it('is one IPv4 address', () => {

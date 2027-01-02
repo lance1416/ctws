@@ -444,23 +444,22 @@ describe('what was asked with the old password while the account changes', () =>
 })
 
 describe('whoever tries links', () => {
-  it.each(['look', 'reset'] as const)('may ask 20 times a minute: %s', async (ask) => {
+  it.each(['look', 'reset'] as const)('may ask about one 20 times a minute: %s', async (ask) => {
     const t = await setup()
     const codes: number[] = []
     for (let n = 0; n < 21; n++) codes.push((await t[ask]('a'.repeat(43))).statusCode)
     expect(codes).toEqual([...Array(20).fill(404), 429])
-    // Nothing proves who sends, so all are one sender, and the link of another waits as well.
-    const token = await t.tokenFor(t.owen.id)
-    expect((await t[ask](token)).statusCode).toBe(429)
-    // Each of the two counts by itself.
-    expect((await t[ask === 'look' ? 'reset' : 'look'](token)).statusCode).toBe(204)
+    // Behind a proxy all come from one address: his tries do not close the link of another.
+    expect((await t[ask](await t.tokenFor(t.owen.id))).statusCode).toBe(204)
   })
 
-  it('does not keep anybody from signing in, however many links he names', async () => {
+  it('has one limit for all links that he names, and who signs in has another', async () => {
     const t = await setup({ authCeiling: 30 })
     const codes: number[] = []
-    for (let n = 0; n < 60; n++) codes.push((await t.look(`guess-${n}`)).statusCode)
-    expect(codes).toEqual([...Array(20).fill(404), ...Array(40).fill(429)])
+    for (let n = 0; n < 30; n++) codes.push((await t.look(`guess-${n}`)).statusCode)
+    expect(codes).toContain(404)
+    expect(codes.at(-1)).toBe(429)
+    expect((await t.reset('another')).statusCode).toBe(429)
     expect((await t.signIn(t.owen.email, OLD)).statusCode).toBe(200)
   })
 

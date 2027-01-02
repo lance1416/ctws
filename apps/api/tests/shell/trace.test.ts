@@ -539,25 +539,36 @@ describe('what is kept', () => {
     expect((await read('?what=joined')).isFull).toBe(true)
   })
 
-  it('is cleaned up when the server starts, which a failure does not stop', async () => {
+  const startAnother = async () => {
+    const app = await buildApp({
+      env: a.env,
+      db: a.db,
+      modules: a.modules,
+      hub: hubSource,
+      clock: () => now,
+    })
+    await app.ready()
+    return app
+  }
+
+  it('is cleaned up once the server has started, which does not wait for it', async () => {
     await addLines([{ at: new Date(START.getTime() - 91 * DAY) }, { at: START }])
-    const start = async () => {
-      const app = await buildApp({
-        env: a.env,
-        db: a.db,
-        modules: a.modules,
-        hub: hubSource,
-        clock: () => now,
-      })
-      await app.ready()
-      await app.close()
-    }
-    await start()
-    expect(await rows()).toHaveLength(1)
+    const app = await a.db.transaction(async (tx) => {
+      await tx.execute(sql`lock table trace_lines in access exclusive mode`)
+      return startAnother()
+    })
+    await vi.waitFor(async () => expect(await rows()).toHaveLength(1), { timeout: 10_000 })
+    await app.close()
+  })
+
+  it('does not stop the start when it cannot be cleaned up, and the log says so', async () => {
     const said = vi.spyOn(console, 'error').mockImplementation(() => {})
     await a.db.execute(sql`alter table trace_lines rename column at to other`)
-    await start()
-    expect(said.mock.calls.map(([line]) => JSON.parse(String(line)).work)).toEqual(['trace'])
+    const app = await startAnother()
+    await vi.waitFor(() =>
+      expect(said.mock.calls.map(([line]) => JSON.parse(String(line)).work)).toEqual(['trace']),
+    )
+    await app.close()
   })
 
   it('holds each kind of line, and no other', async () => {

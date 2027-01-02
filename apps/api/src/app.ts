@@ -249,16 +249,21 @@ export async function buildApp(opts: {
   await serveWeb(app, opts.env.webDist, opts.env.publicOrigin)
 
   const failed = workLog(app.clock)
-  /** Does `work` each minute until the app closes, and never twice at once. */
-  const eachMinute = (name: string, work: () => Promise<unknown>) => {
+  /**
+   * Does `work` each minute until the app closes, and never twice at once. `atStart`: the first time
+   * once the app is ready, which does not wait for it.
+   */
+  const eachMinute = (name: string, work: () => Promise<unknown>, { atStart = false } = {}) => {
     let isWorking = false
-    const timer = setInterval(() => {
+    const start = () => {
       if (isWorking) return
       isWorking = true
       void work()
         .catch((err) => failed(name, err))
         .finally(() => (isWorking = false))
-    }, EVERY_MS)
+    }
+    if (atStart) app.addHook('onReady', async () => start())
+    const timer = setInterval(start, EVERY_MS)
     timer.unref()
     app.addHook('onClose', async () => clearInterval(timer))
   }
@@ -274,9 +279,7 @@ export async function buildApp(opts: {
   // and a team is removed.
   eachMinute('deletions', () => sweepDeletions(app.db, app.clock()))
   eachMinute('teams', () => sweepTeams(app.db, app.clock()))
-  const cleanTrace = () => sweepTrace(app.db, app.clock())
-  eachMinute('trace', cleanTrace)
-  app.addHook('onReady', () => cleanTrace().catch((err) => failed('trace', err)))
+  eachMinute('trace', () => sweepTrace(app.db, app.clock()), { atStart: true })
 
   // Files let go of are removed a minute at a time. A sweep that fails (the store down) leaves
   // them for the next.

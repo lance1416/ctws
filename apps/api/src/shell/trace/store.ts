@@ -13,10 +13,10 @@ import { lt, sql } from 'drizzle-orm'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Queryable } from '../../platform/db/client'
 import { newId } from '../../platform/db/ids'
+import { inList } from '../../platform/db/sql'
 import { addressOf } from '../../platform/http/address'
 import { workLog } from '../../platform/http/log'
 import { browserOf } from './browser'
-import { inList } from '../../platform/db/sql'
 import { traceLines } from './tables'
 
 /** When a request came, and from where. */

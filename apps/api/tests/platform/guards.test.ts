@@ -231,61 +231,102 @@ describe('the doors that a link opens, and the one to a new account', () => {
     return [...codes]
   }
 
-  it.each([
+  const DOORS: [string, () => Record<string, unknown>][] = [
     ['/invitations/look', () => ({ token: fresh() })],
     ['/auth/reset/look', () => ({ token: fresh() })],
     ['/auth/reset', () => ({ token: fresh(), password: 'a long enough one' })],
     [
       '/auth/register',
-      () => ({ email: `${fresh()}@example.com`, password: 'a long enough one', timezone: 'UTC' }),
+      () => ({
+        email: `${fresh()}@example.com`,
+        password: 'a long enough one',
+        timezone: 'UTC',
+      }),
     ],
-  ])('%s: the 21st request in a minute is refused, whatever it names', async (url, body) => {
-    const ctx = await started()
-    expect(await times(20, () => post(ctx, url, body()))).not.toContain(429)
+  ]
+
+  it.each(DOORS)('%s: the 21st request of a proven sender is refused', async (url, body) => {
+    const ctx = await behindAccess()
+    const by = sent(await token(pair), { 'cf-connecting-ip': '203.0.113.9' })
+    expect(await times(20, () => post(ctx, url, body(), by))).not.toContain(429)
+    expect(await post(ctx, url, body(), by)).toBe(429)
+  })
+
+  it.each(DOORS)('%s: without a proof all have one ceiling', async (url, body) => {
+    const ctx = await started({ authCeiling: 30 })
+    expect(await times(30, () => post(ctx, url, body()))).not.toContain(429)
     expect(await post(ctx, url, body())).toBe(429)
     // A header that anybody can write gives no new counter.
     expect(await post(ctx, url, body(), { 'cf-connecting-ip': '203.0.113.9' })).toBe(429)
     expect(await post(ctx, url, body(), { 'x-forwarded-for': '203.0.113.9' })).toBe(429)
+    // Nor does another door.
+    for (const [other, its] of DOORS) expect(await post(ctx, other, its()), other).toBe(429)
   })
 
-  it('joining: the 21st request in a minute is refused, whoever is signed in', async () => {
-    const ctx = await started({ authRegistration: 'open' })
-    const [one, two] = [
-      await secondUser(ctx as Harness, 'one@example.com'),
-      await secondUser(ctx as Harness),
-    ]
+  it('joining has the same ceiling, whoever is signed in', async () => {
+    const ctx = await started({ authRegistration: 'open', authCeiling: 30 })
+    const one = await secondUser(ctx as Harness, 'one@example.com')
+    const two = await secondUser(ctx as Harness)
     const join = (who: Harness) => post(ctx, '/invitations/join', { token: fresh() }, who.authed)
-    expect(await times(20, () => join(one))).not.toContain(429)
+    // The two accounts came through one of the doors.
+    expect(await times(28, () => join(one))).not.toContain(429)
     expect(await join(two)).toBe(429)
   })
 
-  it('a refusal says when to come back', async () => {
-    const ctx = await started()
-    await times(20, () => look(ctx))
-    const res = await ctx.app.inject({
-      method: 'POST',
-      url: '/api/v1/invitations/look',
-      headers: { 'x-ctws-client': 'web' },
-      payload: { token: fresh() },
-    })
-    expect(res.json()).toMatchObject({ type: 'about:blank', status: 429 })
-    const seconds = Number(res.headers['retry-after'])
-    expect(seconds).toBeGreaterThan(0)
-    expect(seconds).toBeLessThanOrEqual(60)
+  it('a refusal says the same and when to come back, whichever limit it is', async () => {
+    const refusal = async (ctx: App, url: string, payload: Record<string, unknown>, by = {}) => {
+      const res = await ctx.app.inject({
+        method: 'POST',
+        url: `/api/v1${url}`,
+        headers: { 'x-ctws-client': 'web', ...by },
+        payload,
+      })
+      expect(res.json()).toMatchObject({
+        type: 'about:blank',
+        status: 429,
+        detail: 'Too many attempts right now. Try again in a minute.',
+      })
+      const seconds = Number(res.headers['retry-after'])
+      expect(seconds).toBeGreaterThan(0)
+      expect(seconds).toBeLessThanOrEqual(60)
+    }
+    const ctx = await started({ authCeiling: 30 })
+    const link = { token: fresh() }
+    await times(20, () => post(ctx, '/invitations/look', link))
+    await refusal(ctx, '/invitations/look', link)
+    await times(30, () => look(ctx))
+    await refusal(ctx, '/invitations/look', { token: fresh() })
+
+    const guarded = await behindAccess()
+    const by = sent(await token(pair), { 'cf-connecting-ip': '203.0.113.9' })
+    await times(20, () => look(guarded, by))
+    await refusal(guarded, '/invitations/look', { token: fresh() }, by)
   })
 
-  it('a flood on them leaves the sign-in open, also of its ceiling', async () => {
+  it('a flood on them leaves the sign-in open', async () => {
     const ctx = await started({ authCeiling: 30 })
-    await times(200, () => look(ctx))
-    expect(await times(10, () => signIn(ctx))).toEqual([401])
+    await times(100, () => look(ctx))
+    expect(await times(30, () => signIn(ctx))).toEqual([401])
   })
 
-  it('they share the ceiling of the sign-in', async () => {
-    const ctx = await started({ authCeiling: 30 })
-    await times(25, () => signIn(ctx))
-    expect(await times(5, () => look(ctx))).not.toContain(429)
-    expect(await look(ctx)).toBe(429)
-    expect(await signIn(ctx)).toBe(429)
+  it('a flood of one proven sender leaves the sign-in open', async () => {
+    const ctx = await behindAccess({ authCeiling: 30 })
+    const by = sent(await token(pair), { 'cf-connecting-ip': '203.0.113.9' })
+    await times(100, () => look(ctx, by))
+    expect(await times(10, () => signIn(ctx, by))).toEqual([401])
+    // Past that the proven ones share its ceiling.
+    expect(await signIn(ctx, by)).toBe(429)
+  })
+
+  it('a change of password is counted for the account', async () => {
+    const ctx = await started({ authRegistration: 'open' })
+    const one = await secondUser(ctx as Harness, 'one@example.com')
+    const two = await secondUser(ctx as Harness)
+    const change = (who: Harness) =>
+      post(ctx, '/auth/password', { current: 'not it', next: 'a long enough one' }, who.authed)
+    expect(await times(20, () => change(one))).toEqual([403])
+    expect(await change(one)).toBe(429)
+    expect(await change(two)).toBe(403)
   })
 
   it('the sign-in itself counts no sender, or a stranger could shut it with 20 tries', async () => {

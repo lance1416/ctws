@@ -1,5 +1,5 @@
 import fastifyRateLimit from '@fastify/rate-limit'
-import type { FastifyInstance, FastifyRequest, onRequestHookHandler } from 'fastify'
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { plainProblem, RefusedError } from './problem'
 
 const CSRF_HEADER = 'x-ctws-client'
@@ -63,6 +63,9 @@ export async function clientHeaderOnly(req: FastifyRequest): Promise<void> {
   throw new RefusedError(plainProblem(403, `Missing ${CSRF_HEADER} header`))
 }
 
+/** What runs before the body is read; it refuses by throwing. */
+export type RequestHook = (req: FastifyRequest, reply: FastifyReply) => Promise<void>
+
 /**
  * A limit in a minute for each `key`, beside the one that a route declares, and before the body is
  * read. Each call makes counters of its own.
@@ -70,7 +73,7 @@ export async function clientHeaderOnly(req: FastifyRequest): Promise<void> {
 export function limit(
   app: FastifyInstance,
   { max, key, detail }: { max: number; key: (req: FastifyRequest) => string; detail: string },
-): onRequestHookHandler {
+): RequestHook {
   const count = app.createRateLimit({ max, keyGenerator: key })
   return async (req, reply) => {
     const counted = await count(req)
@@ -88,7 +91,7 @@ export function limit(
 export function ceiling(
   app: FastifyInstance,
   { max, windowMs, detail }: { max: number; windowMs: number; detail: string },
-): onRequestHookHandler {
+): RequestHook {
   let window = { count: 0, until: 0 }
   return async (_req, reply) => {
     const now = app.clock().getTime()

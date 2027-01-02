@@ -148,7 +148,10 @@ describe('a database that stops answering', () => {
   })
 
   it('keeps no connection lost in the middle of a transaction', async () => {
-    const { db, proxy } = await setup()
+    const { proxy } = await setup()
+    // Apart from the app, whose own work at the start could have a second connection to lose.
+    const db = createDb(proxy.url, SHORT)
+    cleanups.push(() => closeDb(db))
     await expect(
       db.transaction(async (tx) => {
         await tx.execute(sql`select 1`)
