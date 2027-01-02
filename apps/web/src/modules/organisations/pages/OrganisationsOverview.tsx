@@ -230,13 +230,14 @@ function Chip({
 }
 
 /**
- * The table's columns; on a phone a card's two. With a pane open beside the page the table has less
- * room, and gives up the stage.
+ * The table's columns; on a phone a card's two. In a narrow table the stage is under its project, so
+ * that the name keeps its room.
  */
 /** On a phone the project's name keeps 56, after its square and the 36 the lines stand in. */
 const COLS =
-  'grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_7.5rem_minmax(8.5rem,1.1fr)_5rem] max-lg:grid-cols-[minmax(min(7.5rem,100%-10.625rem),1fr)_minmax(0,auto)] lg:@max-[760px]/table:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_7.5rem_minmax(8.5rem,1.1fr)_5rem]'
-const STAGE = 'lg:@max-[760px]/table:hidden'
+  'grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_7.5rem_minmax(8.5rem,1.1fr)_5rem] max-lg:grid-cols-[minmax(min(7.5rem,100%-10.625rem),1fr)_minmax(0,auto)] lg:@max-[899px]/table:grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)_7.5rem_minmax(8.5rem,1fr)_5rem]'
+/** Only a reader hears the head of the stage there. */
+const STAGE = 'lg:@max-[899px]/table:sr-only'
 const HEADS = [
   ['Organisation'],
   ['Project'],
@@ -278,7 +279,7 @@ function Row({
     <Box
       role={phone ? undefined : 'row'}
       data-organisation={o.id}
-      className={`relative grid min-h-10 items-center gap-x-3 border-b border-line px-3 text-ui last:border-b-0 hover:bg-hover ${first || standing ? 'max-lg:pb-3' : ''} ${COLS}`}
+      className={`relative grid min-h-10 items-center gap-x-3 border-b border-line px-3 text-ui last:border-b-0 hover:bg-hover lg:@max-[899px]/table:py-1.5 ${first || standing ? 'max-lg:pb-3' : ''} ${COLS}`}
     >
       {/* On a phone a card, every one the same: the name; when and how many; the project and its
           stage. What a line lacks is left empty, never filled by what comes after; a line with
@@ -297,17 +298,19 @@ function Row({
           </span>
         </Link>
       </span>
-      <span
-        role={cell}
-        className={`flex min-w-0 max-lg:order-last max-lg:ml-9 ${cardLine(standing)} ${under}`}
-      >
-        {standing && <ProjectNamed standing={standing} />}
-      </span>
-      <span
-        role={cell}
-        className={`flex min-w-0 max-lg:order-last max-lg:max-w-full max-lg:justify-self-end ${cardLine(standing)} ${under} ${STAGE}`}
-      >
-        <StageOf standing={standing} />
+      <span className="contents lg:@max-[899px]/table:flex lg:@max-[899px]/table:min-w-0 lg:@max-[899px]/table:flex-col">
+        <span
+          role={cell}
+          className={`flex min-w-0 max-lg:order-last max-lg:ml-9 ${cardLine(standing)} ${under}`}
+        >
+          {standing && <ProjectNamed standing={standing} />}
+        </span>
+        <span
+          role={cell}
+          className={`flex min-w-0 max-lg:order-last max-lg:max-w-full max-lg:justify-self-end ${cardLine(standing)} ${under}`}
+        >
+          <StageOf standing={standing} />
+        </span>
       </span>
       <span
         role={cell}
