@@ -129,6 +129,7 @@ test('on a phone each of the two is on its own line', async ({ page, browser }) 
 
 test.describe('recently deleted in a team', () => {
   const row = (page: Page, title: string) => page.locator('[data-deletion]', { hasText: title })
+  const HEADS = ['Name', 'What', 'By', 'Deleted', 'Left', 'Actions']
   const empty = (page: Page) => page.getByRole('button', { name: 'Empty…' })
 
   async function withDeleted(page: Page, browser: Browser) {
@@ -159,6 +160,42 @@ test.describe('recently deleted in a team', () => {
     await expect(row(page, 'Old list')).toHaveCount(0)
     await page.getByRole('button', { name: 'Remove the Person filter' }).click()
     await expect(page.locator('[data-deletion]')).toHaveCount(3)
+  })
+
+  test('on a narrow page each name can be read, and every fact is there', async ({
+    page,
+    browser,
+  }) => {
+    const { team, hers } = await withDeleted(page, browser)
+    for (const [who, by] of [
+      [page, 'Maya Lindqvist'],
+      [hers, 'You'],
+    ] as const)
+      for (const [width, names] of [
+        [1024, 'Icons only'],
+        [1024, 'Show names'],
+        [1280, 'Icons only'],
+        [1280, 'Show names'],
+      ] as const) {
+        await who.setViewportSize({ width, height: 800 })
+        await who.goto(`/t/${team}/settings/deleted`)
+        // The button says what a press does: “Icons only” while the names are shown.
+        const bar = who.getByRole('navigation', { name: 'Modules' })
+        const button = bar.getByRole('button', { name: /^(Icons only|Show names)$/ })
+        if ((await button.textContent())?.includes(names) === false) await button.click()
+        await expect(bar.getByRole('button', { name: names })).toBeVisible()
+        const paint = row(who, 'Paint')
+        for (const fact of [/^Note$/, by, /^30 days/])
+          await expect(paint.getByText(fact).first()).toBeVisible()
+        await expect(paint.getByRole('cell')).toHaveCount(5)
+        await expect(who.getByRole('columnheader')).toHaveText(HEADS)
+        await expect(paint.getByRole('button', { name: 'Restore Paint' })).toBeVisible()
+        const room = await paint.getByRole('rowheader').evaluate((head) => {
+          const mark = head.firstElementChild!.getBoundingClientRect()
+          return head.getBoundingClientRect().right - mark.right - 10
+        })
+        expect(room, `${by} at ${width}, ${names}`).toBeGreaterThanOrEqual(200)
+      }
   })
 
   test('only the owner deletes for ever', async ({ page, browser }) => {
